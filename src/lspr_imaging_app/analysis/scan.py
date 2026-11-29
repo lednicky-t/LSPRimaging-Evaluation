@@ -41,7 +41,7 @@ from ..image_tools.geometry.transform import spatial_transform_is_identity
 from ..image_tools.preprocess import apply_preprocessing_at, apply_spatial_preprocessing
 from ..progress import Cancelled
 from ..domain.roi_model import AreaRoiDetectionSettings
-from .frame_reduce import LayoutCache, RoiSet, reduce_frame
+from .frame_reduce import LayoutCache, RoiSet, reduce_frame, release_scratch
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
 
@@ -288,6 +288,7 @@ def _trim_process(pause: float = 0.0) -> int:
     Best effort: ``pause`` makes a batch of these reach each worker once; a worker that misses one drops its caches at its next scan."""
     global _WORKER, _WORKER_RUN
     _WORKER, _WORKER_RUN = None, None
+    release_scratch()  # the reduction's work arrays (a few MB)
     gc.collect()
     time.sleep(pause)
     return os.getpid()

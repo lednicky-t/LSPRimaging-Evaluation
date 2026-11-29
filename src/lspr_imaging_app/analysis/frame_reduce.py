@@ -408,6 +408,131 @@ def group_mean_std(values: np.ndarray, roi: np.ndarray, n: int) -> tuple[np.ndar
     return mean, std
 
 
+_scratch = threading.local()
+"""Per-thread work arrays of the mean-only fast path (``_reduce_mean_from_layout``), kept between frames. A fresh 3-5 MB array per frame
+costs page faults (measured 2026-11-28: ``dev * dev`` into a new array 1.14 ms, into an existing one 0.27 ms, per 600 k pixels), and with
+four worker processes the memory system is what limits the scan, so the cost grows. Each thread has its own, so threads never share one."""
+
+_SCRATCH_MIN_SPLIT_PIXELS = 256
+"""The mean is taken off each ROI's pixels block by block when ROIs average at least this many pixels (a Python call per ROI), else with one
+gather through the ROI index (a call per pixel, in C). Same numbers either way; only speed differs."""
+
+
+def release_scratch() -> None:
+    """Drop this thread's work arrays (an idle warm worker holds the imports only; the next frame makes them again)."""
+    _scratch.__dict__.pop("buffers", None)
+
+
+def _scratch_array(name: str, size: int, dtype) -> np.ndarray:
+    """A work array of ``size`` items of ``dtype`` that is this thread's own and stays allocated; its contents are whatever the last use left."""
+    buffers = _scratch.__dict__.setdefault("buffers", {})
+    key = (name, np.dtype(dtype).str)
+    buf = buffers.get(key)
+    if buf is None or buf.size < size:
+        buf = buffers[key] = np.empty(max(int(size), 1), dtype=dtype)
+    return buf[:size]
+
+
+def _mean_std_in_blocks(
+    values: np.ndarray, roi: np.ndarray, block_counts: np.ndarray, counts: np.ndarray, n: int, dev: np.ndarray, dropped: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`group_mean_std` for float64 ``values`` that are already in a work array, with the same arithmetic in the same order, so **bit for
+    bit the same result** (pinned by tests/unit/test_lspri_frame_reduce_mean_fast_path.py), without its copies: no ``astype``, no second
+    count, the squared deviations built in ``dev`` (same length as ``values``) in place.
+
+    ``roi`` is sorted (each ROI's pixels are one block of ``block_counts``), which is what lets the mean come off block by block. ``counts`` are
+    the pixels that count; ``dropped`` the positions in ``values`` of the ones that do not (ignored or without a value), ``None`` when there are
+    none. A dropped pixel is not taken out of the arrays but made 0.0 (its value, then its squared deviation): adding +0.0 to a float64 sum
+    changes nothing, so every bin sum is the one the filtered arrays give, in the same order, and no array is copied to filter it."""
+    mean = np.full(n, np.nan)
+    std = np.full(n, np.nan)
+    has_any = counts > 0
+    if not has_any.any():
+        return mean, std
+    sums = np.bincount(roi, weights=values, minlength=n)
+    mean[has_any] = sums[has_any] / counts[has_any]
+    has_two = counts > 1
+    if has_two.any():
+        if values.size >= _SCRATCH_MIN_SPLIT_PIXELS * n:
+            offsets = np.concatenate(([0], np.cumsum(block_counts)))
+            # A ROI with one pixel gets deviation 0, as in group_mean_std; one with none counted has a NaN mean, and all its pixels are in
+            # ``dropped`` and zeroed below, so no stale value reaches the sums.
+            for i in np.flatnonzero(block_counts > 0):
+                np.subtract(values[offsets[i]:offsets[i + 1]], mean[i], out=dev[offsets[i]:offsets[i + 1]])
+        else:
+            np.take(mean, roi, out=dev, mode="clip")
+            np.subtract(values, dev, out=dev)
+        if dropped is not None:
+            dev[dropped] = 0.0
+        np.multiply(dev, dev, out=dev)
+        ss = np.bincount(roi, weights=dev, minlength=n)
+        std[has_two] = np.sqrt(ss[has_two] / (counts[has_two] - 1))
+    return mean, std
+
+
+def _reduce_mean_from_layout(
+    rs: RoiSet, layout: PixelLayout, layout_values: np.ndarray, ignore: np.ndarray | None, timers: dict[str, float] | None,
+) -> FrameReduction:
+    """:func:`reduce_frame` for the scan's case (``methods == ("mean",)``, a layout and the values at ``layout.needed_flat``), the **same numbers
+    bit for bit** as the general path with less memory traffic (measured 2026-11-28: 29.7 -> 16.2 ms per frame of 160 ROIs and 600 k pixels with
+    four processes running, docs/scan_speed_2026-11-28.md). What differs from the general path is only how it gets there:
+
+    * which pixels are not ignored or not finite is looked up once over the pixels any ROI reads (``needed_flat``), not once per aperture pixel;
+      when none is dropped (the common case) the counts are the layout's own and nothing is filtered or counted again;
+    * the work arrays are this thread's, reused from frame to frame (:func:`_scratch_array`), and the float32 -> float64 conversion goes into one;
+    * the deviations are built in place and, for ROIs of a few hundred pixels or more, taken off block by block."""
+    clock = time.perf_counter
+    t0 = clock()
+    n = rs.n
+    s_pos, r_pos = layout.sample_pos, layout.ring_pos
+    s_roi, r_roi = layout.sample_roi, layout.ring_roi
+    n_pixels = np.stack((layout.sample_count, layout.ring_count), axis=1)
+    n_nominal, n_valid = n_pixels, n_pixels  # until something is dropped; never written to
+    s_drop = r_drop = None  # positions (in the sample / ring pixel lists) of the pixels that are ignored or have no value
+    unusable = ~np.isfinite(layout_values)  # per pixel any ROI reads
+    if ignore is not None and ignore.shape == layout.shape:
+        ignored = ignore.reshape(-1)[layout.needed_flat]
+        if ignored.any():
+            s_hit, r_hit = np.flatnonzero(ignored[s_pos]), np.flatnonzero(ignored[r_pos])  # a few pixels, so the counting is cheap
+            n_nominal = n_pixels - np.stack((np.bincount(s_roi[s_hit], minlength=n), np.bincount(r_roi[r_hit], minlength=n)), axis=1)
+            unusable |= ignored
+        # else: the mask touches no pixel of any ROI, which leaves every count as the layout has it
+    if unusable.any():
+        s_drop, r_drop = np.flatnonzero(unusable[s_pos]), np.flatnonzero(unusable[r_pos])
+        n_valid = n_pixels - np.stack((np.bincount(s_roi[s_drop], minlength=n), np.bincount(r_roi[r_drop], minlength=n)), axis=1)
+    n_masked = n_pixels - n_nominal
+
+    s_val = np.take(layout_values, s_pos, out=_scratch_array("gather_sample", s_pos.size, layout_values.dtype), mode="clip")
+    r_val = np.take(layout_values, r_pos, out=_scratch_array("gather_ring", r_pos.size, layout_values.dtype), mode="clip")
+    s64, r64 = _scratch_array("sample64", s_pos.size, np.float64), _scratch_array("ring64", r_pos.size, np.float64)
+    np.copyto(s64, s_val)  # float32 -> float64 is exact, as the astype of group_mean_std
+    np.copyto(r64, r_val)
+    if s_drop is not None:  # made 0.0, which no sum notices (and which also removes NaN); see _mean_std_in_blocks
+        s64[s_drop] = 0.0
+        r64[r_drop] = 0.0
+    t2 = clock()
+
+    dev = _scratch_array("deviation", max(s64.size, r64.size), np.float64)
+    s_mean, s_std = _mean_std_in_blocks(s64, s_roi, layout.sample_count, n_valid[:, SAMPLE], n, dev[:s64.size], s_drop)
+    r_mean, r_std = _mean_std_in_blocks(r64, r_roi, layout.ring_count, n_valid[:, REFERENCE], n, dev[:r64.size], r_drop)
+    std = np.stack((s_std, r_std), axis=1)
+    t3 = clock()
+    out = np.full((n, 2), np.nan)
+    # a reference ROI is one region: its value needs only its own pixels (its REFERENCE column stays NaN, it has no ring)
+    both = (n_valid[:, SAMPLE] > 0) & ((n_valid[:, REFERENCE] > 0) | rs.is_ref)
+    out[both, SAMPLE] = s_mean[both]
+    out[both, REFERENCE] = r_mean[both]
+    t4 = clock()
+    if timers is not None:
+        for key, seconds in (
+            ("find pixels (or cached layout)", 0.0), ("exclude + gather + validity", t2 - t0), ("mean + std", t3 - t2), ("reduce mean", t4 - t3),
+        ):
+            timers[key] = timers.get(key, 0.0) + seconds
+    return FrameReduction(
+        ("mean",), {"mean": out}, std, n_valid.astype(np.int32), n_nominal.astype(np.int32), n_masked.astype(np.int32)
+    )
+
+
 def segment_mean_std(values: np.ndarray, offsets: np.ndarray, counts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """:func:`group_mean_std` for values stored as contiguous blocks (block ``i`` is ``values[offsets[i]:offsets[i + 1]]``)."""
     del offsets  # the blocks are contiguous and in ROI order, so the counts alone give each value's ROI
@@ -663,6 +788,8 @@ def reduce_frame(
         layout = build_layout(rs, affine, shape, exclusion_mode, block)
     elif layout.shape != (int(shape[0]), int(shape[1])) or layout.n_rois != n or layout.exclusion_mode != exclusion_mode:
         raise ValueError("the pixel layout was built for another image shape, ROI count or exclusion mode")
+    if processed is None and tuple(methods) == ("mean",):  # the scan's case: same numbers, less memory traffic (see the function)
+        return _reduce_mean_from_layout(rs, layout, layout_values, ignore, timers)
     s_roi, s_flat, r_roi, r_flat = layout.sample_roi, layout.sample_flat, layout.ring_roi, layout.ring_flat
     t1 = clock()
     if processed is None:
