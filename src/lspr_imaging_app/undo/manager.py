@@ -77,18 +77,26 @@ class FunctionCommand:
     per-operation dataclass needed.
     """
 
-    __slots__ = ("label", "_undo_fn", "_redo_fn")
+    __slots__ = ("label", "_undo_fn", "_redo_fn", "merge_key")
 
-    def __init__(self, label: str, undo_fn: Callable[[], None], redo_fn: Callable[[], None]) -> None:
+    def __init__(self, label: str, undo_fn: Callable[[], None], redo_fn: Callable[[], None], *, merge_key: object = None) -> None:
+        """`merge_key` (2026-11-30): only for a command whose `undo_fn` puts back the **whole** state from before it and whose `redo_fn` sets the **whole** state after it (a
+        snapshot, not "add one more thing"). Inside a batch, consecutive commands with the same non-None key become one command that keeps the first `undo_fn` and the last
+        `redo_fn`, so undoing a drag of 50 mouse moves runs one `undo_fn`, not 50 (each of which redraws: 3 - 6 s for the plan's boundary drags, from the app log)."""
         self.label = label
         self._undo_fn = undo_fn
         self._redo_fn = redo_fn
+        self.merge_key = merge_key
 
     def undo(self) -> None:
         self._undo_fn()
 
     def redo(self) -> None:
         self._redo_fn()
+
+    def merged_with(self, later: "FunctionCommand") -> "FunctionCommand":
+        """One command for `self` followed by `later` (both snapshot commands of the same `merge_key`): undo = `self`'s, redo = `later`'s."""
+        return FunctionCommand(self.label, self._undo_fn, later._redo_fn, merge_key=self.merge_key)
 
 
 @dataclass
@@ -139,7 +147,13 @@ class UndoManager(QObject):
         stack (the old app's own behavior: redoing past a fresh edit would
         silently resurrect a change the user already abandoned)."""
         if self._active_batch is not None:
-            self._active_batch.commands.append(command)
+            commands = self._active_batch.commands
+            last = commands[-1] if commands else None
+            key = getattr(command, "merge_key", None)
+            if key is not None and isinstance(command, FunctionCommand) and isinstance(last, FunctionCommand) and last.merge_key is key:
+                commands[-1] = last.merged_with(command)  # a snapshot of the same thing again (a drag's next move): one entry, not one per move
+            else:
+                commands.append(command)
             return
         self._undo_stack.append(command)
         if len(self._undo_stack) > self._max_depth:

@@ -377,7 +377,9 @@ class ExperimentPlanModule(QObject):
         if old == new:
             return False
         self._set_state(new, reason)
-        undo_manager.push(FunctionCommand(label, undo_fn=lambda: self._set_state(old, reason), redo_fn=lambda: self._set_state(new, reason)))
+        # `merge_key=self`: the two closures are whole-state snapshots, so the many commits of one drag (one per mouse move) become one command: undoing a drag of 50 moves
+        # used to run 50 `_set_state` calls, each redrawing the table (3 - 6 s, app log 2026-11-30)
+        undo_manager.push(FunctionCommand(label, undo_fn=lambda: self._set_state(old, reason), redo_fn=lambda: self._set_state(new, reason), merge_key=self))
         return True
 
     def _step(self, index: int) -> EffectiveStep | None:

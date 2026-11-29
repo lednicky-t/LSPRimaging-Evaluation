@@ -24,3 +24,11 @@ Right-click a step > **Move step** (icon `step_move`, `arrows-move`) arms it; th
 - `ExperimentPlanModule.begin_move / move_steps / end_move`: each move is measured from the steps as they were at the press, so snapping does not drift.
 - `PlanBarItem.set_move_armed`, signals `move_started / move_dragged / move_finished`; `SensorgramPlot.plan_move_*`; `PlanBarActions.arm_move / _move_*`; gesture row `mouse.sensorgram.plan_move` in `shortcuts.py`.
 - Tests: `tests/unit/test_lspri_plan.py` (`MoveStepsTest`), `tests/integration/test_lspri_plan_bar_gestures.py`, `test_lspri_step_table.py` (table waits, catches up once), `test_lspri_roi_edit_hold.py` (wiring).
+
+## Undo of a drag was slow too (2026-11-30, from the first log after the hold)
+
+Log `logs/lspri-20261130-002400-43352.jsonl` (run with the hold): dragging is faster (`ExperimentPlanModule.move_edge` p50 82 ms, was 563), but **undo stalled the window for 3.0, 6.4 and 3.9 s**: `UndoManager.undo -> _BatchCommand.undo -> FunctionCommand.undo -> ExperimentPlanModule._set_state -> steps_changed -> table repaint`. A drag is one batch holding one command per mouse move, and each command restores a whole snapshot, so undo replayed all of them (28 - 109 moves) and each redrew the table.
+
+Fix: `FunctionCommand(merge_key=...)` (`undo/manager.py`): inside a batch, consecutive commands with the same non-None key merge into one (first `undo_fn`, last `redo_fn`). Only for snapshot commands; `ExperimentPlanModule._commit` opts in (`merge_key=self`); every other command (ROI, mask, ...) is unchanged. Tests: `UndoMergeTest` in `test_lspri_rewrite_edit_menu.py`, two drag-undo tests in `test_lspri_plan_module.py`. Expected: one undo = one `steps_changed` (a single table repaint, roughly 0.1 - 0.7 s per the log's `roi_table.rebuild`), not measured in the app yet.
+
+Still open, from the same log: `sensorgram.steps_refresh` 62 ms per mouse move (122 calls, 7.6 s) is now the biggest per-move cost of a drag; the table's own catch-up after a drag or undo is one pass of `roi_table.rebuild` (p50 118 ms).
