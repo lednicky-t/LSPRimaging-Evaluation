@@ -314,6 +314,14 @@ BINDINGS: tuple[Binding, ...] = (
         "mouse.sensorgram.anchor_menu", "Mouse: Sensorgram", "Anchor menu: add here, remove nearest, scope, clear all, stop editing",
         gesture="Right-click away from the squares", scope="Sensorgram plot, anchor-point edit on",
     ),
+    Binding(
+        "mouse.guides.decimals", "Mouse: Sensorgram", "Guides panel: one decimal more (up) or fewer (down) in the written y value", gesture="Wheel on the Decimals control",
+        scope="Guides panel (Sensorgram, LbL, S_bulk)",
+    ),
+    Binding(
+        "mouse.guides.value", "Mouse: Sensorgram", "Guides panel: move a guide by one unit of its last shown decimal (Ctrl: ten units); up = higher", gesture="Wheel or Ctrl+wheel on a Value field",
+        scope="Guides panel (Sensorgram, LbL, S_bulk)",
+    ),
 )
 
 _BY_ID: dict[str, Binding] = {binding.id: binding for binding in BINDINGS}

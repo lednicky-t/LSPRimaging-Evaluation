@@ -279,6 +279,7 @@ class SensorgramPlot(QWidget):
     break_edit_changed = pyqtSignal(bool)  # the plot left the break edit mode by itself (the anchor edit started): the toggle follows
     axis_labels_changed = pyqtSignal()  # an axis shows another quantity (cube number <-> time, position <-> shift, another metric): the Plot menu shows that quantity's options
     legend_corner_note_changed = pyqtSignal(str)  # the step table went on or off: the Legend menu's Corner row says whether it has an effect ("" = it has)
+    guide_label_moved = pyqtSignal(int, float)  # a guide's label was dragged along the line: (guide index, position 0..1 across the plot); the owner saves it
     guide_moved = pyqtSignal(int, float)  # a guide was dragged: (its index among the guides, its new y); the owner saves it and sets the guides back with `set_axes`
     guide_menu_requested = pyqtSignal(int, QPoint)  # a right-click on a guide: its index, the screen position for its menu
     guide_add_requested = pyqtSignal(float)  # the view menu's "Add guide here": the y under the pointer, rounded to a thousandth of the view
@@ -337,6 +338,7 @@ class SensorgramPlot(QWidget):
         self._item.getViewBox().anchor_right_click = self._on_anchor_right_click
         self._item.getViewBox().guide_right_click = self._on_guide_right_click
         self._guides.moved.connect(self.guide_moved)
+        self._guides.label_moved.connect(self.guide_label_moved)
         self._anchor_mode = False
         self._drag_defaults: tuple[float, int] | None = None  # the scene's click-vs-drag limits, restored when the anchor edit ends
         self._anchors_needed = 0  # anchor points the shape still needs, shown beside the edit mode's cross-hair
@@ -859,11 +861,11 @@ class SensorgramPlot(QWidget):
         previous = self._styler.axes()
         if previous.only_guides_differ(axes):  # a guide was added, edited or removed: nothing else moves, and the user's zoom stays
             self._styler.set_axes(axes)
-            self._guides.set_guides(axes.y.guides)
+            self._guides.set_guides(axes.y.guides, axes.y.guide_decimals)
             return
         rerange = previous.needs_rerange(axes)  # a tick step, the grid or the breaks' switches do not change which part of the data is in view: the user's zoom stays and nothing is ranged again
         self._styler.set_axes(axes)
-        self._guides.set_guides(axes.y.guides)
+        self._guides.set_guides(axes.y.guides, axes.y.guide_decimals)
         if rerange:
             self._view_kept = False
         ranged = self._autoscales
@@ -890,6 +892,10 @@ class SensorgramPlot(QWidget):
         y = float(self._item.getViewBox().mapSceneToView(pos).y())
         self.guide_add_requested.emit(rounded_for_span(y, self._guides.view_span()))
 
+    def guide_view_middle(self) -> float:
+        """The y in the middle of the view (the Guides panel's + puts a guide there)."""
+        return self._guides.view_middle()
+
     def step_guides(self, indices: Sequence[int]) -> list[Guide]:
         """A guide for each of the steps `indices` (the plan bar's `PlanBarStep.index`): at the mean of the plotted lines' means in the step, labelled with the step, writing its value. A step
         no line has a number for gives none. Empty while the step table has not been computed (no line is drawn)."""
@@ -903,7 +909,7 @@ class SensorgramPlot(QWidget):
                 continue
             means = [float(row.mean[index]) for row in table.lines if index < len(row.mean) and math.isfinite(float(row.mean[index]))]
             if means:
-                out.append(Guide(rounded_for_span(float(np.mean(means)), self._guides.view_span()), column.title, None, "dash", True))
+                out.append(Guide(rounded_for_span(float(np.mean(means)), self._guides.view_span()), column.title, None, "dash"))
         return out
 
     def request_guides_from_steps(self, indices: Sequence[int]) -> None:

@@ -127,8 +127,9 @@ class LblPlotWindow(QWidget):
         self._plot.showGrid(x=True, y=True, alpha=0.15)
         self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range (2026-11-27)
         self.axes = AxisControls(self, plot_axes, PLOT_LBL, lambda: self._labels, lambda: self._visible_range(), object_prefix="lbl_axes", zero_steps=self._zero_step_choices)
-        self.guides = GuideControls(self, self.axes.module, PLOT_LBL, lambda: self._labels, object_prefix="lbl_guides")
+        self.guides = GuideControls(self, self.axes.module, PLOT_LBL, lambda: self._labels, object_prefix="lbl_guides", view_middle=lambda: self._guide_lines.view_middle())
         self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn after every redraw: `PlotItem.clear()` takes them out
+        self._guide_lines.label_moved.connect(self.guides.move_label)
         self._guide_lines.moved.connect(self.guides.move_guide)  # dragged with the mouse: the table keeps it
         self._guide_gestures = GuideGestures(self._plot.getPlotItem(), self._guide_lines, self.guides, lambda text: self.status.setText(text))  # right-click: add a guide here, a guide's menu
         outer = QVBoxLayout(self)
@@ -201,7 +202,7 @@ class LblPlotWindow(QWidget):
         only_guides, redraw_needed = old.only_guides_differ(new), old.needs_redraw(new)
         self._styler.set_axes(new)
         if only_guides:  # a guide was added, edited or removed: the lines are put right without drawing the plot again
-            self._guide_lines.set_guides(new.y.guides)
+            self._guide_lines.set_guides(new.y.guides, new.y.guide_decimals)
             return
         if not redraw_needed:  # a new step value, the minor step, the grid: the styler applied it at once; only a range or a step set / cleared needs the items drawn again
             if old.x.zero != new.x.zero:
@@ -295,7 +296,7 @@ class LblPlotWindow(QWidget):
         self._apply_order(entries, view, groups)
         self._state = DrawnState(view, unc, entries, groups)
         self.status.setText(" ".join(notes))
-        self._guide_lines.set_guides(self.axes.axes().y.guides)
+        self._guide_lines.set_guides(self.axes.axes().y.guides, self.axes.axes().y.guide_decimals)
         self._styler.pin_ranges(autoscale_first=True)  # the Plot menu's display range replaces the autoscale
 
     def _apply_order(self, entries: list[LegendEntry], view: SensorgramViewSettings, groups: dict[int, list]) -> None:

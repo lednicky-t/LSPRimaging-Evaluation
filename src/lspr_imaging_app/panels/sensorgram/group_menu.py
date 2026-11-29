@@ -153,12 +153,20 @@ class GroupMenuButton(QToolButton):
             grid.addWidget(control, row, 1, Qt.AlignmentFlag.AlignLeft)  # reparents the control into the panel
         if footer is not None:
             grid.addWidget(footer, len(rows), 0, 1, 2, Qt.AlignmentFlag.AlignLeft)
+        self._panel = panel
         self._menu = QMenu(self)
-        action = QWidgetAction(self._menu)
-        action.setDefaultWidget(panel)
-        self._menu.addAction(action)
+        self._action = QWidgetAction(self._menu)
+        self._action.setDefaultWidget(panel)
+        self._menu.addAction(self._action)
+        self._layout_tick = 0
         self.setMenu(self._menu)
         self.refresh_theme()
+
+    def relayout(self) -> None:
+        """A row was shown or hidden (a panel whose number of rows changes, like the guides): size the panel to what is visible now; an open menu lays itself out again."""
+        self._panel.adjustSize()
+        self._layout_tick += 1
+        self._action.setData(self._layout_tick)
 
     def set_row_visible(self, control: QWidget, visible: bool) -> None:
         """Show or hide a control together with its caption (a row that means nothing now, e.g. the edge of a bar that fills the plot)."""

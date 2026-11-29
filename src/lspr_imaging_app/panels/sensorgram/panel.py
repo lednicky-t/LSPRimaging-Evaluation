@@ -373,7 +373,7 @@ class SensorgramPanel(QWidget):
         self._view_ribbon.add_group("Points & lines", self._view_controls.lines_menu)
         self._view_ribbon.add_group("Legend", self._view_controls.legend_menu)
         self._view_ribbon.add_group("Steps", *self._steps.plan_controls.widgets())  # the plan bar's menu
-        self._guide_controls = GuideControls(self, self._axis_controls.module, PLOT_SENSORGRAM, lambda: self._plot.axis_labels(), object_prefix="sensorgram_guides")
+        self._guide_controls = GuideControls(self, self._axis_controls.module, PLOT_SENSORGRAM, lambda: self._plot.axis_labels(), object_prefix="sensorgram_guides", view_middle=lambda: self._plot.guide_view_middle())
         self._view_ribbon.add_group("Plot", self._axis_controls.menu, self._guide_controls.menu)  # tick spacing, display range and grid of the axes (2026-11-27)
         self._view_ribbon.add_group("Evaluation", *self._steps.plan_controls.evaluation_widgets())  # the markers B1 / S1 / Sb on the bar: shown, where, in what colour (2026-11-13)
         self._view_ribbon.add_group("Stats", *self._steps.stats_controls.widgets())  # the step table's menu
@@ -424,9 +424,10 @@ class SensorgramPanel(QWidget):
         self._view_controls.settings_changed.connect(self._on_view_changed)
         self._plot.axis_labels_changed.connect(self._axis_controls.labels_changed)
         self._plot.axis_labels_changed.connect(self._guide_controls.labels_changed)  # another quantity on an axis: its own options
+        self._plot.guide_label_moved.connect(self._guide_controls.move_label)
         self._plot.guide_moved.connect(self._guide_controls.move_guide)  # the guides' gestures on the plot (2026-11-27): the table is the one place that changes them
         self._plot.guide_menu_requested.connect(self._guide_controls.show_menu)
-        self._plot.guide_add_requested.connect(lambda y: self._guide_controls.add_guide(Guide(y, "", None, "dash", True)))
+        self._plot.guide_add_requested.connect(lambda y: self._guide_controls.add_guide(Guide(y)))
         self._plot.guides_add_requested.connect(self._guide_controls.add_guides)
         self._axis_controls.axes_changed.connect(lambda: self._plot.set_axes(self._axis_controls.axes()))
         self._plot.set_axes(self._axis_controls.axes())

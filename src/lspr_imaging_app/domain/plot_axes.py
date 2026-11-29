@@ -13,7 +13,7 @@ import math
 from dataclasses import dataclass, replace
 
 from .axis_breaks import AxisBreak, normalized
-from .guide_lines import Guide
+from .guide_lines import DEFAULT_DECIMALS, Guide, clean_decimals
 from .guide_lines import normalized as normalized_guides
 
 MAX_TICKS = 400  # a tick step that would put more ticks than this across the visible range is ignored (an accidental 0.001 on a 700 nm axis must not hang the plot)
@@ -48,6 +48,7 @@ class AxisOptions:
     grid: bool = True  # the grid lines of this axis
     zero: float | None = None  # the axis value (data units) printed as 0: the labels count from it (time zero); only the Sensorgram's x axis uses it. None = the data's own numbers
     guides: tuple[Guide, ...] = ()  # reference lines at a value of this axis (`guide_lines.py`); the Sensorgram, LbL and S_bulk draw those of their y axis
+    guide_decimals: int = DEFAULT_DECIMALS  # decimals of the y value written on each guide (`guide_lines.py`); a display setting of the guides, saved with them
     join_lines: bool = True  # across a break a line continues (True, Origin's way) or ends and starts again (False); only the Sensorgram's x axis, only while it has breaks
     breaks: tuple[AxisBreak, ...] = ()  # stretches of this axis left out and drawn as a small gap (`axis_breaks.py`); only the Sensorgram's x axis draws them
 
@@ -60,7 +61,7 @@ class AxisOptions:
         low, high = _finite(self.low), _finite(self.high)
         if low is not None and high is not None and low >= high:
             low = high = None
-        return AxisOptions(major=major, minor=minor, low=low, high=high, grid=bool(self.grid), zero=_finite(self.zero), guides=normalized_guides(self.guides), join_lines=bool(self.join_lines), breaks=normalized(self.breaks))
+        return AxisOptions(major=major, minor=minor, low=low, high=high, grid=bool(self.grid), zero=_finite(self.zero), guides=normalized_guides(self.guides), guide_decimals=clean_decimals(self.guide_decimals), join_lines=bool(self.join_lines), breaks=normalized(self.breaks))
 
     def is_default(self) -> bool:
         return self == AxisOptions()
@@ -96,6 +97,8 @@ class AxisOptions:
             out["join"] = False
         if self.guides:
             out["guides"] = [g.to_payload() for g in self.guides]
+        if self.guide_decimals != DEFAULT_DECIMALS:
+            out["guide_decimals"] = self.guide_decimals
         if self.breaks:
             out["breaks"] = [b.to_payload() for b in self.breaks]
         return out
@@ -111,7 +114,7 @@ class AxisOptions:
         guides = tuple(g for g in (Guide.from_payload(item) for item in (raw_guides if isinstance(raw_guides, list) else ())) if g is not None)
         return AxisOptions(
             major=_positive(raw.get("major")), minor=_positive(raw.get("minor")), low=_finite(raw.get("low")), high=_finite(raw.get("high")), grid=raw.get("grid") is not False,
-            zero=_finite(raw.get("zero")), guides=guides, join_lines=raw.get("join") is not False, breaks=breaks,
+            zero=_finite(raw.get("zero")), guides=guides, guide_decimals=clean_decimals(raw.get("guide_decimals")), join_lines=raw.get("join") is not False, breaks=breaks,
         ).sanitized()
 
 
@@ -154,11 +157,11 @@ class PlotAxes:
         return any((getattr(a, side).major is None) != (getattr(b, side).major is None) for side in ("x", "y"))
 
     def only_guides_differ(self, other: PlotAxes) -> bool:
-        """True when `other` differs from these axes in nothing but the guides (the reference lines move; the view, the ticks and the grid stay as they are)."""
+        """True when `other` differs from these axes in nothing but the guides or their decimals (the reference lines move; the view, the ticks and the grid stay as they are)."""
 
         def bare(axes: PlotAxes) -> PlotAxes:
             clean = axes.sanitized()
-            return replace(clean, x=replace(clean.x, guides=()), y=replace(clean.y, guides=()))
+            return replace(clean, x=replace(clean.x, guides=(), guide_decimals=DEFAULT_DECIMALS), y=replace(clean.y, guides=(), guide_decimals=DEFAULT_DECIMALS))
 
         return bare(self) == bare(other)
 

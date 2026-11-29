@@ -40,9 +40,9 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QLabel, QLineEdit, QSpinBox, Q
 from ...domain.plot_axes import DEFAULT_GRID_ALPHA, GRID_ALPHA_RANGE, MAX_TICKS, AxisOptions, PlotAxes
 from ...selection.plot_axes_module import PlotAxesModule
 from ..spectra.view_menu import IconToggle
-from .axis_break_icons import edit_breaks_icon
+from .axis_break_icons import axes_menu_icon, edit_breaks_icon
 from .group_menu import GroupMenuButton, segment_stylesheet, segmented_buttons, widgets_row
-from .plot_look import RESET_TIP, reset_button, tabler
+from .plot_look import RESET_TIP, reset_button
 
 AXES_TIP = (
     "Plot: how far apart the major and minor ticks of each axis stand, which part of the data is shown instead of the autoscale, and the grid. Saved with the session, separately for "
@@ -207,7 +207,7 @@ class AxisControls(QObject):
         if not self._has_zero:
             for widget in (self.zero, self.zero_step):
                 widget.hide()
-        self.menu = GroupMenuButton(tabler("chart-line"), AXES_TIP, rows, parent, footer=self._reset)
+        self.menu = GroupMenuButton(axes_menu_icon, AXES_TIP, rows, parent, footer=self._reset)
         for side, block in self._sides.items():
             for box in block.fields():
                 box.editingFinished.connect(self._commit)
@@ -309,7 +309,7 @@ class AxisControls(QObject):
                 if zero != zero or abs(zero) == float("inf"):
                     return f"{name}: the zero must be a finite number."
         join = stored.join_lines if not (side == "x" and self._has_breaks) else self.join_buttons["continue"].isChecked()
-        return AxisOptions(major=major, minor=minor, low=low, high=high, grid=block.grid.isChecked(), zero=zero, guides=stored.guides, join_lines=join, breaks=stored.breaks)
+        return AxisOptions(major=major, minor=minor, low=low, high=high, grid=block.grid.isChecked(), zero=zero, guides=stored.guides, guide_decimals=stored.guide_decimals, join_lines=join, breaks=stored.breaks)
 
     def _commit(self, *_args: object) -> None:
         if self._syncing:
@@ -360,8 +360,8 @@ class AxisControls(QObject):
     def reset(self) -> None:
         """Back to automatic for the two quantities shown now, and the default grid strength. The guides stay (they have their own "Clear all" in the Guides panel)."""
         self.note.setText("")
-        guides = self._module.axes(self._plot_id, *self._labels()).y.guides
-        self._module.set_axes(self._plot_id, *self._labels(), PlotAxes(y=AxisOptions(guides=guides)))
+        kept = self._module.axes(self._plot_id, *self._labels()).y
+        self._module.set_axes(self._plot_id, *self._labels(), PlotAxes(y=AxisOptions(guides=kept.guides, guide_decimals=kept.guide_decimals)))
         self.refresh()
 
     def refresh_theme(self) -> None:
