@@ -270,6 +270,9 @@ class SensorgramPlot(QWidget):
     plan_edge_drag_started = pyqtSignal(int, str)  # the plan bar's gestures, passed on: (step index, "start" | "end")
     plan_edge_dragged = pyqtSignal(int, str, float, bool)  # ... with the data x under the pointer, and whether Shift is held
     plan_edge_drag_finished = pyqtSignal()
+    plan_move_started = pyqtSignal(float)  # Move mode, passed on: the data x of the press
+    plan_move_dragged = pyqtSignal(float)  # ... the data x under the pointer
+    plan_move_finished = pyqtSignal()
     plan_text_edit_requested = pyqtSignal(int)
     plan_menu_requested = pyqtSignal(int, QPoint)
     plan_text_committed = pyqtSignal(int, str)  # (step index, new text) from the in-place editor
@@ -348,6 +351,9 @@ class SensorgramPlot(QWidget):
         self._plan_bar.edge_drag_started.connect(self.plan_edge_drag_started)
         self._plan_bar.edge_dragged.connect(self.plan_edge_dragged)
         self._plan_bar.edge_drag_finished.connect(self.plan_edge_drag_finished)
+        self._plan_bar.move_started.connect(self.plan_move_started)
+        self._plan_bar.move_dragged.connect(self.plan_move_dragged)
+        self._plan_bar.move_finished.connect(self.plan_move_finished)
         self._plan_bar.text_edit_requested.connect(self.plan_text_edit_requested)
         self._plan_bar.menu_requested.connect(self.plan_menu_requested)
         self._text_editor = StepTextEditor(self._widget.viewport())  # floats over the plot, like the baseline range box

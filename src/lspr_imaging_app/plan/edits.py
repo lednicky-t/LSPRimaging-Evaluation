@@ -22,7 +22,7 @@ Rules (design: ``docs/experimental_plan_bar_design_2026-10-26.md``, structure ed
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -264,6 +264,46 @@ def move_edge(
         result = _updated(state, step, start=new)
         if partner is not None:
             result = _updated(result, steps[partner], end=new)
+    return result
+
+
+def move_steps(
+    steps: Sequence[EffectiveStep],
+    state: PlanEditsState,
+    indices: Iterable[int],
+    delta_ms: float,
+    grid_unix_ms: np.ndarray,
+) -> PlanEditsState:
+    """Slide the steps `indices` along time by about `delta_ms`, all by the same amount, each keeping its length. Returns `state` itself when nothing can move.
+
+    The amount is chosen so that the start of the first (earliest) of the steps lands on a grid point (a cube start of the plot, as an edge drag does), the nearest one to where
+    the pointer asked. The others move by that same amount: steps that were joined stay joined, and a step's end is never snapped on its own (a measured end is rarely on a cube
+    start, and snapping it would change the length). The block stops where a step would touch a step that is not moving, or leave the plotted time."""
+    moved = sorted({int(i) for i in indices if 0 <= int(i) < len(steps)})
+    grid = np.asarray(grid_unix_ms, dtype=np.float64)
+    grid = grid[np.isfinite(grid)]
+    if not moved or grid.size == 0:
+        return state
+    moving = set(moved)
+    low, high = -np.inf, np.inf  # the shifts (ms) that keep every moved step clear of the others and inside the plotted time
+    for i in moved:
+        step = steps[i]
+        low = max(low, float(grid.min()) - step.start_unix_ms)
+        high = min(high, float(grid.max()) - step.end_unix_ms)
+        if i > 0 and (i - 1) not in moving:
+            low = max(low, steps[i - 1].end_unix_ms - step.start_unix_ms)
+        if i + 1 < len(steps) and (i + 1) not in moving:
+            high = min(high, steps[i + 1].start_unix_ms - step.end_unix_ms)
+    shifts = grid - steps[moved[0]].start_unix_ms
+    shifts = shifts[(shifts >= low) & (shifts <= high)]
+    if shifts.size == 0:
+        return state
+    shift = int(round(float(shifts[int(np.argmin(np.abs(shifts - float(delta_ms))))])))
+    if shift == 0:
+        return state
+    result = state
+    for i in moved:
+        result = _updated(result, steps[i], start=steps[i].start_unix_ms + shift, end=steps[i].end_unix_ms + shift)
     return result
 
 

@@ -2,21 +2,25 @@
 
 * `start_gui_stall_watchdog`: the GUI-thread stall recorder (`applog/gui_stall.py`).
 * `wire_file_stats_after_startup`: the dataset's size label (remembered between launches, counted after the start-up).
+* `hide_windows_when_quitting`: no window is on screen while the process tears itself down (a ghost frame was left on screen, 2026-11-29).
 
 Imports only PyQt6, `applog` and `storage`; the saved-UI-state store and the modules are passed in.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Protocol
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
-from .applog import LogSystem
+from .applog import LogSystem, log_event
 from .applog.gui_stall import BEAT_MS
 from .storage.ui_state_keys import FILE_STATS, read_file_stats, with_file_stats
+
+logger = logging.getLogger(__name__)
 
 FILE_STATS_FALLBACK_MS = 60_000  # the dataset's file count waits this long for the start-up to end
 
@@ -47,6 +51,32 @@ def start_gui_stall_watchdog(app: QApplication, system: LogSystem) -> None:
     beat_timer.start()
     watchdog.start()
     app.aboutToQuit.connect(watchdog.stop)
+
+
+def hide_windows_when_quitting(app: QApplication) -> None:
+    """Hide every visible window at the end of the quit, while the process is still healthy (2026-11-30).
+
+    Why: on Windows a window that is still on screen when its process ends abnormally (or in the 0.15 - 0.6 s of Python teardown after the event loop, where the app log's
+    `app.exit` comes from) can be left behind by the desktop compositor as an empty frame that clicks pass through and that only goes when the user locks the screen. This
+    happened to the floating LbL plot window on 2026-11-29. The floating plot windows (LbL, S_bulk) are top-level windows that Qt does not hide when the main window goes, so
+    nothing hid them. A hidden window has nothing on screen to leave behind.
+
+    Connect it **last** (right before `quit_clock.connect_end`): the slots before it save the window geometry and dock layout, which should see the windows as they were. It
+    uses `hide()`, not `close()`: closing would run each window's `closeEvent` (the plots would report "closed" and the remembered state of their toggles could change).
+    A failure is logged as a WARNING and never stops the quit: an exception escaping a Qt slot aborts the process in PyQt6."""
+
+    def hide_all() -> None:
+        try:
+            hidden = 0
+            for widget in app.topLevelWidgets():
+                if widget.isVisible():
+                    widget.hide()
+                    hidden += 1
+            log_event(logger, "app.windows_hidden", logging.INFO, count=hidden)
+        except Exception:  # noqa: BLE001 - see above: the quit must go on
+            logger.warning("Could not hide the windows at quit", exc_info=True)
+
+    app.aboutToQuit.connect(hide_all)
 
 
 def wire_file_stats_after_startup(dataset: _Dataset, startup: _Startup, ui_state: _Store) -> None:

@@ -80,6 +80,7 @@ class ExperimentPlanModule(QObject):
         super().__init__(parent)
         self._dataset = dataset
         self._state = PlanEditsState()
+        self._move_origin: tuple[tuple, PlanEditsState] | None = None  # (steps, edits) when a drag that slides whole steps began (`begin_move`)
         self._cache: tuple[ImagingPlan | None, PlanEditsState, AppliedPlan] | None = None
         self._ri_table: ri.RiTable | None = None
         self._ri_file_changed = False
@@ -395,6 +396,22 @@ class ExperimentPlanModule(QObject):
         min_length = max(edits.MIN_LENGTH_MS, int(np.median(spacing))) if spacing.size else edits.MIN_LENGTH_MS  # a step keeps at least one cube
         new = edits.move_edge(self.steps(), self._state, index, edge, target_unix_ms, grid, together=together, min_length_ms=min_length)
         return self._commit("Move step boundary", REASON_BOUNDARY, new)
+
+    def begin_move(self) -> None:
+        """A drag that slides whole steps starts: remember the steps as they are, so every `move_steps` of the drag is measured from where it began (the pointer's distance from the
+        press, not from the last move: snapping to a cube would otherwise drift). `end_move` ends it."""
+        self._move_origin = (self.steps(), self._state)
+
+    def end_move(self) -> None:
+        self._move_origin = None
+
+    @instrumented("ExperimentPlanModule.move_steps")
+    def move_steps(self, indices: list[int] | tuple[int, ...], delta_ms: float, grid_unix_ms: np.ndarray) -> bool:
+        """Slide the steps `indices` along time by about `delta_ms` (all by the same amount, lengths kept, the earliest one's start snapped to a cube start of `grid_unix_ms`; see
+        `edits.move_steps`). Inside `begin_move` / `end_move` the amount is measured from the steps as they were at `begin_move`. Call it inside an ``undo_manager`` batch for a drag.
+        True when something moved."""
+        steps, state = self._move_origin if self._move_origin is not None else (self.steps(), self._state)
+        return self._commit("Move steps", REASON_BOUNDARY, edits.move_steps(steps, state, indices, delta_ms, grid_unix_ms))
 
     @instrumented("ExperimentPlanModule.set_label")
     def set_label(self, index: int, text: str) -> bool:

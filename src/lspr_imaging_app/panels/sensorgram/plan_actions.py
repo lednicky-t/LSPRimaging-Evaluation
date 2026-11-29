@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import numpy as np
-from PyQt6.QtCore import QObject, QPoint, Qt
+from PyQt6.QtCore import QObject, QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QGuiApplication
 from PyQt6.QtWidgets import QColorDialog, QMenu, QToolTip
 
@@ -61,6 +61,8 @@ class PlanAxisContext:
 
 
 class PlanBarActions(QObject):
+    drag_running = pyqtSignal(bool)  # a boundary or a whole step is being dragged (True) / the drag ended (False): the ROI table waits for the end instead of rebuilding on every move
+
     def __init__(
         self, plan: ExperimentPlanModule, plot: SensorgramPlot, context: Callable[[], PlanAxisContext | None], parent: QObject | None = None,
         *, cursor: Callable[[], float | None] | None = None,
@@ -72,6 +74,8 @@ class PlanBarActions(QObject):
         self._context = context
         self._cursor = cursor
         self._drag_context: PlanAxisContext | None = None
+        self._move_x0 = 0.0  # Move mode: the data x of the press
+        self._move_indices: tuple[int, ...] = ()  # ... and the steps that were selected then
         self._batch_open = False
         self._structure_tools = True  # remove / add / unify steps and the baseline / signal roles in the menu: on until the owner ties them to the Experimental plan tab
         # (2026-11-09) set by the Sensorgram panel: adds the Range baseline's anchor-step items at the top of a step's right-click menu and returns True
@@ -81,6 +85,9 @@ class PlanBarActions(QObject):
         plot.plan_edge_drag_started.connect(self._drag_started)
         plot.plan_edge_dragged.connect(self._dragged)
         plot.plan_edge_drag_finished.connect(self._drag_finished)
+        plot.plan_move_started.connect(self._move_started)
+        plot.plan_move_dragged.connect(self._move_dragged)
+        plot.plan_move_finished.connect(self._move_finished)
         plot.plan_text_edit_requested.connect(self._edit_text)
         plot.plan_text_committed.connect(self._text_committed)
         plot.plan_menu_requested.connect(self._show_menu)
@@ -95,6 +102,7 @@ class PlanBarActions(QObject):
             self._batch_open = True
         except RuntimeError:  # another gesture holds the undo stack: the boundary still moves, as separate undo steps
             logger.warning("A plan boundary is dragged while another undo batch is open; its moves are not merged")
+        self.drag_running.emit(True)
 
     def _dragged(self, index: int, edge: str, x: float, together: bool = False) -> None:
         context = self._drag_context
@@ -110,6 +118,51 @@ class PlanBarActions(QObject):
         self._end_batch()
         self._drag_context = None
         QToolTip.hideText()
+        self.drag_running.emit(False)
+
+    # -- moving whole steps (Move mode, 2026-11-29) ---------------------------------------------------------------------------
+
+    def arm_move(self) -> None:
+        """The menu's "Move": the next drag on a selected step slides the selected steps (`PlanBarItem.set_move_armed`). Says so at the pointer, as no cursor has changed yet."""
+        bar = self._plot.plan_bar()
+        bar.set_move_armed(True)
+        if bar.is_move_armed():
+            self._say("Move: drag the selected step(s) sideways. Select another step to cancel.")
+
+    def disarm_move(self) -> None:
+        self._plot.plan_bar().set_move_armed(False)
+
+    def _move_started(self, x: float) -> None:
+        self._end_batch()
+        self._drag_context = self._context()  # the axis does not change during a drag
+        self._move_x0 = float(x)
+        self._move_indices = self._plot.plan_bar().selected_indices()
+        self._plan.begin_move()  # every move of this drag is measured from where the steps were now
+        try:
+            undo_manager.begin_batch("Move steps")
+            self._batch_open = True
+        except RuntimeError:  # another gesture holds the undo stack: the steps still move, as separate undo steps
+            logger.warning("A plan step is moved while another undo batch is open; its moves are not merged")
+        self.drag_running.emit(True)
+
+    def _move_dragged(self, x: float) -> None:
+        context = self._drag_context
+        if context is None or not self._move_indices:
+            return
+        delta_ms = context.axis.unix_ms_at(x) - context.axis.unix_ms_at(self._move_x0)
+        self._plan.move_steps(self._move_indices, delta_ms, context.grid_unix_ms)
+        steps = self._plan.steps()
+        first = self._move_indices[0]
+        if 0 <= first < len(steps):
+            QToolTip.showText(QCursor.pos(), f"start {boundary_readout(context.axis.x_at(steps[first].start_unix_ms), context.time_mode)}", self._plot)
+
+    def _move_finished(self) -> None:
+        self._plan.end_move()
+        self._end_batch()
+        self._drag_context = None
+        self._move_indices = ()
+        QToolTip.hideText()
+        self.drag_running.emit(False)
 
     def _end_batch(self) -> None:
         if self._batch_open:
@@ -179,6 +232,14 @@ class PlanBarActions(QObject):
             pick = give_icon(menu.addAction(f"Select same label ({len(same)})"), "select_steps")
             pick.setToolTip("Select every step whose label is the same as this step's (spaces at the ends ignored, capitals count). Hold Ctrl to add them to the current selection.")
             pick.triggered.connect(lambda _checked=False: self._select_same_label(same, index))
+        if self._context() is not None:  # 2026-11-29: the grid the step lands on comes from the plotted cubes, as for a dragged edge
+            if self._plot.plan_bar().is_move_armed():
+                cancel = give_icon(menu.addAction("Cancel move"), "step_move")
+                cancel.triggered.connect(lambda _checked=False: self.disarm_move())
+            else:
+                move = give_icon(menu.addAction("Move steps" if many else "Move step"), "step_move")
+                move.setToolTip("Then drag the step sideways to slide it along time (its length stays; the start snaps to a cube). Several selected steps move together. One undo step.")
+                move.triggered.connect(lambda _checked=False: self.arm_move())
         menu.addSeparator()
         if any(steps[i].edited for i in targets):
             reset = give_icon(menu.addAction("Reset steps to measured" if many else "Reset step to measured"), "reset")

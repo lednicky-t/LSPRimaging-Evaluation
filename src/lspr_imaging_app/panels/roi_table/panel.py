@@ -486,6 +486,7 @@ class RoiTablePanel(QWidget):
         """Rebuild the table from the toolbox now (normally done ~100 ms after
         the last change, so a burst of edits rebuilds once)."""
         self._redraw_timer.stop()
+        self._step_controls.apply_pending_columns()  # steps that changed while the table waited (before the rows, which then reuse the decimals it worked out)
         self._rebuild(
             lambda: self._model.set_content(
                 self._toolbox.rois_at(self._selection.current_cube()),

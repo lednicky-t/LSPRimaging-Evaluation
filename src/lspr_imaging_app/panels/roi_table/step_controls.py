@@ -102,6 +102,7 @@ class StepColumnControls(QObject):
         self._tree = tree
         self._host = host
         self._on = False  # the step columns are shown
+        self._columns_pending = False  # the steps changed while the table waited (hidden, or a drag): `apply_pending_columns` sets them at the catch-up
         self._manual: int | None = None  # the width the user gave the step columns by dragging; None = each fits its content
         self._resizing = False  # the controls themselves are setting widths: that is not the user dragging an edge
         self._fit_action: QAction | None = None  # "Fit step columns to content" in the header's menu (`add_menu_entries`)
@@ -313,9 +314,23 @@ class StepColumnControls(QObject):
         self.refresh_theme()  # the S_bulk button shows whether its column is there
         if not self._on or self._steps is None:
             return
+        if self._host.deferred():
+            # hidden, or a plan boundary / a ROI is being dragged (2026-11-29): a rebuild per mouse move cost 0.15 - 0.75 s each (the decimals of ~42 000 cells, `roi_table.rebuild`
+            # model_decimals_ms). The table catches up once, from `refresh_now` (`apply_pending_columns`).
+            self._columns_pending = True
+            return
+        self._apply_columns()
+
+    def _apply_columns(self) -> None:
+        self._columns_pending = False
         self._host.rebuild(self._set_columns, reveal=False)
         self._apply_widths()  # (a column that came, went or was retitled: the manual width for all, or each its own fit)
         self.update_state()
+
+    def apply_pending_columns(self) -> None:
+        """The panel catches up (a drag ended, or the dock is shown again): the step columns changed meanwhile are set now, once."""
+        if self._columns_pending and self._on and self._steps is not None:
+            self._apply_columns()
 
     def _set_columns(self) -> None:
         self._model.set_step_columns(self._steps.columns(), self._steps)

@@ -15,6 +15,9 @@ the axes). It is drawn **behind** the traces and behind the baseline selector (z
 - left-drag on an edge of a **selected** step (5 px either side): ``edge_drag_started`` / ``edge_dragged`` (the data x under the pointer, and whether the boundary is moved with its
   neighbour: Shift is held, or both steps that meet there are selected) / ``edge_drag_finished``. Only selected steps' edges can be grabbed, so two steps that meet at one boundary
   never compete for it. A left-drag anywhere else is not accepted, so the plot behaves as before.
+- **Move mode** (2026-11-29; the step menu's "Move", `set_move_armed`): the next left-drag that starts on a selected step slides every selected step along time, lengths kept
+  (``move_started`` / ``move_dragged`` / ``move_finished``; the data x of the press, then of the pointer). The pointer over a selected step is the four-way arrow. The mode ends
+  after that one drag, or when the selection changes. Armed, edges are not resized: the whole step is the handle.
 - left double-click on a step (its bar, or its label in the Data mode): ``text_edit_requested``.
 - right-click on a step: selects it (Ctrl: adds it to the selection) and asks for ``menu_requested(index, screen position)``. pyqtgraph's ViewBox takes a right-click before any item, so the plot lets it ask ``claims_scene_pos`` first.
 - hover: the step's tooltip, and a resize cursor over a boundary (``hover_at``, driven by the plot's mouse-move).
@@ -88,6 +91,9 @@ class PlanBarItem(DeviceSpaceItem):
     edge_drag_started = pyqtSignal(int, str)  # (step index, "start" | "end")
     edge_dragged = pyqtSignal(int, str, float, bool)  # ... the data x under the pointer, and whether to move the shared boundary with the neighbour (Shift, or both selected)
     edge_drag_finished = pyqtSignal()
+    move_started = pyqtSignal(float)  # Move mode: a drag on a selected step began; the data x of the press
+    move_dragged = pyqtSignal(float)  # ... the data x under the pointer now
+    move_finished = pyqtSignal()
     text_edit_requested = pyqtSignal(int)  # step index
     menu_requested = pyqtSignal(int, QPoint)  # step index, where on the screen
     selection_changed = pyqtSignal(object)  # the selected steps' indices, a sorted tuple (empty: none)
@@ -107,6 +113,8 @@ class PlanBarItem(DeviceSpaceItem):
         self._anchor: int | None = None  # the step a Shift-click measures its range from
         self._dragging: tuple[int, str] | None = None  # (step index, edge) while a boundary is held
         self._locked = False  # no pointer gestures (the Sensorgram's anchor-point edit mode): `set_locked`
+        self._move_armed = False  # Move mode (the step menu's "Move"): the next drag on a selected step slides the selected steps; `set_move_armed`
+        self._moving = False  # a Move drag is running
         self._drag_together = False  # the boundary being held is shared by two selected steps: both move
         self._baseline_anchors: frozenset[int] = frozenset()  # steps marked as Range baseline anchors: a small anchor in their lower left corner
         self._anchor_icons: dict[tuple[str, int], QIcon] = {}  # (colour, size in px) -> the anchor mark, made once (a handful: one per step colour)
@@ -207,6 +215,7 @@ class PlanBarItem(DeviceSpaceItem):
         if indices == self._selected:
             return
         self._selected = indices
+        self.set_move_armed(False)  # the steps the move was meant for are not the selection any more
         self.update()
         self.selection_changed.emit(indices)
 
@@ -318,6 +327,20 @@ class PlanBarItem(DeviceSpaceItem):
     def is_locked(self) -> bool:
         return self._locked
 
+    def set_move_armed(self, armed: bool) -> None:
+        """Move mode on or off (2026-11-29): armed, the next left-drag on a selected step slides every selected step along time (`move_started` / `move_dragged` / `move_finished`)
+        instead of resizing; the mode ends after that one drag, when the selection changes, or when the menu's "Cancel move" is chosen. Only a selected step can be armed."""
+        armed = bool(armed) and bool(self._selected) and not self._moving
+        if armed == self._move_armed:
+            return
+        self._move_armed = armed
+        if not armed:
+            self.unsetCursor()
+        self.update()
+
+    def is_move_armed(self) -> bool:
+        return self._move_armed
+
     def claims_scene_pos(self, scene_pos: QPointF) -> bool:
         """Whether a click at this scene position is on a step (the plot asks before the ViewBox raises its own menu)."""
         return not self.is_locked() and self.is_shown() and self.step_at_local(self.mapFromScene(scene_pos)) is not None
@@ -341,8 +364,12 @@ class PlanBarItem(DeviceSpaceItem):
                 "Drag its edges to resize it. Shift moves a shared boundary with the neighbouring step (so does selecting both). Ctrl+click adds a step, Shift+click a range."
                 if step.index in self._selected else "Click to select it (Ctrl+click adds, Shift+click adds a range), then drag its edges."
             )
+            if self._move_armed and step.index in self._selected:
+                hint = "Move: drag sideways to slide the selected step(s); the length is kept. Select another step to cancel."
             self.setToolTip(f"{step.tooltip}\n{hint}")
-        if self.edge_at_local(local) is not None:
+        if self._move_armed and step is not None and step.index in self._selected:
+            self.setCursor(Qt.CursorShape.SizeAllCursor)  # the whole step moves (its edges too), so the four-way arrow, not the edge's left-right one
+        elif self.edge_at_local(local) is not None and not self._move_armed:
             self.setCursor(Qt.CursorShape.SizeHorCursor)
         else:
             self.unsetCursor()
@@ -351,8 +378,11 @@ class PlanBarItem(DeviceSpaceItem):
 
     def mouseDragEvent(self, ev) -> None:
         """Left-drag on a boundary moves it. Anything else is declined, so the plot's own drags (the baseline selector, the cube handle) are untouched."""
-        if ev.button() != Qt.MouseButton.LeftButton or not self.is_shown() or (self.is_locked() and self._dragging is None):
+        if ev.button() != Qt.MouseButton.LeftButton or not self.is_shown() or (self.is_locked() and self._dragging is None and not self._moving):
             ev.ignore()
+            return
+        if self._move_armed or self._moving:
+            self._move_drag_event(ev)
             return
         if ev.isStart():
             hit = self.edge_at_local(ev.buttonDownPos())
@@ -371,6 +401,25 @@ class PlanBarItem(DeviceSpaceItem):
             self._dragging = None
             self._drag_together = False
             self.edge_drag_finished.emit()
+
+    def _move_drag_event(self, ev) -> None:
+        """Move mode: a drag that starts on a selected step slides the selected steps; one that starts anywhere else is declined (the plot pans or moves the cube as before)."""
+        if ev.isStart():
+            step = self.step_at_local(ev.buttonDownPos())
+            if step is None or step.index not in self._selected:
+                ev.ignore()
+                return
+            self._moving = True
+            self.move_started.emit(self._data_x(float(ev.buttonDownPos().x())))
+        if not self._moving:
+            ev.ignore()
+            return
+        ev.accept()
+        self.move_dragged.emit(self._data_x(float(ev.pos().x())))
+        if ev.isFinish():
+            self._moving = False
+            self.set_move_armed(False)  # one move per arming
+            self.move_finished.emit()
 
     def mouseClickEvent(self, ev) -> None:
         step = self.step_at_local(ev.pos()) if self.is_shown() and not self.is_locked() else None

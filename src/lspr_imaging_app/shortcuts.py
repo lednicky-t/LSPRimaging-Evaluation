@@ -315,6 +315,10 @@ BINDINGS: tuple[Binding, ...] = (
         gesture="Right-click away from the squares", scope="Sensorgram plot, anchor-point edit on",
     ),
     Binding(
+        "mouse.sensorgram.plan_move", "Mouse: Sensorgram", "Plan bar: slide the selected step(s) along time (after Move in a step's right-click menu); the length stays",
+        gesture="Drag the step", scope="Sensorgram plan bar, Move armed",
+    ),
+    Binding(
         "mouse.guides.decimals", "Mouse: Sensorgram", "Guides panel: one decimal more (up) or fewer (down) in the written y value", gesture="Wheel on the Decimals control",
         scope="Guides panel (Sensorgram, LbL, S_bulk)",
     ),

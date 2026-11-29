@@ -49,7 +49,7 @@ from .analysis.scan_store import FILE_NAME as SCAN_FILE_NAME
 from .analysis.scan_pool import MODE_NORMAL, MODES
 from .analysis.scan_task import TASK_ID as ANALYSIS_SCAN_TASK_ID, ScanTask
 from .applog import LogSystem, RingBufferHandler, configure_logging, log_event
-from .launch_wiring import start_gui_stall_watchdog, wire_file_stats_after_startup
+from .launch_wiring import hide_windows_when_quitting, start_gui_stall_watchdog, wire_file_stats_after_startup
 from .panels.image_first import ImageFirst
 from .quit_timing import QuitClock
 from .applog import current as current_log_system
@@ -2225,6 +2225,8 @@ def build_main_window(
         m.scan_results, m.roi_toolbox, m.dataset, m.selection, m.analysis_settings, m.cube_display, image_busy=image_panel.render_pending,
         live=m.analysis_live, mask=m.mask, experiment_plan=m.experiment_plan, trace_store=m.trace_store, axis=m.sensorgram_axis, line_order=m.line_order, plot_axes=m.plot_axes,
     )
+    if sensorgram_panel.bulk_overlays().actions is not None:  # the table waits while a plan boundary or step is dragged: it reformatted ~42 000 cells per mouse move (2026-11-29)
+        sensorgram_panel.bulk_overlays().actions.drag_running.connect(roi_table_panel.set_edit_running)
     sensorgram_panel.restore_ui_state(ui_state)
     # During Play the Sensorgram cursor marks the frame on screen and moves first, so image and cursor reach the screen in one repaint.
     image_panel.playback_changed.connect(sensorgram_panel.follow_play)
@@ -2546,6 +2548,7 @@ def main(app: QApplication | None = None, splash: LaunchSplash | None = None) ->
     window.show()
     if splash is not None:
         splash.finish(window)
+    hide_windows_when_quitting(app)  # after the slots that save the window state; before the teardown (a ghost window frame was left on screen, 2026-11-29)
     quit_clock.connect_end(app)  # last slot: runs after the others connected so far
     start_gui_stall_watchdog(app, system)  # one `gui.stall` record per GUI-thread block over 300 ms (applog/gui_stall.py)
     exit_code = app.exec()

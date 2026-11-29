@@ -253,6 +253,7 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "step_add": "plus",
     "step_remove": _plan_step("remove_step_icon", "red"),
     "step_restore": _plan_step("restore_steps_icon", "blue"),
+    "step_move": "arrows-move",  # slide the selected step(s) along time (Move mode)
     "step_merge": _plan_step("merge_steps_icon", "none"),
     "step_split": _plan_step("split_step_icon", "gold"),
     "use_as": "label-important",
