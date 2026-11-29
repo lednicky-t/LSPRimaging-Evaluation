@@ -336,6 +336,17 @@ def click_selection(
     return (clicked,), clicked
 
 
+def same_label_indices(labels: Sequence[str], index: int) -> tuple[int, ...]:
+    """The indices of every step whose label equals the label of step `index` (itself included), in order. Labels are compared exactly after trimming spaces at both
+    ends (no case folding: "Buffer" and "buffer" are two names). A step with no label, or an index that is not there, matches nothing: an empty note is not "the same"."""
+    if not 0 <= index < len(labels):
+        return ()
+    wanted = labels[index].strip()
+    if not wanted:
+        return ()
+    return tuple(i for i, label in enumerate(labels) if label.strip() == wanted)
+
+
 def grab_edge(steps: Sequence[PlanBarStep], selected: Collection[int], x: float, tolerance: float) -> tuple[int, str, bool] | None:
     """Which edge of a *selected* step the pointer at data x takes: (step index, "start" | "end", together), or None. The nearest edge within `tolerance` (data units) wins; at a
     tie the earlier step's end. Only selected steps are looked at, so two steps that meet at one place never compete: the selection says whose edge it is.

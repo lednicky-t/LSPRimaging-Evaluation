@@ -226,6 +226,7 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "ungroup": "ungroup-rois",
     "add_to": "square-rounded-plus",  # "Add to group" (also "Add selection to the mask")
     "select_rois": "select-all-area",  # "Select whole group", "Select ROIs in selection"
+    "select_steps": "select-all-area",  # Sensorgram plan bar: "Select same label"
     "deselect": "square-off",
     "invert": "contrast-2",
     "lock": "lock",

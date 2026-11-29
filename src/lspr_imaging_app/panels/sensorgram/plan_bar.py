@@ -16,7 +16,7 @@ the axes). It is drawn **behind** the traces and behind the baseline selector (z
   neighbour: Shift is held, or both steps that meet there are selected) / ``edge_drag_finished``. Only selected steps' edges can be grabbed, so two steps that meet at one boundary
   never compete for it. A left-drag anywhere else is not accepted, so the plot behaves as before.
 - left double-click on a step (its bar, or its label in the Data mode): ``text_edit_requested``.
-- right-click on a step: selects it and asks for ``menu_requested(index, screen position)``. pyqtgraph's ViewBox takes a right-click before any item, so the plot lets it ask ``claims_scene_pos`` first.
+- right-click on a step: selects it (Ctrl: adds it to the selection) and asks for ``menu_requested(index, screen position)``. pyqtgraph's ViewBox takes a right-click before any item, so the plot lets it ask ``claims_scene_pos`` first.
 - hover: the step's tooltip, and a resize cursor over a boundary (``hover_at``, driven by the plot's mouse-move).
 
 The hit area (`shape`) is the strip of the bar, widened by the boundary tolerance, plus the labels of the Data mode: elsewhere in the plot nothing changes.
@@ -391,7 +391,10 @@ class PlanBarItem(DeviceSpaceItem):
         elif ev.button() == Qt.MouseButton.RightButton:
             ev.accept()
             if step.index not in self._selected:
-                self.select(step.index)  # the menu acts on the selection; on a step outside it, on that step alone
+                if ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                    self.click_select(step.index, ctrl=True)  # Ctrl+right-click adds the step, as Ctrl+click does: "Select same label" can then add to this selection
+                else:
+                    self.select(step.index)  # the menu acts on the selection; on a step outside it, on that step alone
             screen = ev.screenPos()
             self.menu_requested.emit(step.index, QPoint(int(screen.x()), int(screen.y())))
         else:

@@ -22,12 +22,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import numpy as np
-from PyQt6.QtCore import QObject, QPoint
-from PyQt6.QtGui import QColor, QCursor
+from PyQt6.QtCore import QObject, QPoint, Qt
+from PyQt6.QtGui import QColor, QCursor, QGuiApplication
 from PyQt6.QtWidgets import QColorDialog, QMenu, QToolTip
 
 from ...plan.axis_map import AxisMap
-from ...plan.bar_model import boundary_readout
+from ...plan.bar_model import boundary_readout, same_label_indices
 from ...plan.state import EvalPair
 from ...selection.experiment_plan_module import ExperimentPlanModule
 from ...undo import undo_manager
@@ -171,6 +171,11 @@ class PlanBarActions(QObject):
         if self._plot.step_guides(targets):  # a reference line at the step's mean (2026-11-27); only while the step table has a number for a step
             guide = give_icon(menu.addAction("Add guides from steps" if many else "Add guide from step"), "guide_from_step")
             guide.triggered.connect(lambda _checked=False: self._plot.request_guides_from_steps(targets))
+        same = same_label_indices([s.label for s in steps], index)
+        if len(same) > 1:  # 2026-11-29: only while another step carries the clicked step's label (an empty label matches nothing)
+            pick = give_icon(menu.addAction(f"Select same label ({len(same)})"), "select_steps")
+            pick.setToolTip("Select every step whose label is the same as this step's (spaces at the ends ignored, capitals count). Hold Ctrl to add them to the current selection.")
+            pick.triggered.connect(lambda _checked=False: self._select_same_label(same, index))
         menu.addSeparator()
         if any(steps[i].edited for i in targets):
             reset = give_icon(menu.addAction("Reset steps to measured" if many else "Reset step to measured"), "reset")
@@ -232,6 +237,11 @@ class PlanBarActions(QObject):
                 action.setCheckable(True)
                 action.setChecked(on)
                 action.triggered.connect(lambda _checked=False, which=role, pair=number, was_on=on: self._plan.set_role(which, None if was_on else index, pair))
+
+    def _select_same_label(self, same: tuple[int, ...], index: int) -> None:
+        """"Select same label": those steps become the selection; with Ctrl held when the entry is clicked they are added to the current one (as Ctrl+click adds a step)."""
+        keep = self.selected_steps() if bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ControlModifier) else []
+        self._plot.plan_bar().select_many(sorted({*keep, *same}), anchor=index)
 
     def _add_step(self, index: int, side: str) -> None:
         context = self._context()
