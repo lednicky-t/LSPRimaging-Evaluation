@@ -106,6 +106,7 @@ from ...storage.ui_state_keys import (
     SENSORGRAM_RIBBON_TAB,
     read,
 )
+from ..disabled_click_hint import explain_disabled_buttons
 from ..live_toggle import LiveToggle
 from ..ribbon_fields import style_ribbon_number_field
 from ..image.tool_ribbon import ImageToolRibbon
@@ -392,6 +393,7 @@ class SensorgramPanel(QWidget):
         for row in (self._ribbon, self._view_ribbon, self._plan_ribbon):
             row.roll_up_requested.connect(lambda: self._ribbon_drawer.set_expanded(False))
         self._ribbon_tabs.category_changed.connect(self._on_ribbon_tab)
+        explain_disabled_buttons(self._ribbon_tabs)  # a click on a greyed-out button shows its tooltip (the reason) next to the pointer instead of nothing (2026-11-29)
         controls = QHBoxLayout()
         controls.setContentsMargins(4, 2, 6, 2)
         controls.addWidget(self._ribbon_drawer)

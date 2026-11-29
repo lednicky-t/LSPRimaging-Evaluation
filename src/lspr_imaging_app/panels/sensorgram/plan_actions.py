@@ -37,6 +37,9 @@ from .plot import SensorgramPlot
 
 logger = logging.getLogger(__name__)
 
+NO_TRACES_SAY = "No step can be added: nothing is drawn on the plot (a new boundary snaps to the plotted cubes). Run a scan and select a ROI first."
+NO_CURSOR_SAY = "The cursor is not on the plot: run a scan, select a ROI and pick a cube that is drawn."
+
 
 def pairs_offered(pairs: Iterable[EvalPair]) -> int:
     """How many evaluation pairs the "Use as" menu lists: the number of complete pairs (baseline and signal both set) plus one, so there is always one more to start, and with
@@ -246,6 +249,7 @@ class PlanBarActions(QObject):
     def _add_step(self, index: int, side: str) -> None:
         context = self._context()
         if context is None:
+            self._say(NO_TRACES_SAY)
             return
         ref = self._plan.add_step(index, side, context.grid_unix_ms)
         new = self._plan.step_by_ref(ref) if ref is not None else None
@@ -253,8 +257,13 @@ class PlanBarActions(QObject):
             self._plot.plan_bar().select(new.order - 1)  # the new step, ready to be dragged into place
 
     def _unify(self, targets: list[int]) -> None:
+        runs = self._plan.unify_runs(targets)  # before the change: steps 2, 3, 5, 6 give [[2, 3], [5, 6]]
         if self._plan.unify_steps(targets):
-            self._plot.plan_bar().select(min(targets))  # the step they became
+            became, removed_before = [], 0
+            for run in runs:  # each group's first step is the one that stays; the steps removed in front of it shift its number down
+                became.append(run[0] - removed_before)
+                removed_before += len(run) - 1
+            self._plot.plan_bar().select_many(became, anchor=became[0])  # the steps they became
 
     # -- the ribbon's Edit group (2026-11-10): the right-click menu's commands, applied to the steps selected on the bar ------------------
 
@@ -271,6 +280,8 @@ class PlanBarActions(QObject):
         selected = self.selected_steps()
         if len(selected) == 1:
             self._add_step(selected[0], side)
+        else:
+            self._say("Add a step next to a step: select exactly one step on the plan bar first." if selected else "Add a step next to a step: select one step on the plan bar first.")
 
     def cursor_unix_ms(self) -> float | None:
         """The time of the cube cursor on the plot, or None when it is not on the plot (nothing drawn, or the cube is not one of the plotted cubes)."""
@@ -280,6 +291,7 @@ class PlanBarActions(QObject):
         """A new step that starts at the cursor, with no step chosen (`ExperimentPlanModule.add_step_at`); it is selected afterwards, ready to be dragged into place."""
         context, at = self._context(), self.cursor_unix_ms()
         if context is None or at is None:
+            self._say(NO_CURSOR_SAY)
             return
         ref = self._plan.add_step_at(at, context.grid_unix_ms)
         new = self._plan.step_by_ref(ref) if ref is not None else None
@@ -291,6 +303,7 @@ class PlanBarActions(QObject):
         afterwards."""
         context, at = self._context(), self.cursor_unix_ms()
         if context is None or at is None:
+            self._say(NO_CURSOR_SAY)
             return
         ref = self._plan.split_step_at(at, context.grid_unix_ms)
         new = self._plan.step_by_ref(ref) if ref is not None else None
@@ -301,15 +314,21 @@ class PlanBarActions(QObject):
         selected = self.selected_steps()
         if selected:
             self._plan.remove_steps(selected)
+        else:
+            self._say("Remove step: select one or more steps on the plan bar first.")
 
     def merge_selected(self) -> None:
         selected = self.selected_steps()
         if self._plan.can_unify(selected):
             self._unify(selected)
+        else:
+            self._say("Merge steps: select two or more steps that lie next to each other. Steps with an unselected step between them are not joined.")
 
     def restore_removed(self) -> None:
         if self._plan.has_removed():
             self._plan.restore_removed()
+        else:
+            self._say("Restore removed steps: no step has been removed.")
 
     def _show_menu(self, index: int, position: QPoint) -> None:
         menu = self.build_menu(index)

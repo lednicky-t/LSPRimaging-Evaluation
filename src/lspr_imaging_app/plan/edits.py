@@ -372,21 +372,32 @@ def restore_removed(state: PlanEditsState) -> PlanEditsState:
     return replace(state, removed=()) if state.removed else state
 
 
+def unify_runs(steps: Sequence[EffectiveStep], indices: Sequence[int]) -> list[list[int]]:
+    """The groups of `indices` that unify: each is two or more steps that follow each other in the plan with no other step between them. Steps 2, 3, 5 and 6 give
+    [[2, 3], [5, 6]] (step 4 is not selected, so the two pairs stay apart); a selected step with no selected neighbour (step 8 beside them) belongs to no group."""
+    runs: list[list[int]] = []
+    for index in _valid(steps, indices):
+        if runs and index == runs[-1][-1] + 1:
+            runs[-1].append(index)
+        else:
+            runs.append([index])
+    return [run for run in runs if len(run) >= 2]
+
+
 def unify(steps: Sequence[EffectiveStep], state: PlanEditsState, indices: Sequence[int]) -> PlanEditsState:
-    """One step from the first of `indices` to the end of the last: the first step keeps its note, colour and place, its end moves to the last step's end, the others are
-    removed (roles they played are cleared). Needs two or more steps next to each other in time (nothing between them); otherwise returns `state` itself. A gap between
-    two of them is absorbed."""
-    if not can_unify(steps, indices):
-        return state
-    chosen = _valid(steps, indices)
-    first, last = steps[chosen[0]], steps[chosen[-1]]
-    merged = _updated(state, first, end=max(first.end_unix_ms, last.end_unix_ms))
-    return remove_steps(steps, merged, chosen[1:])
+    """Each group of selected steps that follow each other (`unify_runs`) becomes one step, from the first start to the end of the last: the first step keeps its note, colour
+    and place, its end moves to the last step's end, the others are removed (roles they played are cleared). Selected steps with an unselected step between them are never joined
+    across it: 2, 3, 5, 6 give two steps, 2-3 and 5-6. A selected step with no selected neighbour is left alone. Returns `state` itself when no two selected steps follow each
+    other. A gap in time between two steps of a group is absorbed."""
+    for run in unify_runs(steps, indices):
+        first, last = steps[run[0]], steps[run[-1]]  # `steps` stays the list the indices were taken from: a step is found by its key, so earlier groups do not shift it
+        state = remove_steps(steps, _updated(state, first, end=max(first.end_unix_ms, last.end_unix_ms)), run[1:])
+    return state
 
 
 def can_unify(steps: Sequence[EffectiveStep], indices: Sequence[int]) -> bool:
-    chosen = _valid(steps, indices)
-    return len(chosen) >= 2 and chosen == list(range(chosen[0], chosen[-1] + 1))
+    """At least two selected steps follow each other (`unify_runs`)."""
+    return bool(unify_runs(steps, indices))
 
 
 def add_step(

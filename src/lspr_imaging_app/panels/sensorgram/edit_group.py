@@ -13,7 +13,8 @@ Layout (left to right, the first group of the Experimental plan tab, before "Eva
 - **add in front / add behind** (``add_requested("before" | "after")``): a new step next to the one selected step. Needs exactly one selected step, and traces on the plot (a new
   boundary snaps to the plotted cubes).
 - **remove step**: the selected steps (``remove_requested``). A measured step is only hidden (restore brings it back, so does Edit > Undo); a step the user added is deleted.
-- **merge steps**: the selected steps become one (``merge_requested``). Needs two or more selected steps with no other step between them.
+- **merge steps** (``merge_requested``): every group of selected steps that follow each other becomes one step; selected steps with an unselected step between them are never joined
+  across it (2, 3, 5, 6 give 2-3 and 5-6). Needs at least two selected steps that follow each other.
 - **split step** (``split_requested``): the step the cursor is inside is cut in two there, no step has to be selected. The first part stays as it is, the second part is a new step with
   the same note and colour. Needs the cursor inside a step (not on its first cube, not between steps).
 - **restore removed steps**: every measured step that was removed comes back (``restore_requested``). Needs no selection, only that something was removed.
@@ -22,7 +23,8 @@ Each icon is two boxes standing for steps (add at cursor: a cursor line and a ne
 red, restore: blue) with its symbol, the other box in the ribbon's ordinary ink (merge has no single step it is about and stays in ink; split is two ink halves and a gold cut line).
 The adds differ by where the coloured box is.
 
-``set_state`` says what is selected and what is possible; a button that cannot act is greyed out and its tooltip says what is missing, so the next click is clear. The group is
+``set_state`` says what is selected and what is possible; a button that cannot act is greyed out and its tooltip says what is missing, so the next click is clear (a click on a
+greyed button shows that tooltip next to the pointer: `disabled_click_hint.py`, wired by the panel). The group is
 greyed out when the dataset has no experiment steps, except that restore stays on while steps have been removed: after removing every step nothing is left to select, and this is
 the way back.
 """
@@ -65,9 +67,13 @@ REMOVE_TIP = (
     "A role it had (baseline / signal) is cleared."
 )
 REMOVE_NEEDS_TIP = "Remove step: select one or more steps first.\n" + SELECT_HINT
-MERGE_TIP = "Merge the selected steps into one step, from the start of the first to the end of the last. The same as 'Unify selected steps' in the right-click menu."
+MERGE_TIP = (
+    "Merge the selected steps that lie next to each other: each such group becomes one step, from the start of its first to the end of its last. Selected steps with an "
+    "unselected step between them are not joined (2, 3, 5, 6 give two steps, 2-3 and 5-6). The same as 'Unify selected steps' in the right-click menu."
+)
 MERGE_NEEDS_TIP = (
-    "Merge steps: select two or more steps that lie next to each other, with no other step between them.\n" + SELECT_HINT
+    "Merge steps: select two or more steps that lie next to each other (no unselected step between them). Steps with an unselected step between them are not joined.\n"
+    + SELECT_HINT
 )
 SPLIT_TIP = (
     "Split the step the cursor is in (the dashed line, the cube shown now) into two, at the cursor. The first part stays as it is; the second part is a new step with the same note "

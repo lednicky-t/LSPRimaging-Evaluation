@@ -467,8 +467,13 @@ class ExperimentPlanModule(QObject):
 
     @instrumented("ExperimentPlanModule.unify_steps")
     def unify_steps(self, indices: list[int] | tuple[int, ...]) -> bool:
-        """One step from the first to the last of these, which must lie next to each other in time (False otherwise)."""
+        """Each group of these steps that follow each other becomes one step (`edits.unify`); steps with an unselected step between them stay apart. False when no two follow
+        each other. One undo step."""
         return self._commit_structure("Unify steps", edits.unify(self.steps(), self._state, indices))
+
+    def unify_runs(self, indices: list[int] | tuple[int, ...]) -> list[list[int]]:
+        """The groups `unify_steps` would join, as indices into `steps()` before the change (for a view that wants to select the results)."""
+        return edits.unify_runs(self.steps(), indices)
 
     @instrumented("ExperimentPlanModule.add_step")
     def add_step(self, index: int, side: Side, grid_unix_ms: np.ndarray) -> StepRef | None:
