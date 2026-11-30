@@ -2,7 +2,7 @@
 
 Design record: ``docs/keyboard_shortcut_registry_design_2026-10-30.md``. Read only: the rows come from ``shortcuts.py``, the same
 table that binds the keys, so the list cannot say something the app does not do. A non-modal window, one instance kept by
-``app_rewrite._wire_shortcuts_dialog``.
+``help_menu._wire_shortcuts_dialog`` (in ``app_rewrite`` until 2026-11-30).
 
 - A search box narrows the list (action text, keys, section and "where"); a search expands what it finds, and an empty
   search brings back the sections the user had collapsed.

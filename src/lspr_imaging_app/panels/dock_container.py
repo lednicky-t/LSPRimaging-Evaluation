@@ -307,6 +307,7 @@ class PanelContainer(QDockWidget):
         self._title = title
         self._content = content
         self._help_text = help_text
+        self._help_box: QMessageBox | None = None  # made on the first click of the "?" button (`_show_help`)
         self._subtitle_text = ""
         self._subtitle_tooltip = ""
         self._subtitle_label: QLabel | None = None
@@ -574,7 +575,7 @@ class PanelContainer(QDockWidget):
                 transparent_icon_button_stylesheet(hover=_TITLE_BAR_ICON_HOVER)
                 + "QToolButton:hover { border-radius: 4px; }"
             )
-            help_button.clicked.connect(lambda *_: QMessageBox.information(self, title, help_text))
+            help_button.clicked.connect(lambda *_: self._show_help(title, help_text))
             layout.addWidget(help_button)
 
         if self._collapsible:
@@ -999,6 +1000,19 @@ class PanelContainer(QDockWidget):
     def _make_maximize_icon(maximized: bool = False, color: str | None = None) -> QIcon:
         color = color if color is not None else get_active_theme().text_muted
         return _render_tabler_icon("minimize" if maximized else "maximize", color)
+
+    def _show_help(self, title: str, text: str) -> None:
+        """The "?" button: the panel's help (HTML, `panels/help_content.py`) in a window that does not block the app, so it can stay open while
+        the user follows it. One box per dock; a second click brings it back to the front."""
+        if self._help_box is None:
+            box = QMessageBox(QMessageBox.Icon.NoIcon, f"{title} panel", text, QMessageBox.StandardButton.Close, self)
+            box.setTextFormat(Qt.TextFormat.RichText)
+            box.setStyleSheet("QLabel { min-width: 480px; }")  # a long text wraps at a readable width, not at the width of the screen
+            box.setModal(False)
+            self._help_box = box
+        self._help_box.show()
+        self._help_box.raise_()
+        self._help_box.activateWindow()
 
     @staticmethod
     def _make_help_icon(theme=None) -> QIcon:

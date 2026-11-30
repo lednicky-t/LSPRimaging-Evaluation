@@ -142,6 +142,7 @@ Layout, ribbons, preferences, and what runs on the GUI thread.
 - [`workflow_panel_retired_2026-11-11.md`](workflow_panel_retired_2026-11-11.md): Workflow panel removed; File menu + Dataset Manager (2026-11-11)
 - [`view_side_ribbon_2026-11-21.md`](view_side_ribbon_2026-11-21.md): The View controls as a column beside the image, right-click menus, order of the groups, the chunk icon; **2026-11-22: the View tab and the Preferences choice are gone, both side ribbons are rails (dock on either side, roll up)**
 - [`menu_icons_2026-11-19.md`](menu_icons_2026-11-19.md): Icons in every menu from one table (`panels/menu_icons.py`), Ctrl+G / Ctrl+Shift+G for Group / Ungroup, the "Rectangle size..." entry removed (2026-11-19)
+- [`help_tooltips_icons_audit_2026-11-30.md`](help_tooltips_icons_audit_2026-11-30.md): Audit of tooltips, icons and help (LSPRi Evaluation is well covered; acq app and launcher have gaps), and the "?" panel help plus Help -> Getting started built from it (2026-11-30) *(built 2026-11-30, unseen by eye)*
 - [`keyboard_shortcut_registry_design_2026-10-30.md`](keyboard_shortcut_registry_design_2026-10-30.md): Keyboard shortcut registry: one table that binds the keys and builds the list (2026-10-30) *(built 2026-10-30)*
 - [`startup_gui_thread_audit_2026-10-24.md`](startup_gui_thread_audit_2026-10-24.md): Startup: what runs on the GUI thread (2026-10-24)
 - [`startup_time_2026-10-24.md`](startup_time_2026-10-24.md): Startup time, 2026-10-24: 44.7 s -> 7.1 s, and what is left

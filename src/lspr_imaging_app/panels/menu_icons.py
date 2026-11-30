@@ -283,6 +283,7 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "theme_dark": "moon",
     "theme_bright": "sun-filled",
     "shortcuts": "keyboard",
+    "getting_started": "book",
     "log": "terminal-2",
     "folder": "folder",
     "about": "info-circle",

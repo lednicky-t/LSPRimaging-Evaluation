@@ -104,7 +104,8 @@ from .panels.layout_presets import wire_view_menu
 from .panels.menu_icons import give_persistent_icon, refresh_menu_icons
 from .panels.panel_visibility import ensure_floating_panels_on_screen, wire_panel_visibility_menu
 from .panels.preferences_dialog import Preferences, PreferencesDialog
-from .panels.shortcuts_dialog import ShortcutsDialog
+from .panels.help_content import help_for
+from .panels.help_menu import wire_help_menu
 from .perf_setup import apply_saved_preferences as apply_saved_perf_preferences
 from .perf_setup import saved_count as perf_saved_count
 from .perf_setup import install_runtime as install_perf_runtime
@@ -1855,17 +1856,17 @@ def _build_dock_layout(
     §5) are applied on top of it.
     (The Workflow dock, the left column until 2026-11-11, was retired: its
     actions are in the File menu, its displays in File -> Dataset Manager.)"""
-    image_dock = PanelContainer("Image", image_panel, window)
-    histogram_dock = PanelContainer("Histogram", histogram_panel, window)
-    roi_table_dock = PanelContainer("ROI / Groups", roi_table_panel, window)
+    image_dock = PanelContainer("Image", image_panel, window, help_text=help_for("Image"))
+    histogram_dock = PanelContainer("Histogram", histogram_panel, window, help_text=help_for("Histogram"))
+    roi_table_dock = PanelContainer("ROI / Groups", roi_table_panel, window, help_text=help_for("ROI / Groups"))
     _wire_roi_table_title(roi_table_dock, roi_table_panel)
     # The counts (ROIs, groups, selected) and the panel's notices are fields of the dock's title bar, like the Image panel's frame
     # status (2026-11-06, maintainer request: the row under the table is gone). Seeded once: the panel built its first fields before
     # this connection existed.
     roi_table_panel.title_columns_changed.connect(roi_table_dock.set_subtitle_columns)
     roi_table_dock.set_subtitle_columns(roi_table_panel.title_columns())
-    spectra_dock = PanelContainer("Spectra", spectra_panel, window)
-    sensorgram_dock = PanelContainer("Sensorgram", sensorgram_panel, window)
+    spectra_dock = PanelContainer("Spectra", spectra_panel, window, help_text=help_for("Spectra"))
+    sensorgram_dock = PanelContainer("Sensorgram", sensorgram_panel, window, help_text=help_for("Sensorgram"))
 
     # The frame status ("Cube X", "550 nm", time, comment) shown in the Image
     # dock's own title bar (2026-09-30, maintainer request) rather than in a
@@ -2052,34 +2053,6 @@ def _log_ring() -> tuple[RingBufferHandler, LogSystem | None]:
         _fallback_log_ring = RingBufferHandler()
         logging.getLogger().addHandler(_fallback_log_ring)
     return _fallback_log_ring, None
-
-
-def _wire_shortcuts_dialog(window: QMainWindow, ui_state: UiStateStore) -> QAction | None:
-    """Help -> Keyboard shortcuts (F1; 2026-10-30, `docs/keyboard_shortcut_registry_design_2026-10-30.md`). One non-modal dialog, kept
-    and reused: F1 (or the menu entry) while it is open closes it, otherwise it opens with an empty search. Call it before
-    `_wire_log_console` so it is the first entry of the Help menu."""
-    help_menu = next((action.menu() for action in window.menuBar().actions() if action.text() == "&Help"), None)
-    if help_menu is None:
-        return None
-    holder: dict[str, ShortcutsDialog] = {}
-    action = give_persistent_icon(help_menu.addAction("Keyboard shortcuts"), "shortcuts")
-    action.setToolTip("Every keyboard shortcut and mouse gesture of the app.")
-    bind_action(action, "help.shortcuts", context=Qt.ShortcutContext.ApplicationShortcut)
-
-    def toggle() -> None:
-        dialog = holder.get("dialog")
-        if dialog is None:
-            dialog = holder["dialog"] = ShortcutsDialog(ui_state, window)
-        if dialog.isVisible():
-            dialog.close()
-            return
-        dialog.reset_search()
-        dialog.show()
-        dialog.raise_()
-        dialog.activateWindow()
-
-    action.triggered.connect(toggle)
-    return action
 
 
 APP_TITLE = "LSPRimaging Evaluation"  # the name the About dialog and the citation use
@@ -2303,7 +2276,7 @@ def build_main_window(
         window, image_panel, histogram_panel, roi_table_panel, spectra_panel, sensorgram_panel
     )
     stages.done("dock layout")
-    _wire_shortcuts_dialog(window, ui_state)
+    wire_help_menu(window, ui_state)  # Getting started, Keyboard shortcuts: the first Help entries
     log_dock = _wire_log_console(window, ui_state, image_panel)
     _wire_about(window)  # after the other Help entries: it is the last one
     stages.done("Log console")
