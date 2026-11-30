@@ -105,3 +105,9 @@ Left over: each job still builds its 81 layouts once, ~1.3 s, i.e. ~35 % of the 
 
 **Real-data check after the fix (2026-11-30, 14:23, real app driven through UI Automation, same 12 ROIs / 9 x 9 / 74 cubes):** `tuning.lattice_scan` wall 94 s (whole trial 96 s) instead of the estimated 17 min.
 Busy: layout 85 s (1.1 s per job instead of ~42 s), read 22.6 s, reduce 259 s, 4 workers (tuned count). Reduce is 70 % of the busy time and is the floor; layout is 23 % (78 jobs x 81 layouts).
+
+**Longer jobs (2026-11-30, 14:33, real app, same trial):** `FRAME_WORK_PER_JOB` 32000 -> 80000, `MAX_FRAMES_PER_JOB` 64 -> 128: 26 jobs (one per wavelength, 74 frames) instead of 78. Scan wall 94 s -> 84 s (trial 96 -> 87 s);
+busy layout 85 -> 34 s, read 23 -> 20 s, reduce 259 -> 263 s (unchanged, the floor). A job is now ~10 s of work: progress steps and cancel are coarser than before (cancel waits for the running jobs).
+Not done, needs the maintainer: worker count. The app runs `analysis.scan` at "4..4 workers (start 4, manual)" on 4 cores / 8 threads. Synthetic 12 ROIs x 81 positions x 8 cubes (warm pool, wall): 2 workers 10.3 s,
+4 workers 6.3 s, 6 workers 6.5 s (26 jobs do not divide into 6), 8 workers 4.7 s: 8 is ~1.35x faster than 4 although each frame's reduce gets slower (busy 14 -> 20 s: threads share cores). Reduce is already the
+mean-only fast path of 2026-11-28 (profile: `_mean_std_in_blocks` 57 %, gather `np.take` 16 %), so what is left of it is the worker count.

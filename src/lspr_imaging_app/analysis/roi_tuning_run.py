@@ -151,11 +151,12 @@ class TuningMatrix:
         return jobs
 
 
-FRAME_WORK_PER_JOB = 32000
-"""Roughly how many (position x ROI x frame) reductions one job should hold: a job builds the layouts of every position once, so it wants many frames, but a 160-ROI job of 64
-frames would run for ~20 s with no progress and no chance to cancel. A guess from the 2026-10-28 timings (1.3 ms per frame for 20 ROIs, 14.5 ms for 160), not a measurement;
-the numbers never depend on it (pinned by a test)."""
-MIN_FRAMES_PER_JOB, MAX_FRAMES_PER_JOB = 8, 64
+FRAME_WORK_PER_JOB = 80000
+"""Roughly how many (position x ROI x frame) reductions one job should hold, about 10 s of work: a job builds the layouts of every position once, so it wants many frames
+(real run 2026-11-30, 12 ROIs x 81 positions: 78 jobs of <= 32 frames spent 23 % of the busy time on layouts; a job per wavelength builds each set once), but a job must
+stay short enough for progress and cancel. ~0.12 ms per (position x ROI x frame) measured on the real run (1.66 ms per frame and position at 12 ROIs; 14.5 ms at 160
+ROIs, 2026-10-28 doc). The numbers never depend on it (pinned by a test)."""
+MIN_FRAMES_PER_JOB, MAX_FRAMES_PER_JOB = 8, 128
 
 
 def frames_per_job(n_points: int, n_rois: int) -> int:
