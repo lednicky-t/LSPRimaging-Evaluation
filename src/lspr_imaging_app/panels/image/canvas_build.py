@@ -1,7 +1,7 @@
 """The Image panel's canvas, built (2026-11-15; moved out of `ImagePanel._build_canvas`, which was 173 lines of the 2,700-line `panel.py`).
 
 The pyqtgraph view and plot, the image and "no data" items, every tint and overlay item **in the order that decides what paints over what**, the
-ROI / tuning / signal-map overlays, the decorations object, the Rotate / Crop / Measure / area-selection tools and the cursor readout.
+ROI / signal-map overlays, the decorations object, the Rotate / Crop / Measure / area-selection tools and the cursor readout.
 
 **What this is, honestly:** the construction code moved as it was (`self` is `panel`): a function that reaches into the panel's private fields, listed in
 the function's docstring. It is a first step: a file of its own, with its dependencies visible, instead of one more block inside the biggest class. The next
@@ -17,7 +17,6 @@ from PyQt6.QtWidgets import (
     QGraphicsView,
 )
 from lspr_ui import get_active_theme
-from ...analysis.roi_tuning_module import TuningView
 from .area_selection_tool import AreaSelectionTool
 from .crop_size_controls import CropSizeControls
 from .crop_tool import CropTool
@@ -33,7 +32,6 @@ from .crop_measure_controls import CropMeasureControls
 from .roi_overlay import RoiOverlay
 from .rotate_line_tool import RotateLineTool
 from .signal_map_display import SignalMapDisplay
-from .tuning_overlay import TuningOverlay
 from ..ui_state import UiStateStore
 from .scale_bar_overlay import ScaleBarItem
 from .timed_canvas import TimedImageItem, TimedLayoutWidget
@@ -57,7 +55,7 @@ def build_canvas(panel: ImagePanel) -> None:
     creates: `_area_tool`, `_chunk_grid_curve`, `_crop_controls`, `_crop_measure`, `_crop_outline_curve`, `_crop_tool`, `_cursor_readout`,
     `_decorations`, `_edit_preview_layer`, `_image_item`, `_landmark_fitted_item`, `_landmark_line_item`, `_landmark_observed_item`,
     `_lock_layer`, `_measure_controls`, `_measure_tool`, `_no_data_item`, `_plot`, `_roi_overlay`, `_roi_overlay_store`, `_rotate_tool`,
-    `_scale_bar_item`, `_source_grid_curve`, `_tuning_overlay`, `_tuning_view`, `_view`, `signal_map`
+    `_scale_bar_item`, `_source_grid_curve`, `_view`, `signal_map`
     reads: `_active_tool`, `_area_selection`, `_chromatic`, `_dataset`, `_geometry`, `_highlight_tint`, `_initial_chromatic_view`,
     `_interaction`, `_last_image_shape`, `_mask`, `_mask_tint`, `_roi_display`, `chromatic_view_changed`, `cursor_value_changed`
     calls its methods: `_add_curve`, `_draw_roi_overlay`, `refresh_theme`
@@ -123,9 +121,6 @@ def build_canvas(panel: ImagePanel) -> None:
     # this panel owns the values, no other module does.
     panel._roi_overlay = RoiOverlay(panel._plot, panel._roi_display)
     panel._roi_overlay_store: UiStateStore | None = None
-    # ROI position tuning (2026-10-29): the crosses of the tried centres, and the ROIs drawn at their best centres (`set_tuning_view`).
-    panel._tuning_overlay = TuningOverlay(panel._plot)
-    panel._tuning_view: TuningView | None = None
     # The signal map (2026-11-10): ROIs coloured by their response, its legend and hover text (`signal_map_display.py`); the owner calls `signal_map.set_view`.
     panel.signal_map = SignalMapDisplay(panel._plot, panel, lambda: panel._draw_roi_overlay() if panel._last_image_shape is not None else None, panel.roi_at)
     panel._chunk_grid_curve = panel._add_curve(_CHUNK_GRID_COLOR, width=1.0, dashed=True)

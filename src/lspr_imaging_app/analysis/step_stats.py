@@ -297,8 +297,7 @@ def trace_matrix(
 
     `anchors` (2026-11-10): each ROI's anchor regions of the drift baseline, one ``bool [cube]`` per anchor (`baseline_drift.regions_by_roi` /
     `window_step_regions`, as `scan_trace.build_series` passes them); the curve through them is then taken off, as on the Sensorgram. None: no curve
-    (anchor points: the trace stays uncorrected; Range: the window's mean). The app's caller is the ROI position tuning (`roi_tuning.lattice_objectives`);
-    the Sensorgram and the ROI table's step columns go through `scan_trace.build_series`."""
+    (anchor points: the trace stays uncorrected; Range: the window's mean). The Sensorgram and the ROI table's step columns go through `scan_trace.build_series`."""
     if not roi_ids:
         return np.empty((0, len(x)), dtype=np.float64)
     return np.vstack([apply_statistics(x, traces[r], statistics, segments, None if anchors is None else anchors.get(int(r), ()))[0] for r in roi_ids])

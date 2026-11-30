@@ -1,7 +1,7 @@
 """The Sensorgram ribbon's "Evaluation" group (2026-10-29, one icon since 2026-10-30): which steps are the baseline and the signal of each evaluation pair.
 
 Screen purpose: say once, in the plan, which stretch of the experiment is the baseline (``B1``) and which is the signal (``S1``) of evaluation pair 1, and the same for further pairs
-(``B2`` / ``S2`` ...). Everything that compares a signal with a baseline (ROI position tuning, the map of which ROI or group gives the best signal) reads these steps from the plan
+(``B2`` / ``S2`` ...). Everything that compares a signal with a baseline (the map of which ROI or group gives the best signal) reads these steps from the plan
 module instead of asking for cube numbers. The same choice can be made in a step's right-click menu ("Use as" > pair > Baseline / Signal; live while this tab is active; it offers the complete pairs plus one new one, `plan_actions.pairs_offered`); the plan bar
 shows the roles as chips (``B1`` / ``S1``) on the steps.
 

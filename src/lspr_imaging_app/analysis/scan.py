@@ -44,7 +44,6 @@ from ..domain.roi_model import AreaRoiDetectionSettings
 from .frame_reduce import LayoutCache, RoiSet, reduce_frame, release_scratch
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
-from .scan_lattice import LatticeJob, LatticeResult, run_lattice_job
 
 
 PARTIAL_READ_MAX_SHARE = 1.0
@@ -133,7 +132,6 @@ class _Worker:
             settings.partial_reads and not settings.background.flatten_background_enabled and spatial_transform_is_identity(settings.geometry)
         )
         self._read_plans: dict[tuple, tuple[object, plane_reader.PartialReadPlan | None]] = {}
-        self._lattice_plans: dict[tuple, object] = {}  # scan_lattice: the union of all positions' pixels per layout set
 
     def _read_plan(self, layout, grid: plane_reader.ZarrPlaneGrid) -> plane_reader.PartialReadPlan | None:
         key = (id(layout), grid)
@@ -160,9 +158,9 @@ class _Worker:
             self._subset_rois[key] = rs.subset(subset)
         return self._subset_rois[key]
 
-    def run_job(self, job: CubeJob | LatticeJob) -> CubeResult | LatticeResult:
-        """One job of either kind: an ordinary cube, or a block of frames of a ROI position trial (``scan_lattice``)."""
-        return run_lattice_job(self, job) if isinstance(job, LatticeJob) else self.run_cube(job)
+    def run_job(self, job: CubeJob) -> CubeResult:
+        """One job: an ordinary cube."""
+        return self.run_cube(job)
 
     def run_cube(self, job: CubeJob) -> CubeResult:
         s = self.settings
@@ -283,7 +281,7 @@ def _init_process(low_priority: bool = False, parent: tuple[int, float] | None =
         _start_parent_watch(parent[0], parent[1], watch_interval)
 
 
-def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob | LatticeJob, ...]) -> list[CubeResult | LatticeResult]:
+def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob, ...]) -> list[CubeResult]:
     """Run some cubes of scan number ``run_number`` in this worker process. Settings travel with the task (a pool that stays warm serves
     several scans); the first task of a new scan makes a fresh :class:`_Worker`, which drops the caches of the previous one."""
     global _WORKER, _WORKER_RUN
@@ -312,7 +310,7 @@ def _trim_process(pause: float = 0.0) -> int:
 
 
 def scan_cubes(
-    jobs: Sequence[CubeJob | LatticeJob],
+    jobs: Sequence[CubeJob],
     settings: ScanSettings,
     *,
     processes: int | None = None,
@@ -321,7 +319,7 @@ def scan_cubes(
     cancelled: Callable[[], bool] | None = None,
     on_finished: Callable[[RunReport | None], None] | None = None,
     warm: object | None = None,
-) -> Iterator[CubeResult | LatticeResult]:
+) -> Iterator[CubeResult]:
     """Run step 1 over ``jobs``, yielding one :class:`CubeResult` per cube **in completion order** (use ``cube_pos``).
 
     ``processes``: None (the default) = automatic: ``lspr_core.perf`` picks the number of worker processes and tunes it while the

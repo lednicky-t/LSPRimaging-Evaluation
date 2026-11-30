@@ -71,7 +71,7 @@ From pixels to numbers, and how the numbers are shown.
 
 ## ROIs and groups
 
-The ROI model, the ROI table, arrays, and tuning ROI positions.
+The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 
 - [`rim_size_and_noise_2026-11-24.md`](rim_size_and_noise_2026-11-24.md): Rim area and rim gap vs the noise and bias of the final value, measured on LbL ROI 75 and 12 Bulk ROIs (2026-11-24); scripts in `tools/rim_size_study/`
 - [`roi_system_roadmap.md`](roi_system_roadmap.md): ROI System Roadmap
@@ -86,7 +86,8 @@ The ROI model, the ROI table, arrays, and tuning ROI positions.
 - [`roi_layout_row_2026-10-16.md`](roi_layout_row_2026-10-16.md): ROI layout row under the Cube slider (2026-10-16)
 - [`roi_feature_detection_2026-10-29.md`](roi_feature_detection_2026-10-29.md): Finding small features on ROIs, from the image alone (2026-10-29)
 - [`feature_map_as_selection_2026-11-23.md`](feature_map_as_selection_2026-11-23.md): the Feature map makes a selection (no eye, no Apply), decisions (2026-11-23)
-- [`roi_position_tuning_plan_2026-10-28.md`](roi_position_tuning_plan_2026-10-28.md): ROI position tuning: build plan (2026-10-28)
+- [`roi_tuning_objective_vs_blob_2026-11-30.md`](roi_tuning_objective_vs_blob_2026-11-30.md): **why ROI position tuning was retired** (real-data study: S/N picks not reproducible, ROIs already on their blobs, amplitude adds nothing over the image, Find* seed-size offset)
+- [`roi_position_tuning_plan_2026-10-28.md`](roi_position_tuning_plan_2026-10-28.md): ROI position tuning: build plan (2026-10-28) (retired)
 - [`roi_position_tuning_2026-10-28.md`](roi_position_tuning_2026-10-28.md): ROI position tuning: data-driven centres from the Sensorgram (design + first real-data results, 2026-10-28)
 - [`single_roi_tuning_design_2026-10-28.md`](single_roi_tuning_design_2026-10-28.md): Tuning one ROI: scan modes, a pixel cache around the ROI, and a live preview (design, 2026-10-28)
 - [`roi_nudge_partial_scan_proposal_2026-10-26.md`](roi_nudge_partial_scan_proposal_2026-10-26.md): Nudging one ROI: re-scan only what changed (proposal, 2026-10-26)

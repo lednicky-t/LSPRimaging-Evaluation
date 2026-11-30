@@ -443,7 +443,7 @@ class RoiToolbox(QObject):
         return tuple(i for i in (int(r) for r in roi_ids) if i not in self._rois or not is_reference(self._rois[i]))
 
     def linked_sample_ids(self, roi_ids: Iterable[int]) -> tuple[int, ...]:
-        """The ids among ``roi_ids`` of sample ROIs that have linked reference ROIs, in the order given (position tuning asks: it does not follow links yet)."""
+        """The ids among ``roi_ids`` of sample ROIs that have linked reference ROIs, in the order given (asked by the retired position tuning; no caller now)."""
         return tuple(
             i for i in (int(r) for r in roi_ids) if i in self._rois and not is_reference(self._rois[i]) and self._rois[i].reference_roi_ids
         )
@@ -1252,7 +1252,7 @@ class RoiToolbox(QObject):
         """Put each ROI in ``positions`` (id -> (x, y), processed px) at its own new centre: one undo step and one signal, however many ROIs, each centre
         rounded to ``POSITION_DECIMALS`` like every position edit. All or nothing: an unknown id or a position that is not finite raises before anything
         changes. A ROI that is already there is left alone; if nothing differs there is no undo entry and no signal. (``translate_rois`` shifts ROIs by
-        one common vector; this is for different positions, e.g. the answer of ROI position tuning.)"""
+        one common vector; this is for different positions, e.g. the answer of a method that centres ROIs one by one.)"""
         self._set_positions({int(roi_id): (float(x), float(y)) for roi_id, (x, y) in positions.items()}, label)
 
     @instrumented("RoiToolbox.translate_rois")

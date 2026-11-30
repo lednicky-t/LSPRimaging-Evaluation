@@ -256,36 +256,3 @@ def curve_subtracted(statistics: Any) -> bool:
     """A drift curve is subtracted from the traces: the Subtract switch is on, and the method is Anchor points or Range with marked anchor steps.
     False for the Range method's plain mean (a single number per trace, which changes no difference between two stretches and no scatter)."""
     return bool(statistics.baseline_enabled) and (statistics.baseline_method == METHOD_ANCHORS or uses_anchor_steps(statistics))
-
-
-AnchorCubes = dict[int, tuple[tuple[int, ...], ...]]
-"""ROI id -> the cube numbers of each of its anchor regions: the anchors as plain numbers, for work on other cubes than the Sensorgram's."""
-
-
-def anchor_cubes_by_roi(
-    roi_ids: Sequence[int], cube_numbers: Sequence[int] | np.ndarray, statistics: Any, membership: StepMembership | None
-) -> AnchorCubes | None:
-    """The anchor regions the Sensorgram uses for these ROIs, as cube numbers (2026-11-10, for the ROI position tuning, which scans only some cubes and
-    has to scan the anchors' cubes as well). `cube_numbers`: every cube of the dataset in file order, as the Sensorgram has them; `membership`: of the
-    *whole* steps over those cubes (only read by the Range method). None when no curve is subtracted (`curve_subtracted`)."""
-    if not curve_subtracted(statistics):
-        return None
-    numbers = np.asarray(cube_numbers, dtype=np.int64)
-    if statistics.baseline_method == METHOD_ANCHORS:
-        regions = regions_by_roi(roi_ids, numbers, statistics.baseline_anchor_points, statistics.baseline_point_halfwidth)
-    else:
-        shared = window_step_regions(membership, statistics) or ()
-        regions = {int(r): shared for r in roi_ids}
-    return {int(r): tuple(tuple(int(c) for c in numbers[mask]) for mask in masks) for r, masks in regions.items()}
-
-
-def regions_from_cubes(cube_numbers: Sequence[int] | np.ndarray, anchor_cubes: AnchorCubes) -> dict[int, tuple[np.ndarray, ...]]:
-    """`anchor_cubes_by_roi` back to one ``bool [cube]`` per region over the cubes `cube_numbers` (any subset of the dataset's, any order). The caller
-    makes sure every anchor cube is among them: a region with a cube missing would average fewer cubes than the Sensorgram's."""
-    numbers = np.asarray(cube_numbers, dtype=np.int64)
-    return {int(r): tuple(np.isin(numbers, np.asarray(region, dtype=np.int64)) for region in regions) for r, regions in anchor_cubes.items()}
-
-
-def cubes_needed(anchor_cubes: AnchorCubes | None) -> frozenset[int]:
-    """Every cube any anchor region of `anchor_cubes` holds (empty for None)."""
-    return frozenset(c for regions in (anchor_cubes or {}).values() for region in regions for c in region)

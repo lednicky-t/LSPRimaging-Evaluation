@@ -1,5 +1,7 @@
 # ROI position tuning: performance audit (2026-11-30)
 
+> **RETIRED 2026-11-30.** The ROI position tuning described here was removed (git tag `roi-tuning-final` in the eva repository); why: `roi_tuning_objective_vs_blob_2026-11-30.md`. Kept as the record of what was tried and measured.
+
 Read-only audit of the lattice scan (`analysis/roi_tuning_run.py`, `roi_tuning_task.py`, `scan.py`). **Nothing was measured today**: the test Zarr is outside what the
 agent may open, so every number below is from `roi_position_tuning_2026-10-28.md` / `roi_subset_scan_bottlenecks_2026-10-28.md`, or is a stated estimate from them.
 Engineering priority served: 5 (speed), with priority 1 kept by "identical numbers at any change" (Accept copies trial numbers into `scan.h5` bit for bit).

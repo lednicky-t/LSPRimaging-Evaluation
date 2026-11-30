@@ -1,5 +1,7 @@
 # ruff: noqa: E402  (lab script: dense one-line style, imports follow the sys.path set-up)
-"""ROI position tuning, step B (2026-10-28): one statistical number per range for every ROI and lattice position, on a real OME-Zarr export. Read-only.
+"""RETIRED 2026-11-30 (position tuning was removed, git tag `roi-tuning-final`): this lab imports `analysis.roi_tuning` and runs only on a checkout of that tag.
+
+ROI position tuning, step B (2026-10-28): one statistical number per range for every ROI and lattice position, on a real OME-Zarr export. Read-only.
 
     python lattice_scan.py <zarr> <session folder> [--rois 5,40,80 | --n-rois 20 | --all] [--size 5] [--pitch 1]
                            [--baseline 2-32] [--signal 201-226] [--processes 4] [--show 3] [--sigma 3] [--check] [--split-half] [--out DIR]

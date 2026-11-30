@@ -1,5 +1,7 @@
 # ROI position tuning: data-driven centres from the Sensorgram (design + first real-data results, 2026-10-28)
 
+> **RETIRED 2026-11-30.** The ROI position tuning described here was removed (git tag `roi-tuning-final` in the eva repository); why: `roi_tuning_objective_vs_blob_2026-11-30.md`. Kept as the record of what was tried and measured.
+
 Maintainer's idea: move each ROI's centre over a small lattice, compute the Sensorgram for every shifted copy over a chosen part of the experiment, reduce
 each to a number, and use the numbers to pick better centres. Engineering priorities served: 1 (scientific validity: the held-out check below), 2 (data
 integrity: nothing is written to `scan.h5`).

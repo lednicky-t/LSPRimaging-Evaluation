@@ -323,7 +323,7 @@ class ScanStore:
         never computed). Creates the file (or replaces an incompatible one, see the module docstring) and records the plan's recipe and ROI
         layouts. Call on the task thread, never while another writer has the file open.
 
-        ``create=False`` is for a caller that only wants to add to a file that is already there and fits (ROI position tuning seeding the cells of the ROIs it
+        ``create=False`` is for a caller that only wants to add to a file that is already there and fits (the retired ROI position tuning seeded the cells of the ROIs it
         moved): a missing or incompatible file raises :class:`ScanFileError` and is left exactly as it is (it is never replaced, backed up or created)."""
         if not create and not (self.path.exists() and self._compatible(plan)):
             raise ScanFileError(

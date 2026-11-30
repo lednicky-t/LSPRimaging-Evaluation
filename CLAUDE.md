@@ -6,7 +6,7 @@ Own git repo (submodule, branch `rewrite`): commit here first. This file plus th
 
 In the umbrella's `.claude/rules/`; each loads by itself when matching files are touched. Read one by hand when a change elsewhere affects its topic.
 
-- `lspri-scan.md`: cell hash, stored numbers, sample / reference pairing, scan threads, analysis rules, ROI tuning
+- `lspri-scan.md`: cell hash, stored numbers, sample / reference pairing, scan threads, analysis rules
 - `lspri-roi-model.md`: shapes, rims, links, pixel-index vs view coordinates
 - `lspri-roi-table.md`: table speed, frozen / rim / Type columns, step columns
 - `lspri-plots-plan.md`: Spectra, Sensorgram, spectral correction, plan, RI, plot looks
@@ -26,7 +26,7 @@ In the umbrella's `.claude/rules/`; each loads by itself when matching files are
 
 The rewrite replaced the original app on 2026-10-29 (tag `legacy-final`); large restructuring now needs a new approval. Scope: LSPRi Evaluation only (no hardware control, no shared infrastructure for an acquisition app). Structure: `docs/rewrite_architecture_sketch_2026-09.md`.
 
-- **Not built**: editable step manager; cube / ROI scope for Run and the background toggle; command line; pump-plan overlay; faster Gaussian-fit sensorgram. ROI tuning preview is **shelved**.
+- **Not built**: editable step manager; cube / ROI scope for Run and the background toggle; command line; pump-plan overlay; faster Gaussian-fit sensorgram. ROI position tuning was **retired** on 2026-11-30 (only its empty ribbon section stays); the single-ROI tuning preview is shelved.
 - Much work since 2026-10-29 is **unseen by eye**.
 - "Ported from `gui/x.py`", "`develop`/`main`", "the stable app" in comments mean the original app (`git show legacy-final:src/lspr_imaging_app/gui/x.py`); removed rewrite files are before `a6411fd`. Leave history notes; fix comments naming a removed file as the current owner.
 - Entry: `src/main.py` (launch screen) -> `app_rewrite.main`; `app_rewrite.build_main_window` wires everything. `gui/`, `io/`, `processing/` hold a few shared modules under old names. Reachability: `python tools/import_reachability.py`.

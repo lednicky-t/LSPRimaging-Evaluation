@@ -1,5 +1,7 @@
 # ROI position tuning: can a search replace the full lattice? (2026-11-30)
 
+> **RETIRED 2026-11-30.** The ROI position tuning described here was removed (git tag `roi-tuning-final` in the eva repository); why: `roi_tuning_objective_vs_blob_2026-11-30.md`. Kept as the record of what was tried and measured.
+
 Engineering priority served: 5 (speed), with 1 kept: a search only ever *scans* positions, and a position's numbers do not depend on which other positions are scanned with it.
 
 ## Method

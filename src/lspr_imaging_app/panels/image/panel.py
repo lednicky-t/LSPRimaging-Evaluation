@@ -106,8 +106,6 @@ from ...image_tools import (
     MaskModule,
     MaskScopeModule,
 )
-from ...analysis.roi_tuning_module import TuningView
-from ...image_tools.chromatic.affine import apply_affine_to_points
 from ...image_tools.geometry.model import CropDefinition
 from ...diagnostics.thread_times import thread_cpu_times
 from ...image_tools.preprocess import resolve_external_mask
@@ -562,7 +560,7 @@ class ImagePanel(QWidget):
 
     @property
     def tuning_tab(self) -> TuningTab:
-        """The Tuning ribbon tab: try other ROI centres, rank them, show the best (the app shell wires it to `RoiTuningModule`)."""
+        """The "Position tuning" section of the ROIs tab: an empty home for the next methods (retired 2026-11-30; see `tuning_tab.py`)."""
         return self._tuning_tab
 
     @property
@@ -1570,7 +1568,6 @@ class ImagePanel(QWidget):
             # ROI positions are in cropped/processed space; over the
             # uncropped preview they would be drawn in the wrong place.
             self._roi_overlay.clear()
-            self._tuning_overlay.clear()
             self._roi_draw_key = None
             return
 
@@ -1578,7 +1575,6 @@ class ImagePanel(QWidget):
         affine = self._chromatic.affine_for(frame)
         self._array.on_frame()  # the Array preview (a no-op while its pop-out is closed)
         self._array_find.on_frame()  # the Find* preview (the same)
-        self._tuning_overlay.update(self._tuning_view, affine)  # the tuning crosses: not part of the ROI layer cache, a comparison when nothing changed
         # `only_if_changed` (the per-frame redraw, i.e. every wavelength step): ~40 ms of the GUI thread
         # per frame on 100+ ROIs (measured 2026-10-14), and nothing the overlay draws changes between two
         # wavelengths unless the ROIs, the selection, the cube or this frame's chromatic shift did. Every
@@ -1591,7 +1587,7 @@ class ImagePanel(QWidget):
             np.asarray(affine, dtype=np.float64).tobytes(),
         )
         epoch = (
-            self._roi_revision, frozenset(self._selection.selected_roi_ids()), self._roi_overlay.appearance_key(), self._tuning_best_key(),
+            self._roi_revision, frozenset(self._selection.selected_roi_ids()), self._roi_overlay.appearance_key(),
             self.signal_map.revision(),
         )
         key = (state, epoch)
@@ -1619,7 +1615,7 @@ class ImagePanel(QWidget):
         detection = self._roi_toolbox.detection_settings()
         self._roi_overlay.draw(
             rois,
-            self._with_tuning_best(rois, self._roi_queries.view_centers(frame, affine), affine),
+            self._roi_queries.view_centers(frame, affine),
             self._selection.selected_roi_ids(),
             affine,
             detection.default_border(),
@@ -1627,41 +1623,6 @@ class ImagePanel(QWidget):
             color_override=self.signal_map.colors(),
         )
         self._roi_overlay.layers.mark_drawn(state)
-
-    # -- ROI position tuning (2026-10-29) --------------------------------------------------------------------------------
-
-    def set_tuning_view(self, view: TuningView | None) -> None:
-        """Show the trial in hand (None: none): the crosses of the tried centres and, when the view says so, the ROIs at their best centres. A drawing only:
-        no ROI moves. The app shell hands over `RoiTuningModule.view()` whenever it changes."""
-        before = self._tuning_best_key()
-        self._tuning_view = view
-        if self._last_image_shape is None:
-            return
-        if self._tuning_best_key() != before:
-            self._draw_roi_overlay()  # the ROIs move on the screen (forced: the layer cache holds the old picture)
-        else:
-            self._tuning_overlay.update(view, self._chromatic.affine_for((self._current_cube(), self._current_wavelength())))
-
-    def _tuning_best_key(self) -> int | None:
-        """What the ROI overlay must know about the tuning view: None while the ROIs are drawn where they are, else the view's revision."""
-        view = self._tuning_view
-        return view.revision if view is not None and view.show_best and view.moves_any else None
-
-    def _with_tuning_best(self, rois, centers: np.ndarray, affine: np.ndarray) -> np.ndarray:
-        """``centers`` (view centres of ``rois``, `RoiQueries.view_centers`) with the tuned ROIs moved to their best centres when the view shows them there. A shift of ``(dx, dy)`` in
-        processed pixels moves a display centre by the affine's image of the shift, as the chromatic correction carries a shifted ROI to every wavelength."""
-        view = self._tuning_view
-        if self._tuning_best_key() is None or view is None:
-            return centers
-        column_of = {roi_id: column for column, roi_id in enumerate(view.roi_ids)}
-        rows = [row for row, roi in enumerate(rois) if roi.area_roi_id in column_of and view.best_offsets[column_of[roi.area_roi_id]].any()]
-        if not rows:
-            return centers
-        columns = [column_of[rois[row].area_roi_id] for row in rows]
-        start = view.roi_xy[columns]
-        moved = centers.copy()
-        moved[rows] += apply_affine_to_points(start + view.best_offsets[columns], affine) - apply_affine_to_points(start, affine)
-        return moved
 
     def _refresh_overlay_items(self) -> None:
         """The layer cache's refresher (`OverlayLayers.set_refresher`): the view changed while the items still hold an earlier

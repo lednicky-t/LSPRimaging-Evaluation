@@ -153,7 +153,7 @@ class ExperimentPlanModule(QObject):
     def cubes_and_membership(self) -> tuple[tuple[int, ...], StepMembership | None]:
         """(Every cube of the dataset in file order, which of them lie wholly in which step: `assign_cubes` of all the steps at its default window, the rule
         of `cubes_of`). The membership is None without steps. For work that needs the steps' cubes outside the Sensorgram (the drift baseline's anchor steps
-        in the ROI position tuning)."""
+        for the retired ROI position tuning)."""
         cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
         if not cubes or not self.has_steps():
             return cubes, None

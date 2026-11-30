@@ -39,7 +39,7 @@ from .popout_placer import PopoutPlacer
 from .sample_circles_item import SampleCirclesItem
 
 GHOST_Z = 25
-"""Above the ROI circles (0) and the tuning crosses (30 is above this: crosses stay readable over ghosts)."""
+"""Above the ROI circles (0)."""
 GHOST_WIDTH = 1.5
 PROBLEM_COLOR = "#f59e0b"
 DEBOUNCE_MS = 30

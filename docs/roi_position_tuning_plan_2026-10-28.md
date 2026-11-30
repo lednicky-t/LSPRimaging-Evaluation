@@ -1,5 +1,7 @@
 # ROI position tuning: build plan (2026-10-28)
 
+> **RETIRED 2026-11-30.** The ROI position tuning described here was removed (git tag `roi-tuning-final` in the eva repository); why: `roi_tuning_objective_vs_blob_2026-11-30.md`. Kept as the record of what was tried and measured.
+
 Results and decisions so far: `roi_position_tuning_2026-10-28.md`. This file is the plan for the app feature, written before coding (GUI rule: describe a new
 screen first). Engineering priorities served: 1 (a ranking is only shown with the numbers behind it; checked against the normal scan), 2 (nothing is written to
 `scan.h5`; ROI positions change only on an explicit, undoable Accept), 3-4 (pure maths apart from Qt, tested without a window).
