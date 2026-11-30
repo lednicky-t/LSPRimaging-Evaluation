@@ -12,7 +12,8 @@ one scan per lattice position for all of them, which equals shifting each alone 
 (``roi_tuning.neighbours_within_reach``); a matrix lists the pairs that are (``interacting_pairs``) so the screen can say its numbers for those are approximate.
 
 Units and spaces: offsets are in processed image pixels (see ``roi_tuning``); numbers are as stored in ``scan.h5``. Parallel work takes its worker count from
-``lspr_core.perf`` through ``scan_cubes(processes=None)``; results are placed by ``cube_pos``, so the order in which workers finish cannot change them.
+``lspr_core.perf`` through ``scan_cubes(processes=None)``; results are placed by their (cube, wavelength) frame, so the order in which workers finish cannot change them.
+Every frame is read once and reduced at every position (``scan_lattice``, 2026-11-30).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from .roi_tuning import (
     shifted_roi_set,
 )
 from .scan import scan_cubes
+from .scan_lattice import LatticeJob
 from .scan_fingerprint import cell_hashes
 from .scan_jobs import ScanPlan
 from .settings import MetricSettings, StatisticsSettings
@@ -149,6 +151,35 @@ class TuningMatrix:
         return jobs
 
 
+FRAME_WORK_PER_JOB = 32000
+"""Roughly how many (position x ROI x frame) reductions one job should hold: a job builds the layouts of every position once, so it wants many frames, but a 160-ROI job of 64
+frames would run for ~20 s with no progress and no chance to cancel. A guess from the 2026-10-28 timings (1.3 ms per frame for 20 ROIs, 14.5 ms for 160), not a measurement;
+the numbers never depend on it (pinned by a test)."""
+MIN_FRAMES_PER_JOB, MAX_FRAMES_PER_JOB = 8, 64
+
+
+def frames_per_job(n_points: int, n_rois: int) -> int:
+    return max(MIN_FRAMES_PER_JOB, min(MAX_FRAMES_PER_JOB, FRAME_WORK_PER_JOB // max(n_points * n_rois, 1)))
+
+
+def lattice_jobs(plan: ScanPlan, selected: Sequence[int], sets: Sequence, per_job: int) -> list[LatticeJob]:
+    """The :class:`~.scan_lattice.LatticeJob` list of a trial: the frames of every cube grouped by chromatic affine (a layout belongs to an affine; in a real run that is one
+    wavelength, the same in every cube), each group cut into runs of at most ``per_job`` frames, groups in order of first appearance."""
+    groups: dict[bytes, list[tuple[int, int, object]]] = {}
+    for p, job in enumerate(plan.jobs):
+        for frame, column in zip(job.frames, plan.axis_positions[p], strict=True):
+            groups.setdefault(np.ascontiguousarray(frame.affine, dtype=np.float64).tobytes(), []).append((p, int(column), frame))
+    jobs: list[LatticeJob] = []
+    for members in groups.values():
+        for start in range(0, len(members), per_job):
+            chunk = members[start:start + per_job]
+            jobs.append(LatticeJob(
+                len(jobs), tuple(sets), tuple(selected), tuple(frame for _, _, frame in chunk),
+                tuple(p for p, _, _ in chunk), tuple(column for _, column, _ in chunk),
+            ))
+    return jobs
+
+
 def run_lattice_scan(
     plan: ScanPlan,
     selected: Sequence[int],
@@ -163,7 +194,7 @@ def run_lattice_scan(
 
     ``plan``: a scan plan of just the cubes of the two steps (``build_scan_plan(source, cubes=...)``) with its masks resolved. ``processes``: None = the
     tuned count of ``lspr_core.perf`` (the app), a number = exactly that many (<= 1 runs in this process: tests). ``progress(fraction, message)`` is called
-    once per finished cube-and-position; ``cancelled()`` is checked as often and a True raises :class:`~..progress.Cancelled` (nothing is returned: a
+    once per finished job (a run of frames, all positions: ``scan_lattice``); ``cancelled()`` is checked as often and a True raises :class:`~..progress.Cancelled` (nothing is returned: a
     partial matrix would rank positions on unequal data). Raises :class:`TuningError` for a selection that cannot be tuned. No file is touched."""
     selected = [int(i) for i in selected]
     check_tunable(plan, selected)
@@ -178,42 +209,43 @@ def run_lattice_scan(
     base_hashes = np.asarray(cell_hashes(plan), dtype=np.uint64)[:, selected]
     t_prepared = time.perf_counter()
 
-    # Point-major job order: the cubes of one position are neighbours, so a worker keeps reusing the pixel layout of that position's ROI set.
-    jobs = [
-        replace(plan.jobs[p], rois=sets[k], roi_subset=tuple(selected), cube_pos=k * n_cubes + p) for k in range(n_points) for p in range(n_cubes)
-    ]
+    # One job = frames that share a chromatic affine, all positions at once: each frame is read once and reduced at every position (``scan_lattice``). The ordinary
+    # scan's job per (position, cube) read every frame again for every position.
+    jobs = lattice_jobs(plan, selected, sets, frames_per_job(n_points, n_rois))
     shape = (n_points, n_cubes, n_rois, n_wl, 2)
     mean = np.full(shape, np.nan)
     std = np.full(shape, np.nan)
     n_valid = np.zeros(shape, dtype=np.uint32)
     n_nominal = np.zeros(shape, dtype=np.uint32)
     n_masked = np.zeros(shape, dtype=np.uint32)
-    placed = np.zeros((n_points, n_cubes), dtype=bool)
+    placed = np.zeros((n_cubes, n_wl), dtype=bool)  # per (cube, wavelength) frame
+    expected = np.zeros((n_cubes, n_wl), dtype=bool)
+    for p in range(n_cubes):
+        expected[p, np.asarray(plan.axis_positions[p], dtype=np.intp)] = True
     busy: dict[str, float] = {}
-    frames = partial = 0
-    for result in scan_cubes(jobs, plan.settings, processes=processes, progress=progress, cancelled=cancelled, warm=warm):
-        k, p = divmod(result.cube_pos, n_cubes)
-        if placed[k, p]:
-            raise RuntimeError(f"position {k}, cube position {p} was returned twice")
-        columns = np.asarray(plan.axis_positions[p], dtype=np.intp)
-        mean[k, p][:, columns, :] = result.values["mean"]
-        std[k, p][:, columns, :] = result.std
-        n_valid[k, p][:, columns, :] = result.n_valid
-        n_nominal[k, p][:, columns, :] = result.n_nominal
-        n_masked[k, p][:, columns, :] = result.n_masked
-        placed[k, p] = True
-        frames += result.values["mean"].shape[1]
+    frame_reads = partial = 0
+    for result in scan_cubes(jobs, plan.settings, processes=processes, cubes_per_task=1, progress=progress, cancelled=cancelled, warm=warm):
+        for i, (p, column) in enumerate(zip(result.cube_of, result.column_of, strict=True)):
+            if placed[p, column]:
+                raise RuntimeError(f"cube position {p}, wavelength column {column} was returned twice")
+            mean[:, p, :, column, :] = result.values["mean"][:, :, i, :]  # [position, roi, side]
+            std[:, p, :, column, :] = result.std[:, :, i, :]
+            n_valid[:, p, :, column, :] = result.n_valid[:, :, i, :]
+            n_nominal[:, p, :, column, :] = result.n_nominal[:, :, i, :]
+            n_masked[:, p, :, column, :] = result.n_masked[:, :, i, :]
+            placed[p, column] = True
+        frame_reads += len(result.cube_of)
         partial += result.partial_frames
         for name, seconds in result.seconds.items():
             busy[name] = busy.get(name, 0.0) + seconds
     if cancelled is not None and cancelled():
         raise Cancelled()
-    if not placed.all():
-        raise RuntimeError(f"{int((~placed).sum())} of {placed.size} (position, cube) results are missing")
+    if (placed != expected).any():
+        raise RuntimeError(f"{int((expected & ~placed).sum())} of {int(expected.sum())} (cube, wavelength) frames are missing")
     wall = time.perf_counter() - t_start
     log_event(
-        logger, "tuning.lattice_scan", logging.INFO, positions=n_points, rois=n_rois, cubes=n_cubes, frames=frames, partial_frames=partial,
-        wall_s=round(wall, 2), prepare_s=round(t_prepared - t_start, 2), frames_per_s=round(frames / wall, 1) if wall > 0 else 0.0,
+        logger, "tuning.lattice_scan", logging.INFO, positions=n_points, rois=n_rois, cubes=n_cubes, frames=frame_reads * n_points, frame_reads=frame_reads, partial_frames=partial, jobs=len(jobs),
+        wall_s=round(wall, 2), prepare_s=round(t_prepared - t_start, 2), frames_per_s=round(frame_reads * n_points / wall, 1) if wall > 0 else 0.0,
         interacting_pairs=len(pairs), processes=processes if processes is not None else "tuned", warm_pool=warm is not None, **{f"busy_{k}_s": round(v, 2) for k, v in busy.items()},
     )
     return TuningMatrix(

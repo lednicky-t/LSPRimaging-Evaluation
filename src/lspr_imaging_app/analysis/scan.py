@@ -44,6 +44,7 @@ from ..domain.roi_model import AreaRoiDetectionSettings
 from .frame_reduce import LayoutCache, RoiSet, reduce_frame, release_scratch
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
+from .scan_lattice import LatticeJob, LatticeResult, run_lattice_job
 
 
 PARTIAL_READ_MAX_SHARE = 1.0
@@ -132,6 +133,7 @@ class _Worker:
             settings.partial_reads and not settings.background.flatten_background_enabled and spatial_transform_is_identity(settings.geometry)
         )
         self._read_plans: dict[tuple, tuple[object, plane_reader.PartialReadPlan | None]] = {}
+        self._lattice_plans: dict[tuple, object] = {}  # scan_lattice: the union of all positions' pixels per layout set
 
     def _read_plan(self, layout, grid: plane_reader.ZarrPlaneGrid) -> plane_reader.PartialReadPlan | None:
         key = (id(layout), grid)
@@ -157,6 +159,10 @@ class _Worker:
         if key not in self._subset_rois:
             self._subset_rois[key] = rs.subset(subset)
         return self._subset_rois[key]
+
+    def run_job(self, job: CubeJob | LatticeJob) -> CubeResult | LatticeResult:
+        """One job of either kind: an ordinary cube, or a block of frames of a ROI position trial (``scan_lattice``)."""
+        return run_lattice_job(self, job) if isinstance(job, LatticeJob) else self.run_cube(job)
 
     def run_cube(self, job: CubeJob) -> CubeResult:
         s = self.settings
@@ -277,7 +283,7 @@ def _init_process(low_priority: bool = False, parent: tuple[int, float] | None =
         _start_parent_watch(parent[0], parent[1], watch_interval)
 
 
-def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob, ...]) -> list[CubeResult]:
+def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob | LatticeJob, ...]) -> list[CubeResult | LatticeResult]:
     """Run some cubes of scan number ``run_number`` in this worker process. Settings travel with the task (a pool that stays warm serves
     several scans); the first task of a new scan makes a fresh :class:`_Worker`, which drops the caches of the previous one."""
     global _WORKER, _WORKER_RUN
@@ -285,7 +291,7 @@ def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob
         _WORKER = None  # free the old caches before the new ones are built
         plane_reader.use_fast_tiff_decoder(settings.fast_tiff_decoder)
         _WORKER, _WORKER_RUN = _Worker(settings), run_number
-    return [_WORKER.run_cube(job) for job in jobs]
+    return [_WORKER.run_job(job) for job in jobs]
 
 
 def _ping_process(pause: float = 0.0) -> int:
@@ -306,7 +312,7 @@ def _trim_process(pause: float = 0.0) -> int:
 
 
 def scan_cubes(
-    jobs: Sequence[CubeJob],
+    jobs: Sequence[CubeJob | LatticeJob],
     settings: ScanSettings,
     *,
     processes: int | None = None,
@@ -315,7 +321,7 @@ def scan_cubes(
     cancelled: Callable[[], bool] | None = None,
     on_finished: Callable[[RunReport | None], None] | None = None,
     warm: object | None = None,
-) -> Iterator[CubeResult]:
+) -> Iterator[CubeResult | LatticeResult]:
     """Run step 1 over ``jobs``, yielding one :class:`CubeResult` per cube **in completion order** (use ``cube_pos``).
 
     ``processes``: None (the default) = automatic: ``lspr_core.perf`` picks the number of worker processes and tunes it while the
@@ -333,6 +339,7 @@ def scan_cubes(
     total = len(jobs)
     if total == 0:
         return
+    unit = getattr(jobs[0], "UNIT", "cube")  # what one finished job is called in the progress text
     if any(f.ignore_key is not None and f.ignore is None for job in jobs for f in job.frames):
         raise ValueError("a frame has an ignore-mask key but no mask: this plan was built to be checked (resolve_masks=False), not to be scanned")
     if processes is not None and processes <= 1:
@@ -341,9 +348,9 @@ def scan_cubes(
         for done, job in enumerate(jobs, start=1):
             if cancelled is not None and cancelled():
                 raise Cancelled()
-            yield worker.run_cube(job)
+            yield worker.run_job(job)
             if progress is not None:
-                progress(done / total, f"cube {done} of {total}")
+                progress(done / total, f"{unit} {done} of {total}")
         if on_finished is not None:
             on_finished(None)
         return
@@ -399,7 +406,7 @@ def scan_cubes(
                         done += 1
                         yield result
                         if progress is not None:
-                            progress(done / total, f"cube {done} of {total}")
+                            progress(done / total, f"{unit} {done} of {total}")
                     if run is not None:
                         run.unit_done(1)
                 if cancelled is not None and cancelled():

@@ -14,8 +14,25 @@ Maintainer: none of the "needs the maintainer" options (fewer positions, shared 
 * **Step 1 built (uncommitted):** `ScanTask.warm_pool()` (None in Normal mode and while a scan runs) is passed to `RoiTuningModule(warm_pool=...)` and on to `RoiTuningTask` in `app_rewrite.py` (not a separate line: that file is at its size budget); the trial passes the pool
   to `run_lattice_scan(warm=...)` and trims it after the scan (also after a cancel or failure). Numbers cannot change (the pool only supplies processes); pinned by
   `test_lspri_roi_tuning_run.py` (warm pool gives the same matrix) and `test_lspri_analysis_warm_pool.py`. **Not measured**: the 5-6 s saving is the `scan.py` docstring's figure.
-* **Open, not started:** the read-once job shape (finding 1), centre position from `scan.h5` (finding 3). Run a 5x5 trial once in the app and read `busy_layout_s` / `busy_read_s` /
-  `busy_reduce_s` from the log: that sizes finding 1 properly before it is built.
+* **Read-once job built (maintainer: "continue"):** the read-once job, `analysis/scan_lattice.py` (`LatticeJob` = frames of one chromatic affine, all positions;
+  `run_lattice_job`), used by `run_lattice_scan` (`roi_tuning_run.lattice_jobs`, `frames_per_job`). The worker builds the layouts of all positions once per affine, reads the union of their
+  pixels once per frame and reduces it at every position with the ordinary `reduce_frame`. The ordinary scan (`run_cube`) is untouched. Where chunk reads do not apply the plane is read
+  once and each position is prepared as before. Pinned by tests against the ordinary whole-plane scan of the moved ROI table on every Zarr layout (`test_lspri_zarr_partial_reads.py`,
+  `LatticeChunkReadTests`: 3 shard/chunk layouts, a rotated export with NaN pixels, reader failure, 2 worker processes, **6 plane reads for 9 positions x 6 frames**) and by
+  `test_lspri_roi_tuning_run.py` (job size 1, 2, 5, automatic give identical matrices).
+* **Measured** (scratchpad `bench_lattice.py`, synthetic OME-Zarr at the real frame size 1275 x 799, 80 px chunks, per-image shards, 4 processes, both paths on an already started pool;
+  random pixel values, so I/O and reduce are representative, the real data's mask / chromatic mix is not). Numbers identical to the old path for every position and cube (`np.array_equal`).
+
+  | case | OLD wall | NEW wall | busy read OLD -> NEW | busy reduce | busy layout OLD -> NEW |
+  |---|---|---|---|---|---|
+  | 20 ROIs, 5x5, 8 cubes x 26 wl | 16.7 s (2nd rep; 28.6 s cold) | 5.5 s | 50-64 s -> 3 s | 12.7 -> 12.5 s | 1.2-4.7 -> 2.2-2.9 s |
+  | 160 ROIs, 3x3, 4 cubes x 26 wl | 9.8 s (2nd rep; 19.9 s cold) | 7.5 s | 15.6-21 s -> 3.1 s | 14.3 -> 13.5 s | 1.3-4.6 -> 7.1-7.8 s |
+
+  Read: 3-5x for 20 ROIs; 1.3-2.5x for 160 ROIs, where the reduce stage is the floor (as estimated) and the layouts cost more: with only 4 cubes a job holds 4 frames of an affine, so each job builds
+  its 9 layouts for 4 frames. With the real 57 cubes a job holds 22 frames at 160 ROIs, so that cost should shrink to roughly a seventh of the reduce time: **re-measure on the real data**
+  (log `tuning.lattice_scan`: `busy_layout_s`, `busy_read_s`, `busy_reduce_s`, `jobs`). A fresh pool (Normal mode) adds ~6 s to both. Idea, not built: hand a whole affine group to one worker
+  (`cubes_per_task` = jobs per group) so its layouts are built once; costs coarser progress / cancel (7-20 s per task at 160 ROIs), so only if the real log shows layouts matter.
+* **Open, not started:** centre position from `scan.h5` (finding 3).
 
 ## Where the reads come from
 
