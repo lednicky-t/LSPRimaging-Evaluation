@@ -89,3 +89,19 @@ digits and Accept must be bit-identical to a real scan.
 * **Whole-array mode** (open question 3 of the 10-28 doc): the best offset looks shared by nearly all ROIs; estimating it from ~20 ROIs and applying it to all cuts the ROI count, which is what multiplies the reduce stage.
 * **Anchor cubes (finding 4):** scan them only at the centre position and take the drift curve as position-independent, or keep exact. Changes numbers against the Sensorgram, so a before/after comparison would be needed.
 * **Decimating cubes** (every 2nd cube of a step): halves the work and widens the delta uncertainty by ~1.4x; only if you accept that.
+
+## Real-run finding: layout cache thrash (2026-11-30, evening)
+
+First real run with the new log lines (`tuning.lattice_start` / `tuning.lattice_job`): 12 ROIs, **81 positions** (9 x 9), 74 cubes x 26 wl = 1,924 frames, 78 jobs of <= 32 frames; estimated 17 min. Busy time of a
+32-frame job: **layout 40-43 s**, read 0.5 s, reduce 5 s. A 10-frame job spent 13.7 s on layouts, a 32-frame job 43 s: 1.3-1.4 s per *frame*, so nothing was cached.
+
+Cause: `run_lattice_job` asked `worker.layouts` (LayoutCache, 64 subset entries) for every position's layout at every frame. 81 > 64 and the order is the same each frame, so LRU evicted the layout
+needed next every time: all 81 layouts were rebuilt per frame (and the union read plan, keyed by layout ids, with them). The earlier bench used 25 positions or fewer, below the 64 limit, so it never showed.
+
+Fix (`scan_lattice.py`, `layouts_of`): the job keeps the layouts of its current affine and shape in a local variable, built once per affine. Test:
+`LatticeChunkReadTests.test_a_lattice_wider_than_the_layout_cache_builds_each_layout_once_per_affine` (486 builds before, <= 81 after; numbers still equal the ordinary scan).
+Synthetic 12 ROIs, 9 x 9, 4 cubes, 4 workers: NEW 3.8 s vs OLD (per position and cube) 12-18 s, identical numbers. Extrapolated to the real run (busy: reduce ~155 s, layout ~100 s, read ~20 s): about 70 s wall at 4 workers.
+Left over: each job still builds its 81 layouts once, ~1.3 s, i.e. ~35 % of the remaining busy time with 78 jobs; longer jobs (`FRAME_WORK_PER_JOB`) would cut that at the price of coarser progress / cancel.
+
+**Real-data check after the fix (2026-11-30, 14:23, real app driven through UI Automation, same 12 ROIs / 9 x 9 / 74 cubes):** `tuning.lattice_scan` wall 94 s (whole trial 96 s) instead of the estimated 17 min.
+Busy: layout 85 s (1.1 s per job instead of ~42 s), read 22.6 s, reduce 259 s, 4 workers (tuned count). Reduce is 70 % of the busy time and is the floor; layout is 23 % (78 jobs x 81 layouts).

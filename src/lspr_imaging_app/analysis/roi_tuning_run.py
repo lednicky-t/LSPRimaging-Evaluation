@@ -211,8 +211,14 @@ def run_lattice_scan(
 
     # One job = frames that share a chromatic affine, all positions at once: each frame is read once and reduced at every position (``scan_lattice``). The ordinary
     # scan's job per (position, cube) read every frame again for every position.
-    jobs = lattice_jobs(plan, selected, sets, frames_per_job(n_points, n_rois))
-    shape = (n_points, n_cubes, n_rois, n_wl, 2)
+    per_job = frames_per_job(n_points, n_rois)
+    jobs = lattice_jobs(plan, selected, sets, per_job)
+    # Logged before the scan starts, so a run that is cancelled or never finishes still says how big it was (the summary below is written only at the end).
+    log_event(
+        logger, "tuning.lattice_start", logging.INFO, positions=n_points, rois=n_rois, cubes=n_cubes, wavelengths=n_wl, frames=sum(len(j.frames) for j in jobs), jobs=len(jobs),
+        frames_per_job=per_job, prepare_s=round(t_prepared - t_start, 2), processes=processes if processes is not None else "tuned", warm_pool=warm is not None,
+    )
+    shape =(n_points, n_cubes, n_rois, n_wl, 2)
     mean = np.full(shape, np.nan)
     std = np.full(shape, np.nan)
     n_valid = np.zeros(shape, dtype=np.uint32)
@@ -223,7 +229,7 @@ def run_lattice_scan(
     for p in range(n_cubes):
         expected[p, np.asarray(plan.axis_positions[p], dtype=np.intp)] = True
     busy: dict[str, float] = {}
-    frame_reads = partial = 0
+    frame_reads = partial = jobs_done = 0
     for result in scan_cubes(jobs, plan.settings, processes=processes, cubes_per_task=1, progress=progress, cancelled=cancelled, warm=warm):
         for i, (p, column) in enumerate(zip(result.cube_of, result.column_of, strict=True)):
             if placed[p, column]:
@@ -236,6 +242,11 @@ def run_lattice_scan(
             placed[p, column] = True
         frame_reads += len(result.cube_of)
         partial += result.partial_frames
+        jobs_done += 1
+        log_event(  # one line per finished job (a run of frames, all positions): where the busy time of a slow run goes
+            logger, "tuning.lattice_job", logging.DEBUG, job=jobs_done, of=len(jobs), frames=len(result.cube_of), partial_frames=result.partial_frames,
+            elapsed_s=round(time.perf_counter() - t_start, 2), **{f"busy_{k}_s": round(v, 3) for k, v in result.seconds.items()},
+        )
         for name, seconds in result.seconds.items():
             busy[name] = busy.get(name, 0.0) + seconds
     if cancelled is not None and cancelled():

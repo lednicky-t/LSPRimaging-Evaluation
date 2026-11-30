@@ -114,6 +114,19 @@ def run_lattice_job(worker: _Worker, job: LatticeJob) -> LatticeResult:
     clock = time.perf_counter
     partial_frames = 0
     index_before = plane_reader.shard_index_seconds()
+    held: dict[str, object] = {}  # the layouts of the affine and plane shape being worked on (see ``layouts_of``)
+
+    def layouts_of(affine: np.ndarray, shape: tuple[int, int]) -> tuple:
+        """The layout of every position for this affine and shape, built once and **kept for the job**, not asked of ``worker.layouts`` for every frame: that cache holds
+        64 subset layouts, a 9 x 9 lattice needs 81, and asking in the same order every frame evicts the layout needed next each time, so every frame rebuilt all of
+        them (2026-11-30: 88 % of a 17 min run). The frames of a job share one affine, so this builds the set once; memory is the same set as before."""
+        key = (np.ascontiguousarray(affine, dtype=np.float64).tobytes(), (int(shape[0]), int(shape[1])))
+        if held.get("key") != key:
+            held.pop("layouts", None)  # free the previous set first
+            held["layouts"] = tuple(worker.layouts.get(rs, affine, shape, s.exclusion_mode, subset=subset) for rs in job.roi_sets)
+            held["key"] = key
+        return held["layouts"]  # type: ignore[return-value]
+
     for k, frame in enumerate(job.frames):
         mark = clock()
         layouts: tuple | None = None
@@ -121,9 +134,7 @@ def run_lattice_job(worker: _Worker, job: LatticeJob) -> LatticeResult:
         grid = plane_reader.ome_zarr_plane_grid(frame.path) if worker._chunk_reads else None
         if grid is not None:
             # The processed frame is the stored plane: its shape is the grid's, the layouts need no pixels (as in ``_Worker.run_cube``).
-            layouts = tuple(
-                worker.layouts.get(rs, frame.affine, (grid.height, grid.width), s.exclusion_mode, subset=subset) for rs in job.roi_sets
-            )
+            layouts = layouts_of(frame.affine, (grid.height, grid.width))
             union = _union_plan(worker, layouts, grid)
             now = clock()
             seconds["layout"] += now - mark
@@ -142,7 +153,7 @@ def run_lattice_job(worker: _Worker, job: LatticeJob) -> LatticeResult:
             seconds["read"] += now - mark
             mark = now
             shape = worker.processed_shape(raw)
-            layouts = tuple(worker.layouts.get(rs, frame.affine, shape, s.exclusion_mode, subset=subset) for rs in job.roi_sets)
+            layouts = layouts_of(frame.affine, shape)
             now = clock()
             seconds["layout"] += now - mark
             mark = now
