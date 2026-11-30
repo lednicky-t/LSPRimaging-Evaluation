@@ -935,7 +935,7 @@ def _build_modules() -> _Modules:
     session_coordinator.active_session_changed.connect(lambda _root: analysis_scan.invalidate())
     # ROI position tuning (2026-10-29): its result lives in RAM and belongs to the dataset and session it was made in.
     roi_tuning = RoiTuningModule(
-        lambda: analysis_scan_source(modules_holder[0]), experiment_plan, selection, analysis_settings, dataset, roi_toolbox
+        lambda: analysis_scan_source(modules_holder[0]), experiment_plan, selection, analysis_settings, dataset, roi_toolbox, warm_pool=analysis_scan.warm_pool
     )
     dataset.dataset_loaded.connect(lambda _dataset: roi_tuning.invalidate())
     dataset.dataset_cleared.connect(roi_tuning.invalidate)

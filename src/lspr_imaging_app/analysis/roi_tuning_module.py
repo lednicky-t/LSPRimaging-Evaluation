@@ -36,6 +36,7 @@ from .roi_tuning_export import table_rows, write_csv
 from .roi_tuning_objectives import DEFAULT_OBJECTIVE_KEY, OBJECTIVES, Ranking, objective, rank
 from .roi_tuning_run import TuningError
 from .roi_tuning_task import RoiTuningTask, TuningRequest, TuningResult, cubes_text
+from .scan_pool import WarmPool
 from .scan_jobs import ScanSource, snapshot_source
 from .settings import AnalysisSettingsChange
 
@@ -96,11 +97,12 @@ class RoiTuningModule(QObject):
         *,
         helper_process: bool = True,
         x_is_time: Callable[[], bool] | None = None,
+        warm_pool: Callable[[], WarmPool | None] | None = None,
     ) -> None:
         """``plan``: the ``ExperimentPlanModule``; ``selection``: ``selected_roi_ids()``; ``settings``: the ``AnalysisSettingsModule``; ``dataset``:
         ``cube_spans_unix_ms(cubes)``; ``roi_toolbox``: ``detection_settings()``, ``sample_ids(ids)`` and ``linked_sample_ids(ids)``. All are read on the GUI thread, through their public queries only.
         ``x_is_time``: whether the Sensorgram's x axis is time (``SensorgramAxis.uses_time``; None = the cube number). Only the drift baseline reads it:
-        its curve is fitted against the Sensorgram's x, and the trial must fit it the same way."""
+        its curve is fitted against the Sensorgram's x, and the trial must fit it the same way. ``warm_pool``: ``ScanTask.warm_pool``, the Performance mode's started workers (or None), which a trial runs on."""
         super().__init__(parent)
         self._source_factory = source_factory
         self._plan = plan
@@ -109,7 +111,7 @@ class RoiTuningModule(QObject):
         self._dataset = dataset
         self._roi_toolbox = roi_toolbox
         self._x_is_time = x_is_time
-        self._task = RoiTuningTask(self._install, parent=self, helper_process=helper_process, on_seeded=self._on_seeded)
+        self._task = RoiTuningTask(self._install, parent=self, helper_process=helper_process, on_seeded=self._on_seeded, warm_pool=warm_pool)
         self._task.running_changed.connect(lambda _running: self.state_changed.emit())
         self._task.task_finished.connect(self._on_task_finished)
         self._export_done.connect(self.export_finished)

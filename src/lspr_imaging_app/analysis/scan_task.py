@@ -77,7 +77,7 @@ class ScanSummary:
     frames_per_second: float
     workers: int  # 0 = run in this process (an explicit process count was given)
     mode: str  # "standard" | "saved" | "auto" | "manual" | "fixed" | "explicit" | "none" (nothing to scan)
-    busy_seconds: dict[str, float] = field(default_factory=dict)  # read / prepare / reduce, summed over the workers
+    busy_seconds: dict[str, float] = field(default_factory=dict)  # layout / read / prepare / reduce, summed over the workers
     warnings: tuple[str, ...] = ()
     cubes_current: int = 0  # cubes left alone because every cell in them was already current
     store_path: Path | None = None
@@ -143,6 +143,11 @@ class ScanTask(ThreadedTask):
                 self.start_pool()
         else:
             self._stop_pool()
+
+    def warm_pool(self) -> WarmPool | None:
+        """The warm pool another job (ROI position tuning) may run on, or None: Normal mode keeps no pool, and while a scan runs the pool is that scan's.
+        Read on the GUI thread (the pool itself is thread-safe)."""
+        return self._warm if uses_warm_pool(self._mode) and not self._running else None
 
     def start_pool(self) -> None:
         """Start the warm pool's workers now if the mode wants them and they are not running (idempotent; GUI thread)."""
@@ -292,7 +297,7 @@ class ScanTask(ThreadedTask):
         )
 
         arrays = new_arrays(run_plan)
-        busy = {"read": 0.0, "prepare": 0.0, "reduce": 0.0}
+        busy = {"layout": 0.0, "read": 0.0, "prepare": 0.0, "reduce": 0.0}
         partial_frames = 0
         index_seconds = crc_seconds = 0.0
         reports: list[RunReport | None] = []
@@ -323,7 +328,7 @@ class ScanTask(ThreadedTask):
                     writer.submit(result.cube_pos, result.roi_subset, run_hashes[result.cube_pos])
                 log_event(
                     logger, "analysis.scan_cube", logging.DEBUG, cube=run_plan.cube_indices[result.cube_pos], frames=len(run_plan.jobs[result.cube_pos].frames),
-                    read_s=round(result.seconds.get("read", 0.0), 3), prepare_s=round(result.seconds.get("prepare", 0.0), 3),
+                    layout_s=round(result.seconds.get("layout", 0.0), 3), read_s=round(result.seconds.get("read", 0.0), 3), prepare_s=round(result.seconds.get("prepare", 0.0), 3),
                     reduce_s=round(result.seconds.get("reduce", 0.0), 3), partial_frames=result.partial_frames,
                     index_s=round(result.index_seconds, 3), crc_s=round(result.crc_seconds, 3),
                 )
@@ -364,7 +369,7 @@ class ScanTask(ThreadedTask):
             logger, "analysis.scan_done", logging.INFO, cubes=summary.cubes, cubes_current=current, frames=frames, rois=summary.rois,
             rois_scanned=rois_scanned, partial_frames=partial_frames, busy_index_s=round(index_seconds, 2), busy_crc_s=round(crc_seconds, 2),
             warm_pool=warm is not None, first_cube_s=round(first_cube_seconds, 2),
-            seconds=round(summary.seconds, 1), frames_per_s=round(summary.frames_per_second, 1), busy_read_s=round(busy["read"], 1),
+            seconds=round(summary.seconds, 1), frames_per_s=round(summary.frames_per_second, 1), busy_layout_s=round(busy["layout"], 1), busy_read_s=round(busy["read"], 1),
             busy_prepare_s=round(busy["prepare"], 1), busy_reduce_s=round(busy["reduce"], 1), write_s=round(write_seconds, 1),
             write_wait_s=round(write_wait_seconds, 2), write_batches=writer.batches if writer is not None else 0,
             file_mb=round(summary.file_mb, 1), warnings=len(run_plan.warnings), **{f"perf_{k}": v for k, v in fields.items()},

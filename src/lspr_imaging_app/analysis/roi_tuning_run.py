@@ -214,7 +214,7 @@ def run_lattice_scan(
     log_event(
         logger, "tuning.lattice_scan", logging.INFO, positions=n_points, rois=n_rois, cubes=n_cubes, frames=frames, partial_frames=partial,
         wall_s=round(wall, 2), prepare_s=round(t_prepared - t_start, 2), frames_per_s=round(frames / wall, 1) if wall > 0 else 0.0,
-        interacting_pairs=len(pairs), processes=processes if processes is not None else "tuned", **{f"busy_{k}_s": round(v, 2) for k, v in busy.items()},
+        interacting_pairs=len(pairs), processes=processes if processes is not None else "tuned", warm_pool=warm is not None, **{f"busy_{k}_s": round(v, 2) for k, v in busy.items()},
     )
     return TuningMatrix(
         lattice, roi_ids, np.column_stack([rs.cx[selected], rs.cy[selected]]).astype(np.float64), tuple(plan.cube_indices),

@@ -33,6 +33,7 @@ from .roi_tuning_run import (
     run_lattice_scan,
 )
 from .scan_jobs import ScanSource, build_scan_plan, snapshot_source
+from .scan_pool import WarmPool
 from .settings import MetricSettings, StatisticsSettings
 from .trace_pool import TracePool
 
@@ -106,10 +107,13 @@ class RoiTuningTask(ThreadedTask):
         *,
         helper_process: bool = True,
         on_seeded: Callable[[SeedReport], None] | None = None,
+        warm_pool: Callable[[], WarmPool | None] | None = None,
     ) -> None:
         """``helper_process=False`` fits in the task's own thread (tests and the command line only: never next to the GUI). ``on_seeded`` receives the report of
-        a finished :meth:`seed` on the GUI thread."""
+        a finished :meth:`seed` on the GUI thread. ``warm_pool`` (2026-11-30): asked on the GUI thread when a trial starts, answers the Performance mode's worker pool
+        (``ScanTask.warm_pool``) or None; the lattice scan then runs on workers that are already started instead of starting its own (5-6 s)."""
         super().__init__(parent)
+        self._warm_pool_source = warm_pool
         self._on_result_callback = on_result
         self._on_seeded_callback = on_seeded
         self._helper_process = helper_process
@@ -122,6 +126,10 @@ class RoiTuningTask(ThreadedTask):
             pool, self._pool = self._pool, None
             if pool is not None:
                 pool.shutdown()
+
+    def set_warm_pool_source(self, source: Callable[[], WarmPool | None] | None) -> None:
+        """Where a trial gets the Performance mode's worker pool from (None: it always starts its own workers). GUI thread."""
+        self._warm_pool_source = source
 
     def shutdown(self) -> None:
         super().shutdown()
@@ -140,8 +148,9 @@ class RoiTuningTask(ThreadedTask):
             snapshot = snapshot_source(source, request.cubes)  # the only place the modules are read
         except ValueError as exc:
             raise TuningError(str(exc)) from exc
+        warm = self._warm_pool_source() if self._warm_pool_source is not None else None  # GUI thread, like the snapshot
         self._begin_run()
-        self._start_thread(lambda: self._scan_and_fit(snapshot, request, processes))
+        self._start_thread(lambda: self._scan_and_fit(snapshot, request, processes, warm))
 
     def refit(self, matrix: TuningMatrix, request: TuningRequest) -> None:
         """Redo the fits and objectives for the matrix in hand under the request's metric, formula and statistics. No scan."""
@@ -179,7 +188,7 @@ class RoiTuningTask(ThreadedTask):
             return SeedReport(False, f"The numbers were not saved ({exc}); the next scan computes the moved ROIs.")
         return seed_scan_file(store_path, matrix, ranking, plan_before, plan_after, dataset_label=label)
 
-    def _scan_and_fit(self, snapshot: ScanSource, request: TuningRequest, processes: int | None) -> object:
+    def _scan_and_fit(self, snapshot: ScanSource, request: TuningRequest, processes: int | None, warm: WarmPool | None = None) -> object:
         started = time.perf_counter()
         self._emit_progress(0.0, "Preparing the frames")
         try:
@@ -188,11 +197,15 @@ class RoiTuningTask(ThreadedTask):
             gone = [r for r in request.roi_ids if r not in ids]
             if gone:
                 raise TuningError(f"ROI {gone[0]} is no longer in the scan; select the ROIs again.")
-            matrix = run_lattice_scan(
-                plan, [ids.index(r) for r in request.roi_ids], request.lattice, processes=processes,
-                progress=lambda fraction, message: self._emit_progress(SCAN_SHARE * fraction, f"Trying positions: {message}"),
-                cancelled=self._cancel_event.is_set,
-            )
+            try:
+                matrix = run_lattice_scan(
+                    plan, [ids.index(r) for r in request.roi_ids], request.lattice, processes=processes,
+                    progress=lambda fraction, message: self._emit_progress(SCAN_SHARE * fraction, f"Trying positions: {message}"),
+                    cancelled=self._cancel_event.is_set, warm=warm,
+                )
+            finally:
+                if warm is not None:
+                    warm.trim()  # the workers keep their imports, not the 25 pixel layouts of this trial (as after a scan); also after a cancel or a failure
             return self._fit(matrix, request, SCAN_SHARE, started)
         except TuningError as exc:
             return _Refused(str(exc))

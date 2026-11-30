@@ -169,47 +169,58 @@ class _Worker:
         n_valid = np.zeros((run_rois.n, n_frames, 2), dtype=np.int32)
         n_nominal = np.zeros((run_rois.n, n_frames, 2), dtype=np.int32)
         n_masked = np.zeros((run_rois.n, n_frames, 2), dtype=np.int32)
-        seconds = {"read": 0.0, "prepare": 0.0, "reduce": 0.0}
+        # Stage timing (2026-11-30): "layout" is the pixel layout of the ROIs (built once per ROI set and affine, then cached) and the read plan made from it;
+        # "read" is only the pixel fetch (chunks or whole plane); "prepare" the preprocessing of a whole plane; "reduce" the ROI means. Before, a chunk read's
+        # layout time was inside "read" and a whole-plane read's inside "prepare", so the cost of the layouts was not visible on its own.
+        seconds = {"layout": 0.0, "read": 0.0, "prepare": 0.0, "reduce": 0.0}
         clock = time.perf_counter
         partial_frames = 0
         index_before = plane_reader.shard_index_seconds()
         for k, frame in enumerate(job.frames):
-            t0 = clock()
+            frame_layout = frame_read = frame_prepare = 0.0
+            mark = clock()
             at_rois = None
             grid = plane_reader.ome_zarr_plane_grid(frame.path) if self._chunk_reads else None
             if grid is not None:
                 # The processed frame is the stored plane, so its shape is the grid's and the layout needs no pixels.
                 layout = self.layouts.get(rs, frame.affine, (grid.height, grid.width), s.exclusion_mode, subset=subset)
                 plan = self._read_plan(layout, grid)
+                now = clock()
+                frame_layout, mark = frame_layout + now - mark, now
                 if plan is not None:
                     at_rois = plane_reader.read_plane_pixels(frame.path, plan)
+                    now = clock()
+                    frame_read, mark = frame_read + now - mark, now  # also counted when the read failed: it was time spent reading
             if at_rois is not None:
                 partial_frames += 1
-                t1 = t2 = clock()
             else:
                 raw = plane_reader.load_image_array_uncached(frame.path)
-                t1 = clock()
+                now = clock()
+                frame_read, mark = frame_read + now - mark, now
                 shape = self.processed_shape(raw)
                 layout = self.layouts.get(rs, frame.affine, shape, s.exclusion_mode, subset=subset)
+                now = clock()
+                frame_layout, mark = frame_layout + now - mark, now
                 at_rois = apply_preprocessing_at(
                     raw, layout.needed_flat, s.geometry, s.background, mask_settings=s.detection, external_mask=frame.ignore,
                     roi_exclusion=self.exclusion(rs, shape), weights_cache=self.weights,
                 )
-                t2 = clock()
+                now = clock()
+                frame_prepare, mark = frame_prepare + now - mark, now
             result = reduce_frame(
                 run_rois, None, frame.ignore, frame.affine, s.methods, trimmed_fraction=s.trimmed_fraction,
                 exclusion_mode=s.exclusion_mode, layout=layout, layout_values=at_rois,
             )
-            t3 = clock()
+            seconds["reduce"] += clock() - mark
             for m in s.methods:
                 values[m][:, k, :] = result.values[m]
             std[:, k, :] = result.std
             n_valid[:, k, :] = result.n_valid
             n_nominal[:, k, :] = result.n_nominal
             n_masked[:, k, :] = result.n_masked
-            seconds["read"] += t1 - t0
-            seconds["prepare"] += t2 - t1
-            seconds["reduce"] += t3 - t2
+            seconds["layout"] += frame_layout
+            seconds["read"] += frame_read
+            seconds["prepare"] += frame_prepare
         index_after = plane_reader.shard_index_seconds()
         return CubeResult(
             job.cube_pos, values, std, n_valid, n_nominal, n_masked, seconds, subset, partial_frames,

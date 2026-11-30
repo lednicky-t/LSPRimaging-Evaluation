@@ -1,0 +1,74 @@
+# ROI position tuning: performance audit (2026-11-30)
+
+Read-only audit of the lattice scan (`analysis/roi_tuning_run.py`, `roi_tuning_task.py`, `scan.py`). **Nothing was measured today**: the test Zarr is outside what the
+agent may open, so every number below is from `roi_position_tuning_2026-10-28.md` / `roi_subset_scan_bottlenecks_2026-10-28.md`, or is a stated estimate from them.
+Engineering priority served: 5 (speed), with priority 1 kept by "identical numbers at any change" (Accept copies trial numbers into `scan.h5` bit for bit).
+
+## Status (same day, later)
+
+Maintainer: none of the "needs the maintainer" options (fewer positions, shared offset, anchor-cube handling, cube decimation) is wanted; steps 0 and 1 go ahead.
+
+* **Step 0 built (uncommitted):** `scan.py` `run_cube` now times `layout` (pixel layout + read plan) apart from `read` (the fetch only), `prepare` and `reduce`; `analysis.scan_done` /
+  `analysis.scan_cube` and `tuning.lattice_scan` log `busy_layout_s`. Meaning of the old numbers moved: a chunk read's layout time used to be inside `read`, a whole-plane read's inside
+  `prepare`. `reduce` no longer includes copying the result into the cube's arrays (it did not before the rewrite of the loop either: the mark is taken right after `reduce_frame`).
+* **Step 1 built (uncommitted):** `ScanTask.warm_pool()` (None in Normal mode and while a scan runs) is passed to `RoiTuningModule(warm_pool=...)` and on to `RoiTuningTask` in `app_rewrite.py` (not a separate line: that file is at its size budget); the trial passes the pool
+  to `run_lattice_scan(warm=...)` and trims it after the scan (also after a cancel or failure). Numbers cannot change (the pool only supplies processes); pinned by
+  `test_lspri_roi_tuning_run.py` (warm pool gives the same matrix) and `test_lspri_analysis_warm_pool.py`. **Not measured**: the 5-6 s saving is the `scan.py` docstring's figure.
+* **Open, not started:** the read-once job shape (finding 1), centre position from `scan.h5` (finding 3). Run a 5x5 trial once in the app and read `busy_layout_s` / `busy_read_s` /
+  `busy_reduce_s` from the log: that sizes finding 1 properly before it is built.
+
+## Where the reads come from
+
+`run_lattice_scan` (`roi_tuning_run.py:182-194`) makes one `CubeJob` per (position, cube) and hands all of them to `scan_cubes`. Every job re-reads every frame of its
+cube. A 5x5 lattice over 57 cubes x 26 wavelengths = 1,482 frames is therefore **37,050 frame reads** (25 x), although the pixels needed at the 25 positions are almost
+the same (a 1 px shift never leaves the 80 px chunks the centre already needs). Nothing is kept between positions: `read_plane_pixels` caches only the shard *index*
+(`plane_reader.py`, `_shard_index`), not decoded chunks.
+
+Several ROIs are **not** the multiplier for reading: they are shifted together, so a frame is read once per position for all of them (the cost grows with the union
+of their chunks, 160 ROIs touch ~all 160 chunks). The multiplier is the number of lattice positions. ROIs multiply only the reduce stage.
+
+Why the loop is shaped like this: jobs are in point-major order (`roi_tuning_run.py:181`) so that a worker keeps reusing its `LayoutCache` (one layout per
+position and wavelength, `scan.py:182`, cache bounded to 64 subset layouts, `frame_reduce.py:684`). Reading once per frame and keeping the layouts cached pull in
+opposite directions in the current job shape; that is the design problem (below).
+
+## Findings, largest first
+
+| # | Finding | Evidence | Estimated gain |
+|---|---|---|---|
+| 1 | Every position reads and decodes every frame again (25x for 5x5) | code above; busy per frame 3.6 ms read + 1.3 ms reduce (20 ROIs, 5x5), 16 + 14.5 ms (160 ROIs, 3x3) from the 10-28 doc | 20 ROIs: ~3.4x less busy time; 160 ROIs: ~1.9x (reduce becomes the floor). Estimate, not measured |
+| 2 | The tuning run never uses the Performance-mode warm pool: `run_lattice_scan` has a `warm` parameter (`roi_tuning_run.py:160`) but `RoiTuningTask._scan_and_fit` (`roi_tuning_task.py:191`) does not pass one, and only `ScanTask` owns a `WarmPool` (`scan_task.py:119`). Each run starts a fresh pool | `scan.py:319` docstring: starting workers costs 5-6 s | 5-6 s per run, i.e. ~40 % of a 13 s run (6 ROIs, 3x3), ~11 % of 49 s (20 ROIs, 5x5) |
+| 3 | The centre position (0, 0) is rescanned although `scan.h5` usually has exactly those numbers (the lab's `--check` proves they are identical) | 10-28 doc | 1 of 25 positions (4 %); 1 of 9 for 3x3 (11 %) |
+| 4 | Drift-baseline anchor cubes (`extra_cubes`, `roi_tuning_module.py:566`) are scanned at **every** position | code | Unknown: depends on how wide the anchors are. If they cover long stretches, this can dwarf the 57 cubes of the two steps |
+| 5 | The "read" stage timer (`scan.py:176-186`) includes the layout build and read-plan `np.unique`, not only the chunk read, so the split read / layout is not known | code | Needed to size finding 1 correctly |
+| 6 | Fits (`compute_traces`) are 5-8 % today; they stay small (25 x ROIs x cubes 1-D fits, in a helper process) | 10-28 doc | none; becomes 15-25 % after finding 1 |
+
+Not a problem: plan building, hashing and the snapshot happen once per run (prefix ~1.4 s), Accept takes two snapshots and two plans of the 57 cubes (about the
+same again, once per Accept), the refit after a settings change does no scan.
+
+## Proposal
+
+**Step 0, no behaviour change.** Split the `read` timer into layout / read-plan / chunk read / gather (one aggregated debug line per run, as the performance rules ask).
+Needed before finding 1 is sized.
+
+**Step 1, small, safe: use the warm pool for tuning (finding 2).** The tuning task asks the same owner as `ScanTask` for the pool and passes `warm=`. No numeric effect.
+Design question: who owns the pool (a documented method on `ScanTask`, not touching its internals). Accept already refuses while a scan runs, and a trial and a scan
+should not run together either.
+
+**Step 2, the main change: one read per frame, all positions reduced from it (finding 1).** New job shape for the lattice only (the normal scan is not touched):
+a job = one chromatic affine (in practice one wavelength) x a range of cubes. The worker builds the 25 position layouts **once** for that affine (25, not 650, so memory
+stays bounded: 25 x ~9 MB at 160 ROIs), then for each cube reads the frame **once** at the union of the 25 layouts' pixels and reduces it 25 times by
+indexing the union into each layout. Same float32 pixels, same reduction code, so the numbers must be identical to today's; that is pinned by a test that runs old
+path vs new path on a synthetic Zarr at worker counts 1, 3 and automatic, and by the lab's `--check` against `scan.h5` on real data. Worker count from `lspr_core.perf`
+as today; the new pool, if any, is registered in `tests/unit/test_parallel_work_follows_perf_rules.py`.
+Things to check first: whether `chromatic_affine(cube, wl)` (`scan_jobs.py:322`) really depends on the wavelength only (if it also depends on the cube, jobs are grouped by identical affine bytes instead); that the union read stays a partial read (`PARTIAL_READ_MAX_SHARE`); the ignore mask, which belongs to the frame and is the same for all positions.
+After this the reduce stage (25 x per frame) is the floor. Faster reduce by convolution or incremental sums is **rejected**: sums in another order differ in the last
+digits and Accept must be bit-identical to a real scan.
+
+**Step 3, small (finding 3):** take position (0, 0) from `scan.h5` when the cell hashes say it is current; only when the saved cell and the trial cell are the same recipe.
+
+## Needs the maintainer (science, not speed)
+
+* **Fewer positions.** Edge-of-lattice picks mean one lattice is not the answer anyway (10-28 doc). A coarse-to-fine search (3x3, move, 3x3) or a sparse pattern plus a local surface fit needs 9 or fewer positions instead of 25: 2.8x, on top of everything above. It changes what is measured, so it is your call.
+* **Whole-array mode** (open question 3 of the 10-28 doc): the best offset looks shared by nearly all ROIs; estimating it from ~20 ROIs and applying it to all cuts the ROI count, which is what multiplies the reduce stage.
+* **Anchor cubes (finding 4):** scan them only at the centre position and take the drift curve as position-independent, or keep exact. Changes numbers against the Sensorgram, so a before/after comparison would be needed.
+* **Decimating cubes** (every 2nd cube of a step): halves the work and widens the delta uncertainty by ~1.4x; only if you accept that.
