@@ -41,7 +41,7 @@ from PyQt6.QtWidgets import QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
 
 from lspr_ui import get_active_theme, load_tabler_icon
 
-from ...analysis.roi_tuning_module import IDLE, LATTICE_SIZES, READY, RUNNING, STALE
+from ...analysis.roi_tuning_module import IDLE, LATTICE_SIZES, METHOD_COMPASS, METHOD_LATTICE, METHODS, READY, RUNNING, STALE
 from ...analysis.roi_tuning_objectives import DEFAULT_OBJECTIVE_KEY, OBJECTIVES
 from ..ribbon_group import labeled_icon_group
 from .general_group import ICON_SIZE, style_general_icon_button
@@ -55,7 +55,7 @@ PITCH_RANGE_PX = (0.25, 10.0)
 DEFAULT_SIZE, DEFAULT_PITCH_PX = 5, 1.0
 CAPTION = "Position tuning"
 _RUN_TIP = (
-    "Run tuning: scan every lattice centre of the selected ROIs over the baseline step (B1) and the signal step (S1) of the experimental plan, and rank the centres."
+    "Run tuning: scan the lattice centres (or search for the best ones) of the selected ROIs over the baseline step (B1) and the signal step (S1) of the experimental plan, and rank the centres."
 )
 _STOP_TIP = "Stop the trial. Nothing is kept from a stopped trial."
 _SETTINGS_TIP = "Tuning settings: the lattice, what to rank by, whether to show the crosses, and clearing or exporting the result."
@@ -80,6 +80,7 @@ class TuningTab(QWidget):
     run_requested = pyqtSignal()
     stop_requested = pyqtSignal()
     lattice_changed = pyqtSignal(int, float)  # size, pitch in px
+    method_changed = pyqtSignal(str)  # "lattice" or "compass"
     objective_changed = pyqtSignal(str)  # key of the "Rank by" entry
     crosses_toggled = pyqtSignal(bool)
     interpolate_toggled = pyqtSignal(bool)
@@ -104,6 +105,14 @@ class TuningTab(QWidget):
         self.accept_button = self._icon_button(_ACCEPT_TIP)
 
         # The controls of the settings pop-up. They are the row's attributes (the owner binds and reads them) and live in the pop-up panel.
+        self.method_combo = QComboBox(self)
+        for key, label in METHODS:
+            self.method_combo.addItem(label, key)
+        self.method_combo.setToolTip(
+            "Every position of a lattice: scan all of them (the full map, the numbers behind the crosses).\n"
+            "Compass search: each ROI looks at 9 centres around where it is, moves to the best, and looks again with half the step (4, 2, 1 px): about 20 centres "
+            "per ROI instead of 81. Needs a few passes over the data, so it is faster by about 2x for a few ROIs and up to 3x for many."
+        )
         self.size_combo = QComboBox(self)
         for size in LATTICE_SIZES:
             self.size_combo.addItem(f"{size} x {size}", size)
@@ -115,7 +124,10 @@ class TuningTab(QWidget):
         self.pitch_spin.setDecimals(2)
         self.pitch_spin.setSuffix(" px")
         self.pitch_spin.setValue(DEFAULT_PITCH_PX)
-        self.pitch_spin.setToolTip("Pitch: the distance between neighbouring centres, in image pixels.")
+        self.pitch_spin.setToolTip(
+            "Pitch: the distance between neighbouring centres, in image pixels. For the compass search: the finest step, the resolution of the answer "
+            "(it starts at 4 times this and halves down to it)."
+        )
         self.objective_combo = QComboBox(self)
         for objective in OBJECTIVES:
             self.objective_combo.addItem(objective.label, objective.key)
@@ -135,12 +147,13 @@ class TuningTab(QWidget):
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(6)
         lattice = self._row_widget(panel, self.size_combo, self.pitch_spin)
+        self._lattice_label = QLabel("Lattice", panel)
         result = self._row_widget(panel, self.clear_button, self.export_button)
         for row, (text, control) in enumerate((
-            ("Lattice", lattice), ("Rank by", self.objective_combo), ("Show crosses", self.crosses_button), ("Interpolate", self.interpolate_button),
+            ("Method", self.method_combo), ("Lattice", lattice), ("Rank by", self.objective_combo), ("Show crosses", self.crosses_button), ("Interpolate", self.interpolate_button),
             ("Result", result),
         )):
-            grid.addWidget(QLabel(text, panel), row, 0)
+            grid.addWidget(self._lattice_label if text == "Lattice" else QLabel(text, panel), row, 0)
             grid.addWidget(control, row, 1)  # reparents the control into the pop-up panel
         action = QWidgetAction(self._menu)
         action.setDefaultWidget(panel)
@@ -162,6 +175,7 @@ class TuningTab(QWidget):
         layout.addStretch(1)
 
         self.run_button.clicked.connect(lambda _checked=False: self._run_clicked())
+        self.method_combo.currentIndexChanged.connect(lambda _index: self._method_edited())
         self.size_combo.currentIndexChanged.connect(lambda _index: self._lattice_edited())
         self.pitch_spin.valueChanged.connect(lambda _value: self._lattice_edited())
         self.objective_combo.currentIndexChanged.connect(lambda _index: self._objective_edited())
@@ -199,6 +213,10 @@ class TuningTab(QWidget):
 
     def objective_key(self) -> str:
         return str(self.objective_combo.currentData())
+
+    def method_key(self) -> str:
+        data = self.method_combo.currentData()
+        return METHOD_COMPASS if data == METHOD_COMPASS else METHOD_LATTICE
 
     # -- driven by the owner --------------------------------------------------------------------------------------------------
 
@@ -271,6 +289,10 @@ class TuningTab(QWidget):
     def _lattice_edited(self) -> None:
         self.lattice_changed.emit(self.lattice_size(), self.pitch_px())
 
+    def _method_edited(self) -> None:
+        self.method_changed.emit(self.method_key())
+        self._refresh()
+
     def _objective_edited(self) -> None:
         self.objective_changed.emit(self.objective_key())
 
@@ -285,8 +307,12 @@ class TuningTab(QWidget):
             self.run_button.setIcon(self._icon("player-play", theme.accent_green))
             self.run_button.setToolTip("\n\n".join(part for part in (_RUN_TIP, self._hint, self._status) if part))
         self.settings_button.setIcon(self._icon("settings", theme.text_dim))  # always enabled: its pop-up holds the controls
-        self.size_combo.setEnabled(not running)
+        compass = self.method_key() == METHOD_COMPASS
+        self.method_combo.setEnabled(not running)
+        self.size_combo.setEnabled(not running and not compass)  # a search has no lattice size: its range is a limit, its step the pitch
         self.pitch_spin.setEnabled(not running)
+        self._lattice_label.setText("Finest step" if compass else "Lattice")
+        self.interpolate_button.setEnabled(not compass)  # between lattice points: there are none
         self.crosses_button.setIcon(self._icon("crosshair", _CROSS_COLOR if self.crosses_button.isChecked() else theme.text_dim))
         self.interpolate_button.setIcon(self._icon("math-function", _CROSS_COLOR if self.interpolate_button.isChecked() else theme.text_dim))
         self.best_button.setIcon(self._icon("star", _BEST_COLOR if self.best_button.isChecked() else theme.text_dim))

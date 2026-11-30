@@ -1381,11 +1381,12 @@ def _wire_roi_tuning(
     changes (the same signals that make a scan cell stale). `choose_export_path` is the file dialog (a test passes its own)."""
     tuning = m.roi_tuning
     for key, widget in (
-        ("tuning/lattice_size", tab.size_combo), ("tuning/pitch_px", tab.pitch_spin), ("tuning/objective", tab.objective_combo),
+        ("tuning/method", tab.method_combo), ("tuning/lattice_size", tab.size_combo), ("tuning/pitch_px", tab.pitch_spin), ("tuning/objective", tab.objective_combo),
         ("tuning/show_crosses", tab.crosses_button), ("tuning/show_best", tab.best_button), ("tuning/interpolate", tab.interpolate_button),
     ):
         ui_state.bind(key, widget)
     tuning.set_lattice(tab.lattice_size(), tab.pitch_px())  # restored values go to the module before the tab can announce changes
+    tuning.set_method(tab.method_key())
     tuning.set_objective(tab.objective_key())
     tuning.set_show_crosses(tab.crosses_button.isChecked())
     tuning.set_show_best(tab.best_button.isChecked())
@@ -1425,6 +1426,7 @@ def _wire_roi_tuning(
     tab.run_requested.connect(run)
     tab.stop_requested.connect(tuning.cancel)
     tab.lattice_changed.connect(lambda size, pitch: tuning.set_lattice(size, pitch))
+    tab.method_changed.connect(tuning.set_method)
     tab.objective_changed.connect(tuning.set_objective)
     tab.crosses_toggled.connect(tuning.set_show_crosses)
     tab.best_toggled.connect(tuning.set_show_best)

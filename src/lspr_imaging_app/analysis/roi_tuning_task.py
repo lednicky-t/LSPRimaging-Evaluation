@@ -22,16 +22,22 @@ from PyQt6.QtCore import QObject
 from ..applog.events import log_event
 from ..threaded_task import TaskRefused, ThreadedTask
 from .baseline_drift import AnchorCubes
-from .roi_tuning import Lattice, LatticeObjectives, TuningRegions
+from .roi_tuning import Lattice, LatticeObjectives, TuningRegions, neighbours_within_shift, shifted_roi_set_each
 from .roi_tuning_accept import SeedReport, seed_scan_file
-from .roi_tuning_objectives import Ranking
+from .roi_tuning_objectives import Ranking, rank
 from .roi_tuning_run import (
     TuningError,
     TuningMatrix,
+    check_tunable,
     compute_traces,
+    objectives_for_points,
     objectives_from_traces,
     run_lattice_scan,
+    scan_slots,
+    SlotScan,
 )
+from .roi_tuning_search import CompassSettings, run_compass_search
+from .scan_fingerprint import cell_hashes
 from .scan_jobs import ScanSource, build_scan_plan, snapshot_source
 from .scan_pool import WarmPool
 from .settings import MetricSettings, StatisticsSettings
@@ -67,6 +73,10 @@ class TuningRequest:
     extra_cubes: tuple[int, ...] = ()
     drift_anchors: AnchorCubes | None = None
     x_is_time: bool = False
+    search: CompassSettings | None = None
+    """None = scan every position of ``lattice``; else a compass search with these settings (``roi_tuning_search``; the lattice is then not used)."""
+    objective_key: str = "snr_smooth"
+    """The objective a search follows (a lattice trial ranks afterwards, so it does not need it)."""
 
     @property
     def cubes(self) -> tuple[int, ...]:
@@ -197,6 +207,12 @@ class RoiTuningTask(ThreadedTask):
             gone = [r for r in request.roi_ids if r not in ids]
             if gone:
                 raise TuningError(f"ROI {gone[0]} is no longer in the scan; select the ROIs again.")
+            if request.search is not None:
+                try:
+                    return self._search(plan, request, processes, warm, started)
+                finally:
+                    if warm is not None:
+                        warm.trim()
             try:
                 matrix = run_lattice_scan(
                     plan, [ids.index(r) for r in request.roi_ids], request.lattice, processes=processes,
@@ -209,6 +225,79 @@ class RoiTuningTask(ThreadedTask):
             return self._fit(matrix, request, SCAN_SHARE, started)
         except TuningError as exc:
             return _Refused(str(exc))
+
+    def _search(self, plan, request: TuningRequest, processes: int | None, warm: WarmPool | None, started: float) -> TuningResult:
+        """The compass search (``roi_tuning_search``) on the scan, the fits and the ranking of this task: every pass scans the positions the ROIs still want in one read of the
+        frames, fits the new ones in the helper process, and ranks everything visited so far to decide the next block."""
+        ids = list(plan.roi_ids)
+        selected = [ids.index(r) for r in request.roi_ids]
+        check_tunable(plan, selected)
+        settings = request.search
+        rs = plan.jobs[0].rois
+        roi_ids = tuple(int(plan.roi_ids[i]) for i in selected)
+        roi_xy = np.column_stack([rs.cx[selected], rs.cy[selected]]).astype(np.float64)
+        base_hashes = np.asarray(cell_hashes(plan), dtype=np.uint64)[:, selected]
+        reach = settings.limit * settings.finest_step_px * 2 ** 0.5  # the longest move any ROI may make (a corner of the range)
+        pairs = tuple((int(plan.roi_ids[a]), int(plan.roi_ids[k])) for a, k in neighbours_within_shift(rs, selected, reach))
+        cube_indices, wavelengths = tuple(plan.cube_indices), tuple(plan.wavelength_axis_nm)
+        if self._helper_process and self._pool is None:
+            self._pool = TracePool()
+        runner = None if self._pool is None else self._pool.run
+        # One pool of workers for all the passes: a pool per pass paid its start (5-6 s) and its cold caches (layouts, shard indexes) again and again (2026-11-30: 30 s per pass
+        # for 8 positions). The Performance mode's warm pool is used when there is one; else the search owns a pool and closes it at the end.
+        own_pool = WarmPool() if warm is None and (processes is None or processes > 1) else None
+        pool = warm if warm is not None else own_pool
+
+        def scan(offsets: np.ndarray, pass_number: int, progress, active: np.ndarray):
+            # Only the ROIs that still look for positions are reduced (a finished ROI would cost as much as an active one); the others stay at their places in the ROI set, as
+            # every ROI that is not tuned does, and their columns are left empty.
+            columns = np.flatnonzero(active)
+            subset = [selected[i] for i in columns]
+            sets = [shifted_roi_set_each(rs, subset, offsets[k, columns]) for k in range(len(offsets))]
+            relay = None if progress is None else (lambda fraction, message: self._emit_progress(SCAN_SHARE * fraction, f"Searching, {message}"))
+            part = scan_slots(plan, subset, sets, processes=processes, progress=relay, cancelled=self._cancel_event.is_set, warm=pool, label=f"search pass {pass_number}")
+            shape = (len(offsets), len(cube_indices), len(selected), len(wavelengths), 2)
+            full = {name: np.full(shape, np.nan) if name in ("mean", "std") else np.zeros(shape, dtype=np.uint32) for name in ("mean", "std", "n_valid", "n_nominal", "n_masked")}
+            for name, array in full.items():
+                array[:, :, columns] = getattr(part, name)
+            return SlotScan(seconds=part.seconds, **full)
+
+        def traces(scanned, real: np.ndarray) -> np.ndarray:
+            part = TuningMatrix(
+                Lattice(1, 1.0), roi_ids, roi_xy, cube_indices, wavelengths, scanned.mean, scanned.std, scanned.n_valid, scanned.n_nominal, scanned.n_masked, base_hashes,
+                point_offsets=np.zeros((len(real), 2)), visited=real,
+            )
+            return compute_traces(part, request.formula_key, request.metric, runner=runner, cancelled=self._cancel_event.is_set)
+
+        def objectives(trace_rows: np.ndarray, offsets: np.ndarray) -> LatticeObjectives:
+            return objectives_for_points(
+                roi_ids, offsets, cube_indices, trace_rows, request.regions, request.first_unix_ms, request.last_unix_ms, request.statistics, request.drift_anchors,
+                request.x_is_time,
+            )
+
+        try:
+            outcome = run_compass_search(
+                len(selected), len(cube_indices), len(wavelengths), settings, scan=scan, traces=traces, objectives=objectives,
+                best=lambda obj: rank(obj, request.objective_key).best, progress=lambda fraction, message: self._emit_progress(SCAN_SHARE * fraction, f"Searching, {message}"),
+                cancelled=self._cancel_event.is_set,
+            )
+        finally:
+            if own_pool is not None:
+                own_pool.shutdown()
+        matrix = TuningMatrix(
+            Lattice(1, 1.0), roi_ids, roi_xy, cube_indices, wavelengths, outcome.mean, outcome.std, outcome.n_valid, outcome.n_nominal, outcome.n_masked, base_hashes, pairs,
+            {"wall_s": time.perf_counter() - started, **outcome.busy}, point_offsets=outcome.offsets, visited=outcome.visited, at_limit=outcome.at_limit,
+            search_range_px=settings.limit * settings.finest_step_px, search_centres_px=outcome.centres_px, search_window_px=outcome.window_px,
+        )
+        self._emit_progress(SCAN_SHARE, "Ranking the positions")
+        final = objectives(outcome.traces, outcome.offsets)
+        seconds = time.perf_counter() - started
+        log_event(
+            logger, "tuning.fitted", logging.INFO, positions=len(outcome.offsets), rois=len(roi_ids), cubes=len(cube_indices), seconds=round(seconds, 2),
+            fit_method=request.metric.fit_method, from_scan=True, drift_baseline=request.drift_anchors is not None, anchor_cubes=len(request.extra_cubes),
+            search_passes=outcome.passes, search_slots=outcome.slots, visited=int(outcome.visited.sum()), at_limit=int(outcome.at_limit.sum()),
+        )
+        return TuningResult(request, matrix, outcome.traces, final, seconds)
 
     def _fit(self, matrix: TuningMatrix, request: TuningRequest, done: float, started: float) -> object:
         self._emit_progress(done, "Fitting the metric")
@@ -248,7 +337,9 @@ class RoiTuningTask(ThreadedTask):
             self._on_result_callback(result)
         matrix = result.matrix
         return (
-            f"Tried {len(matrix.offsets)} positions of {len(matrix.roi_ids)} ROIs over {len(matrix.cube_indices)} cubes in {result.seconds:.0f} s.",
+            (f"Tried {len(matrix.offsets)} positions of {len(matrix.roi_ids)} ROIs over {len(matrix.cube_indices)} cubes in {result.seconds:.0f} s."
+             if not matrix.is_search else
+             f"Searched {int(matrix.visited.sum())} positions of {len(matrix.roi_ids)} ROIs ({matrix.visited.sum() / max(len(matrix.roi_ids), 1):.0f} each) over {len(matrix.cube_indices)} cubes in {result.seconds:.0f} s."),
             result,
         )
 

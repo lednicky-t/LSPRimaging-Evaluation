@@ -28,7 +28,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..roi.toolbox import POSITION_DECIMALS
-from .roi_tuning import LatticeObjectives
+from .roi_tuning import Lattice, LatticeObjectives
 
 SMOOTH_NOISE_TERMS = 6
 """Coefficients of the quadratic surface: 1, dx, dy, dx^2, dx*dy, dy^2. A ROI needs at least this many positions with a noise value (and a lattice that
@@ -276,7 +276,9 @@ def rank(obj: LatticeObjectives, key: str = DEFAULT_OBJECTIVE_KEY, *, interpolat
         scores[finite[:, j], j] = 0.5 if high == low else (oriented[finite[:, j], j] - low) / (high - low)
     offsets = np.asarray(obj.offsets, dtype=np.float64)
     size = int(round(math.sqrt(len(offsets))))
-    pitch = float(offsets[1, 0] - offsets[0, 0]) if size > 1 else 0.0
+    pitch = float(offsets[1, 0] - offsets[0, 0]) if size > 1 and len(offsets) > 1 else 0.0
+    if size > 1 and not (size * size == len(offsets) and pitch > 0 and np.allclose(offsets, Lattice(size, pitch).offsets())):
+        size, pitch = 0, 0.0  # the positions a search visited are no square lattice: no interpolation between points and no "edge of the lattice"
     subpixel = np.zeros((n_rois, 2))
     if interpolate:
         subpixel = refine_best(oriented, best, size, pitch)

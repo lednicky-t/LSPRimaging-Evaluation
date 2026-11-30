@@ -105,9 +105,10 @@ class TuningOverlay:
         is_best[view.best[ranked], np.flatnonzero(ranked)] = True
         is_best = is_best.reshape(-1)
         levels = np.where(np.isnan(scores), -1, np.rint(np.nan_to_num(scores, nan=0.0) * (LEVELS - 1)).astype(int))
-        drawn = [self._style(int(level), bool(best)) for level, best in zip(levels, is_best, strict=True)]
+        keep = np.ones(scores.shape, dtype=bool) if view.shown is None else np.asarray(view.shown, dtype=bool).reshape(-1)  # a search draws only what each ROI tried
+        drawn = [self._style(int(level), bool(best)) for level, best, k in zip(levels, is_best, keep, strict=True) if k]
         self._item.setData(
-            x=shown[:, 0], y=shown[:, 1], size=np.where(is_best, BEST_CROSS_SIZE, CROSS_SIZE), pen=[pen for pen, _ in drawn],
+            x=shown[keep, 0], y=shown[keep, 1], size=np.where(is_best, BEST_CROSS_SIZE, CROSS_SIZE)[keep], pen=[pen for pen, _ in drawn],
             brush=[brush for _, brush in drawn],
         )
         self._item.setOpacity(STALE_OPACITY if view.stale else 1.0)

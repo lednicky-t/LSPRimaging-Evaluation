@@ -114,11 +114,32 @@ def shifted_roi_set(rs: fr.RoiSet, indices: Sequence[int], dx: float, dy: float)
     return fr.build_roi_set(rois, rs.default_border)
 
 
+def shifted_roi_set_each(rs: fr.RoiSet, indices: Sequence[int], offsets: np.ndarray) -> fr.RoiSet:
+    """:func:`shifted_roi_set` with an offset of its own for every ROI: ``offsets`` is ``[len(indices), 2]`` (dx, dy) px, row ``k`` moves the ROI at ``indices[k]``.
+    A search (``roi_tuning_search``) needs this: each ROI follows its own path, so one position slot holds a different shift per ROI. Same centres as
+    :func:`moved_centre`, same refusal of free-form ROIs; with every row equal it is exactly :func:`shifted_roi_set`."""
+    offsets = np.asarray(offsets, dtype=np.float64)
+    if offsets.shape != (len(indices), 2):
+        raise ValueError(f"offsets must be [{len(indices)}, 2], not {offsets.shape}")
+    rois = list(rs.rois)
+    for i, (dx, dy) in zip(indices, offsets, strict=True):
+        if not rs.vectorised[i]:
+            raise ValueError(f"ROI at position {i} has a free-form mask; its position cannot be tuned by shifting the centre")
+        x, y = moved_centre(rois[i].center_x, rois[i].center_y, float(dx), float(dy))
+        rois[i] = replace(rois[i], center_x=x, center_y=y)
+    return fr.build_roi_set(rois, rs.default_border)
+
+
 def neighbours_within_reach(rs: fr.RoiSet, indices: Sequence[int], lattice: Lattice) -> list[tuple[int, int]]:
     """Pairs ``(a, k)`` (positions in ``rs``) where moving by up to the lattice's reach could change what ROI ``a``'s reference ring reads because ROI ``k``'s
     sample disc is, or could come, close to it. Empty = the ROIs do not interact over this lattice: a ROI shifted alone, or all of them shifted together,
     read the same pixels. ``a`` runs over ``indices``; ``k`` over every other ROI."""
-    near = fr.ring_reach_matrix(rs, indices, fr.NEIGHBOUR_REACH_MARGIN_PX + lattice.max_shift_px)
+    return neighbours_within_shift(rs, indices, lattice.max_shift_px)
+
+
+def neighbours_within_shift(rs: fr.RoiSet, indices: Sequence[int], max_shift_px: float) -> list[tuple[int, int]]:
+    """:func:`neighbours_within_reach` for a longest move of ``max_shift_px`` (a search has no lattice, only a range limit)."""
+    near = fr.ring_reach_matrix(rs, indices, fr.NEIGHBOUR_REACH_MARGIN_PX + max_shift_px)
     pairs: list[tuple[int, int]] = []
     for row, a in enumerate(indices):
         pairs.extend((int(a), int(k)) for k in np.flatnonzero(near[row]) if k != a)

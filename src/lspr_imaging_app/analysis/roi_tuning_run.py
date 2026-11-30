@@ -124,10 +124,24 @@ class TuningMatrix:
     base_hashes: np.ndarray  # uint64 [cube, roi]
     interacting_pairs: tuple[tuple[int, int], ...] = ()  # (ROI id, ROI id) that can touch each other's reference ring over this lattice
     seconds: dict[str, float] = field(default_factory=dict)
+    point_offsets: np.ndarray | None = None
+    """``float64 [position, 2]`` for a **search** result (``roi_tuning_search``): the positions any ROI visited, (0, 0) among them. None = the lattice's own offsets."""
+    visited: np.ndarray | None = None
+    """``bool [position, roi]`` for a search result: which ROI was scanned at which position (every other entry of the arrays is NaN / 0 and means "not tried"). None = all."""
+    at_limit: np.ndarray | None = None
+    """``bool [roi]`` for a search result: the ROI's walk stopped at the search's range limit, so its peak may lie further out."""
+    search_range_px: float = 0.0
+    search_centres_px: np.ndarray | None = None
+    """``float64 [roi, 2]`` for a search result: where each ROI's walk ended. The ranking judges a ROI only in the window of ``search_window_px`` around it (``roi_tuning_search.windowed``)."""
+    search_window_px: np.ndarray | None = None
 
     @property
     def offsets(self) -> np.ndarray:
-        return self.lattice.offsets()
+        return self.lattice.offsets() if self.point_offsets is None else self.point_offsets
+
+    @property
+    def is_search(self) -> bool:
+        return self.visited is not None
 
     @property
     def nbytes(self) -> int:
@@ -143,6 +157,8 @@ class TuningMatrix:
         jobs: list[tuple[int, TraceInput]] = []
         for k in range(n_points):
             for j in range(n_rois):
+                if self.visited is not None and not self.visited[k, j]:
+                    continue  # a search did not scan this ROI at this position: no numbers, no fit
                 sample, reference = self.mean[k, :, j, :, SAMPLE], self.mean[k, :, j, :, REFERENCE]
                 usable = (
                     np.isfinite(sample) & np.isfinite(reference) & (self.n_valid[k, :, j, :, SAMPLE] > 0) & (self.n_valid[k, :, j, :, REFERENCE] > 0)
@@ -181,45 +197,44 @@ def lattice_jobs(plan: ScanPlan, selected: Sequence[int], sets: Sequence, per_jo
     return jobs
 
 
-def run_lattice_scan(
+@dataclass
+class SlotScan:
+    """The scan-level numbers of a list of ROI sets ("slots"): arrays are ``[slot, cube, roi, wavelength, side]`` like the matrix's, ``seconds`` the busy time per stage."""
+
+    mean: np.ndarray
+    std: np.ndarray
+    n_valid: np.ndarray
+    n_nominal: np.ndarray
+    n_masked: np.ndarray
+    seconds: dict[str, float]
+
+
+def scan_slots(
     plan: ScanPlan,
     selected: Sequence[int],
-    lattice: Lattice,
+    sets: Sequence,
     *,
     processes: int | None = None,
     progress: Callable[[float, str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     warm: object | None = None,
-) -> TuningMatrix:
-    """Scan every lattice position of the ROIs at ``selected`` (positions in the plan's ROI set, ``plan.roi_ids`` order) over the cubes of ``plan``.
-
-    ``plan``: a scan plan of just the cubes of the two steps (``build_scan_plan(source, cubes=...)``) with its masks resolved. ``processes``: None = the
-    tuned count of ``lspr_core.perf`` (the app), a number = exactly that many (<= 1 runs in this process: tests). ``progress(fraction, message)`` is called
-    once per finished job (a run of frames, all positions: ``scan_lattice``); ``cancelled()`` is checked as often and a True raises :class:`~..progress.Cancelled` (nothing is returned: a
-    partial matrix would rank positions on unequal data). Raises :class:`TuningError` for a selection that cannot be tuned. No file is touched."""
-    selected = [int(i) for i in selected]
-    check_tunable(plan, selected)
+    label: str = "",
+) -> SlotScan:
+    """Scan every ROI set of ``sets`` over the cubes of ``plan`` for the ROIs at ``selected``: each frame is read once and reduced for every set (``scan_lattice``).
+    The sets are whatever the caller wants tried: a lattice (every ROI shifted by the same offset) or a search's slots (a shift of its own per ROI). A cancel raises
+    :class:`~..progress.Cancelled` and returns nothing (a partial matrix would rank positions on unequal data)."""
     t_start = time.perf_counter()
-    rs = plan.jobs[0].rois
-    offsets = lattice.offsets()
-    n_points, n_cubes, n_rois, n_wl = len(offsets), len(plan.jobs), len(selected), len(plan.wavelength_axis_nm)
-    roi_ids = tuple(int(plan.roi_ids[i]) for i in selected)
-
-    pairs = tuple((int(plan.roi_ids[a]), int(plan.roi_ids[k])) for a, k in neighbours_within_reach(rs, selected, lattice))
-    sets = [shifted_roi_set(rs, selected, float(dx), float(dy)) for dx, dy in offsets]
-    base_hashes = np.asarray(cell_hashes(plan), dtype=np.uint64)[:, selected]
-    t_prepared = time.perf_counter()
-
-    # One job = frames that share a chromatic affine, all positions at once: each frame is read once and reduced at every position (``scan_lattice``). The ordinary
+    n_points, n_cubes, n_rois, n_wl = len(sets), len(plan.jobs), len(selected), len(plan.wavelength_axis_nm)
+    # One job = frames that share a chromatic affine, all slots at once: each frame is read once and reduced in every slot (``scan_lattice``). The ordinary
     # scan's job per (position, cube) read every frame again for every position.
     per_job = frames_per_job(n_points, n_rois)
     jobs = lattice_jobs(plan, selected, sets, per_job)
     # Logged before the scan starts, so a run that is cancelled or never finishes still says how big it was (the summary below is written only at the end).
     log_event(
         logger, "tuning.lattice_start", logging.INFO, positions=n_points, rois=n_rois, cubes=n_cubes, wavelengths=n_wl, frames=sum(len(j.frames) for j in jobs), jobs=len(jobs),
-        frames_per_job=per_job, prepare_s=round(t_prepared - t_start, 2), processes=processes if processes is not None else "tuned", warm_pool=warm is not None,
+        frames_per_job=per_job, processes=processes if processes is not None else "tuned", warm_pool=warm is not None, step=label,
     )
-    shape =(n_points, n_cubes, n_rois, n_wl, 2)
+    shape = (n_points, n_cubes, n_rois, n_wl, 2)
     mean = np.full(shape, np.nan)
     std = np.full(shape, np.nan)
     n_valid = np.zeros(shape, dtype=np.uint32)
@@ -257,12 +272,40 @@ def run_lattice_scan(
     wall = time.perf_counter() - t_start
     log_event(
         logger, "tuning.lattice_scan", logging.INFO, positions=n_points, rois=n_rois, cubes=n_cubes, frames=frame_reads * n_points, frame_reads=frame_reads, partial_frames=partial, jobs=len(jobs),
-        wall_s=round(wall, 2), prepare_s=round(t_prepared - t_start, 2), frames_per_s=round(frame_reads * n_points / wall, 1) if wall > 0 else 0.0,
-        interacting_pairs=len(pairs), processes=processes if processes is not None else "tuned", warm_pool=warm is not None, **{f"busy_{k}_s": round(v, 2) for k, v in busy.items()},
+        wall_s=round(wall, 2), frames_per_s=round(frame_reads * n_points / wall, 1) if wall > 0 else 0.0,
+        processes=processes if processes is not None else "tuned", warm_pool=warm is not None, step=label, **{f"busy_{k}_s": round(v, 2) for k, v in busy.items()},
     )
+    return SlotScan(mean, std, n_valid, n_nominal, n_masked, {"wall_s": wall, **busy})
+
+
+def run_lattice_scan(
+    plan: ScanPlan,
+    selected: Sequence[int],
+    lattice: Lattice,
+    *,
+    processes: int | None = None,
+    progress: Callable[[float, str], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    warm: object | None = None,
+) -> TuningMatrix:
+    """Scan every lattice position of the ROIs at ``selected`` (positions in the plan's ROI set, ``plan.roi_ids`` order) over the cubes of ``plan``.
+
+    ``plan``: a scan plan of just the cubes of the two steps (``build_scan_plan(source, cubes=...)``) with its masks resolved. ``processes``: None = the
+    tuned count of ``lspr_core.perf`` (the app), a number = exactly that many (<= 1 runs in this process: tests). ``progress(fraction, message)`` is called
+    once per finished job (a run of frames, all positions: ``scan_lattice``); ``cancelled()`` is checked as often and a True raises :class:`~..progress.Cancelled` (nothing is returned: a
+    partial matrix would rank positions on unequal data). Raises :class:`TuningError` for a selection that cannot be tuned. No file is touched."""
+    selected = [int(i) for i in selected]
+    check_tunable(plan, selected)
+    rs = plan.jobs[0].rois
+    offsets = lattice.offsets()
+    roi_ids = tuple(int(plan.roi_ids[i]) for i in selected)
+    pairs = tuple((int(plan.roi_ids[a]), int(plan.roi_ids[k])) for a, k in neighbours_within_reach(rs, selected, lattice))
+    sets = [shifted_roi_set(rs, selected, float(dx), float(dy)) for dx, dy in offsets]
+    base_hashes = np.asarray(cell_hashes(plan), dtype=np.uint64)[:, selected]
+    scanned = scan_slots(plan, selected, sets, processes=processes, progress=progress, cancelled=cancelled, warm=warm, label="lattice")
     return TuningMatrix(
         lattice, roi_ids, np.column_stack([rs.cx[selected], rs.cy[selected]]).astype(np.float64), tuple(plan.cube_indices),
-        tuple(plan.wavelength_axis_nm), mean, std, n_valid, n_nominal, n_masked, base_hashes, pairs, {"wall_s": wall, **busy},
+        tuple(plan.wavelength_axis_nm), scanned.mean, scanned.std, scanned.n_valid, scanned.n_nominal, scanned.n_masked, base_hashes, pairs, scanned.seconds,
     )
 
 
@@ -321,14 +364,33 @@ def objectives_from_traces(
     scatter (by the drift inside a step). The matrix must then hold every anchor cube (``baseline_drift.cubes_needed``; the caller checks, a missing cube would
     give an anchor another level than the Sensorgram's). ``x_is_time``: the Sensorgram's x axis is time, so the curve is fitted against the cubes' start times
     as it is there (the result is the same for any zero and unit of time); else against the cube number."""
-    membership = region_membership(regions, matrix.cube_indices, first_unix_ms, last_unix_ms)
-    cubes = np.asarray(matrix.cube_indices, dtype=np.int64)
+    return objectives_for_points(
+        matrix.roi_ids, matrix.offsets, matrix.cube_indices, traces, regions, first_unix_ms, last_unix_ms, statistics, drift_anchors, x_is_time
+    )
+
+
+def objectives_for_points(
+    roi_ids: Sequence[int],
+    offsets: np.ndarray,
+    cube_indices: Sequence[int],
+    traces: np.ndarray,
+    regions: TuningRegions,
+    first_unix_ms: Sequence[float] | np.ndarray,
+    last_unix_ms: Sequence[float] | np.ndarray,
+    statistics: StatisticsSettings,
+    drift_anchors: AnchorCubes | None = None,
+    x_is_time: bool = False,
+) -> LatticeObjectives:
+    """:func:`objectives_from_traces` for any list of positions (``offsets`` ``[position, 2]``, ``traces`` ``[position, roi, cube]``): a search holds its visited positions
+    this way, before it has a finished matrix. Each (position, ROI) is judged on its own trace, so a position nobody visited (all NaN) just has no value."""
+    membership = region_membership(regions, cube_indices, first_unix_ms, last_unix_ms)
+    cubes = np.asarray(cube_indices, dtype=np.int64)
     if drift_anchors is None:
-        return lattice_objectives(matrix.roi_ids, matrix.offsets, traces, membership, cubes.astype(np.float64), replace(statistics, baseline_enabled=False))
+        return lattice_objectives(roi_ids, offsets, traces, membership, cubes.astype(np.float64), replace(statistics, baseline_enabled=False))
     first = np.asarray(first_unix_ms, dtype=np.float64)
     x = (first - np.nanmin(first)) / 1000.0 if x_is_time and np.isfinite(first).any() else cubes.astype(np.float64)
     return lattice_objectives(
-        matrix.roi_ids, matrix.offsets, traces, membership, x, statistics, regions_from_cubes(cubes, drift_anchors), _smoothing_pieces(membership, cubes)
+        roi_ids, offsets, traces, membership, x, statistics, regions_from_cubes(cubes, drift_anchors), _smoothing_pieces(membership, cubes)
     )
 
 

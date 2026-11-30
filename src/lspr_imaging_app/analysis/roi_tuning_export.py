@@ -32,7 +32,7 @@ def _cell(value: float | int | bool) -> str:
     return "" if not math.isfinite(float(value)) else repr(float(value))
 
 
-def table_rows(obj: LatticeObjectives, ranking: Ranking, roi_xy: np.ndarray) -> list[list[str]]:
+def table_rows(obj: LatticeObjectives, ranking: Ranking, roi_xy: np.ndarray, visited: np.ndarray | None = None) -> list[list[str]]:
     """The rows of the table (see the module docstring), ROI by ROI, positions in lattice order."""
     if ranking.roi_ids != obj.roi_ids or roi_xy.shape != (len(obj.roi_ids), 2):
         raise ValueError("the ranking and the ROI centres must be those of the objectives")
@@ -41,6 +41,8 @@ def table_rows(obj: LatticeObjectives, ranking: Ranking, roi_xy: np.ndarray) -> 
     rows: list[list[str]] = []
     for j, roi_id in enumerate(obj.roi_ids):
         for p in range(len(obj.offsets)):
+            if visited is not None and not visited[p, j]:
+                continue  # a search did not try this ROI here
             rows.append([
                 _cell(roi_id), _cell(roi_xy[j, 0]), _cell(roi_xy[j, 1]), _cell(obj.offsets[p, 0]), _cell(obj.offsets[p, 1]),
                 _cell(p == ranking.centre), _cell(p == ranking.best[j]), name, _cell(ranking.values[p, j]), _cell(ranking.scores[p, j]),
