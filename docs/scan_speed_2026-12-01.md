@@ -49,10 +49,34 @@ of the read, but the reader thread and the reduction now share four cores and th
 now **CPU-bound**, not disk-bound. Each slice includes the pool start (~5 s) and 26 layout builds per worker (`layout`, ~0.2 ms per frame over a
 whole run), so a full run's frames/s is higher than these numbers.
 
+## Ignore-mask lookup reused per (layout, mask) (built later on 2026-12-01)
+
+The reduction used to gather the ignore mask at the ROI pixels and find the masked ones again for every frame, although a persistent mask is the
+same processed-space mask for every cube at one wavelength (`build_scan_plan` already shares one array per authored frame + warp,
+`scan_jobs.py`). Now `frame_reduce.ignore_lookup(layout, ignore)` does that once and returns an `IgnoreLookup` (bool per ROI pixel + masked pixels
+per ROI, read-only); the worker keeps them in `scan._Worker.mask_lookup`, keyed by (id(layout), `FrameJob.ignore_key`), at most
+`IGNORE_LOOKUPS_KEPT` (64, ~0.35 MB each), oldest dropped first. Per-frame (individual) masks have new keys, so they just miss and cost what they
+did before. A frame with a mask but no key (hand-built jobs) is not cached. The lookup depends only on the mask and the layout, so the numbers are the
+same bytes (`tests/unit/test_lspri_scan_ignore_lookup.py` re-runs every mean fast-path case with a lookup made beforehand, plus reuse over many
+frames and the cache's keys / limit); `SCAN_ALGORITHM_VERSION` unchanged.
+
+Measured (synthetic, real scale: 160 ROIs, 414 k ROI pixels, 45 k masked aperture pixels, ~2.5 k NaN; one process, 7 alternating runs of 40 frames,
+`whole_counts=True`): reduce **9.24 -> 7.46 ms per frame (median, -1.8 ms, -19 %)**, bytes identical; one lookup costs 1.7 ms (once per
+wavelength).
+
+Real export (session `2026-11-20_174644`, 4 workers, 80-cube slices of 2,080 frames, every frame with an ignore mask; "before" from a worktree
+of eva a21876f, alternating, each run its own slice):
+
+| | frames/s | reduce, busy ms per frame |
+|---|---|---|
+| before (slices 0.50, 0.58, 0.66) | 81.4, 88.8, 87.6 = **85.9** | 27.6, 25.7, 26.4 = **26.5** |
+| after (slices 0.54, 0.62, 0.70) | 85.0, 93.0, 89.6 = **89.2 (+4 %)** | 25.3, 22.5, 22.9 = **23.6 (-2.9 ms, -11 %)** |
+
+Every "after" run is faster than the "before" run just ahead of it. The reduction saves the predicted ~3 ms; the wall-time gain is smaller because the
+readers now hide less of the read (`read_wait` 6.1 -> 8.0 ms): the scan is moving back towards read-bound. Byte identity on one slice (0.50, both
+versions): mean, std, n_valid, n_nominal, n_masked of 160 ROIs x 2,080 frames **identical bytes**.
+
 ## Next candidates (not built)
 
-* **Ignore-mask lookups once per wavelength, not per frame.** Every frame's ignore mask has the same key in every cube (one per wavelength), but the
-  reduction gathers it at the ROI pixels (1.0 ms) and finds the masked ones (1.9 ms) again for each of the 69 k frames: ~3 ms of the ~17 ms
-  reduction, cacheable per (layout, `FrameJob.ignore_key`) in the worker. Same bytes by construction.
 * The NaN pixels come only from the export's `valid_mask` (2,510 at the ROIs, the same every frame): the drop positions (1.3 ms) could be reused
   when the NaN pattern equals the cached one (a 0.4 ms check).

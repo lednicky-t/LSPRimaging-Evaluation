@@ -25,6 +25,7 @@ import itertools
 import os
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
@@ -41,7 +42,7 @@ from ..image_tools.geometry.transform import spatial_transform_is_identity
 from ..image_tools.preprocess import apply_preprocessing_at, apply_spatial_preprocessing
 from ..progress import Cancelled
 from ..domain.roi_model import AreaRoiDetectionSettings
-from .frame_reduce import LayoutCache, RoiSet, reduce_frame, release_scratch
+from .frame_reduce import IgnoreLookup, LayoutCache, RoiSet, ignore_lookup, reduce_frame, release_scratch
 from .parent_watch import PARENT_WATCH_SECONDS, parent_info, start_parent_watch
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
@@ -120,6 +121,10 @@ class CubeResult:
     index_seconds: float = 0.0  # time this cube spent reading and checking shard indexes (part of ``seconds["read"]``); KNOWN BOTTLENECK, see dataset/plane_reader.py
     crc_seconds: float = 0.0  # of which the CRC32C
 
+
+IGNORE_LOOKUPS_KEPT = 64
+"""How many (layout, ignore mask) lookups a worker keeps (~0.35 MB each for 336 k ROI pixels). A persistent mask needs one per wavelength, so
+this covers a whole run; frames that each have their own mask just miss and cost what they cost before the cache (2026-12-01)."""
 
 READ_AHEAD_FRAMES = 2
 """How many frames the reader thread may have read beyond the one being reduced (a frame of 160 ROIs is ~2-3 MB of pixels)."""
@@ -210,6 +215,28 @@ class _Worker:
             settings.partial_reads and not settings.background.flatten_background_enabled and spatial_transform_is_identity(settings.geometry)
         )
         self._read_plans: dict[tuple, tuple[object, plane_reader.PartialReadPlan | None]] = {}
+        # (id(layout), ignore_key) -> (layout, lookup), oldest first; the layout is kept so its id stays valid (as in _read_plans).
+        self._ignore_lookups: OrderedDict[tuple[int, bytes], tuple[object, IgnoreLookup]] = OrderedDict()
+        self.ignore_lookup_hits = self.ignore_lookup_misses = 0  # counted for the tests (not logged)
+
+    def mask_lookup(self, layout, frame: FrameJob) -> IgnoreLookup | None:
+        """The ignore-mask lookup of ``frame`` on ``layout``, reused while the mask stays the same (a persistent mask: every cube at one
+        wavelength). Keyed by the frame's ``ignore_key`` (a digest of the authored mask and its chromatic warp; the geometry is the run's), so two
+        frames share a lookup only when their masks are the same pixels. None (the reduction asks the mask itself) without a key or a mask."""
+        if frame.ignore is None or frame.ignore_key is None:
+            return None
+        key = (id(layout), frame.ignore_key)
+        cached = self._ignore_lookups.get(key)
+        if cached is not None:
+            self._ignore_lookups.move_to_end(key)
+            self.ignore_lookup_hits += 1
+            return cached[1]
+        self.ignore_lookup_misses += 1
+        lookup = ignore_lookup(layout, frame.ignore)
+        self._ignore_lookups[key] = (layout, lookup)
+        while len(self._ignore_lookups) > IGNORE_LOOKUPS_KEPT:
+            self._ignore_lookups.popitem(last=False)
+        return lookup
 
     def _read_plan(self, layout, grid: plane_reader.ZarrPlaneGrid) -> plane_reader.PartialReadPlan | None:
         key = (id(layout), grid)
@@ -302,6 +329,7 @@ class _Worker:
                 result = reduce_frame(
                     run_rois, None, frame.ignore, frame.affine, s.methods, trimmed_fraction=s.trimmed_fraction,
                     exclusion_mode=s.exclusion_mode, layout=layout, layout_values=at_rois, whole_counts=whole_counts,
+                    mask_lookup=self.mask_lookup(layout, frame),
                 )
                 seconds["reduce"] += clock() - mark
                 for m in s.methods:

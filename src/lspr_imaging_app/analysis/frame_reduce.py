@@ -480,9 +480,43 @@ def _mean_std_in_blocks(
     return mean, std
 
 
+@dataclass(frozen=True)
+class IgnoreLookup:
+    """What an ignore mask does to one :class:`PixelLayout`, worked out once so that frames sharing the mask and the layout reuse it.
+
+    A persistent mask is the same processed-space mask for every cube at one wavelength, and the layout is the same for every cube at one
+    wavelength too, so the scan worker keeps one of these per (layout, ``ignore_key``) instead of asking the mask again for each of the
+    ~69,000 frames (~3 ms of ~17 ms per frame, docs/scan_speed_2026-12-01.md). It depends only on the mask and the layout, never on the
+    pixel values, so a reused lookup gives the same bytes as a fresh one (pinned by tests/unit/test_lspri_scan_ignore_lookup.py).
+
+    ``ignored``: bool per pixel of ``layout.needed_flat``, True = the mask removes it; ``None`` when the mask removes no pixel any ROI reads
+    (or does not fit the layout's shape, which :func:`reduce_frame` treats as no mask). ``masked``: ``(n_rois, 2)`` int, aperture pixels the mask
+    removes per ROI ([sample, reference]); all zero when ``ignored`` is None."""
+
+    ignored: np.ndarray | None
+    masked: np.ndarray
+
+
+def ignore_lookup(layout: PixelLayout, ignore: np.ndarray | None) -> IgnoreLookup:
+    """The :class:`IgnoreLookup` of ``ignore`` on ``layout`` (the exact steps :func:`reduce_frame` takes for the mask when it is given none)."""
+    n = layout.n_rois
+    if ignore is not None and ignore.shape == layout.shape:
+        ignored = ignore.reshape(-1)[layout.needed_flat]
+        if ignored.any():
+            s_hit, r_hit = np.flatnonzero(ignored[layout.sample_pos]), np.flatnonzero(ignored[layout.ring_pos])  # a few pixels: cheap counting
+            masked = np.stack((np.bincount(layout.sample_roi[s_hit], minlength=n), np.bincount(layout.ring_roi[r_hit], minlength=n)), axis=1)
+            ignored.flags.writeable = False  # shared by every frame that reuses the lookup
+            masked.flags.writeable = False
+            return IgnoreLookup(ignored, masked)
+    # else: the mask touches no pixel of any ROI, which leaves every count as the layout has it
+    masked = np.zeros((n, 2), dtype=np.intp)
+    masked.flags.writeable = False
+    return IgnoreLookup(None, masked)
+
+
 def _reduce_mean_from_layout(
     rs: RoiSet, layout: PixelLayout, layout_values: np.ndarray, ignore: np.ndarray | None, timers: dict[str, float] | None,
-    whole_counts: bool = False,
+    whole_counts: bool = False, lookup: IgnoreLookup | None = None,
 ) -> FrameReduction:
     """:func:`reduce_frame` for the scan's case (``methods == ("mean",)``, a layout and the values at ``layout.needed_flat``), the **same numbers
     bit for bit** as the general path with less memory traffic (measured 2026-11-28: 29.7 -> 16.2 ms per frame of 160 ROIs and 600 k pixels with
@@ -501,13 +535,11 @@ def _reduce_mean_from_layout(
     n_nominal, n_valid = n_pixels, n_pixels  # until something is dropped; never written to
     s_drop = r_drop = None  # positions (in the sample / ring pixel lists) of the pixels that are ignored or have no value
     unusable = ~np.isfinite(layout_values)  # per pixel any ROI reads
-    if ignore is not None and ignore.shape == layout.shape:
-        ignored = ignore.reshape(-1)[layout.needed_flat]
-        if ignored.any():
-            s_hit, r_hit = np.flatnonzero(ignored[s_pos]), np.flatnonzero(ignored[r_pos])  # a few pixels, so the counting is cheap
-            n_nominal = n_pixels - np.stack((np.bincount(s_roi[s_hit], minlength=n), np.bincount(r_roi[r_hit], minlength=n)), axis=1)
-            unusable |= ignored
-        # else: the mask touches no pixel of any ROI, which leaves every count as the layout has it
+    if lookup is None:
+        lookup = ignore_lookup(layout, ignore)  # (the scan worker passes one it keeps per layout and mask)
+    if lookup.ignored is not None:
+        n_nominal = n_pixels - lookup.masked
+        unusable |= lookup.ignored
     if unusable.any():
         s_drop, r_drop = np.flatnonzero(unusable[s_pos]), np.flatnonzero(unusable[r_pos])
         n_valid = n_pixels - np.stack((np.bincount(s_roi[s_drop], minlength=n), np.bincount(r_roi[r_drop], minlength=n)), axis=1)
@@ -763,6 +795,7 @@ def reduce_frame(
     layout: PixelLayout | None = None,
     layout_values: np.ndarray | None = None,
     whole_counts: bool = False,
+    mask_lookup: IgnoreLookup | None = None,
 ) -> FrameReduction:
     """Step 1 for one frame and all ROIs; see the module docstring for the rules.
 
@@ -778,6 +811,9 @@ def reduce_frame(
     or a whole number of at most 16 bits (the raw counts of an integer export read unchanged, as the scan's chunk reads are). The mean's sums
     are then taken with a faster call; the result is the same bytes (exact sums, see `_mean_std_in_blocks`). Never pass it for values that
     were divided, scaled or resampled.
+
+    ``mask_lookup`` (only with ``layout_values`` and ``methods == ("mean",)``; ignored otherwise): ``ignore_lookup(layout, ignore)`` made
+    earlier for this same layout and mask, so the mask is not asked again; same result. The caller vouches that it belongs to this ``ignore``.
 
     ``mean`` is float64 (the one numeric difference from ``compute_cell``, see the module docstring); every other method
     gives the values ``compute_cell`` gives."""
@@ -806,7 +842,7 @@ def reduce_frame(
     elif layout.shape != (int(shape[0]), int(shape[1])) or layout.n_rois != n or layout.exclusion_mode != exclusion_mode:
         raise ValueError("the pixel layout was built for another image shape, ROI count or exclusion mode")
     if processed is None and tuple(methods) == ("mean",):  # the scan's case: same numbers, less memory traffic (see the function)
-        return _reduce_mean_from_layout(rs, layout, layout_values, ignore, timers, whole_counts)
+        return _reduce_mean_from_layout(rs, layout, layout_values, ignore, timers, whole_counts, mask_lookup)
     s_roi, s_flat, r_roi, r_flat = layout.sample_roi, layout.sample_flat, layout.ring_roi, layout.ring_flat
     t1 = clock()
     if processed is None:
