@@ -328,6 +328,9 @@ _shard_index_cache: "OrderedDict[tuple[str, int, int], tuple[np.ndarray, np.ndar
 _shard_index_lock = threading.Lock()
 _shard_index_seconds = [0.0, 0.0]  # [reading + checking indexes, of which the CRC] in this process, cache misses only
 _blosc_codecs: dict[str, object] = {}
+_NAN_POSITIONS_KEPT = 64  # read plans whose valid-mask NaN positions are kept: one per ROI layout, so about one per wavelength in a scan
+_nan_positions_cache: "OrderedDict[tuple[str, int], tuple[PartialReadPlan, np.ndarray]]" = OrderedDict()
+_nan_positions_lock = threading.Lock()
 
 
 def shard_index_seconds() -> tuple[float, float]:
@@ -366,12 +369,14 @@ class ZarrPlaneGrid:
 @dataclass(frozen=True)
 class PartialReadPlan:
     """Which chunks of a plane to fetch to get the pixels ``flat_index`` (row-major into the stored plane), and where each pixel sits in
-    the padded canvas the chunks are put on. Depends on the pixel list and the grid only (not on the plane), so one serves every plane."""
+    the buffer of tiles the chunks are decoded into. Depends on the pixel list and the grid only (not on the plane), so one serves every plane."""
 
     grid: ZarrPlaneGrid
     chunk_ids: np.ndarray  # sorted, unique: chunk (cy, cx) is cy * n_cx + cx
-    gather: np.ndarray  # intp: position of each wanted pixel in the padded canvas, row-major
     flat_index: np.ndarray  # intp: the wanted pixels in the stored plane (for the valid mask)
+    tile_gather: np.ndarray
+    """intp: position of each wanted pixel in the tile buffer (tile ``k`` holds chunk ``chunk_ids[k]``, row-major inside). Until 2026-12-01 the
+    chunks were copied into a plane-sized canvas and the plan held positions in that (``gather``)."""
 
 
 @lru_cache(maxsize=64)
@@ -413,10 +418,13 @@ def partial_read_plan(grid: ZarrPlaneGrid, flat_index: np.ndarray, max_share: fl
     rows, cols = np.divmod(flat, grid.width)
     if flat.size and (flat.min() < 0 or rows.max() >= grid.height):
         raise ValueError("a wanted pixel lies outside the plane")
-    ids = np.unique((rows // grid.chunk_h) * grid.n_cx + cols // grid.chunk_w)
+    chunk_of = (rows // grid.chunk_h) * grid.n_cx + cols // grid.chunk_w
+    ids = np.unique(chunk_of)
     if ids.size > max_share * grid.n_chunks:
         return None
-    return PartialReadPlan(grid, ids, rows * grid.padded_width + cols, flat)
+    slot = np.searchsorted(ids, chunk_of)  # which tile of the buffer holds the pixel
+    tile_gather = slot * (grid.chunk_h * grid.chunk_w) + (rows % grid.chunk_h) * grid.chunk_w + cols % grid.chunk_w
+    return PartialReadPlan(grid, ids, flat, tile_gather.astype(np.intp, copy=False))
 
 
 def _shard_location(meta: dict, cube_pos: int, wavelength_pos: int) -> tuple[Path, int, int]:
@@ -428,13 +436,11 @@ def _shard_location(meta: dict, cube_pos: int, wavelength_pos: int) -> tuple[Pat
     return array_dir / str(cube_pos) / str(wavelength_pos) / "0" / "0", per_wavelength, 0
 
 
-def _shard_index(shard_path: Path, n_inner_total: int) -> tuple[np.ndarray, np.ndarray] | None:
+def _shard_index(handle, shard_path: Path, n_inner_total: int) -> tuple[np.ndarray, np.ndarray] | None:
     """(offsets, lengths) of every inner chunk of a shard, checked against the shard's CRC32C, or None when the file cannot be trusted.
-    Remembered per shard file (size and modification time are part of the key, so a rewritten shard is read again)."""
-    try:
-        stat = shard_path.stat()
-    except OSError:
-        return None
+    Read through ``handle``, already open on ``shard_path``, so the chunks are read through the same file. Remembered per shard file (size and
+    modification time, from the handle, are part of the key, so a rewritten shard is read again)."""
+    stat = os.fstat(handle.fileno())
     key = (str(shard_path), int(stat.st_size), int(stat.st_mtime_ns))
     with _shard_index_lock:
         cached = _shard_index_cache.get(key)
@@ -445,9 +451,8 @@ def _shard_index(shard_path: Path, n_inner_total: int) -> tuple[np.ndarray, np.n
     if stat.st_size < index_len + 4:
         return None
     started = time.perf_counter()
-    with shard_path.open("rb") as handle:
-        handle.seek(stat.st_size - index_len - 4)
-        trailer = handle.read(index_len + 4)
+    handle.seek(stat.st_size - index_len - 4)
+    trailer = handle.read(index_len + 4)
     import struct
 
     index_bytes = trailer[:index_len]
@@ -484,13 +489,6 @@ def read_plane_pixels(path_str: str, plan: PartialReadPlan) -> np.ndarray | None
             return None
         cube_pos, wavelength_pos, *_ = (int(part) for part in path.name.split("."))
         shard_path, n_inner_total, wl_local = _shard_location(meta, cube_pos, wavelength_pos)
-        index = _shard_index(shard_path, n_inner_total)
-        if index is None:
-            return None
-        base = wl_local * meta["n_cy"] * meta["n_cx"]
-        offsets, lengths = index[0][base + plan.chunk_ids], index[1][base + plan.chunk_ids]
-        dtype = meta["dtype"]
-        canvas = np.empty((grid.n_cy * grid.chunk_h, grid.padded_width), dtype=dtype)  # only the chunks fetched are ever gathered from
         codec = None
         if meta["compression_cname"]:
             codec = _blosc_codecs.get(meta["compression_cname"])
@@ -498,39 +496,75 @@ def read_plane_pixels(path_str: str, plan: PartialReadPlan) -> np.ndarray | None
                 from numcodecs import Blosc
 
                 codec = _blosc_codecs[meta["compression_cname"]] = Blosc(cname=meta["compression_cname"], clevel=1, shuffle=Blosc.BITSHUFFLE)
-        ch, cw, n_cx = grid.chunk_h, grid.chunk_w, grid.n_cx
-        present = offsets != _SHARD_INDEX_MISSING
-        for chunk_id in plan.chunk_ids[~present]:  # a chunk that was never written is the fill value, as in the plane reader
-            cy, cx = divmod(int(chunk_id), n_cx)
-            canvas[cy * ch:(cy + 1) * ch, cx * cw:(cx + 1) * cw] = meta["fill_value"]
-        if present.any():
-            ids, offs, lens = plan.chunk_ids[present], offsets[present].astype(np.int64), lengths[present].astype(np.int64)
+        # Tile k of this buffer holds chunk chunk_ids[k]; each chunk is decoded straight into its tile and the pixels are gathered from the
+        # tiles (2026-12-01: before, each chunk was decoded to new bytes and copied into a plane-sized canvas).
+        tiles = np.empty((plan.chunk_ids.size, grid.chunk_h, grid.chunk_w), dtype=meta["dtype"])
+        try:
+            handle = shard_path.open("rb")
+        except OSError:
+            return None
+        with handle:  # the index and the chunks through one open file (2026-12-01: before, stat + open for the index, a second open for the chunks)
+            index = _shard_index(handle, shard_path, n_inner_total)
+            if index is None:
+                return None
+            base = wl_local * meta["n_cy"] * meta["n_cx"]
+            offsets, lengths = index[0][base + plan.chunk_ids], index[1][base + plan.chunk_ids]
+            present = offsets != _SHARD_INDEX_MISSING
+            tiles[~present] = meta["fill_value"]  # a chunk that was never written is the fill value, as in the plane reader
+            slots = np.flatnonzero(present)
+            offs, lens = offsets[present].astype(np.int64), lengths[present].astype(np.int64)
             order = np.argsort(offs, kind="stable")
-            ids, offs, lens = ids[order], offs[order], lens[order]
-            with shard_path.open("rb") as handle:
-                start = 0
-                while start < ids.size:
-                    stop = start + 1
-                    while stop < ids.size and offs[stop] == offs[stop - 1] + lens[stop - 1]:  # neighbours in the file: one read
-                        stop += 1
-                    handle.seek(int(offs[start]))
-                    block = handle.read(int(offs[stop - 1] + lens[stop - 1] - offs[start]))
-                    for k in range(start, stop):
-                        begin = int(offs[k] - offs[start])
-                        raw = block[begin:begin + int(lens[k])]
-                        if codec is not None:
-                            raw = codec.decode(raw)
-                        cy, cx = divmod(int(ids[k]), n_cx)
-                        canvas[cy * ch:(cy + 1) * ch, cx * cw:(cx + 1) * cw] = np.frombuffer(raw, dtype=dtype).reshape(ch, cw)
-                    start = stop
-        values = canvas.reshape(-1)[plan.gather].astype(np.float32)
+            slots, offs, lens = slots[order], offs[order], lens[order]
+            start = 0
+            while start < slots.size:
+                stop = start + 1
+                while stop < slots.size and offs[stop] == offs[stop - 1] + lens[stop - 1]:  # neighbours in the file: one read
+                    stop += 1
+                handle.seek(int(offs[start]))
+                block = handle.read(int(offs[stop - 1] + lens[stop - 1] - offs[start]))
+                for k in range(start, stop):
+                    begin = int(offs[k] - offs[start])
+                    _decode_into(codec, block[begin:begin + int(lens[k])], tiles[slots[k]])
+                start = stop
+        values = tiles.reshape(-1)[plan.tile_gather].astype(np.float32)
         mask = _ome_zarr_valid_mask_cached(root)
         if mask is not None and mask.shape == (grid.height, grid.width):
-            values[~mask.reshape(-1)[plan.flat_index]] = np.nan
+            values[_nan_positions(root, mask, plan)] = np.nan
         return values
     except Exception:  # noqa: BLE001 - a chunk read must never be the only way to get a pixel
         _LOGGER.debug("OME-Zarr partial read failed; the caller reads the whole plane.", exc_info=True)
         return None
+
+
+def _decode_into(codec, raw: bytes, tile: np.ndarray) -> None:
+    """One chunk's bytes into ``tile`` (a C-contiguous (chunk_h, chunk_w) view): decoded in place when compressed, copied when not. A chunk whose
+    size is not the tile's raises (as the canvas path's reshape does), so the caller reads the whole plane instead of trusting it."""
+    if codec is None:
+        tile[...] = np.frombuffer(raw, dtype=tile.dtype).reshape(tile.shape)
+        return
+    # Blosc 1 header (16 bytes): version, versionlz, flags, typesize, then the uncompressed size as little-endian uint32 at bytes 4-7. Read here
+    # rather than through numcodecs, whose size helper is private (`_cbuffer_sizes`) in 0.16.
+    if len(raw) < 16 or int.from_bytes(raw[4:8], "little") != tile.nbytes:
+        raise ValueError("a chunk decodes to another size than its tile")
+    codec.decode(raw, out=tile)
+
+
+def _nan_positions(root: str, mask: np.ndarray, plan: PartialReadPlan) -> np.ndarray:
+    """Positions in ``read_plane_pixels``' result that the export's valid mask makes NaN: the same for every plane of the export, so kept per
+    (export, plan) instead of being looked up in the mask for each plane."""
+    key = (root, id(plan))
+    with _nan_positions_lock:
+        cached = _nan_positions_cache.get(key)
+        if cached is not None and cached[0] is plan:
+            _nan_positions_cache.move_to_end(key)
+            return cached[1]
+    positions = np.flatnonzero(~mask.reshape(-1)[plan.flat_index])
+    positions.setflags(write=False)
+    with _nan_positions_lock:
+        _nan_positions_cache[key] = (plan, positions)  # the plan is kept so its id stays its own
+        while len(_nan_positions_cache) > _NAN_POSITIONS_KEPT:
+            _nan_positions_cache.popitem(last=False)
+    return positions
 
 
 @lru_cache(maxsize=16)

@@ -1,5 +1,6 @@
 # ruff: noqa: E701, E702, E401, E402  (lab script: dense one-line style, imports follow the sys.path set-up)
-"""PROTOTYPE (scratchpad only): read_plane_pixels with ONE open per plane (index trailer + chunks through the same handle, fstat instead of a path stat)."""
+"""PROTOTYPE (scratchpad only): read_plane_pixels with ONE open per plane (index trailer + chunks through the same handle, fstat instead of a path stat).
+SUPERSEDED 2026-12-01: the app's read_plane_pixels now opens each shard once (docs/scan_speed_2026-12-01.md); kept as the record of the 2026-10-28 test."""
 import os, struct, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -74,7 +75,8 @@ def read_plane_pixels_1open(path_str, plan):
                     cy, cx = divmod(int(ids[k]), n_cx)
                     canvas[cy * ch:(cy + 1) * ch, cx * cw:(cx + 1) * cw] = np.frombuffer(raw, dtype=dtype).reshape(ch, cw)
                 start = stop
-    values = canvas.reshape(-1)[plan.gather].astype(np.float32)
+    rows, cols = np.divmod(plan.flat_index, grid.width)  # canvas positions (PartialReadPlan.gather until 2026-12-01)
+    values = canvas.reshape(-1)[rows * grid.padded_width + cols].astype(np.float32)
     mask = plane_reader._ome_zarr_valid_mask_cached(root)
     if mask is not None and mask.shape == (grid.height, grid.width):
         values[~mask.reshape(-1)[plan.flat_index]] = np.nan

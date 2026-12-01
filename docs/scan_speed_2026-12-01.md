@@ -76,6 +76,56 @@ Every "after" run is faster than the "before" run just ahead of it. The reductio
 readers now hide less of the read (`read_wait` 6.1 -> 8.0 ms): the scan is moving back towards read-bound. Byte identity on one slice (0.50, both
 versions): mean, std, n_valid, n_nominal, n_masked of 160 ROIs x 2,080 frames **identical bytes**.
 
+## Where a chunk read's time goes (analysis, 2026-12-01, nothing built)
+
+Export facts: `per_image` shards (one file per frame, ~1.25 MB), 1279 x 879 px in 80 x 80 tiles (176 per plane), lz4 + bitshuffle, index 2.8 KB
+per file (so the CRC is negligible here). The real ROIs need **160 of 176 tiles**: the "partial" read decodes 91 % of the plane anyway.
+
+One thread, no competition (`read_plane_pixels` steps, 78 frames of cubes 2124-2126): **7.3 ms per frame warm, 10.6 ms cold**:
+decode 3.9 (cold 4.1); index stat + open + read + CRC 0.3 (1.25); chunk reads 0.5 (1.9, one read call per frame since the tiles are
+neighbours in the file); copying tiles into the canvas 1.1; gather + float32 + valid-mask NaN 1.5. Reading the whole file costs 0.6 ms warm /
+2.2 ms cold: **the disk is not the limit**.
+
+In the 4-worker scan the reader thread is busy ~30 ms per frame (4x), because:
+* **the decode holds the GIL**: two decode threads in one process give 278 planes/s, one gives 304, so a worker's reader and reducer take turns;
+* **the CPU is full**: decode-only processes give 289 / 452 / 574 / 626 planes/s for 1 / 2 / 4 / 8 processes (i7-10510U, 4 cores, 8 threads):
+  4 processes fill the cores, hyperthreads add ~9 %. Releasing the GIL would not help while the cores are full.
+* The bench's wall time includes ~5 s pool start per 80-cube slice, so the steady-state rate is ~110-115 frames/s, not 89.
+
+Compression settings, the same tiles re-encoded (one thread, ms per plane / size of raw): lz4 + bitshuffle (current) 3.2 / 56 %; lz4 + byte
+shuffle 2.4 / 90 %; lz4 no shuffle 1.3 / 90 %; zstd 1 + bitshuffle 5.1 / 51 %. **The current format is the right trade-off**; faster decodes cost
+~60 % more disk.
+
+## Three read savings (built later on 2026-12-01)
+
+All in `plane_reader.read_plane_pixels`. They were measured one by one behind private module switches (all 8 combinations gave the same bytes);
+the switches were then removed at the maintainer's request and the three are the only path. Tests: `test_lspri_zarr_partial_reads.py` (every
+pixel set equals the whole-plane read; first and cached second read of a plan equal; the tile path is really taken, and a chunk of the wrong
+size raises instead of being trusted). A final real-export check, committed code (eva 2ee6083) vs this code on 40 cubes: identical bytes.
+
+* **Tile buffer**: each chunk is decoded straight into a buffer of tiles (`Blosc.decode(raw, out=tile)`) and the pixels are gathered from it
+  with `PartialReadPlan.tile_gather` (replaces the canvas positions `gather`); no plane-sized canvas, no copy. The uncompressed size is checked
+  first against the tile from the Blosc 1 header (bytes 4-7; numcodecs' own helper is private in 0.16).
+* **One open**: the shard index and the chunks are read through one open file (`_shard_index(handle, ...)`, `fstat` on the handle), not
+  `stat` + open + open. The index cache is unchanged (per-cube shards still hit it).
+* **Cached NaN positions**: the positions the export's valid mask makes NaN are kept per (export, read plan), at most 64.
+
+One thread, real ROI plans, `read_plane_pixels` ms per frame (warm: same 52 frames, 7 alternating rounds, medians; cold: 2 unread cubes per
+setting, 2 rounds):
+
+| setting | warm | cold |
+|---|---|---|
+| all off | 8.21 | 11.62 |
+| tile buffer only | 7.49 | 10.91 |
+| one open only | 7.93 | 10.80 |
+| NaN cache only | 7.23 | 10.40 |
+| all on | 7.24 | **9.71 (-1.9 ms, -16 %)** |
+
+4-worker scan (80-cube slices, each its own, settings round-robin, 2 rounds): frames/s off 91.1 / 84.6; tile 87.0 / 95.6; one open 90.4 / 91.4;
+NaN cache 89.1 / 99.4; all on 92.0 / 95.9 (mean 87.9 -> 94.0, +7 %). Run-to-run spread (~10 frames/s) is larger than any single switch's effect,
+so the scan cannot rank them; the one consistent scan signal is the worker's wait for its next frame, `read_wait` 7.2 -> 5.4 ms with all on.
+Byte identity: each setting re-run on the "off" slice, all five result arrays identical.
+
 ## Next candidates (not built)
 
 * The NaN pixels come only from the export's `valid_mask` (2,510 at the ROIs, the same every frame): the drop positions (1.3 ms) could be reused
