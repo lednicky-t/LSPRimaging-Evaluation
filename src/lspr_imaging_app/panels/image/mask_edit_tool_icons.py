@@ -246,11 +246,3 @@ def morphology_icon() -> QIcon:
     painter.drawEllipse(QRectF(10.0, 1.5, 12.0, 12.0))
     painter.end()
     return QIcon(pixmap)
-
-
-@_per_theme_cache
-def draw_icon() -> QIcon:
-    """Plain pencil - the one tool kind with an obvious, already-vendored
-    Tabler equivalent (`icon_assets/pencil.svg`), so this wraps
-    `load_tabler_icon` instead of hand-painting, unlike the other four."""
-    return load_tabler_icon("pencil", color=_muted(), size=_RENDER_SIZE, stroke_width=2.0)

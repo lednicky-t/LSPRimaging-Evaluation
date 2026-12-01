@@ -685,9 +685,6 @@ class SelectionToolbar(QFrame):
         elif mode in self._popups:
             self._popup_beside(self._popups[mode], self._tool_buttons[mode])
 
-    def show_wand_settings(self) -> None:
-        self.show_settings(AreaSelectionMode.WAND)
-
     def show_brush_settings(self) -> None:
         self.show_settings(AreaSelectionMode.BRUSH)
 

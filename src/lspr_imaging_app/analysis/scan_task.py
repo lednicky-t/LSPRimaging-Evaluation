@@ -144,11 +144,6 @@ class ScanTask(ThreadedTask):
         else:
             self._stop_pool()
 
-    def warm_pool(self) -> WarmPool | None:
-        """The warm pool another job (the retired ROI position tuning was one) may run on, or None: Normal mode keeps no pool, and while a scan runs the pool is that scan's.
-        Read on the GUI thread (the pool itself is thread-safe)."""
-        return self._warm if uses_warm_pool(self._mode) and not self._running else None
-
     def start_pool(self) -> None:
         """Start the warm pool's workers now if the mode wants them and they are not running (idempotent; GUI thread)."""
         warm = self._warm

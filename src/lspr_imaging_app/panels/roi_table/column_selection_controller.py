@@ -49,10 +49,6 @@ class ColumnSelectionController(QObject):
         """Some key is selected (even if its column is hidden or not there now)."""
         return bool(self._keys)
 
-    def selected_columns(self) -> tuple[int, ...]:
-        """The selected columns that are shown, left to right."""
-        return tuple(column for column, key in self._shown() if key in self._keys)
-
     def selected_keys(self) -> tuple[ColumnKey, ...]:
         return tuple(key for _column, key in self._shown() if key in self._keys)
 

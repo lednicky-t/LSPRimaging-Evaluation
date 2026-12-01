@@ -9,9 +9,10 @@ Titles below are read from the files. Date in a file name = when it was written 
 Rules, structure, and the records every other doc builds on.
 
 - [`import_layering_2026-11-02.md`](import_layering_2026-11-02.md): LSPRi Evaluation: import layering (the floors packages may import from, how the 16 exceptions found at the start were all fixed, how to read a failure)
+- [`release_readiness_audit_2026-12-01.md`](release_readiness_audit_2026-12-01.md): LSPRi Evaluation: release readiness audit for 0.4.0, the first stable release (clean-up after the position-tuning removal, release preparation, smoke test by eye) *(latest audit)*
 - [`maintenance_pass_2026-11-25.md`](maintenance_pass_2026-11-25.md): LSPRi Evaluation: maintenance pass (red CI from stale tests, newer-session guard, CLAUDE.md slimmed, size budgets)
 - [`maintainability_audit_2026-11-01.md`](maintainability_audit_2026-11-01.md): LSPRi Evaluation: maintainability audit after the cut-over (size, coupling, doc rot, lint, what to do first)
-- [`whole_app_audit_2026-10-29.md`](whole_app_audit_2026-10-29.md): LSPRi Evaluation: whole-app audit (clean-up, maintenance, documentation), 2026-10-29 *(latest audit: start here for clean-up and cut-over questions)*
+- [`whole_app_audit_2026-10-29.md`](whole_app_audit_2026-10-29.md): LSPRi Evaluation: whole-app audit (clean-up, maintenance, documentation), 2026-10-29 *(start here for cut-over questions; the latest audit is `release_readiness_audit_2026-12-01.md`)*
 - [`old_generation_cutover_plan_2026-10-29.md`](old_generation_cutover_plan_2026-10-29.md): Cut-over plan: replacing the old LSPRi Evaluation app with the rewrite (2026-10-29) *(done 2026-10-29 except phase 3, the module renames: entry points, old code, old engine, dead functions)*
 - [`whole_app_audit_2026-10-07.md`](whole_app_audit_2026-10-07.md): LSPRi Evaluation rewrite: whole-app audit and fix plan (2026-10-07)
 - [`rewrite_status_by_feature_2026-10-29.md`](rewrite_status_by_feature_2026-10-29.md): Where the rewrite stands: feature-by-feature record (moved out of CLAUDE.md, 2026-10-29) *(per-feature record moved out of CLAUDE.md: search it by feature name, never read it whole)*
@@ -68,6 +69,15 @@ From pixels to numbers, and how the numbers are shown.
 - [`experimental_plan_bar_design_2026-10-26.md`](experimental_plan_bar_design_2026-10-26.md): Sensorgram "Experimental plan" bar - design proposal (2026-10-26)
 - [`plan_batch_edit_2026-11-26.md`](plan_batch_edit_2026-11-26.md): Batch edit group: shrink / offset many plan steps with a live preview (2026-11-26)
 - [`plan_steps_as_ranges_2026-10-29.md`](plan_steps_as_ranges_2026-10-29.md): The plan's steps are the app's ranges (2026-10-29): analysis and proposal
+- [`bulk_sensitivity_2026-11-12.md`](bulk_sensitivity_2026-11-12.md): Bulk sensitivity (S_bulk), 2026-11-12
+- [`draw_order_2026-11-22.md`](draw_order_2026-11-22.md): Draw order of the lines (which line lies over which) - 2026-11-22
+- [`lbl_series_2026-11-22.md`](lbl_series_2026-11-22.md): LbL (layer-by-layer) series, 2026-11-22
+- [`legend_order_2026-11-22.md`](legend_order_2026-11-22.md): Legend row order + plot cursor (2026-11-22)
+- [`plot_windows_ribbon_2026-11-22.md`](plot_windows_ribbon_2026-11-22.md): Ribbon of the LbL and S_bulk plot windows (2026-11-22)
+- [`sensorgram_drift_baseline_2026-11-09.md`](sensorgram_drift_baseline_2026-11-09.md): Sensorgram drift baseline (anchor points), 2026-11-09
+- [`signal_map_2026-11-10.md`](signal_map_2026-11-10.md): Signal map (2026-11-10)
+- [`snr_methods_comparison_2026-11-06.md`](snr_methods_comparison_2026-11-06.md): Signal-to-noise of the spectral readouts, S1/B1 re-check (2026-11-06)
+- [`step_table_2026-11-05.md`](step_table_2026-11-05.md): Step columns and comparison columns in the ROI / Groups table (2026-11-05)
 
 ## ROIs and groups
 
@@ -97,6 +107,12 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`roi_editor_branch_plan.md`](roi_editor_branch_plan.md): ROI Editor Branch Plan *(historical: an earlier ROI redesign proposal, not the ROI model that shipped)*
 - [`roi_implementation_direction.md`](roi_implementation_direction.md): ROI Implementation Direction *(historical: an earlier ROI redesign proposal, not the ROI model that shipped)*
 - [`roi_table_direction.md`](roi_table_direction.md): ROI Table Direction *(historical: an earlier ROI redesign proposal, not the ROI model that shipped)*
+- [`roi_copy_paste_2026-11-24.md`](roi_copy_paste_2026-11-24.md): ROI copy / paste (2026-11-24)
+- [`roi_position_tuning_compass_2026-11-30.md`](roi_position_tuning_compass_2026-11-30.md): ROI position tuning: compass search (built 2026-11-30) *(retired 2026-11-30)*
+- [`roi_position_tuning_performance_audit_2026-11-30.md`](roi_position_tuning_performance_audit_2026-11-30.md): ROI position tuning: performance audit (2026-11-30) *(retired 2026-11-30)*
+- [`roi_position_tuning_search_study_2026-11-30.md`](roi_position_tuning_search_study_2026-11-30.md): ROI position tuning: can a search replace the full lattice? (2026-11-30) *(retired 2026-11-30)*
+- [`roi_shapes_and_linking_plan_2026-11-18.md`](roi_shapes_and_linking_plan_2026-11-18.md): ROI shapes and sample / reference linking: plan (2026-11-18)
+- [`roi_table_group_header_paint_2026-11-26.md`](roi_table_group_header_paint_2026-11-26.md): ROI table: group headers painted every step column (2026-11-26)
 
 ## Masks
 
@@ -113,6 +129,7 @@ Mask tab tools, mask rows, and the transient scan.
 - [`auto_transient_mask_exploration_2026-10-16.md`](auto_transient_mask_exploration_2026-10-16.md): Auto mode for the Mask tab: finding flowing particles ("transients")
 - [`auto_transient_scan_and_mask_plan_2026-10-16.md`](auto_transient_scan_and_mask_plan_2026-10-16.md): Plan: "Scan for events" and "Auto mask" in the Mask tab (2026-10-16)
 - [`transient_scan_automask_slider_audit_2026-10-17.md`](transient_scan_automask_slider_audit_2026-10-17.md): Audit: transient scan, Auto mask, mask export, sliders (2026-10-17)
+- [`ignore_mask_noise_step1_2026-11-24.md`](ignore_mask_noise_step1_2026-11-24.md): Ignore mask and noise, plan step 1 (2026-11-24)
 
 ## Image, rotation, chromatic correction and background
 
@@ -126,6 +143,7 @@ What happens to a picture before it is measured.
 - [`background_drift_measurement_2026-09.md`](background_drift_measurement_2026-09.md): Does a background estimated once stay valid? — measurement, 2026-09-23
 - [`row_banding_artifact_analysis_2026-09.md`](row_banding_artifact_analysis_2026-09.md): Row-banding artifact (rolling shutter × PWM illumination): analysis and proposed fix
 - [`image_area_slider_redesign.md`](image_area_slider_redesign.md): Image Area: Cube/Wavelength Slider Redesign (2026-08)
+- [`image_layers_2026-11-16.md`](image_layers_2026-11-16.md): Image panel layers (2026-11-16)
 
 ## Window, panels and startup
 
@@ -147,6 +165,8 @@ Layout, ribbons, preferences, and what runs on the GUI thread.
 - [`keyboard_shortcut_registry_design_2026-10-30.md`](keyboard_shortcut_registry_design_2026-10-30.md): Keyboard shortcut registry: one table that binds the keys and builds the list (2026-10-30) *(built 2026-10-30)*
 - [`startup_gui_thread_audit_2026-10-24.md`](startup_gui_thread_audit_2026-10-24.md): Startup: what runs on the GUI thread (2026-10-24)
 - [`startup_time_2026-10-24.md`](startup_time_2026-10-24.md): Startup time, 2026-10-24: 44.7 s -> 7.1 s, and what is left
+- [`plan_drag_table_hold_and_move_mode_2026-11-29.md`](plan_drag_table_hold_and_move_mode_2026-11-29.md): Dragging a plan step: why it was slow, and Move mode (2026-11-29)
+- [`startup_and_close_2026-11-28.md`](startup_and_close_2026-11-28.md): Startup and close: what the logs show (2026-11-28)
 
 ## Sessions, export and OME-Zarr
 
@@ -179,6 +199,13 @@ Measurements of where time or memory went.
 - [`roi_mask_cache_memory_investigation.md`](roi_mask_cache_memory_investigation.md): "Start analysis" RAM ballooning to several GB - root cause and fix (2026-09)
 - [`roi_resize_drag_cost_2026-11-19.md`](roi_resize_drag_cost_2026-11-19.md): ROI resize drag: cost per step grows with the total ROI count (options, not built); lag after a stop = ROI table rebuild mid-drag (fixed) (2026-11-19)
 - [`image_panel_test_crash_status_2026-10-11.md`](image_panel_test_crash_status_2026-10-11.md): Image-panel test crash: status as of 2026-10-11
+- [`play_diagnosis_2026-11-11.md`](play_diagnosis_2026-11-11.md): Play on a 4K monitor: what slows the slideshow (2026-11-11)
+- [`play_pixmap_cache_2026-11-11.md`](play_pixmap_cache_2026-11-11.md): Play at 4-5 fps: Qt pixmap cache too small (2026-11-11)
+- [`reorder_redraw_cost_2026-11-22.md`](reorder_redraw_cost_2026-11-22.md): Cost of re-ordering the plots (legend order, draw order, legend corner), 2026-11-22
+- [`snapshot_source_cost_2026-11-23.md`](snapshot_source_cost_2026-11-23.md): The freeze after "Add selection to the mask" (2026-11-23)
+- [`spectra_sensorgram_draw_cost_2026-11-02.md`](spectra_sensorgram_draw_cost_2026-11-02.md): Spectra / Sensorgram draw cost, and what is left in the Image panel (2026-11-02)
+- [`startup_time_2026-11-11.md`](startup_time_2026-11-11.md): Startup time, 2026-11-11: where it goes, two fixes
+- [`voigt_fit_and_analysis_speedups_2026-11-02.md`](voigt_fit_and_analysis_speedups_2026-11-02.md): Voigt fit and analysis speed-ups (2026-11-02/03)
 
 ## Other
 

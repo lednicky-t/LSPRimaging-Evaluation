@@ -159,9 +159,6 @@ class SignalMapModule(QObject):
         """The map is on and some numbers are missing or out of date: a Refresh would change it."""
         return self._enabled and self._needs_refresh
 
-    def is_calculating(self) -> bool:
-        return self._calculating
-
     def roi_ids(self) -> tuple[int, ...]:
         return tuple(sorted(self._toolbox.sample_ids(r.area_roi_id for r in self._toolbox.rois())))  # samples only: a reference ROI is not coloured by a number it does not have
 

@@ -3,7 +3,7 @@
 Screen purpose: change the colour of the selection's outlines and give them an infill, without leaving the image.
 Main user actions: click the eye button at the bottom of the selection toolbar; in the pop-up click a swatch to pick a colour, click or drag
 on a wedge to pick the infill's opacity (5 steps; the first, empty position = no fill, the default), or scroll the wheel over it.
-Layout: compact, like View -> Masks of the main ribbon (`masks_menu.py`): one row per look, a caption, a border switch (a dashed circle, crossed
+Layout: compact, like the View rail's mask pop-up: one row per look, a caption, a border switch (a dashed circle, crossed
 out when the border is hidden), a colour swatch and a wedge (as narrow as the ROI overlay's). With the border off only the infill is drawn and nothing animates.
   * **Selection** (past): the selection as it stands, and also what a Subtract or Intersect drag will leave of it (the "result" outline wears this
     look: it was a third row until the maintainer found it confusing, 2026-11-16). Its colour is the left circle of the Venn mode icons.

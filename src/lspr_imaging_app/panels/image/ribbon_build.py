@@ -38,7 +38,6 @@ from .side_rails import LEFT, RIGHT, SideRail, SideRails
 from .view_ribbon import ViewRibbon
 from .view_tab import ViewTab
 from .analysis_tab import AnalysisTab
-from .tuning_tab import TuningTab
 from .export_tab import ExportTab
 from .tool_ribbon import ROI_TAB, ImageToolRibbon
 from .panel_constants import (
@@ -181,7 +180,7 @@ def build_view_tab(panel: ImagePanel) -> None:
 
 def build_chromatic_and_background_tabs(panel: ImagePanel) -> None:
     """Moved out of `ImagePanel._build_chromatic_and_background_tabs` (2026-11-15). On the panel it
-    creates: `_analysis_tab`, `_background_tab`, `_chromatic_tab`, `_export_tab`, `_tuning_tab`
+    creates: `_analysis_tab`, `_background_tab`, `_chromatic_tab`, `_export_tab`
     reads: `_background`, `_chromatic`, `_chromatic_auto`, `_dataset`, `_decorations`, `_frame_roles`, `_geometry`,
     `_initial_chromatic_values`, `_initial_chromatic_view`, `_roi_toolbox`, `_session_carry`, `_show_background`,
     `chromatic_settings_applied`
@@ -210,7 +209,6 @@ def build_chromatic_and_background_tabs(panel: ImagePanel) -> None:
     panel._analysis_tab = AnalysisTab(panel)
     panel._analysis_tab.info_changed.connect(panel._on_analysis_info_changed)
     panel._analysis_tab.status_message.connect(panel._on_tool_status)
-    panel._tuning_tab = TuningTab(panel)  # a section of the ROIs tab (it was a tab of its own until 2026-10-29), attached in `_build_toolbar_and_layout`
     panel._export_tab = ExportTab(
         panel._dataset, panel, geometry=panel._geometry, roi_toolbox=panel._roi_toolbox, chromatic=panel._chromatic,
         status=panel._on_tool_status, session_carry=panel._session_carry, lazy_estimates=True,

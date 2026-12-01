@@ -18,7 +18,7 @@ In the umbrella's `.claude/rules/`; each loads by itself when matching files are
 
 ## Read first
 
-- `docs/README.md` (doc index); `docs/whole_app_audit_2026-10-29.md` (latest audit, open decisions).
+- `docs/README.md` (doc index); `docs/release_readiness_audit_2026-12-01.md` (latest audit: 0.4.0 release checklist, what is left to decide); `docs/whole_app_audit_2026-10-29.md` (older audit, decisions D1-D11).
 - `docs/spectra_analysis_methods.md`: the maths from scan to metric. Read before changing it.
 - **Search only, never read whole:** `docs/rewrite_status_by_feature_2026-10-29.md` (per-feature record), `docs/rewrite_build_log_2026-09.md` (436 KB).
 
@@ -26,7 +26,7 @@ In the umbrella's `.claude/rules/`; each loads by itself when matching files are
 
 The rewrite replaced the original app on 2026-10-29 (tag `legacy-final`); large restructuring now needs a new approval. Scope: LSPRi Evaluation only (no hardware control, no shared infrastructure for an acquisition app). Structure: `docs/rewrite_architecture_sketch_2026-09.md`.
 
-- **Not built**: editable step manager; cube / ROI scope for Run and the background toggle; command line; pump-plan overlay; faster Gaussian-fit sensorgram. ROI position tuning was **retired** on 2026-11-30 (only its empty ribbon section stays); the single-ROI tuning preview is shelved.
+- **Not built**: editable step manager; cube / ROI scope for Run and the background toggle; command line; pump-plan overlay; faster Gaussian-fit sensorgram. ROI position tuning was **retired** on 2026-11-30 (its empty ribbon section, `panels/image/tuning_tab.py`, is kept but no longer attached; see its docstring); the single-ROI tuning preview is shelved.
 - Much work since 2026-10-29 is **unseen by eye**.
 - "Ported from `gui/x.py`", "`develop`/`main`", "the stable app" in comments mean the original app (`git show legacy-final:src/lspr_imaging_app/gui/x.py`); removed rewrite files are before `a6411fd`. Leave history notes; fix comments naming a removed file as the current owner.
 - Entry: `src/main.py` (launch screen) -> `app_rewrite.main`; `app_rewrite.build_main_window` wires everything. `gui/`, `io/`, `processing/` hold a few shared modules under old names. Reachability: `python tools/import_reachability.py`.

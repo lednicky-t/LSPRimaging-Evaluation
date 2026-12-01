@@ -169,7 +169,6 @@ from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST, add_curve
 from .auto_transforms import AutoCropReadiness, AutoTransforms
 from .display_range_controls import FULL_16BIT_RANGE
 from .analysis_tab import AnalysisTab
-from .tuning_tab import TuningTab
 from ...storage.ui_state_keys import (
     IMAGE_CURSOR_READOUT,
     IMAGE_GPU_DRAWING,
@@ -559,11 +558,6 @@ class ImagePanel(QWidget):
         return self._analysis_tab
 
     @property
-    def tuning_tab(self) -> TuningTab:
-        """The "Position tuning" section of the ROIs tab: an empty home for the next methods (retired 2026-11-30; see `tuning_tab.py`)."""
-        return self._tuning_tab
-
-    @property
     def mask_export(self) -> MaskExportTask:
         """The export-all-masks task (the app shell connects it to the task indicator)."""
         return self._mask_export
@@ -634,7 +628,6 @@ class ImagePanel(QWidget):
         mask_content = build_mask_tab(self)
         build_chromatic_and_background_tabs(self)
         roi_content = build_roi_tab(self)  # before the View tab, which carries copies of its controls
-        self._roi_tab.add_tuning(self._tuning_tab)  # ROI position tuning is the last section of the ROIs tab
         build_view_tab(self)  # not a tab since 2026-11-22: the View ribbon beside the image
         build_top_bar(self, image_tools_content, mask_content, roi_content)
         build_navigation_bar(self)
@@ -853,8 +846,6 @@ class ImagePanel(QWidget):
             self._background_tab.refresh_theme(get_active_theme())
         if hasattr(self, "_analysis_tab"):
             self._analysis_tab.refresh_theme()
-        if hasattr(self, "_tuning_tab"):
-            self._tuning_tab.refresh_theme()
         if hasattr(self, "_export_tab"):
             self._export_tab.refresh_theme()
         if hasattr(self, "_cursor_readout"):

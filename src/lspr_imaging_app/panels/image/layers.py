@@ -86,9 +86,6 @@ class ImageLayers(QObject):
         """Show or hide a layer (the mask and ROI layers through their own toggles, so every copy of them follows)."""
         self._setters[layer](bool(shown))
 
-    def active_visible(self) -> bool:
-        return self.is_visible(self._active)
-
     def note_visibility(self, layer: str) -> None:
         """A toggle outside this object changed a layer's visibility: tell the listeners (the Layers button and its pop-up)."""
         self.visibility_changed.emit(layer, self.is_visible(layer))

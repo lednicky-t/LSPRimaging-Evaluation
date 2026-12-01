@@ -28,7 +28,7 @@ Maintainer: "make it so the visibility toggle (for every icon menu) is the menu 
 
 How: the View tab's *copies* of the controls (`MaskOverlayControls`, `HistogramHighlightOverlayControls`, `RoiOverlayControls`) hand their toggle button over (`take_toggle()`); the toggle is the icon in the row, and the control, now only swatch + wedge, goes into the menu. Nothing is copied or synced: it is the very button that reported before. The landmarks and ROI-labels icons are mirrors as before (`mirror_icon_button`, new `tip_suffix`), the every-wavelength switch is the mirror of the Chromatic tab's scope button, moved into the menu. `GroupLabelMenu(click_toggles=True)` is the View tab's instance: a click toggles its `show_button` (hidden in the strip), `popup_menu` is the strip. **The Mask tab and the ROIs tab are unchanged** (their own menus open on a click as before); their copies stay in step as before.
 
-Left over: `panels/image/masks_menu.py` (`MasksMenu`) is no longer used by anything (the ROIs tab still uses `RoiDisplayMenu`); a candidate for deletion, which needs the maintainer's OK. The tab got about 50 px wider (562 px: two more icons under Masks, two under ROIs, one fewer under Chromatic); the panel's minimum width is unchanged, the ribbons scroll. The column is 436 px of buttons.
+`panels/image/masks_menu.py` (`MasksMenu`) was no longer used by anything and was deleted on 2026-12-01 (the ROIs tab still uses `RoiDisplayMenu`). The tab got about 50 px wider (562 px: two more icons under Masks, two under ROIs, one fewer under Chromatic); the panel's minimum width is unchanged, the ribbons scroll. The column is 436 px of buttons.
 
 ## Decision that is the maintainer's (open)
 

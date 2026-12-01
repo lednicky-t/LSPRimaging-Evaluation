@@ -101,11 +101,6 @@ class RectangleHandlesItem(pg.GraphicsObject):
     def count(self) -> int:
         return int(self._widths.size)
 
-    def handle_points(self, knob_display: float = 0.0) -> list[dict[str, tuple[float, float]]]:
-        """The handle positions of every rectangle (tests; the knob is ``knob_display`` display units out)."""
-        points = rectangle_handle_arrays(self._widths, self._heights, self._angles, self._centres, self._linear, knob_display)
-        return [{name: (float(x), float(y)) for name, (x, y) in zip(HANDLE_NAMES, found, strict=True)} for found in points]
-
     # -- what is drawn, kept until the rectangles or the zoom change ----------------------------
 
     def _make(self) -> None:

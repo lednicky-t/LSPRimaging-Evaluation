@@ -183,11 +183,3 @@ def histogram_table(curves: Sequence[tuple[str, np.ndarray, np.ndarray]], x_labe
         else:
             rows += [(name, float(a), float(a), float(v)) for a, v in zip(xs, ys)]
     return Table(("curve", f"bin start {x_label}", f"bin end {x_label}", y_label), tuple(rows))
-
-
-def curves_table(curves: Sequence[tuple[str, np.ndarray, np.ndarray]], x_label: str = "x", y_label: str = "y") -> Table:
-    """Any plotted curves, long: one row per point (``curve``, x, y). For plots without a builder of their own (the Histogram)."""
-    rows = tuple(
-        (name, float(x), float(y)) for name, xs, ys in curves for x, y in zip(np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64))
-    )
-    return Table(("curve", x_label, y_label), rows)

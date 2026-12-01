@@ -162,10 +162,6 @@ def ring_diameters(circle: Circle, border: Border) -> tuple[float, float]:
     return inner * 2.0, outer * 2.0
 
 
-def border_from_edit(circle: Circle, inner_diameter_px: float, outer_diameter_px: float) -> Border:
-    """A circle's own border from a ring edit given as diameters (a table cell, a gesture)."""
-    return Border.from_ring_diameters(circle.diameter_px, inner_diameter_px, outer_diameter_px)
-
 
 def reach_radius(shape: Shape, center_x: float, center_y: float) -> float:
     """Radius of the circle about ``(center_x, center_y)`` that holds the whole shape: a circle's radius, a rectangle's half diagonal, and for

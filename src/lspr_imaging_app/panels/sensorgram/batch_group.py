@@ -396,9 +396,6 @@ class BatchEditControls(QObject):
     def shrink_button(self) -> QToolButton:
         return self._tools[KIND_SHRINK].button
 
-    def offset_button(self) -> QToolButton:
-        return self._tools[KIND_OFFSET].button
-
     def panel(self, kind: str) -> BatchToolPanel:
         return self._tools[kind].panel
 

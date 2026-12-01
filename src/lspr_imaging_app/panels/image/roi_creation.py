@@ -121,10 +121,6 @@ class RoiCreation(QObject):
 
     # -- copy and paste ----------------------------------------------------------------------------
 
-    def can_paste(self) -> bool:
-        """Something was copied."""
-        return self._clip is not None
-
     def pasted_count(self) -> int:
         return 0 if self._clip is None else len(self._clip)
 

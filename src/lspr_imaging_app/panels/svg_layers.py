@@ -419,10 +419,3 @@ def merge_alike(element: ET.Element) -> None:
             element.remove(child)
         else:
             previous = child
-
-
-def tidy_svg(text: str) -> str:
-    """``tidy`` on SVG text (for a file written elsewhere)."""
-    root = ET.fromstring(text)
-    tidy(root)
-    return ET.tostring(root, encoding="unicode")

@@ -128,9 +128,6 @@ class GuideGestures(QObject):
             view_box.menu.insertAction(first, self._add_action)
             view_box.menu.insertSeparator(first)
 
-    def add_action(self) -> QAction | None:
-        return self._add_action
-
     def _on_right_click(self, scene_pos, screen_pos) -> bool:
         index = self._lines.index_at(scene_pos)
         if index is None:

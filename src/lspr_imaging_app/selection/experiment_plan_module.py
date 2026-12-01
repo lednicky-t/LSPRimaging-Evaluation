@@ -47,7 +47,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from lspr_core import ImagingPlan
 
-from ..analysis.step_stats import StepMembership, assign_cubes
+from ..analysis.step_stats import assign_cubes
 from ..dataset.module import DatasetModule
 from ..diagnostics import instrumented
 from ..plan import batch_edit, edits
@@ -150,15 +150,6 @@ class ExperimentPlanModule(QObject):
         used = assign_cubes((step,), first, last).used[0]
         return tuple(int(c) for c in np.asarray(cubes)[used])
 
-    def cubes_and_membership(self) -> tuple[tuple[int, ...], StepMembership | None]:
-        """(Every cube of the dataset in file order, which of them lie wholly in which step: `assign_cubes` of all the steps at its default window, the rule
-        of `cubes_of`). The membership is None without steps. For work that needs the steps' cubes outside the Sensorgram (the drift baseline's anchor steps
-        for the retired ROI position tuning)."""
-        cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
-        if not cubes or not self.has_steps():
-            return cubes, None
-        return cubes, assign_cubes(self.steps(), *self._dataset.cube_spans_unix_ms(cubes))
-
     def axis_map(self, cubes: list[int], x: list[float]) -> AxisMap | None:
         """The time <-> x map of the cubes the Sensorgram plots (`x`: the plot's x of each, same order). None when it cannot be built (no timing)."""
         return AxisMap.build([self._dataset.cube_start_unix_ms(cube) for cube in cubes], x)
@@ -202,9 +193,6 @@ class ExperimentPlanModule(QObject):
     def ri_of_step(self, step: EffectiveStep) -> ri.SolutionRi | None:
         """The RI a step uses: the row the user assigned it to by hand, else the row named like its note's first name (None: none, or the row has no value yet)."""
         return None if self._ri_table is None else self._ri_table.find_for_step(step.ref, step.label)
-
-    def ri_has_edits(self) -> bool:
-        return self._ri_table is not None and self._ri_table.has_edits()
 
     def ri_edited_values_used_by(self, steps: Sequence[EffectiveStep]) -> list[tuple[ri.SolutionRi, str]]:
         """The edited values (and what the import had, "" for an added row) that `steps` take their RI from: what a result built from these steps should say it used."""

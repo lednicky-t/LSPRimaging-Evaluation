@@ -80,10 +80,6 @@ class BrokenAxisItem(pg.AxisItem):
         self.picture = None
         self.update()
 
-    def set_handles_shown(self, shown: bool) -> None:
-        self._handles_shown = bool(shown)
-        self._sync_handles()
-
     def handles(self) -> list[BreakHandle]:
         return list(self._handles)
 

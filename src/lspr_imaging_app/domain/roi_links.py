@@ -39,9 +39,6 @@ def is_reference(roi: AreaRoi) -> bool:
     return roi.role == ROLE_REFERENCE
 
 
-def is_sample(roi: AreaRoi) -> bool:
-    return roi.role != ROLE_REFERENCE
-
 
 def has_builtin_reference(roi: AreaRoi) -> bool:
     """True when the ROI's own geometry includes a reference region (its border).

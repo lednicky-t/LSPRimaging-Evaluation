@@ -25,7 +25,7 @@ dependencies = [
     # inside sip.pyd itself) when closing the main window after a dataset is
     # loaded - fixed in 13.12.0. Pinned explicitly so a fresh install doesn't
     # silently resolve back to a known-bad version.
-    "PyQt6-sip>=13.12.0",
+    "PyQt6-sip>=13.12.0,<14",
     "imagecodecs>=2026.6.6,<2027",
     "ome-zarr>=0.17,<0.18",
     "numcodecs>=0.16,<0.17",
