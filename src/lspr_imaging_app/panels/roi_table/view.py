@@ -883,9 +883,27 @@ class RoiTreeView(QTreeView):
         if dx and self._frozen_upto >= 0:
             self._repaint_all()  # Qt moved the pixels of the frozen cells with the rest: draw them again in place
 
+    def values_changed_rect(self, top_left: QModelIndex, bottom_right: QModelIndex) -> QRect:
+        """The part of the viewport to draw again when the cells from ``top_left`` to ``bottom_right`` changed their values: the rows they lie in, across the full width (the frozen cells
+        and a spanned group header are drawn over the scrolled columns, so a column range would miss them). Empty when both rows are inside a collapsed group (nothing of them on screen);
+        the whole viewport when only one end can be placed."""
+        first = QTreeView.visualRect(self, top_left.siblingAtColumn(0))  # (Qt's own rectangle: the frozen-column shift of `visualRect` is only in x)
+        last = QTreeView.visualRect(self, bottom_right.siblingAtColumn(0))
+        has_first, has_last = not first.isEmpty(), not last.isEmpty()
+        if not (has_first or has_last):
+            return QRect()
+        if not (has_first and has_last):
+            return self.viewport().rect()
+        top, bottom = min(first.top(), last.top()), max(first.bottom(), last.bottom())
+        return QRect(0, top, self.viewport().width(), bottom - top + 1)
+
     def dataChanged(self, top_left: QModelIndex, bottom_right: QModelIndex, roles=()) -> None:  # type: ignore[override]
         if VALUES_ONLY_ROLE in roles:
-            self.viewport().update()  # only what the cells say changed: nothing to lay out again (Qt's handler asks the delegate for the size of every cell of the range)
+            # Only what the cells say changed: nothing to lay out again (Qt's handler asks the delegate for the size of every cell of the range), and only the rows named are drawn
+            # again (the whole viewport was: 70-320 ms with 161 step columns after moving one ROI, 2026-12-01).
+            rect = self.values_changed_rect(top_left, bottom_right)
+            if not rect.isEmpty():
+                self.viewport().update(rect)
             return
         super().dataChanged(top_left, bottom_right, roles)
         if self._frozen_upto >= 0 and self.header().offset() > 0:

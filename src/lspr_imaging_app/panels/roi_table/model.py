@@ -221,6 +221,7 @@ class RoiTreeModel(QAbstractItemModel):
         self._decimals = DEFAULT_DECIMALS
         self._decimals_key: tuple | None = None  # what `_decimals` was worked out from (`_refresh_decimals`): the same again, the same answer
         self._numbers_version = 0  # up by one whenever the step numbers may have changed (`mark_numbers_changed`)
+        self._adopted_context: tuple | None = None  # `_cells_context()` at the last reset or in-place update: an in-place update announces only the rows that differ while it is unchanged
         self._column_display: dict[ColumnKey, ColumnDisplay] = {}  # the user's per-column number format, by column key (`column_keys.py`)
         self._display_of: dict[int, ColumnDisplay] = {}  # the same by column number, for the cells (`_make_display_map`)
         self._layout_column: int | None = None  # inside `layout_pass()`: the one step column `index` answers for (the fixed columns always answer)
@@ -592,6 +593,7 @@ class RoiTreeModel(QAbstractItemModel):
         # indexes into it (they point at these Python objects) until the reset
         # has been fully processed by every view and selection model.
         self._previous_root, self._root = self._root, root
+        self._adopted_context = self._cells_context()  # every cell is new: the next in-place update compares with this
         self.endResetModel()
         stages.mark("apply")
 
@@ -612,24 +614,44 @@ class RoiTreeModel(QAbstractItemModel):
                 parts.append(node.row.roi_id)
         return tuple(parts)
 
+    def _cells_context(self) -> tuple:
+        """Everything besides a row's or a header's own content that decides what a cell says: the step numbers' version and decimals, the display mode, the step columns, the length unit, the
+        colours, the user's number formats. Two adoptions with an equal context differ only where a row or header differs (`_adopt`)."""
+        return (self._numbers_version, self._decimals, self._display, self._step_columns, self._unit, self._default_color_hex, self._tint_alpha, self._display_of, id(self._cells))
+
     def _adopt(self, root: _Node) -> None:
-        """``root`` lists the same rows in the same groups as the tree on show: put its rows and headers into the old nodes and say that the cells changed. Every index, the view's
+        """``root`` lists the same rows in the same groups as the tree on show: put its rows and headers into the old nodes and say which cells changed. Every index, the view's
         selection, which groups are open, the scroll position and an open cell editor all stay, and the view does not lay out its rows again (a reset made it ask the delegate for the
-        height of every cell: 20 - 30 ms for 160 ROIs, `docs/roi_table_performance_2026-11-19.md`)."""
+        height of every cell: 20 - 30 ms for 160 ROIs, `docs/roi_table_performance_2026-11-19.md`).
+
+        Only the rows and headers that differ from what was on show are announced (2026-12-01: every adoption announced every cell, so moving one ROI repainted the whole table, 70-320 ms with
+        161 step columns, although the move changed one row). Anything else that decides what a cell says is in ``_cells_context``: when that differs, every cell is announced as before."""
+        context = self._cells_context()
+        everything = context != self._adopted_context
+        self._adopted_context = context
+        changed: list[_Node] = []  # the nodes whose cells differ, in table order (a group header before its ROI rows)
         for old, new in zip(self._root.children, root.children):
+            if everything or (old.section != new.section if old.kind == "group" else old.row != new.row):
+                changed.append(old)
             old.row, old.section, old.members = new.row, new.section, new.members
             for old_child, new_child in zip(old.children, new.children):
+                if everything or old_child.row != new_child.row:
+                    changed.append(old_child)
                 old_child.row = new_child.row
         top = self._root.children
-        if not top:
+        if not top or not changed:
             return
         last_column = self.columnCount() - 1
-        self.dataChanged.emit(self.createIndex(0, 0, top[0]), self.createIndex(len(top) - 1, last_column, top[-1]), [VALUES_ONLY_ROLE])
-        for node in top:
-            if node.kind == "group" and node.children:
-                self.dataChanged.emit(
-                    self.createIndex(0, 0, node.children[0]), self.createIndex(len(node.children) - 1, last_column, node.children[-1]), [VALUES_ONLY_ROLE]
-                )
+        if everything:
+            self.dataChanged.emit(self.createIndex(0, 0, top[0]), self.createIndex(len(top) - 1, last_column, top[-1]), [VALUES_ONLY_ROLE])
+            for node in top:
+                if node.kind == "group" and node.children:
+                    self.dataChanged.emit(
+                        self.createIndex(0, 0, node.children[0]), self.createIndex(len(node.children) - 1, last_column, node.children[-1]), [VALUES_ONLY_ROLE]
+                    )
+            return
+        for node in changed:
+            self.dataChanged.emit(self.createIndex(node.position, 0, node), self.createIndex(node.position, last_column, node), [VALUES_ONLY_ROLE])
 
     def take_reset_flag(self) -> bool:
         """True if the model was reset (its rows or groups changed, or the columns, the sort, the arrangement) since this was last asked; False if every rebuild since only updated the
