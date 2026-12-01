@@ -108,6 +108,7 @@ from ..image_tools.chromatic.model import (
     ChromaticTransformModel,
     GridBoundsDefinition,
 )
+from ..image_tools.chromatic.model_table import ModelTable
 from ..image_tools.geometry.model import CropDefinition, GeometrySettings
 from ..image_tools.mask.model import MaskChange, MaskSettings
 from ..image_tools.mask.mask_pointers_state import MaskPointersState
@@ -132,7 +133,13 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.17"
+SESSION_SCHEMA_VERSION = "1.18"
+# 1.18 (2026-12-01): the "chromatic" block holds "model_runs" instead of "models". "models" was one record per (cube, wavelength) - 69,030 of them (27.5 MB) in a 2,655-cube x 26-wavelength session that
+# really held 26 different fits, because a fit is made once per wavelength and applied to every cube (`ChromaticModule.refit`). A run is one wavelength and the cubes `first_cube` .. `last_cube`
+# (both included) that all have exactly these numbers: {"wavelength_nm", "model_kind", "affine_matrix", "global_shift_x_px", "global_shift_y_px", "rmse_px", "mean_score", "min_score", "tile_count",
+# "inlier_count", "first_cube", "last_cube"} (image_tools/chromatic/model_table.py). Nothing is approximated: neighbouring cubes are one run only when every number is identical to the last bit, and a cube in
+# no run has no model, as before. Migration: a 1.17 (or older) file's "models" list is read and turned into runs, and the next save writes "model_runs" (the file shrinks from 47 MB to a few hundred kB);
+# nothing else changes. An older build reads a 1.18 file without chromatic models (no correction shown) and refuses to save over it (`refuse_to_overwrite_newer_session`).
 # 1.17 (2026-11-27): optional top-level "plot_axes" block - the axis options of the Sensorgram, LbL and S_bulk plots: {plot: {"grid_alpha": a, "axes": [{"side": "x" | "y", "label": the quantity the axis
 # shows, "major", "minor", "low", "high": numbers, "grid": false}, ...]}} (selection/plot_axes_module.py, domain/plot_axes.py). Only what differs from automatic is written, and only when some plot has
 # something, so a session that never used it is written exactly as before; a 1.16 file has none and loads with every plot automatic (migration: none needed, the block is additive). An older build
@@ -490,6 +497,14 @@ def _decode_dataclass_list(raw: object, cls):
     return out
 
 
+def _decode_chromatic_models(block: dict) -> ModelTable:
+    """The fitted models of a "chromatic" block: the runs of a 1.18 file (``model_runs``), else the one-record-per-frame list of a 1.17 (or older) file (``models``), turned into the same runs.
+    Both present (not written by any build): the runs win."""
+    if "model_runs" in block:
+        return ModelTable.from_payload(block.get("model_runs"))
+    return ModelTable.from_records(_decode_dataclass_list(block.get("models"), ChromaticTransformModel))
+
+
 def _decode_settings(raw: object, default, nested: dict | None = None):
     """Rebuild one settings dataclass from its block, falling back to the
     default for anything missing or unknown. `nested` names fields that are
@@ -526,7 +541,8 @@ class SessionState:
     mask_settings: MaskSettings = field(default_factory=MaskSettings)
     mask_changes: tuple[MaskChange, ...] = ()
     chromatic_settings: ChromaticSettings = field(default_factory=ChromaticSettings)
-    chromatic_models: tuple[ChromaticTransformModel, ...] = ()
+    chromatic_models: ModelTable = field(default_factory=ModelTable)
+    """The fitted models as runs of cubes (`ModelTable`). A tuple of one record per frame is accepted and turned into runs (`__post_init__`): tests and callers that build a state by hand."""
     chromatic_landmarks: tuple[ChromaticLandmarkObservation, ...] = ()
     detection_settings: AreaRoiDetectionSettings = field(default_factory=AreaRoiDetectionSettings)
     metric_settings: MetricSettings = field(default_factory=MetricSettings)
@@ -549,6 +565,10 @@ class SessionState:
     """Only filled by `load_session`: which file version each mask change was read from, for
     `SessionWriter.seed`. Not part of the saved format, and empty in a state captured from the modules (it says
     "this writer knows nothing about what is on disk", which is where the writer starts anyway)."""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.chromatic_models, ModelTable):  # one record per frame (a test, an old caller): the same fits, as runs
+            self.chromatic_models = ModelTable.from_records(self.chromatic_models)
 
 
 def session_dir(root: Path) -> Path:
@@ -834,7 +854,6 @@ def _decode_mask_changes(
     return tuple(decoded), versions
 
 
-_MODEL_FIELDS = tuple(f.name for f in fields(ChromaticTransformModel))
 _LANDMARK_FIELDS = tuple(f.name for f in fields(ChromaticLandmarkObservation))
 
 
@@ -872,7 +891,7 @@ def prepare_session(state: SessionState, naming: FrameNamingScheme) -> PreparedS
         },
         "chromatic": {
             "settings": asdict(state.chromatic_settings),
-            "models": [_flat_asdict(model, _MODEL_FIELDS) for model in state.chromatic_models],
+            "model_runs": state.chromatic_models.to_payload(),  # one entry per run of cubes with identical numbers (26 on a large dataset, not 69,030 records), schema 1.18
             "landmarks": [_flat_asdict(landmark, _LANDMARK_FIELDS) for landmark in state.chromatic_landmarks],
         },
         # Its own block, not folded into "roi": these drive the query layer
@@ -990,7 +1009,7 @@ def load_session(
             chromatic_block.get("settings"), ChromaticSettings(),
             {"chromatic_grid_bounds": GridBoundsDefinition},
         ),
-        chromatic_models=tuple(_decode_dataclass_list(chromatic_block.get("models"), ChromaticTransformModel)),
+        chromatic_models=_decode_chromatic_models(chromatic_block),
         chromatic_landmarks=tuple(
             _decode_dataclass_list(chromatic_block.get("landmarks"), ChromaticLandmarkObservation)
         ),

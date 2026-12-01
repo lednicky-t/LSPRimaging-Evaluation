@@ -130,6 +130,7 @@ from .model import (
     ChromaticTransformModel,
     GridBoundsDefinition,
 )
+from .model_table import ModelTable
 
 
 class ChromaticModule(QObject):
@@ -144,7 +145,9 @@ class ChromaticModule(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = ChromaticSettings()
-        self._models: dict[tuple[int, float], ChromaticTransformModel] = {}
+        # The fitted models as runs of cubes (`model_table.py`, 2026-12-01): one fit per wavelength is one entry, not one record per frame (69,030 on a large dataset).
+        # Immutable: an edit replaces it, so an undo snapshot is the object itself.
+        self._fits = ModelTable()
         # Keyed by (landmark_id, spectral_cube_index, wavelength_nm) - see
         # add_landmark()'s docstring for why this is a dict, not the old
         # app's list+linear-scan.
@@ -161,9 +164,18 @@ class ChromaticModule(QObject):
         so saving an unchanged session twice produces an identical file.
 
         `affine_for()` stays the way *other modules* get at a transform;
-        this is for whoever writes the session, which needs the records
-        themselves (rmse, scores, tile counts) rather than one matrix."""
-        return tuple(self._models[key] for key in sorted(self._models))
+        this is for whoever needs the records themselves (rmse, scores,
+        tile counts) rather than one matrix.
+
+        **Makes one record per frame again** (69,030 on a 2,655-cube dataset,
+        ~0.4 s): for tests and tools. The session, the carry and every
+        per-edit question use `model_table()`, which is the stored form."""
+        return tuple(self._fits.records())
+
+    def model_table(self) -> ModelTable:
+        """The fitted models as stored: one entry per run of cubes with identical numbers (26 for a 2,655-cube dataset with 26 wavelengths).
+        Immutable and cheap to ask for; what the session saves."""
+        return self._fits
 
     def landmarks_for_image(self, image_key: tuple[int, float]) -> tuple[ChromaticLandmarkObservation, ...]:
         cube_index, wavelength_nm = int(image_key[0]), float(image_key[1])
@@ -178,16 +190,16 @@ class ChromaticModule(QObject):
         """Whether anything is fitted at all, without building the list. `models()` sorts every key and copies the
         records - 8478 of them in a 314-cube session - which is far too much for a question asked on every ROI
         edit (2026-10-21: Auto crop's readiness check did exactly that and cost 300 ms per drag sample)."""
-        return bool(self._models)
+        return bool(self._fits)
 
     def fitted_affines(self) -> list[np.ndarray] | None:
-        """Every fitted frame's 2x3 affine, or ``None`` when the correction is off or nothing is fitted - the one
-        place that rule lives, for callers that need to know how far the correction can move a point (the ROI read
-        boxes of the export's chunk layout and of Auto crop). Building this walks every model, so ask
-        `has_fitted_models` instead when a yes/no answer will do."""
-        if not (bool(self._settings.chromatic_correction_enabled) and self._models):
+        """Each fit's 2x3 affine - **one per run of cubes** (26 on a 2,655-cube dataset, not one per frame) - or ``None`` when the correction is
+        off or nothing is fitted - the one place that rule lives, for callers that need to know how far the correction can move a point (the ROI
+        read boxes of the export's chunk layout and of Auto crop; `chunk_plan.affine_reach` takes a maximum over them, so a fit repeated for
+        2,655 cubes counted once gives the same answer). Ask `has_fitted_models` instead when a yes/no answer will do."""
+        if not (bool(self._settings.chromatic_correction_enabled) and self._fits):
             return None
-        return [np.asarray(model.affine_matrix, dtype=np.float64)[:2, :3] for model in self._models.values()]
+        return [np.asarray(model.affine_matrix, dtype=np.float64)[:2, :3] for model in self._fits.distinct_models()]
 
     def settings(self) -> ChromaticSettings:
         """A defensive copy - the caller's own; mutating it has no effect
@@ -219,10 +231,10 @@ class ChromaticModule(QObject):
         itself (landmark overlay); anything that *applies* the correction
         must use `affine_for`."""
         cube_index, wavelength_nm = int(image_key[0]), float(image_key[1])
-        model = self._models.get((cube_index, wavelength_nm))
-        if model is None:
+        run = self._fits.run_at(cube_index, wavelength_nm)
+        if run is None:
             return affine.identity_affine_matrix()
-        return np.asarray(model.affine_matrix, dtype=np.float64)
+        return np.asarray(run.model.affine_matrix, dtype=np.float64)
 
     def warp_mask(self, mask: np.ndarray, image_key: tuple[int, float]) -> np.ndarray:
         return warp.warp_boolean_mask_affine(mask, self.affine_for(image_key))
@@ -286,23 +298,23 @@ class ChromaticModule(QObject):
     def restore_state(
         self,
         settings: ChromaticSettings,
-        models: tuple[ChromaticTransformModel, ...],
+        models: ModelTable | tuple[ChromaticTransformModel, ...],
         landmarks: tuple[ChromaticLandmarkObservation, ...],
     ) -> None:
         """Replace settings, fitted models and landmarks as a session load
         - not undo-tracked, but emits, for the reasons
         `GeometryModule.restore_settings` documents.
 
-        Re-keys both dicts from the restored records rather than trusting
-        any stored key, so the in-memory keying stays this module's own
-        business regardless of how a file happened to order things. No id
+        ``models`` is the session's `ModelTable`, or one record per frame
+        (tests, an old file's list), which is turned into runs. Landmarks are
+        re-keyed from the restored records rather than trusting any stored
+        key, so the in-memory keying stays this module's own business
+        regardless of how a file happened to order things. No id
         counter to advance: unlike `RoiToolbox`, this module never mints a
         `landmark_id` - `add_landmark` upserts whatever id the caller
         supplies (see its docstring)."""
         self._settings = replace(settings, chromatic_grid_bounds=replace(settings.chromatic_grid_bounds))
-        self._models = {
-            (int(model.spectral_cube_index), float(model.wavelength_nm)): model for model in models
-        }
+        self._fits = ModelTable.of(models)
         self._landmarks = {
             (int(mark.landmark_id), int(mark.spectral_cube_index), float(mark.wavelength_nm)): mark
             for mark in landmarks
@@ -356,21 +368,22 @@ class ChromaticModule(QObject):
 
     # -- landmark-editing commands ------------------------------------------
 
-    def _model_snapshot(self) -> tuple[dict[tuple[int, float], ChromaticTransformModel], bool]:
-        """A read-only snapshot of `self._models`/`chromatic_correction_
+    def _model_snapshot(self) -> tuple[ModelTable, bool]:
+        """A read-only snapshot of `self._fits`/`chromatic_correction_
         enabled` - never mutates. Every landmark-editing command below
         takes this snapshot *before* checking for a no-op, then only
         mutates from inside its own `apply()`/`revert()` closures (the
         same convention every other command in this codebase follows -
-        see `RoiToolbox.delete_rois()`)."""
-        return dict(self._models), self._settings.chromatic_correction_enabled
+        see `RoiToolbox.delete_rois()`). The table is immutable, so the
+        snapshot is the table itself (it used to be a copy of a 69,030-entry dict)."""
+        return self._fits, self._settings.chromatic_correction_enabled
 
     def _clear_models(self) -> None:
-        self._models.clear()
+        self._fits = ModelTable()
         self._settings.chromatic_correction_enabled = False
 
-    def _restore_models(self, old_models: dict[tuple[int, float], ChromaticTransformModel], old_correction_enabled: bool) -> None:
-        self._models = dict(old_models)
+    def _restore_models(self, old_models: ModelTable, old_correction_enabled: bool) -> None:
+        self._fits = old_models
         self._settings.chromatic_correction_enabled = old_correction_enabled
 
     @instrumented("ChromaticModule.add_landmark")
@@ -489,7 +502,7 @@ class ChromaticModule(QObject):
         feature_count = len({int(o.landmark_id) for o in observations})
         saved_settings = replace(self._settings, chromatic_grid_bounds=replace(self._settings.chromatic_grid_bounds))
         saved_landmarks = dict(self._landmarks)
-        saved_models = dict(self._models)
+        saved_models = self._fits
         undo_manager.begin_batch("Automatic chromatic correction")
         try:
             self.start_workflow(
@@ -505,7 +518,7 @@ class ChromaticModule(QObject):
             undo_manager.cancel_batch()
             self._settings = saved_settings
             self._landmarks = saved_landmarks
-            self._models = saved_models
+            self._fits = saved_models
             self.chromatic_model_changed.emit(ChromaticModelChange(reason="refit"))
             raise
         undo_manager.end_batch()
@@ -625,12 +638,16 @@ class ChromaticModule(QObject):
         )
         model_kind = "landmark_similarity" if use_similarity else "landmark_affine"
 
-        new_models: dict[tuple[int, float], ChromaticTransformModel] = {}
+        # One fit per wavelength, so one record per wavelength and stretch of consecutive cubes (`ModelTable.from_fit`), not one per frame.
+        cubes_by_wavelength: dict[float, list[int]] = {}
         for cube_index, wavelength_nm in image_keys:
-            matrix, rmse, feature_count_for_wavelength = fitted[float(wavelength_nm)]
-            new_models[(int(cube_index), float(wavelength_nm))] = ChromaticTransformModel(
-                spectral_cube_index=int(cube_index),
-                wavelength_nm=float(wavelength_nm),
+            cubes_by_wavelength.setdefault(float(wavelength_nm), []).append(int(cube_index))
+
+        def make_model(wavelength_nm: float, first_cube: int) -> ChromaticTransformModel:
+            matrix, rmse, feature_count_for_wavelength = fitted[wavelength_nm]
+            return ChromaticTransformModel(
+                spectral_cube_index=first_cube,
+                wavelength_nm=wavelength_nm,
                 model_kind=model_kind,
                 affine_matrix=[[float(value) for value in row] for row in matrix.tolist()],
                 global_shift_x_px=float(matrix[0, 2]),
@@ -642,10 +659,11 @@ class ChromaticModule(QObject):
                 inlier_count=feature_count_for_wavelength,
             )
 
+        new_fits = ModelTable.from_fit(cubes_by_wavelength, make_model)
         old_models, old_correction_enabled = self._model_snapshot()
 
         def apply() -> None:
-            self._models = dict(new_models)
+            self._fits = new_fits
             self._settings.chromatic_correction_enabled = False
             self.chromatic_model_changed.emit(ChromaticModelChange(reason="refit"))
 
@@ -732,11 +750,11 @@ class ChromaticModule(QObject):
             self._settings.reference_wavelength_nm,
             self._settings.chromatic_correction_enabled,
         )
-        if new_settings == old_settings and not self._landmarks and not self._models:
+        if new_settings == old_settings and not self._landmarks and not self._fits:
             return
 
         old_landmarks = dict(self._landmarks)
-        old_models = dict(self._models)
+        old_models = self._fits
 
         def apply() -> None:
             (
@@ -749,7 +767,7 @@ class ChromaticModule(QObject):
                 self._settings.chromatic_correction_enabled,
             ) = new_settings
             self._landmarks.clear()
-            self._models.clear()
+            self._fits = ModelTable()
             self.chromatic_model_changed.emit(ChromaticModelChange(reason="workflow_started"))
 
         def revert() -> None:
@@ -763,7 +781,7 @@ class ChromaticModule(QObject):
                 self._settings.chromatic_correction_enabled,
             ) = old_settings
             self._landmarks = dict(old_landmarks)
-            self._models = dict(old_models)
+            self._fits = old_models
             self.chromatic_model_changed.emit(ChromaticModelChange(reason="workflow_started"))
 
         apply()

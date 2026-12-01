@@ -451,8 +451,9 @@ def capture_session(
     drive with dataclasses and no Qt at all.
 
     **Not every query below returns a copy** (corrected 2026-10-17): the
-    `settings()` queries do, but `rois()`, `groups()`, `array_groups()`,
-    `models()` and `landmarks()` return the live, mutable objects. The result is
+    `settings()` queries do, but `rois()`, `groups()`, `array_groups()`
+    and `landmarks()` return the live, mutable objects (the chromatic models are an
+    immutable `ModelTable`, so they are shared as they are). The result is
     therefore only safe to hand to another thread after
     `storage.session.prepare_session` has copied it, which the autosave does on
     the GUI thread before its writer runs."""
@@ -462,7 +463,7 @@ def capture_session(
         mask_settings=mask.settings(),
         mask_changes=mask.mask_changes(),
         chromatic_settings=chromatic.settings(),
-        chromatic_models=chromatic.models(),
+        chromatic_models=chromatic.model_table(),  # immutable runs (26 on a large dataset): nothing to copy, nothing rebuilt per autosave (was `models()`: 69,030 records, 0.9 s + GC on the GUI thread)
         chromatic_landmarks=chromatic.landmarks(),
         detection_settings=roi_toolbox.detection_settings(),
         metric_settings=analysis_settings.metric_settings(),

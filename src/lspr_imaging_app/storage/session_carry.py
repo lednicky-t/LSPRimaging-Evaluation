@@ -46,6 +46,7 @@ from ..image_tools.chromatic.model import (
     ChromaticTransformModel,
     GridBoundsDefinition,
 )
+from ..image_tools.chromatic.model_table import ModelTable
 from ..image_tools.geometry.model import CropDefinition, GeometrySettings
 from ..image_tools.geometry.transform import apply_spatial_mask, raw_to_processed_affine_xy, spatial_output_shape
 from ..image_tools.mask.mask_pointers_state import MaskPointer, MaskPointersState
@@ -343,15 +344,15 @@ def _carry_grid_bounds(bounds: GridBoundsDefinition, transform: ExportTransform)
 
 def _carry_chromatic(
     state: SessionState, transform: ExportTransform
-) -> tuple[ChromaticSettings, tuple[ChromaticTransformModel, ...], tuple[ChromaticLandmarkObservation, ...]]:
+) -> tuple[ChromaticSettings, ModelTable, tuple[ChromaticLandmarkObservation, ...]]:
     settings = replace(
         state.chromatic_settings,
         chromatic_grid_bounds=_carry_grid_bounds(state.chromatic_settings.chromatic_grid_bounds, transform),
     )
     ox, oy = transform.origin
     if (ox, oy) == (0, 0):
-        return settings, tuple(state.chromatic_models), tuple(state.chromatic_landmarks)
-    models = tuple(_carry_model(model, (ox, oy)) for model in state.chromatic_models)
+        return settings, state.chromatic_models, tuple(state.chromatic_landmarks)
+    models = state.chromatic_models.mapped(lambda model: _carry_model(model, (ox, oy)))  # once per run of cubes: every cube of a run moves the same way
     landmarks = tuple(replace(lm, x_px=float(lm.x_px) - ox, y_px=float(lm.y_px) - oy) for lm in state.chromatic_landmarks)
     return settings, models, landmarks
 
