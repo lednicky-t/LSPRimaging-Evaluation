@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.util
 import json
 import logging
 import os
@@ -53,7 +54,7 @@ CACHE_VERSION = 2
 """Bump when the cache file's layout changes, or when a change outside ``_FIT_MODULES`` can alter a fitted trace (the modules listed there are covered by their source hash)."""
 
 _FIT_MODULES = (
-    "trace_fit", "gaussian_fit", "voigt_fit", "metric_range", "query", "fit_window", "spectral_passband", "template_shift", "settings",
+    "trace_fit", "gaussian_fit", "gaussian_compiled", "voigt_fit", "metric_range", "query", "fit_window", "spectral_passband", "template_shift", "settings",
 )
 """Every module whose code decides a metric trace (``trace_fit.traces_from_inputs`` and what it calls)."""
 
@@ -67,11 +68,12 @@ def fit_code_fingerprint() -> str:
     """A hash of the source text of the fit modules (read once per run of the program). A source that cannot be read (a zipped install) stands for itself by name only."""
     h = hashlib.blake2b(digest_size=_DIGEST_BYTES)
     for name in _FIT_MODULES:
-        module = importlib.import_module(f"{__package__}.{name}")
         h.update(name.encode())
         try:
-            h.update(Path(str(module.__file__)).read_bytes())
-        except (OSError, TypeError):
+            # (found, not imported: ``gaussian_compiled`` imports numba, which the window's process must not load)
+            spec = importlib.util.find_spec(f"{__package__}.{name}")
+            h.update(Path(str(spec.origin)).read_bytes())
+        except (OSError, TypeError, AttributeError, ImportError, ValueError):
             h.update(b"?")
     return h.hexdigest()
 

@@ -17,8 +17,9 @@ not worth the start-up. The extra processes (~145 MB each) are released after ``
 (``_chunks`` does not look at it) and the results are collected by ROI id, so **the traces are identical at any count and in any completion order**
 (``tests/unit/test_lspri_analysis_trace_pool.py``).
 
-**Results never depend on where they are computed:** the process runs exactly ``trace_fit.traces_from_inputs`` on the same arrays, so its traces are
-equal to the in-thread ones (pinned by ``tests/unit/test_lspri_analysis_trace_pool.py``).
+**Results do not depend on where they are computed, to rounding:** the process runs exactly ``trace_fit.traces_from_inputs`` on the same arrays. Its traces are equal to the in-thread ones bit for bit
+except for the Gaussian and Voigt fits (2026-12-01): the helper runs the numba-compiled Gaussian solver (``COMPILED_SOLVER_IN_HELPERS``, ``gaussian_compiled``), this thread (the fallback, and the window's
+process) the numpy one, and the two agree to <= ~1e-7 nm (trace noise 0.13 nm). The traces are identical at any worker count either way (pinned by ``tests/unit/test_lspri_analysis_trace_pool.py``).
 
 **Failure is not silent.** If the process cannot start or dies, the run falls back to computing in the calling thread (same numbers, slower and
 the window may stutter), logs a WARNING (``sensorgram.pool_fallback``) and, after a second failure, stops trying for this session. An error
@@ -58,6 +59,8 @@ from lspr_core.perf import get_runtime, lower_process_priority
 
 from ..applog import current as current_log_system
 from ..applog.events import log_event
+from . import gaussian_fit
+from .gaussian_fit import use_compiled_solver
 from .parent_watch import parent_info, start_parent_watch
 from .scan_view import RoiSpectrum, SpectrumFitJob, fit_spectra
 from .settings import MetricSettings
@@ -75,13 +78,16 @@ TASK_ROWS = 6 * BATCH_ROWS
 (submit, pickle, result), and each can wait a full switch interval (5 ms) while another thread of the app runs Python; with one ROI per task (160 tasks) a real run spent ~1.3 s of
 a 1.4 s wall time outside the fits (``fit="none"``, 2026-11-26 log). Standalone benchmark, 188 MB in 160 ROIs to 7 workers, parent thread hogging the lock: 16.4 s with 1 ROI per task,
 4.7 s with 4, 1.4 s with 23; idle parent: 0.28 s / 0.37 s / 0.44 s. Bigger tasks cost coarser progress and cancel and a worse tail (the last task runs alone), so not bigger than this."""
+COMPILED_SOLVER_IN_HELPERS = True
+"""The helper processes use the numba-compiled Gaussian solver when numba is installed (``gaussian_fit.use_compiled_solver``; Gaussian fits 2x, Voigt 1.5-1.8x faster, centres within ~1e-7 nm of the numpy solver).
+Never in the window's own process: the first compile there would take the interpreter lock from the window."""
 _IDLE_SHRINK_S = 120.0  # seconds without a run after which the extra processes are released (the one warm helper stays)
 
 
 _fault_file = None  # in the helper process: kept open for as long as the process lives (faulthandler writes to it when the process crashes)
 
 
-def _init_worker(low_priority: bool, fault_path: str | None = None, parent: tuple[int, float] | None = None) -> None:
+def _init_worker(low_priority: bool, fault_path: str | None = None, parent: tuple[int, float] | None = None, compiled: bool = False) -> None:
     global _fault_file
     if parent is not None:
         # Ends this helper when the app is gone (2026-12-01): ``shutdown`` does not wait for the helper to hear it, so a quick quit (or a crash)
@@ -95,10 +101,19 @@ def _init_worker(low_priority: bool, fault_path: str | None = None, parent: tupl
             pass  # a diagnostic aid: never a reason for the helper not to start
     if low_priority:
         lower_process_priority()  # the window and the rest of the computer keep their turn (Preferences, default on)
+    if compiled:
+        # The numba-compiled Gaussian solver (``gaussian_compiled``) in this process: the import (0.5-0.7 s) and the load of the compiled code (0.25 s, ~5 s the first time on a machine) are paid
+        # here, while the pool starts, not in the first fit. Without numba, or if it fails, the numpy solver stays (``use_compiled_solver`` says why in this process's own log).
+        use_compiled_solver()
 
 
 def _ping() -> int:
     return 1
+
+
+def _helper_state() -> dict[str, bool]:
+    """What this helper process is running with (asked once at warm-up, for the log)."""
+    return {"compiled": gaussian_fit._compiled is not None}
 
 
 def _trace_task(
@@ -378,7 +393,7 @@ class TracePool:
                 self._pool_size = self._wanted_pool_size()
                 self._executor = ProcessPoolExecutor(  # processes start only as tasks need them: warm_up and short runs use one
                     max_workers=self._pool_size, mp_context=multiprocessing.get_context("spawn"), initializer=_init_worker,
-                    initargs=(low_priority, None if self._fault_path is None else str(self._fault_path), parent_info()),
+                    initargs=(low_priority, None if self._fault_path is None else str(self._fault_path), parent_info(), COMPILED_SOLVER_IN_HELPERS),
                 )
             return self._executor
 
@@ -430,8 +445,8 @@ class TracePool:
         try:
             executor = self._get()
             if executor is not None:
-                executor.submit(_ping).result(timeout=60.0)
-                log_event(logger, "sensorgram.pool_ready", logging.DEBUG, start_ms=round((time.perf_counter() - t0) * 1e3, 1))
+                state = executor.submit(_helper_state).result(timeout=120.0)  # (the first compile of the Gaussian kernel on a machine takes ~5 s on top of the start)
+                log_event(logger, "sensorgram.pool_ready", logging.DEBUG, start_ms=round((time.perf_counter() - t0) * 1e3, 1), **state)
         except Exception as exc:  # noqa: BLE001 - run() deals with a process that does not work
             log_event(
                 logger, "sensorgram.pool_warmup_failed", logging.WARNING, reason=f"{type(exc).__name__}: {exc}",

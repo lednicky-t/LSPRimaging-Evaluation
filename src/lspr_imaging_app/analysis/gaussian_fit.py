@@ -43,7 +43,11 @@ data); there scipy's answer (a width of hundreds of nm) is as arbitrary as any, 
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 _MAX_ITERATIONS = 100
 _CONVERGED_REDUCTION = 1.0e-12  # predicted drop of the cost, relative to the cost: nothing left to gain
@@ -56,11 +60,43 @@ _SHRINK = 10.0  # damping is divided by this after an accepted step (and multipl
 _USE_NEWTON = True  # False: the Gauss-Newton matrix only (the earlier behaviour; tests and comparisons)
 
 
-def _linear_part(y: np.ndarray, bell: np.ndarray):
-    """Best amplitude and offset of ``y ~ amplitude * bell + offset`` for every row, with the residual and the centred bell."""
+_compiled = None  # ``gaussian_compiled.solve`` in a process that called ``use_compiled_solver`` (the Sensorgram's helpers), else None: this module's numpy solver
+
+
+def use_compiled_solver(enable: bool = True) -> bool:
+    """Make ``solve_gaussian`` use the numba-compiled solver (``gaussian_compiled``, ~3x faster, the same algorithm: centres agree to ~1e-7 nm) in THIS process; False switches it off again.
+
+    Loads or compiles the kernel now (importing numba takes 0.5-0.7 s, the first compile on a machine ~5 s: call it where waiting is harmless, as the helper processes do at start-up, never in the
+    window's process). Returns whether the compiled solver is active; numba missing or the kernel failing to load leaves the numpy solver in place and says so (DEBUG for a missing numba, WARNING for a failure).
+    Spectra with a filter band (the full-profile spectral correction) always use the numpy solver."""
+    global _compiled
+    if not enable:
+        _compiled = None
+        return False
+    try:
+        from . import gaussian_compiled
+
+        gaussian_compiled.warm()
+    except ImportError:
+        logger.debug("numba is not installed: the numpy Gaussian solver is used", exc_info=True)
+        _compiled = None
+    except Exception:  # noqa: BLE001 - a speed-up that cannot start must never stop the fits
+        logger.warning("the compiled Gaussian solver could not be loaded: the numpy solver is used", exc_info=True)
+        _compiled = None
+    else:
+        _compiled = gaussian_compiled.solve
+    return _compiled is not None
+
+
+def _linear_part(y: np.ndarray, bell: np.ndarray, centred: tuple[np.ndarray, np.ndarray] | None = None):
+    """Best amplitude and offset of ``y ~ amplitude * bell + offset`` for every row, with the residual and the centred bell.
+    ``centred`` = ``(y mean [row, 1], y minus its mean)`` of these rows, when the caller has them already (``solve_gaussian`` centres the data once, not at every pass: the same numbers)."""
     bell_centred = bell - bell.mean(axis=1, keepdims=True)
-    y_mean = y.mean(axis=1, keepdims=True)
-    y_centred = y - y_mean
+    if centred is None:
+        y_mean = y.mean(axis=1, keepdims=True)
+        y_centred = y - y_mean
+    else:
+        y_mean, y_centred = centred
     sum_bb = np.einsum("ij,ij->i", bell_centred, bell_centred)
     with np.errstate(all="ignore"):
         amplitude = np.einsum("ij,ij->i", bell_centred, y_centred) / sum_bb
@@ -85,7 +121,10 @@ def _bell_at(x: np.ndarray, centre: np.ndarray, sigma: np.ndarray, band_var: np.
     return (sigma[:, None] / np.sqrt(u)) * np.exp(-((x[None, :] - centre[:, None]) ** 2) / (2.0 * u))
 
 
-def _reduced_terms(x: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.ndarray, *, curvature: bool = True, band_var: np.ndarray | None = None):
+def _reduced_terms(
+    x: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.ndarray, *, curvature: bool = True, band_var: np.ndarray | None = None,
+    centred: tuple[np.ndarray, np.ndarray] | None = None,
+):
     """The cost ``0.5 * sum(residual^2)`` of the two remaining parameters (centre, sigma) at the best amplitude and offset: its gradient and its
     curvature, per row of ``y``.
 
@@ -101,13 +140,13 @@ def _reduced_terms(x: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.n
     dx = x[None, :] - centre[:, None]
     s1 = sigma[:, None]
     s2 = s1 * s1
+    d2 = dx * dx  # (one square for the bell and for the derivatives: the same bits as squaring twice)
     if band_var is None:
-        bell = np.exp(-(dx * dx) / (2.0 * s2))
+        bell = np.exp(-d2 / (2.0 * s2))
     else:  # the bell averaged over each point's band (module docstring)
         u = s2 + band_var[None, :]
-        bell = (s1 / np.sqrt(u)) * np.exp(-(dx * dx) / (2.0 * u))
-    amplitude, _offset, residual, bell_centred, sum_bb = _linear_part(y, bell)
-    d2 = dx * dx
+        bell = (s1 / np.sqrt(u)) * np.exp(-d2 / (2.0 * u))
+    amplitude, _offset, residual, bell_centred, sum_bb = _linear_part(y, bell, centred)
     if band_var is None:
         g_c = bell * dx / s2
         g_s = bell * d2 / (s2 * s1)
@@ -129,10 +168,18 @@ def _reduced_terms(x: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.n
         return amplitude, residual, sum_bb, gradient, gauss_newton, None
     rb = residual * bell
     if band_var is None:
+        # The three residual sums, written with the moments of ``rb`` against the powers of d (2026-12-01; the same sums as ``rb . (d^2 / s^4 - 1 / s^2)`` etc., in another order: they
+        # agree to ~1e-12 relative, and the iteration stops at a slightly different point within its tolerance, centre <= 8e-8 nm). One ``einsum`` per power instead of ~10 passes over
+        # the ``[row, point]`` array building the weights: the solver is bound by memory traffic over such passes, not by arithmetic.
         s4 = s2 * s2
-        rg_cc = e("ij,ij->i", rb, d2 / s4 - 1.0 / s2)
-        rg_cs = e("ij,ij->i", rb, dx * (d2 / (s4 * s1) - 2.0 / (s2 * s1)))
-        rg_ss = e("ij,ij->i", rb, d2 * (d2 / (s4 * s2) - 3.0 / s4))
+        m0 = rb.sum(axis=1, keepdims=True)
+        m1 = e("ij,ij->i", rb, dx)[:, None]
+        m2 = e("ij,ij->i", rb, d2)[:, None]
+        m3 = e("ij,ij->i", rb, dx * d2)[:, None]
+        m4 = e("ij,ij->i", rb, d2 * d2)[:, None]
+        rg_cc = (m2 / s4 - m0 / s2)[:, 0]
+        rg_cs = (m3 / (s4 * s1) - 2.0 * m1 / (s2 * s1))[:, 0]
+        rg_ss = (m4 / (s4 * s2) - 3.0 * m2 / s4)[:, 0]
     else:
         u2 = u * u
         d_ls = -1.0 / s2 - 1.0 / u + 2.0 * s2 / u2 + d2 / u2 - 4.0 * s2 * d2 / (u2 * u)  # d L_s / d sigma
@@ -152,9 +199,18 @@ def solve_gaussian(x: np.ndarray, y: np.ndarray, band_sigma: np.ndarray | None =
     Returns ``(params, ok)``: ``params[i] = [amplitude, centre, sigma, offset]`` (sigma > 0) and ``ok[i]``, whether spectrum ``i`` converged
     (the other rows are NaN)."""
     x = np.asarray(x, dtype=np.float64)
-    y = np.asarray(y, dtype=np.float64)
+    # C-contiguous rows, once: numpy sums a non-contiguous array (``y[:, order]``, as the Voigt first guess passes it) in another order than a contiguous one, so the same spectrum
+    # gave different last bits alone and in a batch. Every array the solver reduces is then a contiguous one (2026-12-01).
+    y = np.ascontiguousarray(y, dtype=np.float64)
     n_spectra = y.shape[0]
     band_var = _band_variance(band_sigma)
+    global _compiled
+    if _compiled is not None and band_var is None:
+        try:
+            return _compiled(x, y)
+        except Exception:  # noqa: BLE001 - the numpy solver below does the same job: a failing kernel costs speed, never a value
+            logger.warning("the compiled Gaussian solver failed: the numpy solver is used from now on", exc_info=True)
+            _compiled = None
     span = max(float(x[-1] - x[0]), 1.0e-12)
     params = np.full((n_spectra, 4), np.nan)
     ok = np.zeros(n_spectra, dtype=bool)
@@ -165,13 +221,16 @@ def solve_gaussian(x: np.ndarray, y: np.ndarray, band_sigma: np.ndarray | None =
         bell = _bell_at(x, centre, sigma, band_var)
         _a, _o, residual, _bc, sum_bb = _linear_part(y, bell)
     cost = 0.5 * np.einsum("ij,ij->i", residual, residual)
+    y_mean_all = y.mean(axis=1, keepdims=True)  # the data centred once: the trial point's ``_linear_part`` needs it at every pass and it does not change
+    y_centred_all = y - y_mean_all
     active = np.flatnonzero(np.isfinite(cost) & (sum_bb > _TINY))
     for _iteration in range(_MAX_ITERATIONS):
         if active.size == 0:
             break
         c, s, ya, lam = centre[active], sigma[active], y[active], damping[active]
+        centred = (y_mean_all[active], y_centred_all[active])
         with np.errstate(all="ignore"):
-            _amplitude, _residual, _sum_bb, gradient, gauss_newton, newton = _reduced_terms(x, ya, c, s, curvature=_USE_NEWTON, band_var=band_var)
+            _amplitude, _residual, _sum_bb, gradient, gauss_newton, newton = _reduced_terms(x, ya, c, s, curvature=_USE_NEWTON, band_var=band_var, centred=centred)
             g_c, g_s = gradient[:, 0], gradient[:, 1]
             m_cc, m_cs, m_ss = gauss_newton
             if newton is not None:  # the exact curvature where it is positive definite, the Gauss-Newton matrix elsewhere
@@ -188,7 +247,7 @@ def solve_gaussian(x: np.ndarray, y: np.ndarray, band_sigma: np.ndarray | None =
             valid = np.isfinite(new_c) & np.isfinite(new_s) & (new_s > 0.0) & np.isfinite(det)
             new_s_safe = np.where(valid, new_s, 1.0)
             new_bell = _bell_at(x, np.where(valid, new_c, 0.0), new_s_safe, band_var)
-            _na, _no, new_residual, _nb, new_sum_bb = _linear_part(ya, new_bell)
+            _na, _no, new_residual, _nb, new_sum_bb = _linear_part(ya, new_bell, centred)
             new_cost = 0.5 * np.einsum("ij,ij->i", new_residual, new_residual)
             current = cost[active]
             better = valid & np.isfinite(new_cost) & (new_sum_bb > _TINY) & (new_cost < current)

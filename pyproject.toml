@@ -36,6 +36,11 @@ dependencies = [
     "pyqtgraph>=0.14,<0.15",
     "scikit-image>=0.26,<0.27",
     "scipy>=1.17,<2",
+    # Soft-imported (analysis/gaussian_fit.py `use_compiled_solver`): the Sensorgram's helper processes compile the Gaussian solver with it (analysis/gaussian_compiled.py), 3x faster
+    # per spectrum, Gaussian fits 2x and Voigt fits 1.5-1.8x faster end to end (measured 2026-12-01, docs/gaussian_solver_cost_2026-12-01.md); without it the numpy solver is
+    # used, the same algorithm. Pre-1.0, so the ceiling is the next minor. 0.68 is the first release tested here with Python 3.14; it needs numpy < 2.6, so a numpy 2.6
+    # release is held back until numba follows (the pip resolver does that by itself). ~150 MB with llvmlite.
+    "numba>=0.68,<0.69",
     "opencv-python-headless>=5.0,<6",
     "tifffile>=2026.5.15,<2027",
     # Soft-imported where it is used (a missing psutil only switches that
