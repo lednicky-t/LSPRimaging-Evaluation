@@ -19,6 +19,7 @@ In the umbrella's `.claude/rules/`; each loads by itself when matching files are
 ## Read first
 
 - `docs/README.md` (doc index); `docs/release_readiness_audit_2026-12-01.md` (latest audit: 0.4.0 release checklist, what is left to decide); `docs/whole_app_audit_2026-10-29.md` (older audit, decisions D1-D11).
+- `GLOSSARY.md`: one meaning per word; use these terms in code, docs, UI text and replies, and qualify overloaded ones ("reference ROI", not "reference").
 - `docs/spectra_analysis_methods.md`: the maths from scan to metric. Read before changing it.
 - **Search only, never read whole:** `docs/rewrite_status_by_feature_2026-10-29.md` (per-feature record), `docs/rewrite_build_log_2026-09.md` (436 KB).
 
