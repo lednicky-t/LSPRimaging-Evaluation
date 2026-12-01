@@ -15,7 +15,11 @@ Layout (one ribbon row, captioned icon groups like the Mask tab):
 - **Gear** opens the settings popover: a Default / Detailed switch on top
   (Default = 15 landmarks, every 3rd wavelength; Detailed = 32 landmarks,
   every wavelength), then the landmark count, the wavelength spread, the
-  advanced values (feature size, step limit, border) and a short note on why
+  **Check stability across dataset** tick (2026-12-01: Run then also repeats the
+  landmark search on cubes at 0 / 25 / 50 / 75 / 100 % of the run, compares each
+  one's correction with the reference cube's and opens a window with the
+  difference in pixels, `chromatic_stability_dialog.py`; it changes nothing),
+  the advanced values (feature size, step limit, border) and a short note on why
   one static correction is used. Editing a value by hand deselects both
   presets. The values are saved (app settings) when a run succeeds, i.e.
   when they were actually applied.
@@ -71,9 +75,11 @@ from ...dataset import DatasetModule
 from ...dataset.model import is_dark_frame_wavelength
 from ...image_tools import ChromaticModule
 from ...image_tools.chromatic.auto_landmarks import grid_for_count, sample_count_for_stride, snap_landmark_count
+from ...image_tools.chromatic.stability import probe_cubes
 from ...image_tools.chromatic_auto_task import TASK_ID, AutoDetectSummary, ChromaticAutoDetect
 from ...image_tools.geometry import GeometryModule
 from ..ribbon_group import group_label_style, labeled_icon_group, ribbon_separator
+from .chromatic_stability_dialog import ChromaticStabilityDialog
 from .general_group import ICON_SIZE, style_general_icon_button
 
 DEFAULT_PRESET = (15, 3)  # (landmark count, track every Nth wavelength)
@@ -90,7 +96,8 @@ WHY_STATIC_TEXT = (
     "with the first to about 0.04-0.05 px rms (tracking noise alone is about "
     "0.07 px). During one liquid exchange the correction differed by up to "
     "0.7 px at the worst point (0.2 px rms), about 3 % of the correction. "
-    "If the optics or focus change, run again on a cube after the change."
+    "If the optics or focus change, run again on a cube after the change. "
+    "Tick \"Check stability across dataset\" below to measure this on your own dataset."
 )
 
 
@@ -103,6 +110,7 @@ class ChromaticUiValues:
     border_percent: float = 5.0
     max_step_px: float = 5.0
     feature_diameter_px: float | None = None  # None = measure from the image
+    check_stability: bool = False  # Run also compares cubes spread over the run (`chromatic/stability.py`)
 
 
 def _landmarks_icon(shown: bool, on_color: str, flag_color: str, off_color: str) -> QIcon:
@@ -262,6 +270,15 @@ class _SettingsPopover(QWidget):
         form.addRow("Wavelengths", stride_row)
         layout.addLayout(form)
 
+        self._check = QCheckBox("Check stability across dataset", self)
+        self._check.setToolTip(
+            "Run also repeats the landmark search on cubes at 0, 25, 50, 75 and 100 % of the run and compares each one's correction "
+            "with the reference cube's, in pixels. Takes about five times as long. Changes nothing: the correction installed is the "
+            "reference cube's, as without the check."
+        )
+        self._check.toggled.connect(lambda _v: self.changed.emit())
+        layout.addWidget(self._check)
+
         rule = QFrame(self)
         rule.setFrameShape(QFrame.Shape.HLine)
         layout.addWidget(rule)
@@ -365,8 +382,12 @@ class _SettingsPopover(QWidget):
     def feature_diameter_px(self) -> float | None:
         return None if self._auto_size.isChecked() else float(self._diameter.value())
 
+    def check_stability(self) -> bool:
+        return self._check.isChecked()
+
     def values(self) -> ChromaticUiValues:
         return ChromaticUiValues(
+            check_stability=self.check_stability(),
             landmark_count=self.landmark_count(),
             stride=self.stride(),
             border_percent=float(self._border.value()),
@@ -386,6 +407,7 @@ class _SettingsPopover(QWidget):
             spin.blockSignals(True)
             spin.setValue(value)
             spin.blockSignals(False)
+        self._check.setChecked(bool(values.check_stability))
         self._auto_size.setChecked(values.feature_diameter_px is None)
         if values.feature_diameter_px is not None:
             self._diameter.setValue(values.feature_diameter_px)
@@ -431,6 +453,8 @@ class ChromaticCorrectionTab(QWidget):
         self._is_spectral = is_spectral or (lambda _cube, wavelength: not is_dark_frame_wavelength(wavelength))
         self._chromatic = chromatic
         self._auto = auto
+        self._stability_dialog: ChromaticStabilityDialog | None = None  # the open result window of the latest check
+        self._run_note = ""  # shown after the run's summary (e.g. why the stability check did not happen)
         self._dataset = dataset
         self._geometry = geometry
         self._resolve_reference = resolve_reference
@@ -547,6 +571,10 @@ class ChromaticCorrectionTab(QWidget):
     def run_button(self) -> QToolButton:
         return self._run_button
 
+    def stability_dialog(self) -> ChromaticStabilityDialog | None:
+        """The result window of the latest check while it is open (for tests)."""
+        return self._stability_dialog
+
     def status_text(self) -> str:
         return self._status.full_text()
 
@@ -599,7 +627,13 @@ class ChromaticCorrectionTab(QWidget):
             return
         self._error_text = None
         self._last_summary = None
+        self._run_note = ""
         self._values_in_flight = self._popover.values()
+        # The stability check (ticked in the popover): the cubes spread over the run, other than the reference cube.
+        spectral = [int(c) for c in self._dataset.spectral_cubes() if self._is_spectral(int(c), wavelength)]
+        check_cubes = tuple(c for c in probe_cubes(spectral) if c != cube) if self._popover.check_stability() else ()
+        if self._popover.check_stability() and not check_cubes:
+            self._run_note = "Stability not checked: the dataset has only one cube."
         self._auto.start(
             cube_index=cube,
             reference_wavelength_nm=wavelength,
@@ -611,6 +645,8 @@ class ChromaticCorrectionTab(QWidget):
             feature_diameter_px=self._popover.feature_diameter_px(),
             geometry=self._geometry.settings(),
             load_plane=self._dataset.load_plane,
+            check_cubes=check_cubes,
+            spectral_cubes=spectral,
         )
 
     def _on_show_toggled(self, visible: bool) -> None:
@@ -704,6 +740,12 @@ class ChromaticCorrectionTab(QWidget):
         self._error_text = None
         if self._values_in_flight is not None:
             self.settings_applied.emit(self._values_in_flight)  # applied: remember these values
+        stability = summary.stability  # type: ignore[attr-defined]
+        if stability is not None:
+            dialog = ChromaticStabilityDialog(stability, self)
+            dialog.destroyed.connect(lambda *_: setattr(self, "_stability_dialog", None))
+            self._stability_dialog = dialog
+            dialog.show()
         self._refresh()
 
     def _on_failed(self, message: str) -> None:
@@ -753,7 +795,7 @@ class ChromaticCorrectionTab(QWidget):
         elif self._error_text:
             self._set_status(self._error_text, error=True)
         elif self._last_summary is not None:
-            self._set_status(self._summary_text(self._last_summary))
+            self._set_status(self._summary_text(self._last_summary) + (f" {self._run_note}" if self._run_note else ""))
         elif has_model:
             landmarks = {mark.landmark_id for mark in self._chromatic.landmarks()}
             state = "on" if enabled else "off"

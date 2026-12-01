@@ -94,6 +94,7 @@ CHROMATIC_MAX_STEP = UiKey("chromatic/max_step_px", 5.0, float, "chromatic_max_s
 CHROMATIC_FEATURE_DIAMETER = UiKey("chromatic/feature_diameter_px", None, float, "chromatic_feature_diameter_px")
 CHROMATIC_SHOW_LANDMARKS = UiKey("chromatic/show_landmarks", True, bool, "chromatic_show_landmarks")
 CHROMATIC_ALL_WAVELENGTHS = UiKey("chromatic/all_wavelengths", False, bool, "chromatic_landmarks_all_wavelengths")
+CHROMATIC_CHECK_STABILITY = UiKey("chromatic/check_stability", False, bool)  # 2026-12-01: Run also compares cubes over the run
 
 # -- Keys with no retired field behind them (panels read and write these through `restore_ui_state`) ----
 HISTOGRAM_CURSOR_READOUT = UiKey("histogram/cursor_readout", False, bool)
@@ -257,7 +258,7 @@ HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),
     *(key for keys_for_role in SELECTION_STYLE_KEYS.values() for key in keys_for_role.values()),
     CUBE_DISPLAY_MODE, MASK_SCOPE, ROI_SCOPE, ROI_ROW_VISIBLE, ROI_ROW_SELECTED_ONLY, MASK_ROWS_VISIBLE, EXPORT_SHARD,
-    *ARRAY_KEYS.values(), *ARRAY_FIND_KEYS.values(), *SLIDER_COLOR_KEYS.values(),
+    *ARRAY_KEYS.values(), *ARRAY_FIND_KEYS.values(), *SLIDER_COLOR_KEYS.values(), CHROMATIC_CHECK_STABILITY,
 )
 
 ALL_KEYS: tuple[UiKey, ...] = (

@@ -233,6 +233,9 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "<li>The <b>wand</b> switches the correction on and off; the tab turns green while it is applied. The eye shows the landmarks; the "
         "gear sets how many, and how far they may move; the bin clears the landmarks and the correction.</li>"
         "<li>It works on the reference wavelength, so choose that first (step 2).</li>"
+        "<li>Tick <b>Check stability across dataset</b> in the gear to ask whether that one correction fits the whole run: Run then also "
+        "repeats the search on cubes at 0, 25, 50, 75 and 100 % of the run and tells you which cube differs most from the reference cube, in "
+        "pixels. It takes about five times as long and changes nothing.</li>"
         "</ul>",
     ),
     HelpStep(

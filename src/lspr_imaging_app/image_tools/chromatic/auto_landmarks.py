@@ -118,6 +118,8 @@ class AutoLandmarkResult:
     dropped: tuple[str, ...] = ()
     """Human-readable reason per dropped landmark."""
     timings_s: dict[str, float] = field(default_factory=dict)
+    image_shape: tuple[int, int] = (0, 0)
+    """(height, width) of the processed images the landmarks live in (the stability check evaluates shifts over this area)."""
 
     @property
     def kept_count(self) -> int:
@@ -605,4 +607,5 @@ def detect_and_track(
         ),
         dropped=tuple(dropped),
         timings_s=timings,
+        image_shape=(int(height), int(width)),
     )

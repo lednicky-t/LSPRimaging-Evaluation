@@ -139,6 +139,7 @@ What happens to a picture before it is measured.
 - [`rotation_nan_phase1_inventory_2026-10-03.md`](rotation_nan_phase1_inventory_2026-10-03.md): Rotation fill → NaN: Phase 1 report (removal inventory + NaN audit), 2026-10-03
 - [`rotated_zarr_export_interpolation_2026-10-20.md`](rotated_zarr_export_interpolation_2026-10-20.md): Rotated OME-Zarr export: interpolation measurement (2026-10-20)
 - [`chromatic_landmark_lab_findings_2026-10-04.md`](chromatic_landmark_lab_findings_2026-10-04.md): Chromatic landmark lab: findings (2026-10-04)
+- [`chromatic_stability_check_2026-12-01.md`](chromatic_stability_check_2026-12-01.md): Chromatic stability check: does one correction fit the whole run? (2026-12-01)
 - [`background_method_study_2026-10-06.md`](background_method_study_2026-10-06.md): Background estimation: speed vs quality study — 2026-10-06
 - [`background_drift_measurement_2026-09.md`](background_drift_measurement_2026-09.md): Does a background estimated once stay valid? — measurement, 2026-09-23
 - [`row_banding_artifact_analysis_2026-09.md`](row_banding_artifact_analysis_2026-09.md): Row-banding artifact (rolling shutter × PWM illumination): analysis and proposed fix

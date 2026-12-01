@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -39,6 +39,7 @@ from .chromatic import wavelength_interpolation
 from .chromatic.auto_landmarks import AutoLandmarkError, AutoLandmarkParams, AutoLandmarkResult, detect_and_track
 from .chromatic.model import ChromaticLandmarkObservation
 from .chromatic.module import ChromaticModule
+from .chromatic.stability import StabilityResult, run_stability_check
 from .geometry.model import GeometrySettings
 from .preprocess import apply_preprocessing
 
@@ -61,6 +62,17 @@ class AutoDetectSummary:
     feature_diameter_px: float
     dropped: tuple[str, ...]
     spread_fraction: tuple[float, float] = (1.0, 1.0)
+    stability: StabilityResult | None = None
+    """Only when the run was asked to check the stability of the correction over the run (`chromatic/stability.py`)."""
+
+
+def _stability_sentence(stability: StabilityResult) -> str:
+    """One line for the task indicator: the verdict and the worst cube."""
+    worst = stability.worst
+    if worst is None:
+        return "stability: no other cube could be compared" if stability.failed else "stability: nothing to compare"
+    verdict = "correction stable" if stability.stable else "correction NOT stable"
+    return f"{verdict} over the run (worst {worst.max_px:.2f} px, cube {worst.cube_index})"
 
 
 class ChromaticAutoDetect(QObject):
@@ -98,10 +110,17 @@ class ChromaticAutoDetect(QObject):
         feature_diameter_px: float | None,
         geometry: GeometrySettings,
         load_plane: Callable[[int, float], np.ndarray],
+        check_cubes: Sequence[int] = (),
+        spectral_cubes: Sequence[int] = (),
     ) -> None:
         """Begin a run. `image_keys` = every (cube, wavelength) a model is
         wanted for (dark frame excluded); the reference cube's own entries
-        define the wavelengths to track."""
+        define the wavelengths to track.
+
+        `check_cubes` (empty = no check): after the reference cube's fit, repeat the landmark search on these cubes and compare each one's
+        correction with the reference cube's (`chromatic/stability.py`; `spectral_cubes` = every spectral cube, only to say where in the run
+        each one lies). The reference cube's own fit is the baseline, so it is not repeated. The check changes nothing: the correction
+        installed is the reference cube's, as without it. Cancelling at any point installs nothing, as before."""
         if self._thread is not None:
             raise RuntimeError("Automatic landmark detection is already running.")
         wavelengths = tuple(sorted({float(w) for c, w in image_keys if int(c) == int(cube_index)}))
@@ -124,6 +143,8 @@ class ChromaticAutoDetect(QObject):
         def load_image(wavelength_nm: float) -> np.ndarray:
             return apply_preprocessing(load_plane(int(cube_index), float(wavelength_nm)), geometry, background)
 
+        probes = tuple(int(c) for c in sorted(set(check_cubes)) if int(c) != int(cube_index))
+        use_similarity = self._chromatic.settings().chromatic_landmark_model == "similarity"
         self._pending = dict(
             cube_index=int(cube_index),
             reference_wavelength_nm=float(reference_wavelength_nm),
@@ -133,19 +154,41 @@ class ChromaticAutoDetect(QObject):
         )
         self._cancel_event.clear()
 
+        def report(fraction: float, message: str) -> None:
+            self.task_progress.emit(TASK_ID, TASK_LABEL, fraction, message)
+
+        def load_other(cube: int, wavelength_nm: float) -> np.ndarray:
+            return apply_preprocessing(load_plane(int(cube), float(wavelength_nm)), geometry, background)
+
         def work() -> None:
-            result: AutoLandmarkResult | None = None
+            outcome: tuple[AutoLandmarkResult, StabilityResult | None] | None = None
             error: BaseException | None = None
             try:
+                # Every cube costs about the same (the sampled wavelengths' image reads), so the bar gives each one an equal share.
+                shares = 1 + len(probes)
                 result = detect_and_track(
                     params,
                     load_image,
-                    progress=lambda fraction, message: self.task_progress.emit(TASK_ID, TASK_LABEL, fraction, message),
+                    progress=lambda fraction, message: report(fraction / shares, message),
                     cancelled=self._cancel_event.is_set,
                 )
+                stability = None
+                if probes:
+                    stability = run_stability_check(
+                        params,
+                        int(cube_index),
+                        result,
+                        probes,
+                        load_other,
+                        spectral_cubes=tuple(spectral_cubes),
+                        use_similarity=use_similarity,
+                        progress=lambda fraction, message: report((1.0 + fraction * len(probes)) / shares, message),
+                        cancelled=self._cancel_event.is_set,
+                    )
+                outcome = (result, stability)
             except BaseException as exc:  # noqa: BLE001 - nothing may escape a thread silently
                 error = exc
-            self._finished.emit(result, error)
+            self._finished.emit(outcome, error)
 
         self._thread = threading.Thread(target=work, name="chromatic-auto-landmarks", daemon=True)
         self.running_changed.emit(True)
@@ -163,7 +206,7 @@ class ChromaticAutoDetect(QObject):
         if thread is not None:
             thread.join(timeout=5.0)
 
-    def _on_finished(self, result: object, error: object) -> None:
+    def _on_finished(self, outcome: object, error: object) -> None:
         thread, self._thread = self._thread, None
         pending, self._pending = self._pending, None
         if thread is not None:
@@ -185,7 +228,9 @@ class ChromaticAutoDetect(QObject):
             logger.error("Automatic chromatic landmark detection crashed", exc_info=error)
             fail(f"Unexpected error: {error}")
             return
-        assert isinstance(result, AutoLandmarkResult) and pending is not None
+        assert isinstance(outcome, tuple) and pending is not None
+        result, stability = outcome
+        assert isinstance(result, AutoLandmarkResult)
         try:
             self._apply(result, pending)
         except ValueError as exc:
@@ -195,7 +240,8 @@ class ChromaticAutoDetect(QObject):
             TASK_ID,
             "completed",
             f"{result.kept_count}/{result.requested_count} landmarks kept, "
-            f"{len(result.wavelengths_nm)}/{pending['total_wavelengths']} wavelengths tracked",
+            f"{len(result.wavelengths_nm)}/{pending['total_wavelengths']} wavelengths tracked"
+            + ("" if stability is None else f"; {_stability_sentence(stability)}"),
         )
         self.completed.emit(
             AutoDetectSummary(
@@ -208,6 +254,7 @@ class ChromaticAutoDetect(QObject):
                 feature_diameter_px=result.feature_diameter_px,
                 dropped=result.dropped,
                 spread_fraction=result.spread_fraction,
+                stability=stability,
             )
         )
 

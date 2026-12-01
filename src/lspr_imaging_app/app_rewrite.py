@@ -150,6 +150,7 @@ from .storage.ui_state_keys import (
     CUBE_DISPLAY_MODE,
     CHROMATIC_BORDER_PERCENT,
     CHROMATIC_FEATURE_DIAMETER,
+    CHROMATIC_CHECK_STABILITY,
     CHROMATIC_LANDMARK_COUNT,
     CHROMATIC_MAX_STEP,
     CHROMATIC_SHOW_LANDMARKS,
@@ -1058,6 +1059,7 @@ def _build_image_panel(m: _Modules, ui_state: UiStateStore, theme_obj) -> ImageP
             border_percent=read(ui_state, CHROMATIC_BORDER_PERCENT),
             max_step_px=read(ui_state, CHROMATIC_MAX_STEP),
             feature_diameter_px=read(ui_state, CHROMATIC_FEATURE_DIAMETER),
+            check_stability=read(ui_state, CHROMATIC_CHECK_STABILITY),
         ),
         # `None` unless all four numbers were saved together (first launch, or a
         # partial/hand-edited value): `ImagePanel` then lets pyqtgraph auto-range
@@ -1087,6 +1089,7 @@ def _build_image_panel(m: _Modules, ui_state: UiStateStore, theme_obj) -> ImageP
         ui_state.set(CHROMATIC_BORDER_PERCENT.key, values.border_percent)
         ui_state.set(CHROMATIC_MAX_STEP.key, values.max_step_px)
         ui_state.set(CHROMATIC_FEATURE_DIAMETER.key, values.feature_diameter_px)
+        ui_state.set(CHROMATIC_CHECK_STABILITY.key, bool(values.check_stability))
 
     image_panel.chromatic_settings_applied.connect(_on_chromatic_settings_applied)
 
