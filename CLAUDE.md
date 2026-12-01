@@ -1,6 +1,6 @@
 # CLAUDE.md - LSPRimaging Evaluation
 
-Own git repo (submodule, branch `rewrite`): commit here first. This file plus the topic rules below are the LSPRi rule set; root rules apply unless stated. Design reasoning: `docs/rewrite_rules_and_decisions_2026-09.md`.
+Own git repo (submodule, branch `main`): commit here first. This file plus the topic rules below are the LSPRi rule set; root rules apply unless stated. Design reasoning: `docs/rewrite_rules_and_decisions_2026-09.md`.
 
 ## Topic rules
 
