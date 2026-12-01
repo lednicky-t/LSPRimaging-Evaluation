@@ -87,3 +87,16 @@ Real scan, old (HEAD) vs new, separate processes: Voigt centroid **28.7 s -> 14.
 Fix: `SessionAutosave.set_busy_check(TaskIndicator.has_running)` (`storage/session_autosave.py`, wired in `app_rewrite` next to the indicator's connects): a due save waits while any task that reports to the indicator runs (re-check 0.5 s, at most 60 s, then saves anyway); quit and dataset switches never wait. Logged: `session.autosave_held` (DEBUG), `held_ms` on the `session.capture` that follows, `session.autosave_hold_expired` (INFO). **To verify:** same fits again; expect `session.capture` to start after the run's `task.finished`, `gil_lag_mean_ms` ~1 ms and the gap down to ~1 s. Not changed: the ROI table's 0.85 s repaint, the 44 MB session JSON, `spectra.order_quality` (1.2 s thread) starting with every change.
 
 **Correction, 2026-11-26 (the "9 ms mean lag" after the fix):** the probe's mean / p95 lag (9-10 ms during every fit, 1.2 ms in the first run) is not a thread running Python. Standalone check (scratchpad `bench_probe_artifact.py`): the same probe on an **idle machine with no workers** reads mean 11.2 ms / p95 13.7 ms; with 1, 4 or 7 busy worker processes and an idle parent, 9.8-11.0 ms. A 5 ms wait on Windows returns ~10 ms late whatever runs (system timer granularity, which other programs change). So the earlier "mean 1.2 ms without a save vs 6-16 ms with one" was confounded; what stays valid are the **stalls** (560-720 ms vs <= 43 ms) and the measured **gap** (1.7-2.3 s -> 0.7-1.3 s after the autosave wait). The probe now reports only `gil_lag_max_ms` and `gil_stalls` (wake-ups > 50 ms). Nothing in the app to fix for this.
+
+## 5. Template shift grid search in cache-sized blocks (2026-12-01)
+
+**Measured in the app** (`lspri-20261201-184422`, 160 ROIs x 2655 cubes, template, 4 workers): `wall_ms` 9851, `fit_ms` 27 606 (172 ms per ROI per worker). Standalone one ROI: 44 ms in one process, 92 ms each with 4 processes running. Cause: `fit_template_shift` built ~10 `[cube, shift]` arrays (2655 x 481, ~10 MB each) for the whole trace; the element-wise steps ran at memory speed, which the workers share.
+
+**Change** (`template_shift._grid_minimum`): the three matrix products stay whole-trace; the element-wise part runs `_ROW_BLOCK` = 128 cubes at a time and keeps only the three SSE values round each minimum. Same expression per element: **bit-identical** (synthetic 2655-cube ROI with 1 % holes; test `test_the_result_does_not_depend_on_the_block_size_of_the_grid_search` at block 1 / 7 / 128 / 10 000). No scan version bump (fits are not stored).
+
+| per ROI | before | after |
+|---|---|---|
+| 1 process | 44 ms | 22-29 ms |
+| 4 processes at once | 92 ms | 75 ms |
+
+**Tried and dropped:** matrix products per block too: 40x slower with 4 workers (small products wake every worker's OpenBLAS thread pool at once). Computing `s_t` / `s_tt` once per distinct valid-point pattern: slower with 1 % holes, and not bit-identical (1e-11 nm). **Open (needs a decision):** with `OPENBLAS_NUM_THREADS=1` in the fit workers 4 processes take 62 ms instead of 75 ms; a worker cannot set it itself (numpy is loaded before the initializer; `threadpoolctl` is not installed), so it means setting the variable for spawned helpers. **To verify in the app:** `sensorgram.trace_run` `fit_ms` / `wall_ms` for a template run.

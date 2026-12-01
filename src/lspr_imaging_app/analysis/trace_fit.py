@@ -41,7 +41,7 @@ import numpy as np
 
 from .fit_window import restrict_to_window
 from .gaussian_fit import solve_gaussian
-from .metric_range import range_centroid, trapezoid_weights  # (trapezoid_weights is used below and by the tests under this name)
+from .metric_range import ROW_BLOCK, gaussian_centre_applies, range_centroid, trapezoid_weights  # (trapezoid_weights is used below and by the tests under this name)
 from .query import fit_and_metric, formula_spectrum, formula_values
 from .settings import MetricSettings
 from .spectral_passband import passband_vander
@@ -254,10 +254,20 @@ def _gaussian_group(x: np.ndarray, y: np.ndarray, metric: MetricSettings, band: 
     elif key == "centroid":
         fitted_x = np.linspace(x_min, x_max, max(400, x.size))
         amplitude, centre, sigma, offset = (params[converged, i : i + 1] for i in range(4))
-        curve = sampled_curve(fitted_x, amplitude, centre, sigma, offset)
         if metric.ranged_centroid:  # part of the fitted curve only; the baseline is the fitted offset (metric_range.py)
-            found[converged] = range_centroid(fitted_x, curve, offset[:, 0], metric)
+            # A bell well inside its curve has the centre as its centroid (``gaussian_centre_applies``: the shared rule of this route and the one-spectrum one); only the others are sampled,
+            # and those in blocks of rows that stay in the cache (``_blocked_range_centroid``).
+            values = np.full(amplitude.shape[0], np.nan)
+            direct = gaussian_centre_applies(metric, x_min, x_max, float(fitted_x[1] - fitted_x[0]), amplitude[:, 0], centre[:, 0], sigma[:, 0])
+            values[direct] = np.clip(centre[direct, 0], x_min, x_max)
+            sample = np.flatnonzero(~direct)
+            if sample.size:
+                values[sample] = _blocked_range_centroid(
+                    fitted_x, lambda rows: sampled_curve(fitted_x, amplitude[sample[rows]], centre[sample[rows]], sigma[sample[rows]], offset[sample[rows]]), offset[sample, 0], metric
+                )
+            found[converged] = values
             return good, found
+        curve = sampled_curve(fitted_x, amplitude, centre, sigma, offset)
         # The two trapezoid integrals as one matrix product with the trapezoid weights (2026-11-02): the same sums in another order, so the
         # centroid differs from np.trapezoid's by rounding only (<= 1e-12 nm measured), at a third of the cost (no curve * x array).
         sums = curve @ trapezoid_weights(fitted_x)
@@ -293,10 +303,11 @@ def _voigt_group(x: np.ndarray, y: np.ndarray, metric: MetricSettings, band: np.
         found[converged] = np.clip(peak_wavelength_nm(params[converged]), x_min, x_max)
     elif key == "centroid":
         fitted_x = np.linspace(x_min, x_max, max(400, x.size))
-        curve = voigt_model(fitted_x, params[converged])
         if metric.ranged_centroid:  # the baseline is the fitted offset (metric_range.curve_base)
-            found[converged] = range_centroid(fitted_x, curve, params[converged, 4], metric)
+            fitted = params[converged]
+            found[converged] = _blocked_range_centroid(fitted_x, lambda rows: voigt_model(fitted_x, fitted[rows]), fitted[:, 4], metric)
             return converged, found
+        curve = voigt_model(fitted_x, params[converged])
         sums = curve @ trapezoid_weights(fitted_x)
         with np.errstate(all="ignore"):
             centroid = sums[:, 1] / sums[:, 0]
@@ -327,6 +338,17 @@ def _points_group(x: np.ndarray, y: np.ndarray, metric: MetricSettings) -> tuple
         has = np.isfinite(area) & (np.abs(area) >= _MIN_AREA) & np.isfinite(centroid)
         found[has] = np.clip(centroid[has], x[0], x[-1])
     return good, found
+
+
+def _blocked_range_centroid(grid: np.ndarray, make_curves, base: np.ndarray, metric: MetricSettings) -> np.ndarray:
+    """``range_centroid`` of curves that are sampled on the way: ``make_curves(rows)`` (``rows`` a slice of ``ROW_BLOCK`` curves) gives that block's ``[rows, grid]`` array. The curves of the
+    whole batch (2000 x 400 x 8 bytes = 6.4 MB per array, five passes over it to sample) never exist at once: each block is sampled and read while it is still in the processor's cache
+    (speed only, 2026-12-01: the blocks are the ones ``range_centroid`` works in, so every number is the one of the whole-array route)."""
+    out = np.empty(base.shape[0])
+    for start in range(0, out.size, ROW_BLOCK):
+        rows = slice(start, min(start + ROW_BLOCK, out.size))
+        out[rows] = range_centroid(grid, make_curves(rows), base[rows], metric)
+    return out
 
 
 def sampled_curve(grid: np.ndarray, amplitude: np.ndarray, centre: np.ndarray, sigma: np.ndarray, offset: np.ndarray) -> np.ndarray:

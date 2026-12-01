@@ -31,7 +31,7 @@ with scipy's ``least_squares`` from the same first guess, and if that fails too 
 from __future__ import annotations
 
 import numpy as np
-from scipy.special import wofz
+from scipy.special import dawsn, wofz
 
 from .gaussian_fit import solve_gaussian
 
@@ -107,6 +107,52 @@ def _linear_part(y: np.ndarray, shape: np.ndarray):
     return amplitude, offset, residual, shape_centred, sum_ss
 
 
+def _derivatives_complex(energy: np.ndarray, centre: np.ndarray, sigma: np.ndarray, gamma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(shape [n, point], derivatives [n, 3, point])`` w.r.t. (centre, sigma, gamma) through the Faddeeva function: the general case (any gamma)."""
+    scale = 1.0 / (_SQRT2 * sigma[:, None])
+    z = (energy[None, :] - centre[:, None] + 1j * gamma[:, None]) * scale
+    w = wofz(z)
+    dw = -2.0 * z * w + 1j * _TWO_OVER_SQRT_PI  # dw / dz
+    parts = [
+        (dw * -scale).real,  # dz / d centre = -1 / (sigma sqrt 2)
+        (dw * (-z / sigma[:, None])).real,  # dz / d sigma = -z / sigma
+        (dw * (1j * scale)).real,  # dz / d gamma = i / (sigma sqrt 2)
+    ]
+    return w.real, np.stack(parts, axis=1)
+
+
+def _derivatives_zero_gamma(energy: np.ndarray, centre: np.ndarray, sigma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The same ``(shape, derivatives)`` for rows with gamma = 0, in real arithmetic (2026-12-01). For real ``z``: ``w(z) = exp(-z^2) + i (2 / sqrt pi) D(z)`` with ``D`` Dawson's function, so
+    ``Re w = e``, ``Im w = d``, ``dw/dz = -2 z w + 2 i / sqrt pi`` has ``Re = -2 z e`` and ``Im = 2 / sqrt pi - 2 z d``, and the three derivatives (the real parts of ``dw/dz`` times ``dz/dtheta``) are
+    ``2 z e s``, ``2 z^2 e / sigma`` and ``s (2 z d - 2 / sqrt pi)`` with ``s = 1 / (sigma sqrt 2)``. 99.6 % of the cubes of the maintainer's scan end at gamma = 0, where the complex route
+    spent most of its time on complex products whose imaginary parts are thrown away. Rounding-level differences from ``_derivatives_complex`` (pinned by a test)."""
+    scale = 1.0 / (_SQRT2 * sigma[:, None])
+    z = (energy[None, :] - centre[:, None]) * scale
+    e = np.exp(-(z * z))
+    d = _TWO_OVER_SQRT_PI * dawsn(z)
+    z_e = z * e
+    parts = [2.0 * z_e * scale, 2.0 * z * z_e / sigma[:, None], scale * (2.0 * z * d - _TWO_OVER_SQRT_PI)]
+    return e, np.stack(parts, axis=1)
+
+
+_REAL_ARITHMETIC_AT_ZERO_GAMMA = True  # False: the Faddeeva route for every row (the earlier behaviour; tests and comparisons)
+
+
+def _shape_and_derivatives(energy: np.ndarray, centre: np.ndarray, sigma: np.ndarray, gamma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(shape, derivatives)`` of every row: the real route for the rows with gamma = 0 (no Lorentzian part), the Faddeeva route for the others."""
+    zero = (gamma == 0.0) if _REAL_ARITHMETIC_AT_ZERO_GAMMA else np.zeros(gamma.shape, dtype=bool)
+    if not zero.any():
+        return _derivatives_complex(energy, centre, sigma, gamma)
+    if zero.all():
+        return _derivatives_zero_gamma(energy, centre, sigma)
+    shape = np.empty((gamma.size, energy.size))
+    derivs = np.empty((gamma.size, 3, energy.size))
+    shape[zero], derivs[zero] = _derivatives_zero_gamma(energy, centre[zero], sigma[zero])
+    other = ~zero
+    shape[other], derivs[other] = _derivatives_complex(energy, centre[other], sigma[other], gamma[other])
+    return shape, derivs
+
+
 def _terms(energy: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.ndarray, gamma: np.ndarray, band_var: np.ndarray | None = None):
     """Cost, gradient ``[n, 3]`` and Gauss-Newton matrix ``[n, 3, 3]`` of the reduced problem in (centre, sigma, gamma).
 
@@ -114,10 +160,7 @@ def _terms(energy: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.ndar
     S) and beta_j = s^ . g_j / S: gradient_j = -a r . g_j, M_jk = a^2 (g^_j . g^_k - S beta_j beta_k) (the derivative projected off the
     straight lines of the shape, as in ``gaussian_fit._reduced_terms``)."""
     if band_var is None:
-        scale = 1.0 / (_SQRT2 * sigma[:, None])
-        z = (energy[None, :] - centre[:, None] + 1j * gamma[:, None]) * scale
-        w = wofz(z)
-        shape = w.real
+        shape, derivs = _shape_and_derivatives(energy, centre, sigma, gamma)
     else:  # the shape averaged over each point's band: q Re w(z'), sigma' = sqrt(sigma^2 + S^2), q = sigma / sigma' (``profile``)
         sp = np.sqrt(sigma[:, None] ** 2 + band_var[None, :])
         q = sigma[:, None] / sp
@@ -125,21 +168,15 @@ def _terms(energy: np.ndarray, y: np.ndarray, centre: np.ndarray, sigma: np.ndar
         z = (energy[None, :] - centre[:, None] + 1j * gamma[:, None]) * scale
         w = wofz(z)
         shape = q * w.real
-    amplitude, offset, residual, shape_centred, sum_ss = _linear_part(y, shape)
-    dw = -2.0 * z * w + 1j * _TWO_OVER_SQRT_PI  # dw / dz
-    if band_var is None:
-        parts = [
-            (dw * -scale).real,  # dz / d centre = -1 / (sigma sqrt 2)
-            (dw * (-z / sigma[:, None])).real,  # dz / d sigma = -z / sigma
-            (dw * (1j * scale)).real,  # dz / d gamma = i / (sigma sqrt 2)
-        ]
-    else:  # d q / d sigma = S^2 / sigma'^3 and d z' / d sigma = -z' q / sigma' (d sigma' / d sigma = q)
+        dw = -2.0 * z * w + 1j * _TWO_OVER_SQRT_PI  # dw / dz
+        # d q / d sigma = S^2 / sigma'^3 and d z' / d sigma = -z' q / sigma' (d sigma' / d sigma = q)
         parts = [
             (q * (dw * -scale)).real,
             (band_var[None, :] / sp**3) * w.real + q * (dw * (-z * q / sp)).real,
             (q * (dw * (1j * scale))).real,
         ]
-    derivs = np.stack(parts, axis=1)  # [n, 3, point]
+        derivs = np.stack(parts, axis=1)  # [n, 3, point]
+    amplitude, offset, residual, shape_centred, sum_ss = _linear_part(y, shape)
     centred = derivs - derivs.mean(axis=2, keepdims=True)
     beta = np.einsum("ip,ijp->ij", shape_centred, derivs) / sum_ss[:, None]
     gram = np.einsum("ijp,ikp->ijk", centred, centred) - sum_ss[:, None, None] * beta[:, :, None] * beta[:, None, :]
@@ -158,7 +195,7 @@ def first_guess(energy: np.ndarray, y: np.ndarray, sigma_floor: float) -> tuple[
     centre = e_sorted[np.argmax(y[:, order], axis=1)].astype(np.float64)
     sigma = np.full(y.shape[0], span / 6.0)
     if energy.size >= 4:
-        params, ok = solve_gaussian(e_sorted, y[:, order])
+        params, ok = solve_gaussian(e_sorted, y[:, order])  # full tolerance: a looser one (down to 1e-4 / 1e-3) saved < 10 % of the Voigt time on the real scan, 2026-12-01 (fit_methods_cost_split doc)
         use = ok & np.isfinite(params[:, 1]) & np.isfinite(params[:, 2]) & (params[:, 2] > 0) & (params[:, 2] < 10.0 * span)
         centre[use] = params[use, 1]
         sigma[use] = params[use, 2]

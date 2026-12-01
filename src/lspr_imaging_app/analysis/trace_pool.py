@@ -48,6 +48,7 @@ import multiprocessing
 import threading
 import time
 from collections.abc import Callable
+from multiprocessing import shared_memory
 from pathlib import Path
 from concurrent.futures import FIRST_COMPLETED, BrokenExecutor, Future, ProcessPoolExecutor, wait
 from multiprocessing.reduction import ForkingPickler  # what ProcessPoolExecutor pickles its tasks with
@@ -118,6 +119,157 @@ def _add_timings(total: dict[str, float], part: dict[str, float]) -> None:
     for key, value in part.items():
         if not key.startswith("_"):  # clock stamps (`_trace_task`), not durations: they are not summed or logged
             total[key] = total.get(key, 0.0) + value
+
+
+_SHARED_FIELDS = ("sample", "reference", "usable", "scanned", "cube_indices")  # the arrays of a ROI's inputs that go through shared memory (the others are a few hundred bytes)
+_SHARED_ALIGN = 64
+SHARED_LIMIT_BYTES = 1 << 30
+"""At most this many bytes of ROI inputs are kept in shared memory; a run that would need more sends its inputs the pickled way, as before (the app keeps the scan itself in memory too:
+this is a second copy of the arrays the fits read, 190 MB for 160 ROIs x 2655 cubes x 26 wavelengths)."""
+
+
+@dataclasses.dataclass(frozen=True)
+class SharedRoi:
+    """Where one ROI's inputs are in shared memory: the block's name, ``(field, byte offset, dtype, shape)`` of each array in it, and the small arrays and the digest that are sent as they are."""
+
+    roi_id: int
+    block: str
+    arrays: tuple[tuple[str, int, str, tuple[int, ...]], ...]
+    wavelengths: np.ndarray
+    band: np.ndarray | None
+    passband: np.ndarray | None
+    scan_digest: str | None
+
+
+class SharedInputs:
+    """The ROI inputs of the Sensorgram's scan, kept in shared memory so a run sends the helpers a few hundred bytes per ROI instead of 190 MB (2026-12-01).
+
+    **Why.** Every run pickled ~192 MB of arrays (one ROI's ``sample`` / ``reference`` / ``usable``, 1.2 MB each ROI), the same bytes again after each change of a fit setting. Measured with the
+    real pool on the maintainer's scan, 160 ROIs x 2655 cubes: ``fit="none"`` (almost no work) took 1.2 s per run and the polynomial fit 2.4-2.7 s for 1.55 s of fitting: ~1 s of every run was
+    this transport. With the arrays in shared memory the run costs the helpers only a view onto them.
+
+    **What is safe.** A ROI is identified by ``(scan_digest, roi_id)``: ``scan_trace.scan_fingerprint`` hashes every array a ROI's inputs are cut from, so equal keys mean equal bytes. Inputs without
+    a digest (tests, ad hoc calls) are not shared. A new digest (another scan, pairing or spectral correction) releases every block of the old one. The helpers get read-only views, so a fit
+    cannot change them, and the traces are those of ``trace_fit.traces_from_inputs`` on the same numbers (pinned by tests). If shared memory cannot be made (no memory, an OS error) the run
+    sends the inputs the old way and says so in the log. Blocks are released when the pool is shut down, when the scan changes and after ``_IDLE_SHRINK_S`` without a run."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._digest: str | None = None
+        self._rois: dict[int, SharedRoi] = {}
+        self._blocks: list[shared_memory.SharedMemory] = []
+        self.published_bytes = 0  # bytes copied into shared memory by the latest ``describe`` (0 = everything was there already)
+
+    @staticmethod
+    def _layout(data: TraceInput) -> tuple[list[tuple[str, int, str, tuple[int, ...]]], int]:
+        arrays, offset = [], 0
+        for field in _SHARED_FIELDS:
+            value = getattr(data, field)
+            offset = -(-offset // _SHARED_ALIGN) * _SHARED_ALIGN
+            arrays.append((field, offset, value.dtype.str, tuple(value.shape)))
+            offset += int(value.nbytes)
+        return arrays, offset
+
+    def names(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(block.name for block in self._blocks)
+
+    def describe(self, jobs: list[tuple[int, TraceInput]]) -> dict[int, SharedRoi] | None:
+        """``{roi id: SharedRoi}`` for every job, copying into shared memory the ones that are not there yet; None when the jobs cannot all be shared (no digest, two digests, over the limit,
+        shared memory not available): the caller then pickles them."""
+        self.published_bytes = 0
+        digests = {data.scan_digest for _roi_id, data in jobs}
+        if len(digests) != 1 or None in digests:
+            return None
+        if any(not isinstance(getattr(data, field), np.ndarray) or getattr(data, field).dtype.hasobject for _roi_id, data in jobs for field in _SHARED_FIELDS):
+            return None  # an input without one of the arrays (``cube_indices`` may be None): not a scan's inputs, pickled
+        digest = next(iter(digests))
+        with self._lock:
+            if digest != self._digest:
+                self._release_locked()
+                self._digest = digest
+            fresh = [(roi_id, data) for roi_id, data in jobs if roi_id not in self._rois]
+            if fresh:
+                layouts = [self._layout(data) for _roi_id, data in fresh]
+                total = sum(-(-size // _SHARED_ALIGN) * _SHARED_ALIGN for _arrays, size in layouts)
+                held = sum(block.size for block in self._blocks)
+                if held + total > SHARED_LIMIT_BYTES:
+                    return None
+                try:
+                    block = shared_memory.SharedMemory(create=True, size=max(total, 1))
+                except (OSError, ValueError) as exc:
+                    log_event(logger, "sensorgram.shared_unavailable", logging.WARNING, reason=f"{type(exc).__name__}: {exc}", bytes=total)
+                    return None
+                position = 0
+                for (roi_id, data), (arrays, size) in zip(fresh, layouts):
+                    placed = tuple((field, position + offset, dtype, shape) for field, offset, dtype, shape in arrays)
+                    for field, offset, dtype, shape in placed:
+                        target = np.ndarray(shape, dtype=dtype, buffer=block.buf, offset=offset)
+                        np.copyto(target, getattr(data, field))
+                    self._rois[roi_id] = SharedRoi(
+                        roi_id, block.name, placed, np.asarray(data.wavelengths), data.band, data.passband, data.scan_digest
+                    )
+                    position += -(-size // _SHARED_ALIGN) * _SHARED_ALIGN
+                self._blocks.append(block)
+                self.published_bytes = total
+            return {roi_id: self._rois[roi_id] for roi_id, _data in jobs}
+
+    def _release_locked(self) -> None:
+        for block in self._blocks:
+            try:
+                block.close()
+                block.unlink()  # (Windows frees a mapping when its last handle closes; this is for the systems that need the call)
+            except (OSError, BufferError, FileNotFoundError):
+                logger.debug("could not release a shared block", exc_info=True)
+        self._blocks.clear()
+        self._rois.clear()
+        self._digest = None
+
+    def release(self) -> None:
+        with self._lock:
+            self._release_locked()
+
+    def held_bytes(self) -> int:
+        with self._lock:
+            return sum(block.size for block in self._blocks)
+
+
+_attached: dict[str, shared_memory.SharedMemory] = {}  # in a helper process: the blocks it has opened (kept open between tasks)
+
+
+def _shared_input(roi: SharedRoi) -> TraceInput:
+    """In a helper process: the inputs of one ROI as read-only views onto its shared block."""
+    block = _attached.get(roi.block)
+    if block is None:
+        block = _attached[roi.block] = shared_memory.SharedMemory(name=roi.block)
+    arrays = {}
+    for field, offset, dtype, shape in roi.arrays:
+        view = np.ndarray(shape, dtype=dtype, buffer=block.buf, offset=offset)
+        view.flags.writeable = False
+        arrays[field] = view
+    return TraceInput(
+        roi.wavelengths, arrays["sample"], arrays["reference"], arrays["usable"], arrays["scanned"], arrays["cube_indices"], roi.band, roi.passband, roi.scan_digest
+    )
+
+
+def _forget_blocks(live: tuple[str, ...]) -> None:
+    """In a helper process: close the blocks the parent has released (a scan that is gone), so their memory is given back."""
+    for name in [n for n in _attached if n not in live]:
+        try:
+            _attached.pop(name).close()
+        except BufferError:  # a view is still alive somewhere: closed with the next task
+            logger.debug("shared block still in use", exc_info=True)
+
+
+def _trace_task_shared(
+    rois: list[SharedRoi], live: tuple[str, ...], formula_key: str, metric: MetricSettings
+) -> tuple[dict[int, np.ndarray], dict[str, float]]:
+    """``_trace_task`` for inputs that are in shared memory: the same function on the same numbers, the arrays being views."""
+    received = time.time()
+    _forget_blocks(live)
+    out, timings = _trace_task([(roi.roi_id, _shared_input(roi)) for roi in rois], formula_key, metric)
+    timings["_recv"] = received
+    return out, timings
 
 
 def _payload_bytes(chunk: list[tuple[int, TraceInput]]) -> int:
@@ -210,6 +362,7 @@ class TracePool:
         self._trace_runs = 0  # Sensorgram runs in progress (the Spectra fits stay in their thread meanwhile)
         self._pool_size = 1  # most processes the executor may start (`lspr_core.perf`'s count when it was made)
         self._shrink_timer: threading.Timer | None = None
+        self._shared = SharedInputs()  # the ROI inputs of the scan in shared memory (the helpers read them in place instead of being sent them every run)
 
     # -- the process --------------------------------------------------------------------------------------------------------------
 
@@ -294,11 +447,12 @@ class TracePool:
                 self._shrink_timer.cancel()
                 self._shrink_timer = None
         self._discard()
+        self._shared.release()
 
     def _schedule_shrink(self) -> None:
-        """After a run: when more than one process was started, release the extra ones if nothing runs for ``_IDLE_SHRINK_S`` (each holds ~145 MB)."""
+        """After a run: when more than one process was started, release the extra ones if nothing runs for ``_IDLE_SHRINK_S`` (each holds ~145 MB); the scan's inputs in shared memory go then too."""
         with self._lock:
-            if self._closed or self._executor is None or self._alive(self._executor) <= 1:
+            if self._closed or self._executor is None or (self._alive(self._executor) <= 1 and self._shared.held_bytes() == 0):
                 return
             if self._shrink_timer is not None:
                 self._shrink_timer.cancel()
@@ -308,10 +462,13 @@ class TracePool:
             timer.start()
 
     def _shrink_if_idle(self) -> None:
-        """Timer thread: replace a pool of several processes by one warm helper, unless a run has started again."""
+        """Timer thread: give back the scan's shared inputs and replace a pool of several processes by one warm helper, unless a run has started again."""
         with self._lock:
             self._shrink_timer = None
-            if self._closed or self._trace_runs > 0 or self._executor is None or self._alive(self._executor) <= 1:
+            if self._closed or self._trace_runs > 0 or self._executor is None:
+                return
+            self._shared.release()  # the next run copies them in again (~0.1 s)
+            if self._alive(self._executor) <= 1:
                 return
             executor, self._executor = self._executor, None
             executor.shutdown(wait=False, cancel_futures=True)  # inside the lock: `run_spectra` submits under it, so it never meets a shut-down executor
@@ -456,9 +613,18 @@ class TracePool:
         started, setup_ms = time.perf_counter(), None
         probe = _GilProbe()
         probe.start()
+        shared = self._describe_shared(jobs, stage)  # None: the inputs go to the helpers pickled, as before
+        live = self._shared.names() if shared is not None else ()
+
+        def task_of(chunk):
+            """The call the helper runs for one chunk: its ROIs as views onto shared memory, or the arrays themselves."""
+            if shared is not None:
+                return (_trace_task_shared, [shared[roi_id] for roi_id, _data in chunk], live, formula_key, metric)
+            return (_trace_task, chunk, formula_key, metric)
+
         try:
             t_pickle = time.perf_counter()  # what the executor does to one task before it can send it (its feeder thread, here measured in this one): CPU of this process, or the lock
-            blob = ForkingPickler.dumps((_trace_task, chunks[0], formula_key, metric))
+            blob = ForkingPickler.dumps(task_of(chunks[0]))
             stage["pickle_one_ms"], stage["pickle_one_mb"] = (time.perf_counter() - t_pickle) * 1e3, memoryview(blob).nbytes / 1e6
             while next_task < len(chunks) or pending:
                 if cancelled is not None and cancelled():
@@ -468,9 +634,10 @@ class TracePool:
                     if setup_ms is None:
                         setup_ms = (time.perf_counter() - started) * 1e3
                     stamp = time.time()
-                    future = executor.submit(_trace_task, chunks[next_task], formula_key, metric)
+                    future = executor.submit(*task_of(chunks[next_task]))
                     sent_at[future] = stamp
-                    stage["payload_mb"] += _payload_bytes(chunks[next_task]) / 1e6
+                    if shared is None:
+                        stage["payload_mb"] += _payload_bytes(chunks[next_task]) / 1e6
                     pending.add(future)
                     next_task += 1
                 peak = max(peak, len(pending))
@@ -498,6 +665,22 @@ class TracePool:
         if run is not None:
             log_event(logger, "perf.run", logging.DEBUG, **run.finish().as_fields())
         return done, False
+
+    def _describe_shared(self, jobs, stage: dict[str, float]) -> dict[int, SharedRoi] | None:
+        """The jobs' inputs in shared memory (``SharedInputs.describe``), with ``shared_mb`` (newly copied) and ``shared_held_mb`` in the run's log fields; None = pickle them. Never raises:
+        shared memory is a speed-up, a failure of it must not cost the run."""
+        t0 = time.perf_counter()
+        try:
+            shared = self._shared.describe(jobs)
+        except Exception as exc:  # noqa: BLE001 - an unexpected failure of the speed-up: the old way works
+            log_event(logger, "sensorgram.shared_failed", logging.WARNING, reason=f"{type(exc).__name__}: {exc}")
+            self._shared.release()
+            return None
+        stage["shared"] = 0.0 if shared is None else 1.0
+        stage["shared_mb"] = self._shared.published_bytes / 1e6
+        stage["shared_held_mb"] = self._shared.held_bytes() / 1e6
+        stage["shared_ms"] = (time.perf_counter() - t0) * 1e3
+        return shared
 
     @staticmethod
     def _run_in_thread(jobs, formula_key, metric, cancelled, progress, done, total, timings) -> bool:

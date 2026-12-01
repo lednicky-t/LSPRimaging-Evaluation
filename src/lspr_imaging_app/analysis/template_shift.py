@@ -60,6 +60,7 @@ MIN_POINTS = 4  # fewer points than this in a spectrum: no shift (the model has 
 MIN_TEMPLATE_POINTS = 4
 _FLAT = 1.0e-12  # a template whose centred sum of squares over the spectrum's points is below this has no shift
 _PEAK_GRID_STEP_NM = 0.05
+_ROW_BLOCK = 128  # cubes per block in the grid search: speed only, the result does not depend on it (``_grid_minimum``)
 
 _DELTAS = np.arange(-MAX_SHIFT_NM, MAX_SHIFT_NM + 0.5 * SHIFT_STEP_NM, SHIFT_STEP_NM)
 
@@ -150,24 +151,9 @@ def fit_template_shift(
 
     spline = template.spline()
     grid_t = template.evaluate(spline, wavelengths_nm[None, :] - _DELTAS[:, None])  # [shift, wavelength]
-    wy = weight * y
-    s_y = wy.sum(axis=1)
-    s_yy = (wy * y).sum(axis=1)
-    s_t = weight @ grid_t.T  # [cube, shift]
-    s_tt = weight @ (grid_t * grid_t).T
-    s_yt = wy @ grid_t.T
-    with np.errstate(all="ignore"):
-        n_col = n[:, None]
-        s_ttc = s_tt - s_t * s_t / n_col
-        s_ytc = s_yt - s_y[:, None] * s_t / n_col
-        s_yyc = (s_yy - s_y * s_y / n)[:, None]
-        sse = s_yyc - s_ytc * s_ytc / s_ttc
-    sse = np.where(np.isfinite(sse) & (s_ttc > _FLAT) & enough[:, None], sse, np.inf)
-    best = np.argmin(sse, axis=1)
-    rows = np.arange(n_cube)
-    interior = (best > 0) & (best < _DELTAS.size - 1) & np.isfinite(sse[rows, best])
+    best, y0, y1, y2 = _grid_minimum(weight, y, n, enough, grid_t)
+    interior = (best > 0) & (best < _DELTAS.size - 1) & np.isfinite(y1)
     k = np.clip(best, 1, _DELTAS.size - 2)
-    y0, y1, y2 = sse[rows, k - 1], sse[rows, k], sse[rows, k + 1]
     with np.errstate(all="ignore"):
         curvature = y0 - 2.0 * y1 + y2
         offset_steps = np.where(curvature > 0.0, 0.5 * (y0 - y2) / curvature, 0.0)
@@ -194,6 +180,103 @@ def fit_template_shift(
             tilt_shift[ok], tilt[ok] = _joint_tilt_fit(template, spline, wavelengths_nm, w, yy, shift[ok])
     position = np.where(ok, template.position_nm + shift, np.nan)
     return TemplateFit(shift, position, scale, offset, rms, tilt, tilt_shift, n.astype(np.int64))
+
+
+def _sse_from_sums(s_t, s_tt, s_yt, s_y, s_yy, n, enough) -> np.ndarray:
+    """``SSE(d)`` (module docstring) from the sums, ``[row, shift]`` (``s_t``, ``s_tt``, ``s_yt``) and ``[row]`` (the others); ``inf`` where it is undefined or the template is flat or the row has too few points."""
+    with np.errstate(all="ignore"):
+        n_col = n[:, None]
+        s_ttc = s_tt - s_t * s_t / n_col
+        s_ytc = s_yt - s_y[:, None] * s_t / n_col
+        s_yyc = (s_yy - s_y * s_y / n)[:, None]
+        sse = s_yyc - s_ytc * s_ytc / s_ttc
+    return np.where(np.isfinite(sse) & (s_ttc > _FLAT) & enough[:, None], sse, np.inf)
+
+
+_COARSE_TO_FINE = True  # False: the 0.25 nm grid over the whole +/- 60 nm for every row (the earlier behaviour; tests and comparisons)
+_COARSE_STRIDE = 8  # grid steps between the coarse points: 8 x 0.25 = 2 nm
+_FINE_OFFSETS = np.arange(-(_COARSE_STRIDE + 1), _COARSE_STRIDE + 2)  # the fine window round the best coarse point, one step wider each side (the neighbours of an end point)
+
+
+def _grid_minimum(
+    weight: np.ndarray, y: np.ndarray, n: np.ndarray, enough: np.ndarray, grid_t: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``(best, sse[k-1], sse[k], sse[k+1])`` per row with ``k = clip(best, 1, last-1)``: the index on the fine grid of the smallest ``SSE(d)`` and the three values round it (``inf``
+    where a grid point has no valid sum of squares, module docstring).
+
+    **Coarse to fine** (2026-12-01, ``_COARSE_TO_FINE``): ``SSE(d)`` is smooth on the scale of the band (tens of nm), so the 481 points of the 0.25 nm grid are not all needed to find where
+    its minimum is. Every row first looks at every ``_COARSE_STRIDE``-th point (2 nm, 61 points), then at the 0.25 nm points within one coarse step either side of its best coarse point
+    (17 points, plus the neighbours of the two end ones for the parabola). The values at those fine points are the same expressions as on the full grid; the row's minimum is the full grid's
+    unless ``SSE`` has a second dip nearly as deep as the first, further than 2 nm away (a spectrum that does not look like its template: the full grid would also be a coin toss there). Measured
+    on the real scan in ``docs/fit_methods_cost_split_2026-12-01.md``."""
+    if not _COARSE_TO_FINE or grid_t.shape[0] <= 4 * _COARSE_STRIDE:
+        return _grid_minimum_full(weight, y, n, enough, grid_t)
+    n_cube = y.shape[0]
+    last = grid_t.shape[0] - 1
+    coarse = np.arange(0, last + 1, _COARSE_STRIDE)
+    if coarse[-1] != last:
+        coarse = np.append(coarse, last)
+    wy_all = weight * y
+    s_y_all = wy_all.sum(axis=1)
+    s_yy_all = (wy_all * y).sum(axis=1)
+    coarse_t = grid_t[coarse]
+    # stage 1: the coarse points (the matrix products whole-trace, see ``_grid_minimum_full``; the element-wise part in blocks)
+    s_t_all, s_tt_all, s_yt_all = weight @ coarse_t.T, weight @ (coarse_t * coarse_t).T, wy_all @ coarse_t.T
+    centre = np.zeros(n_cube, dtype=np.intp)  # index on the fine grid of each row's best coarse point
+    usable = np.zeros(n_cube, dtype=bool)  # False: no coarse point has a valid SSE (the row has no shift)
+    for start in range(0, n_cube, _ROW_BLOCK):
+        rows = slice(start, min(start + _ROW_BLOCK, n_cube))
+        sse = _sse_from_sums(s_t_all[rows], s_tt_all[rows], s_yt_all[rows], s_y_all[rows], s_yy_all[rows], n[rows], enough[rows])
+        b = np.argmin(sse, axis=1)
+        centre[rows] = coarse[b]
+        usable[rows] = np.isfinite(sse[np.arange(sse.shape[0]), b])
+    # stage 2: the fine points round each row's best coarse point, gathered per row
+    best = np.zeros(n_cube, dtype=np.intp)
+    y0, y1, y2 = np.full(n_cube, np.inf), np.full(n_cube, np.inf), np.full(n_cube, np.inf)
+    for start in range(0, n_cube, _ROW_BLOCK):
+        rows = slice(start, min(start + _ROW_BLOCK, n_cube))
+        index = np.clip(centre[rows, None] + _FINE_OFFSETS[None, :], 0, last)  # [row, window]
+        g = grid_t[index]  # [row, window, wavelength]
+        w, wy = weight[rows], wy_all[rows]
+        sse = _sse_from_sums(
+            np.einsum("rw,rjw->rj", w, g), np.einsum("rw,rjw->rj", w, g * g), np.einsum("rw,rjw->rj", wy, g), s_y_all[rows], s_yy_all[rows], n[rows], enough[rows]
+        )
+        p = 1 + np.argmin(sse[:, 1:-1], axis=1)  # the end points of the window are only there to be neighbours
+        r = np.arange(sse.shape[0])
+        ok = usable[rows]
+        best[rows] = np.where(ok, index[r, p], 0)
+        y0[rows], y1[rows], y2[rows] = np.where(ok, sse[r, p - 1], np.inf), np.where(ok, sse[r, p], np.inf), np.where(ok, sse[r, p + 1], np.inf)
+    return best, y0, y1, y2
+
+
+def _grid_minimum_full(
+    weight: np.ndarray, y: np.ndarray, n: np.ndarray, enough: np.ndarray, grid_t: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``_grid_minimum`` on every point of the fine grid.
+
+    Speed only (2026-12-01): the ``[cube, shift]`` arrays are built ``_ROW_BLOCK`` cubes at a time and only the three values round each minimum are kept. Built for the whole trace at
+    once they are ~10 MB each and the ten element-wise steps run at memory speed, which several fit workers share; a block stays in the processor cache. Every element is the same
+    expression as before on the same numbers, rows are independent, so the result does not depend on the block size (pinned by a test)."""
+    n_cube = y.shape[0]
+    last = grid_t.shape[0] - 1
+    best = np.zeros(n_cube, dtype=np.intp)
+    y0, y1, y2 = np.empty(n_cube), np.empty(n_cube), np.empty(n_cube)
+    wy_all = weight * y
+    s_y_all = wy_all.sum(axis=1)
+    s_yy_all = (wy_all * y).sum(axis=1)
+    # The three matrix products stay whole-trace: per block they are small enough to wake the BLAS thread pool of every fit worker at once (measured 40x slower).
+    s_t_all = weight @ grid_t.T  # [cube, shift]
+    s_tt_all = weight @ (grid_t * grid_t).T
+    s_yt_all = wy_all @ grid_t.T
+    for start in range(0, n_cube, _ROW_BLOCK):
+        rows = slice(start, min(start + _ROW_BLOCK, n_cube))
+        sse = _sse_from_sums(s_t_all[rows], s_tt_all[rows], s_yt_all[rows], s_y_all[rows], s_yy_all[rows], n[rows], enough[rows])
+        b = np.argmin(sse, axis=1)
+        k = np.clip(b, 1, last - 1)
+        r = np.arange(sse.shape[0])
+        best[rows] = b
+        y0[rows], y1[rows], y2[rows] = sse[r, k - 1], sse[r, k], sse[r, k + 1]
+    return best, y0, y1, y2
 
 
 def _joint_tilt_fit(

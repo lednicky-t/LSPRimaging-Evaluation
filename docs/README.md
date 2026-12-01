@@ -54,6 +54,7 @@ From pixels to numbers, and how the numbers are shown.
 - [`scan_speed_2026-11-28.md`](scan_speed_2026-11-28.md): where the 13 min of an 80 GB scan go (reduce 58 %, read 39 %, memory-bound with 4 workers); mean-only fast path, same bytes, reduce 1.5-1.9x (2026-11-28)
 - [`scan_speed_2026-12-01.md`](scan_speed_2026-12-01.md): measured on the real export: read-ahead thread per worker + exact sums for raw counts, same bytes, 75 -> 82 frames/s; 18 leftover Sensorgram helpers (no parent watch) had cut the scan to ~29 frames/s, fixed (2026-12-01)
 - [`scan_check_and_fit_speed_2026-11-26.md`](scan_check_and_fit_speed_2026-11-26.md): staleness check's hash 18 s -> 1 s (same hashes), polynomial ranged-centroid fit 4x faster (2026-11-26)
+- [`fit_methods_cost_split_2026-12-01.md`](fit_methods_cost_split_2026-12-01.md): every Sensorgram fit timed on the real scan and split into shared / own stages; template blocks + coarse-to-fine, Gaussian centre shortcut, Voigt real route, ROI inputs in shared memory; three ideas measured and rejected (2026-12-01)
 - [`sensorgram_series_batch_smoothing_2026-11-25.md`](sensorgram_series_batch_smoothing_2026-11-25.md): Sensorgram `build_series` 21 s -> 0.2 s (smoothing batched over ROIs), `sensorgram.draw` stage timing (2026-11-25)
 - [`sensorgram_panel_split_2026-10-26.md`](sensorgram_panel_split_2026-10-26.md): Sensorgram panel split (2026-10-26)
 - [`sensorgram_fit_freeze_2026-10-24.md`](sensorgram_fit_freeze_2026-10-24.md): Sensorgram fit froze the window (2026-10-24)

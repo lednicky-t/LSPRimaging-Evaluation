@@ -34,7 +34,7 @@ from scipy.optimize import curve_fit
 
 from .fit_window import spectrum_window
 from .gaussian_fit import solve_gaussian
-from .metric_range import curve_base, range_centroid
+from .metric_range import curve_base, gaussian_centre_applies, range_centroid
 from .settings import MetricSettings
 from .spectral_passband import passband_vander
 from .template_shift import ReferenceTemplate, fit_template_shift, fitted_curve
@@ -485,7 +485,13 @@ def metric_from_fit_in_range(fit: FitResult, fit_method: str, metric: MetricSett
     if not metric.ranged_centroid or fit.fitted_wavelengths_nm.size < 2 or fit.fitted_values.size != fit.fitted_wavelengths_nm.size:
         return metric_from_fit(fit, metric.metric_key)
     x, y = fit.fitted_wavelengths_nm, fit.fitted_values
-    base = curve_base(str(fit_method), fit.coefficients[None, :] if fit.coefficients is not None else None, y[None, :])
+    coefficients = fit.coefficients
+    if str(fit_method).strip().lower() == "gaussian" and coefficients is not None and coefficients.shape[-1] == 4:
+        amplitude, centre, sigma, _offset = (float(v) for v in coefficients)
+        if gaussian_centre_applies(metric, float(x[0]), float(x[-1]), float(x[1] - x[0]), amplitude, centre, sigma)[0]:  # the same rule as the batch route (trace_fit._gaussian_group)
+            value = float(np.clip(centre, x[0], x[-1]))
+            return value, float(np.interp(value, x, y))
+    base = curve_base(str(fit_method), coefficients[None, :] if coefficients is not None else None, y[None, :])
     centroid = float(range_centroid(x, y[None, :], base, metric)[0])
     if not np.isfinite(centroid):
         return None, None
