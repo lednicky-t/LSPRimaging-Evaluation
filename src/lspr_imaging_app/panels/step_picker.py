@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QPixmap
+from PyQt6.QtCore import QSize, pyqtSignal
+from PyQt6.QtGui import QColor, QIcon, QPixmap, QStandardItem
 from PyQt6.QtWidgets import QComboBox, QWidget
 
 from ..plan.edits import EffectiveStep
@@ -27,10 +27,16 @@ _SWATCH_PX = 10
 _NEUTRAL = "#8a8f98"  # a step without a colour of its own, when the owner has none to give
 
 
+_SWATCHES: dict[str, QIcon] = {}  # one icon per colour, shared by every picker (a plan has a handful of colours and ~240 steps)
+
+
 def _swatch(colour: str) -> QIcon:
-    pixmap = QPixmap(_SWATCH_PX, _SWATCH_PX)
-    pixmap.fill(QColor(colour) if QColor(colour).isValid() else QColor(_NEUTRAL))
-    return QIcon(pixmap)
+    icon = _SWATCHES.get(colour)
+    if icon is None:
+        pixmap = QPixmap(_SWATCH_PX, _SWATCH_PX)
+        pixmap.fill(QColor(colour) if QColor(colour).isValid() else QColor(_NEUTRAL))
+        icon = _SWATCHES[colour] = QIcon(pixmap)
+    return icon
 
 
 def entry_text(step: EffectiveStep, prefix: str = "") -> str:
@@ -49,6 +55,7 @@ class StepPicker(QComboBox):
         self._prefix = prefix
         self._ribbon = ribbon
         self._refs: list[StepRef | None] = [None]
+        self._shown: tuple | None = None  # what `set_steps` last filled in (entries, colours): the same again only selects
         self.setIconSize(QSize(_SWATCH_PX, _SWATCH_PX))
         if ribbon:
             self.addItem(f"{prefix}00 · {'W' * MAX_NOTE_CHARS}")  # the widest entry the picker will ever show: the ribbon look is sized from it, once
@@ -60,17 +67,29 @@ class StepPicker(QComboBox):
         self.activated.connect(self._on_activated)
 
     def set_steps(self, steps: Sequence[EffectiveStep], colours: Sequence[str] | None = None, current: StepRef | None = None) -> None:
-        """Show these steps (in the order given) with `colours` (one per step, else a neutral grey) and select the one `current` names. Emits nothing."""
+        """Show these steps (in the order given) with `colours` (one per step, else a neutral grey) and select the one `current` names. Emits nothing.
+
+        2026-12-01 (dataset open froze for 0.7-2.3 s in the Evaluation pop-up's pickers, `gui.stall`): the same entries as last time only select; new entries
+        go in with one `appendRows` (an `addItem` per step made a picker that sizes itself to its entries measure them all again after each one)."""
+        entries = []
+        for index, step in enumerate(steps):
+            colour = colours[index] if colours is not None and index < len(colours) else (step.color or _NEUTRAL)
+            entries.append((step.ref, entry_text(step, self._prefix), step.label or f"Step {step.order}", colour))
+        shown = tuple(entries)
         self.blockSignals(True)
         try:
-            self.clear()
-            self._refs = [None]
-            self.addItem(self._none_text)
-            for index, step in enumerate(steps):
-                colour = colours[index] if colours is not None and index < len(colours) else (step.color or _NEUTRAL)
-                self.addItem(_swatch(colour), entry_text(step, self._prefix))
-                self.setItemData(self.count() - 1, step.label or f"Step {step.order}", Qt.ItemDataRole.ToolTipRole)
-                self._refs.append(step.ref)
+            if shown != self._shown:
+                self.clear()
+                self.addItem(self._none_text)
+                items = []
+                for _ref, text, tip, colour in entries:
+                    item = QStandardItem(_swatch(colour), text)
+                    item.setToolTip(tip)
+                    items.append(item)
+                if items:
+                    self.model().invisibleRootItem().appendRows(items)  # (a QComboBox's own model is a QStandardItemModel)
+                self._refs = [None, *(ref for ref, *_rest in entries)]
+                self._shown = shown
             self.setCurrentIndex(self._refs.index(current) if current in self._refs else 0)
         finally:
             self.blockSignals(False)

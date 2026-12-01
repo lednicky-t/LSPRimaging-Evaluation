@@ -168,6 +168,7 @@ Layout, ribbons, preferences, and what runs on the GUI thread.
 - [`startup_time_2026-10-24.md`](startup_time_2026-10-24.md): Startup time, 2026-10-24: 44.7 s -> 7.1 s, and what is left
 - [`plan_drag_table_hold_and_move_mode_2026-11-29.md`](plan_drag_table_hold_and_move_mode_2026-11-29.md): Dragging a plan step: why it was slow, and Move mode (2026-11-29)
 - [`startup_and_close_2026-11-28.md`](startup_and_close_2026-11-28.md): Startup and close: what the logs show (2026-11-28)
+- [`perf_resource_sanity_pass_2026-12-01.md`](perf_resource_sanity_pass_2026-12-01.md): Performance / resource sanity pass: plane cache byte budget (measured), crc32c fallback warning, what was checked and is fine
 
 ## Sessions, export and OME-Zarr
 

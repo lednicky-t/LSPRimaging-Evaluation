@@ -40,6 +40,7 @@ from ..image_tools.preprocess import resolve_external_mask
 from ..domain.roi_model import AreaRoi, AreaRoiDetectionSettings
 from ..domain.roi_shapes import Border
 from .frame_reduce import RoiSet, build_roi_set
+from .gil_yield import let_gui_run
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
 from .scan import CubeJob, FrameJob, ScanSettings
@@ -169,6 +170,8 @@ class ScanSource:
     frame_times_ms: Callable[[], Mapping[Frame, int]] | None = None  # (cube, wavelength) -> acquisition time, unix ms; missing = unknown
     # Optional. The app's :class:`FrameTableCache`: ``snapshot_source`` reuses the per-frame tables it holds. None = read everything (tests, tools).
     frame_cache: FrameTableCache | None = None
+    # Optional. ``rois_at`` for many cubes at once, same values, cubes with equal ROIs sharing one tuple (`RoiToolbox.rois_for_cubes`). None = ask ``rois_at`` per cube.
+    rois_for_cubes: Callable[[Sequence[int]], Mapping[int, Sequence[AreaRoi]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -291,11 +294,20 @@ def build_scan_plan(
     roi_sets: dict[int, RoiSet] = {}
     shared: RoiSet | None = None
     reference_ids: tuple[int, ...] | None = None
+    # With a timeline: one RoiSet per distinct ROI tuple. A snapshot hands the same tuple to every cube whose ROIs are the same
+    # (`RoiToolbox.rois_for_cubes`), so 2,655 cubes with 4 timeline ROIs build a handful of sets, not 2,655 (3.8 s of the scan check's
+    # plan, 2026-12-01). `build_roi_set` depends only on the ROIs and the default border, so a shared set is the set each cube would get.
+    by_tuple: dict[int, tuple[Sequence[AreaRoi], RoiSet]] = {}  # id(tuple) -> (tuple kept alive, its set)
     for cube in chosen:
-        if timeline or shared is None:
-            current = build_roi_set(list(source.rois_at(cube) if timeline else source.rois()), default_border)
-            if not timeline:
-                shared = current
+        let_gui_run()
+        if timeline:
+            rois = source.rois_at(cube)
+            kept = by_tuple.get(id(rois))
+            if kept is None:
+                kept = by_tuple[id(rois)] = (rois, build_roi_set(list(rois), default_border))
+            current = kept[1]
+        elif shared is None:
+            current = shared = build_roi_set(list(source.rois()), default_border)
         else:
             current = shared
         ids = tuple(int(r.area_roi_id) for r in current.rois)
@@ -315,6 +327,7 @@ def build_scan_plan(
     jobs: list[CubeJob] = []
     positions: list[tuple[int, ...]] = []
     for cube_pos, cube in enumerate(chosen):
+        let_gui_run()  # (a background thread hands the interpreter lock to a waiting GUI thread now and then: gil_yield.py)
         frames: list[FrameJob] = []
         columns: list[int] = []
         for wl in frames_of[cube]:
@@ -413,6 +426,19 @@ def source_from_modules(
 
     ``records`` is ``dataset.io.dataset_record_map(image_dataset)``: (cube, wavelength) -> record with a ``path``. Takes the modules by
     keyword so the call site names what it passes; nothing here keeps a module beyond the lifetime of the returned callables."""
+    # One MaskRef per mask change, not per frame (2026-12-01): a mask applies to thousands of frames (69,030 frames, a handful of changes on the
+    # LbL session); equal refs make the snapshot small to send to the check's process (`scan_check_process.PackedSnapshot`). Same values.
+    refs: dict[int, tuple[object, MaskRef]] = {}  # id(change) -> (the change, kept alive, its ref)
+
+    def resolve_mask(cube: int, wl: float) -> MaskRef | None:
+        change = mask.resolve_mask_change((cube, wl))
+        if change is None:
+            return None
+        kept = refs.get(id(change))
+        if kept is None:
+            kept = refs[id(change)] = (change, _mask_ref(change))
+        return kept[1]
+
     return ScanSource(
         cube_indices=dataset.spectral_cubes,
         wavelengths_for_cube=dataset.wavelengths_for_cube,
@@ -425,13 +451,14 @@ def source_from_modules(
         # Made fresh with every source, and every consumer snapshots the source at once on the GUI thread, so the memo never outlives an edit
         # of the chromatic models (`affine_between_memo`: same numbers as `affine_between`, 69,029 calls cost 4 s without it).
         chromatic_affine_between=chromatic.affine_between_memo(),
-        resolve_mask=lambda cube, wl: _mask_ref(mask.resolve_mask_change((cube, wl))),
+        resolve_mask=resolve_mask,
         geometry=geometry.settings,
         background=background.settings,
         detection=roi_toolbox.detection_settings,
         default_border=lambda: roi_toolbox.detection_settings().default_border(),
         frame_times_ms=dataset.frame_times_unix_ms,
         frame_cache=frame_cache,
+        rois_for_cubes=roi_toolbox.rois_for_cubes,
     )
 
 
@@ -439,7 +466,27 @@ def _mask_ref(change) -> MaskRef | None:
     """A ``MaskModule`` change (immutable, pixels compressed) as a :class:`MaskRef`; decoding waits for ``load()``."""
     if change is None:
         return None
-    return MaskRef((int(change.frame[0]), float(change.frame[1])), str(change.scope), lambda: change.mask, change.content_digest)
+    return MaskRef((int(change.frame[0]), float(change.frame[1])), str(change.scope), _ChangePixels(change), _ChangeDigest(change))
+
+
+@dataclass(frozen=True)
+class _ChangePixels:
+    """``MaskRef.load`` of a mask change: the decoded mask. An object, not a lambda, so a snapshot can be pickled (the scan check's process)."""
+
+    change: object
+
+    def __call__(self) -> np.ndarray:
+        return self.change.mask
+
+
+@dataclass(frozen=True)
+class _ChangeDigest:
+    """``MaskRef.digest`` of a mask change (picklable, as :class:`_ChangePixels`)."""
+
+    change: object
+
+    def __call__(self) -> bytes:
+        return self.change.content_digest()
 
 
 def _read_cube_table(source: ScanSource, cube: int) -> _CubeTable:
@@ -494,6 +541,51 @@ def warm_frame_tables(source: ScanSource, budget_s: float) -> bool:
     return True
 
 
+@dataclass(frozen=True)
+class ScanSnapshot:
+    """What :func:`take_snapshot` read, as plain data: picklable, so the scan check can send it to its worker process (2026-12-01,
+    `scan_check_process.py`). Nothing here is a live module or a live ROI (the ROIs are copies), and the masks are `MaskRef` s over
+    immutable ``MaskChange`` s. :meth:`source` gives the :class:`ScanSource` over these tables (what ``snapshot_source`` returns)."""
+
+    chosen: tuple[int, ...]
+    dataset_cubes: tuple[int, ...]
+    timeline: bool
+    wavelengths: dict[int, tuple[float, ...]]
+    spectral: dict[tuple[int, float], bool]
+    paths: dict[tuple[int, float], str]
+    affines: dict[tuple[int, float], np.ndarray]
+    masks: dict[tuple[int, float], MaskRef | None]
+    warps: dict[tuple[Frame, Frame], np.ndarray]
+    shared_rois: tuple[AreaRoi, ...]
+    rois_by_cube: dict[int, tuple[AreaRoi, ...]]
+    geometry: GeometrySettings
+    background: BackgroundSettings
+    detection: AreaRoiDetectionSettings
+    border: Border
+    times: dict
+
+    def source(self) -> ScanSource:
+        s = self
+        return ScanSource(
+            cube_indices=lambda: s.chosen,
+            wavelengths_for_cube=lambda cube: s.wavelengths[cube],
+            is_spectral=lambda cube, wl: s.spectral[(cube, float(wl))],
+            record_path=lambda cube, wl: s.paths[(cube, float(wl))],
+            rois=lambda: s.shared_rois,
+            rois_at=lambda cube: s.rois_by_cube[cube] if s.timeline else s.shared_rois,
+            has_timeline=lambda: s.timeline,
+            chromatic_affine=lambda cube, wl: s.affines[(cube, float(wl))],
+            chromatic_affine_between=lambda a, b: s.warps[((int(a[0]), float(a[1])), (int(b[0]), float(b[1])))],
+            resolve_mask=lambda cube, wl: s.masks[(cube, float(wl))],
+            geometry=lambda: s.geometry,
+            background=lambda: s.background,
+            detection=lambda: s.detection,
+            default_border=lambda: s.border,
+            all_cube_indices=lambda: s.dataset_cubes,
+            frame_times_ms=lambda: s.times,
+        )
+
+
 def snapshot_source(source: ScanSource, cubes: Sequence[int] | None = None) -> ScanSource:
     """Read everything a scan needs from ``source`` **now** and return a :class:`ScanSource` over plain tables.
 
@@ -504,6 +596,11 @@ def snapshot_source(source: ScanSource, cubes: Sequence[int] | None = None) -> S
     masks (``MaskRef.load``), which is the expensive part and is safe off-thread because a ``MaskChange`` is immutable.
 
     ``cubes`` limits what is read (unknown cubes raise ``ValueError``, as in ``build_scan_plan``)."""
+    return take_snapshot(source, cubes).source()
+
+
+def take_snapshot(source: ScanSource, cubes: Sequence[int] | None = None) -> ScanSnapshot:
+    """`snapshot_source`'s reading, returned as a picklable :class:`ScanSnapshot` (same rules: GUI thread, ``cubes`` limits)."""
     chosen = _choose_cubes(source, cubes)
     timeline = bool(source.has_timeline())
     wavelengths: dict[int, tuple[float, ...]] = {}
@@ -544,30 +641,30 @@ def snapshot_source(source: ScanSource, cubes: Sequence[int] | None = None) -> S
             kept = copies[id(roi)] = (roi, copy.copy(roi))
         return kept[1]
 
+    # One copied tuple per distinct tuple of ROIs: `rois_for_cubes` hands the same tuple to every cube whose ROIs are the same (2026-12-01: copying
+    # 160 ROIs for each of 2,655 cubes was 425,000 lookups, 1.4 s, on top of 1.3 s of `rois_at`, with 4 timeline ROIs; the source is kept alive by `seen`).
+    seen: dict[int, tuple[Sequence[AreaRoi], tuple[AreaRoi, ...]]] = {}
+
     def copy_of(rois: Sequence[AreaRoi]) -> tuple[AreaRoi, ...]:
-        return tuple(one_copy(r) for r in rois)
+        kept = seen.get(id(rois))
+        if kept is None:
+            kept = seen[id(rois)] = (rois, tuple(one_copy(r) for r in rois))
+        return kept[1]
 
     shared_rois = () if timeline else copy_of(source.rois())
-    rois_by_cube = {cube: copy_of(source.rois_at(cube)) for cube in chosen} if timeline else {}
+    if not timeline:
+        rois_by_cube = {}
+    elif source.rois_for_cubes is not None:
+        resolved = source.rois_for_cubes(chosen)
+        rois_by_cube = {cube: copy_of(resolved[cube]) for cube in chosen}
+    else:
+        rois_by_cube = {cube: copy_of(source.rois_at(cube)) for cube in chosen}
     geometry, background, detection = source.geometry(), source.background(), source.detection()
     border = source.default_border()
     times = dict(source.frame_times_ms()) if source.frame_times_ms is not None else {}
 
-    return ScanSource(
-        cube_indices=lambda: chosen,
-        wavelengths_for_cube=lambda cube: wavelengths[cube],
-        is_spectral=lambda cube, wl: spectral[(cube, float(wl))],
-        record_path=lambda cube, wl: paths[(cube, float(wl))],
-        rois=lambda: shared_rois,
-        rois_at=lambda cube: rois_by_cube[cube] if timeline else shared_rois,
-        has_timeline=lambda: timeline,
-        chromatic_affine=lambda cube, wl: affines[(cube, float(wl))],
-        chromatic_affine_between=lambda a, b: warps[((int(a[0]), float(a[1])), (int(b[0]), float(b[1])))],
-        resolve_mask=lambda cube, wl: masks[(cube, float(wl))],
-        geometry=lambda: geometry,
-        background=lambda: background,
-        detection=lambda: detection,
-        default_border=lambda: border,
-        all_cube_indices=lambda: dataset_cubes,
-        frame_times_ms=lambda: times,
+    return ScanSnapshot(
+        chosen=tuple(chosen), dataset_cubes=tuple(dataset_cubes), timeline=timeline, wavelengths=wavelengths, spectral=spectral, paths=paths,
+        affines=affines, masks=masks, warps=warps, shared_rois=tuple(shared_rois), rois_by_cube=rois_by_cube, geometry=geometry,
+        background=background, detection=detection, border=border, times=times,
     )

@@ -193,6 +193,7 @@ class TaskIndicator(QWidget):
     """The status-bar row. Hidden until the first task has run."""
 
     cancel_requested = pyqtSignal(str)  # task_id
+    task_done = pyqtSignal(str, str)  # task_id, outcome: a task this row knew has finished (after it is recorded)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -300,6 +301,7 @@ class TaskIndicator(QWidget):
             },
         )
         self._refresh()
+        self.task_done.emit(task_id, outcome)
 
     def has_running(self) -> bool:
         """Whether any task is running now (what the session autosave waits for: `SessionAutosave.set_busy_check`)."""

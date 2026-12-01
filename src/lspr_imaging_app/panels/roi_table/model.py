@@ -442,13 +442,21 @@ class RoiTreeModel(QAbstractItemModel):
         self._numbers_version += 1
 
     def _repaint_steps(self) -> None:
-        if not self._step_columns:
+        """Say that the step cells' values changed: one range per level (the top rows, then each group's ROI rows), as values only. 2026-12-01: this sent one plain
+        ``dataChanged`` per row, and Qt's own handler of a plain one asks the delegate for the size of every cell of the range, 160 ROIs x 161 step columns:
+        1.9-2.1 s per finished calculation (`tools/roi_table_timing.py`, "step numbers changed"; the same 0.6-1.7 s freezes in the logs). Nothing has to be laid
+        out again when only the numbers change (no column sizes itself to its text, rows have a fixed height), the same reasoning as `_adopt`."""
+        top = self._root.children
+        if not self._step_columns or not top:
             return
         last = self.columnCount() - 1
-        for node in self._root.children:
-            self.dataChanged.emit(self.createIndex(node.position, COLUMN_COUNT, node), self.createIndex(node.position, last, node))
-            for child in node.children:
-                self.dataChanged.emit(self.createIndex(child.position, COLUMN_COUNT, child), self.createIndex(child.position, last, child))
+        self.dataChanged.emit(self.createIndex(0, COLUMN_COUNT, top[0]), self.createIndex(len(top) - 1, last, top[-1]), [VALUES_ONLY_ROLE])
+        for node in top:
+            if node.children:
+                children = node.children
+                self.dataChanged.emit(
+                    self.createIndex(0, COLUMN_COUNT, children[0]), self.createIndex(len(children) - 1, last, children[-1]), [VALUES_ONLY_ROLE]
+                )
 
     def _members_by_group(self) -> dict[str | None, list[int]]:
         members_of: dict[str | None, list[int]] = {}

@@ -1133,6 +1133,35 @@ class RoiToolbox(QObject):
             return self.rois()
         return tuple(resolved_at(roi, cube) for roi in self._rois.values())
 
+    def rois_for_cubes(self, cubes: Sequence[int]) -> dict[int, tuple[AreaRoi, ...]]:
+        """`rois_at(cube)` for every cube of `cubes` at once, with the same values, sharing objects: cubes on which every timeline ROI has the same geometry get
+        **one** tuple, and a timeline ROI is resolved once per geometry it takes (2026-12-01: the scan check's snapshot asked `rois_at` for each of 2,655 cubes,
+        425,000 `resolved_at` calls and as many copies for 4 timeline ROIs out of 160: 1.1-3.5 s of frozen window after every edit). `resolved_at` depends only on
+        what `RoiTimeline.geometry_at` answers (a change's own geometry object, or None = the base), so equal answers give equal ROIs. Do not mutate the result."""
+        if not self.has_timeline():
+            same = self.rois()
+            return {int(cube): same for cube in cubes}
+        stored = tuple(self._rois.values())
+        timed = [(position, roi) for position, roi in enumerate(stored) if roi.timeline]
+        by_answer: dict[tuple, tuple[AreaRoi, ...]] = {}
+        resolved: dict[tuple[int, int], AreaRoi] = {}  # (position, id of the geometry answer) -> the resolved ROI; the answers are kept alive by their timelines
+        out: dict[int, tuple[AreaRoi, ...]] = {}
+        for cube in cubes:
+            answers = tuple(roi.timeline.geometry_at(int(cube)) for _position, roi in timed)
+            key = tuple(map(id, answers))
+            rois = by_answer.get(key)
+            if rois is None:
+                items = list(stored)
+                for (position, roi), answer in zip(timed, answers):
+                    memo_key = (position, id(answer))
+                    one = resolved.get(memo_key)
+                    if one is None:
+                        one = resolved[memo_key] = resolved_at(roi, int(cube))
+                    items[position] = one
+                rois = by_answer[key] = tuple(items)
+            out[int(cube)] = rois
+        return out
+
     def _write_geometry(
         self,
         changes: list[tuple[AreaRoi, RoiGeometry]],

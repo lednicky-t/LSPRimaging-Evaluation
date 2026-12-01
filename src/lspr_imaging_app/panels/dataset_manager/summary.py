@@ -146,7 +146,7 @@ class DatasetSummarySection(QWidget):
         self._empty_label.setVisible(False)
         self._base_rows.setVisible(True)
 
-        zarr_summary = read_existing_ome_zarr_summary(dataset.folder) if is_ome_zarr else None
+        zarr_summary = read_existing_ome_zarr_summary(dataset.folder, loaded=True) if is_ome_zarr else None  # (the readers' open group: no second parse)
         while self._ome_zarr_layout.rowCount():
             self._ome_zarr_layout.removeRow(0)
         if zarr_summary is not None:

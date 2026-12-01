@@ -41,6 +41,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from ...applog.events import emit_timing
 from ...plane_reader import use_fast_tiff_decoder
+from ...dataset.plane_cache import mark_read_ahead_thread
 from .display_picture import FrameDisplay, prepare_frame_display
 from ...image_tools.background.estimate import BackgroundWeightsCache, roi_exclusion_mask
 from ...image_tools.background.model import BackgroundSettings
@@ -322,6 +323,7 @@ class ImageRenderer(QObject):
 
     def _reader_loop(self) -> None:
         use_fast_tiff_decoder(True)  # this thread only: plane reads here use the native TIFF decoder (plane_reader.py)
+        mark_read_ahead_thread()  # this thread only: its planes are guesses, dropped from the plane cache before shown ones (dataset/plane_cache.py)
         while True:
             key = self._next_read_ahead()
             if key is None:

@@ -41,9 +41,9 @@ from ..domain.roi_model import AreaRoi
 from .frame_cache_warmer import FrameCacheWarmer
 from .reference_pairing import PairedScan, pair_scan
 from .spectral_passband import Passbands, correction_axis
-from .scan_fingerprint import cell_hashes
-from .scan_jobs import ScanSource, build_scan_plan, snapshot_source
-from .scan_store import ScanFileError, StoredScan, read_scan, stale_cube_indices
+from .scan_check_process import CheckProcess, StoredHashes, check_staleness
+from .scan_jobs import ScanSnapshot, ScanSource, take_snapshot
+from .scan_store import ScanFileError, StoredScan, read_scan
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +92,7 @@ class ScanResultsModule(QObject):
         # so the user's choice above is never overwritten (it is "remembered" by not being touched)
         self._check_wanted = False
         self._threads: list[threading.Thread] = []
+        self._check_process: CheckProcess | None = None  # None: the check runs on its thread (tests); the app sets one (`use_check_process`)
         self._loaded_emitted_at = 0.0  # perf_counter when the loader thread handed the file over (for the "how long did the GUI thread take to get to it" figure)
         self._loaded_applied_at = 0.0  # ... when the GUI thread applied it
         self._timer = QTimer(self)
@@ -280,9 +281,18 @@ class ScanResultsModule(QObject):
             self._check_wanted = False
             self._timer.start()
 
+    def use_check_process(self, process: CheckProcess | None) -> None:
+        """Run the staleness check in this worker process instead of on the check thread (`scan_check_process.py`; the app's ``main()`` only).
+        It is started now, off the GUI thread, so the first check after the launch does not wait for its imports."""
+        self._check_process = process
+        if process is not None:
+            threading.Thread(target=process.warm_up, name="scan-check-process-warmup", daemon=True).start()
+
     def shutdown(self) -> None:
         self._generation += 1
         self._timer.stop()
+        if self._check_process is not None:
+            self._check_process.shutdown()  # (a check waiting for it falls back to its thread and its answer is dropped: generation)
         for thread in self._threads:
             thread.join(timeout=3.0)
 
@@ -405,7 +415,7 @@ class ScanResultsModule(QObject):
             if self._warmer is not None and source.frame_cache is not None and not self._warmer.is_filled_for(source):
                 self._warmer.warm(self._start_check)  # the tables are read in short steps; this check starts again when they are there
                 return
-            snapshot = snapshot_source(source)  # GUI thread: reads the modules, ~1.9 s on the 71,685-frame dataset (4.1 s before 2026-11-23: docs/snapshot_source_cost_2026-11-23.md)
+            snapshot = take_snapshot(source)  # GUI thread: reads the modules; ~0.1 s on the 71,685-frame dataset (4.1 s before 2026-11-23, 1.1-3.5 s before 2026-12-01)
         except (ValueError, RuntimeError) as exc:  # no dataset, no ROIs...: nothing to compare
             self._stale, self._reason = None, ""
             self._message = str(exc)
@@ -423,14 +433,17 @@ class ScanResultsModule(QObject):
         self._loaded_applied_at = 0.0  # a later check (a ROI edit) is not "after the load"
         self._start_thread(lambda: self._check(generation, stored, snapshot, waits), "scan-results-check")
 
-    def _check(self, generation: int, stored: StoredScan, snapshot: ScanSource, waits: dict[str, int | None] | None = None) -> None:
+    def _check(self, generation: int, stored: StoredScan, snapshot: ScanSnapshot, waits: dict[str, int | None] | None = None) -> None:
+        """The check thread: in the worker process when the app gave one (`use_check_process`: the work then never holds the window's
+        interpreter lock), else here. Same function, same answer either way (`scan_check_process.check_staleness`)."""
         started, cpu_started = time.perf_counter(), time.thread_time()
+        process = self._check_process
         try:
-            plan = build_scan_plan(snapshot, resolve_masks=False)  # the check hashes what the masks are made from; it does not build them
-            t_plan = time.perf_counter()
-            hashes = cell_hashes(plan)
-            t_hash = time.perf_counter()
-            result = stale_cube_indices(stored, plan, hashes)
+            hashes = StoredHashes.of(stored)
+            if process is not None:
+                outcome, where = process.run(snapshot, hashes)
+            else:
+                outcome, where = check_staleness(snapshot, hashes), "thread"
         except ValueError as exc:  # e.g. no ROIs: the whole file is out of date for the current setup
             self._checked.emit(generation, None, str(exc))
             return
@@ -438,12 +451,13 @@ class ScanResultsModule(QObject):
             logger.exception("Checking the scan file failed")
             self._checked.emit(generation, None, f"Could not check the scan: {exc}")
             return
-        t_end = time.perf_counter()
-        # plan_ms / hash_ms / compare_ms add up to ms; cpu_ms far below ms = the thread waited for the interpreter lock (or the disk), not computed
+        result = (outcome.stale, outcome.reason)
+        # plan_ms / hash_ms / compare_ms: the check's own parts (where it ran); ms: all of it as this thread saw it (with the trip to the process).
+        # app_cpu_ms: what this thread itself computed (with a process: the packing). cpu_ms: the check's own computing, where it ran.
         log_event(logger, "analysis.scan_checked", logging.INFO, stale_cubes=len(result[0]), cubes=len(stored.cube_indices),
-                  reason=result[1] or "-", ms=round((t_end - started) * 1000), cpu_ms=round((time.thread_time() - cpu_started) * 1000),
-                  plan_ms=round((t_plan - started) * 1000), hash_ms=round((t_hash - t_plan) * 1000), compare_ms=round((t_end - t_hash) * 1000),
-                  **(waits or {}))
+                  reason=result[1] or "-", where=where, ms=round((time.perf_counter() - started) * 1000), cpu_ms=outcome.cpu_ms,
+                  app_cpu_ms=round((time.thread_time() - cpu_started) * 1000),
+                  plan_ms=outcome.plan_ms, hash_ms=outcome.hash_ms, compare_ms=outcome.compare_ms, **(waits or {}))
         self._checked.emit(generation, result, None)
 
     def _on_checked(self, generation: int, result: object, error: object) -> None:

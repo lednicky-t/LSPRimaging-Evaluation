@@ -34,6 +34,7 @@ from .analysis import AnalysisSettingsModule
 from .analysis.frame_cache_warmer import FrameCacheWarmer
 from .analysis.scan_jobs import FrameTableCache, ScanSource, source_from_modules
 from .analysis.live_state import AnalysisLiveModule
+from .analysis.scan_check_process import CheckProcess
 from .analysis.scan_results import ScanResultsModule
 from .selection.sensorgram_axis import SensorgramAxis
 from .selection.data_checks_module import DataChecksModule
@@ -53,6 +54,7 @@ from .quit_timing import QuitClock
 from .applog import current as current_log_system
 from .frame_naming import FrameNamingScheme
 from .dataset import DatasetModule
+from .gc_freeze import LongLivedObjects
 from .gil_tuning import apply_switch_interval
 from .display_options import (
     RESOLUTION_FULL,
@@ -1426,6 +1428,10 @@ def _build_status_bar(
     # indicator's `cancel_requested` -> that task's own cancel.
     task_indicator = TaskIndicator(status_bar)
     status_bar.addPermanentWidget(task_indicator, 1)  # stretch: takes the free width, text clips instead of overlapping
+    window.long_lived_objects = long_lived = LongLivedObjects()  # a loaded dataset's objects skip full garbage collections (gc_freeze.py)
+    window.scan_results_module = m.scan_results  # (main() gives it the check's worker process: scan_check_process.py)
+    task_indicator.task_done.connect(long_lived.on_task_done)
+    m.dataset.dataset_loaded.connect(lambda _dataset: long_lived.thaw("dataset_loaded"))
     m.reference_auto.task_progress.connect(task_indicator.report)
     m.reference_auto.task_finished.connect(task_indicator.finish)
     m.chromatic_auto.task_progress.connect(task_indicator.report)
@@ -2412,6 +2418,8 @@ def main(app: QApplication | None = None, splash: LaunchSplash | None = None) ->
     runtime = install_perf_runtime(initial_settings.ui_state)  # learned worker counts + saved choices; never in tests (perf_setup.py)
     log_event(logger, "perf.machine", logging.INFO, machine=runtime.probe().describe(), fingerprint=runtime.last_system().fingerprint())
     window = build_main_window(initial_settings, on_settings_changed=save_app_settings, progress=splash.show if splash is not None else None)
+    window.long_lived_objects.switch_on()  # never in tests (gc_freeze.py)
+    window.scan_results_module.use_check_process(CheckProcess())  # the scan file's check in a process of its own; tests keep it on a thread
     window.show()
     if splash is not None:
         splash.finish(window)

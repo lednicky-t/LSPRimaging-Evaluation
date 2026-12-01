@@ -64,6 +64,7 @@ from lspr_imaging_app.applog.events import emit_timing, log_event
 from ..export_stats import ExportStats
 from ..progress import ProgressCallback, StageProgress
 from .model import ImageDataset, ImageKey, ImageRecord, compact_dataset_image_timings, rehydrated_acquisition_metadata
+from .plane_cache import PlaneCache
 from .ome_metadata import (
     build_axes,
     build_omero_channels,
@@ -871,10 +872,14 @@ def describe_new_ome_zarr_export(
     )
 
 
-def read_existing_ome_zarr_summary(destination: Path) -> OmeZarrExportSummary | None:
+def read_existing_ome_zarr_summary(destination: Path, *, loaded: bool = False) -> OmeZarrExportSummary | None:
     """Read back an existing OME-Zarr export's saved parameters for comparison
     against a prospective new export. Returns None if `destination` isn't a
     recognized LSPR OME-Zarr export (missing/foreign content, or unreadable).
+
+    ``loaded=True``: `destination` is the dataset the app has open; its group is the one the plane readers already opened
+    (`plane_reader._ome_zarr_group_cached`) instead of a fresh open, which parses the whole ``zarr.json`` again (15.5 MB on
+    the 71,685-plane LbL dataset: a 3.5 s frozen window at every dataset open, `gui.stall` 2026-12-01).
     """
     if not destination.exists():
         return None
@@ -882,7 +887,7 @@ def read_existing_ome_zarr_summary(destination: Path) -> OmeZarrExportSummary | 
         zarr, _, _, _ = _require_ome_zarr_support()
         from zarr.storage import LocalStore
 
-        group = zarr.open_group(store=LocalStore(str(destination)), mode="r")
+        group = _ome_zarr_group_cached(str(destination)) if loaded else zarr.open_group(store=LocalStore(str(destination)), mode="r")
         lspr_attrs = dict(group.attrs.get(OME_ZARR_LSPR_KEY, {}))
         if not lspr_attrs:
             return None
@@ -1636,12 +1641,7 @@ def load_image_array(path_str: str) -> np.ndarray:
     return _load_image_array_cached(path_str)
 
 
-# 160 planes (was 96, 2026-10-11): the Image panel reads the viewed cube's other
-# wavelengths ahead (panels/image/prefetch.py), and with 27 wavelengths per cube
-# 96 held only ~3.5 cubes. Planes are float32: ~4.7 MB each at 900x1300, so the
-# cache tops out near 750 MB at that size.
-@lru_cache(maxsize=160)
-def _load_image_array_cached(path_str: str) -> np.ndarray:
+def _read_plane_for_cache(path_str: str) -> np.ndarray:
     started = time.perf_counter()
     array = _load_image_array_uncached(path_str)
     emit_timing(
@@ -1653,6 +1653,12 @@ def _load_image_array_cached(path_str: str) -> np.ndarray:
     except Exception:  # noqa: BLE001 - the read-only flag is best effort
         pass
     return array
+
+
+# At most 160 planes (was 96, 2026-10-11: the Image panel reads the viewed cube's other wavelengths ahead, panels/image/prefetch.py, and
+# with 27 wavelengths per cube 96 held only ~3.5 cubes) and, since 2026-12-01, at most a memory budget: 160 float32 planes are 0.75 GB at
+# 900x1300 but 5.3 GB at 3840x2160. Policy and measurements: plane_cache.py.
+_load_image_array_cached = PlaneCache(_read_plane_for_cache)
 
 
 def _load_image_array_native(path_str: str) -> np.ndarray:

@@ -44,6 +44,7 @@ import numpy as np
 
 from ..image_tools.geometry.transform import geometry_cache_key
 from .frame_reduce import local_roi_keys, roi_window_boxes
+from .gil_yield import let_gui_run
 from .scan import ScanSettings
 from .scan_jobs import ScanPlan
 
@@ -199,6 +200,7 @@ def cell_hashes(plan: ScanPlan, *, local_masks: bool = True) -> np.ndarray:
     column_bytes: dict[int, bytes] = {}
     out = np.zeros((len(plan.jobs), len(plan.roi_ids)), dtype=np.uint64)
     for p, job in enumerate(plan.jobs):
+        let_gui_run()  # (a background thread hands the interpreter lock to a waiting GUI thread now and then: gil_yield.py)
         cube = hashlib.blake2b(digest_size=16)
         cube.update(base)
         masked: list[tuple] = []  # (column, frame, mask key, column bytes) of the frames whose mask enters per ROI
