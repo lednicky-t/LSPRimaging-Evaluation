@@ -536,8 +536,16 @@ def snapshot_source(source: ScanSource, cubes: Sequence[int] | None = None) -> S
     # copy: a temporary ROI that was freed could otherwise lend its id() to a different ROI and get the wrong copy.
     copies: dict[int, tuple[AreaRoi, AreaRoi]] = {}
 
+    def one_copy(roi: AreaRoi) -> AreaRoi:
+        # Look first, copy only a ROI not seen yet. (`dict.setdefault(key, (roi, copy.copy(roi)))` builds the copy *before* it looks, so with 160 ROIs x
+        # 2,655 cubes it made 425,000 copies to keep 160: 2.8-4.2 s of frozen window after every ROI edit, 2026-12-01 log; 0.26 s now.)
+        kept = copies.get(id(roi))
+        if kept is None:
+            kept = copies[id(roi)] = (roi, copy.copy(roi))
+        return kept[1]
+
     def copy_of(rois: Sequence[AreaRoi]) -> tuple[AreaRoi, ...]:
-        return tuple(copies.setdefault(id(r), (r, copy.copy(r)))[1] for r in rois)
+        return tuple(one_copy(r) for r in rois)
 
     shared_rois = () if timeline else copy_of(source.rois())
     rois_by_cube = {cube: copy_of(source.rois_at(cube)) for cube in chosen} if timeline else {}
