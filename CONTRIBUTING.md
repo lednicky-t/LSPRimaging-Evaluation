@@ -13,10 +13,11 @@ Thanks for helping improve LSPRimaging.
 
 Recommended branch names:
 
-- `feature/roi-editor`
-- `feature/roi-json-schema`
-- `fix/spot-table-import`
-- `docs/versioning-plan`
+- `feature/<what>` (for example `feature/edge-based-centring`)
+- `fix/<what>` (for example `fix/session-restore-order`)
+- `docs/<what>`
+
+Releases are tagged `vX.Y.Z` on the default branch; the tag must equal `APP_VERSION` in `src/lspr_imaging_app/version.py` (the release workflow checks it). Every user-visible change gets a line in `CHANGELOG.md`. The technical rules (architecture, thread rules, tests) are in `CLAUDE.md`; the tests live in the umbrella repo's `tests/` folder.
 
 ## Versioning
 
@@ -53,4 +54,3 @@ If a saved file format changes, include a version field and a migration path.
 - Use ASCII unless the file already uses Unicode.
 - Keep compatibility helpers isolated from the primary model where possible.
 - Favor explicit version fields over guessing format variants from content.
-

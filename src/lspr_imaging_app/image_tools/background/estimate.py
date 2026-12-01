@@ -1,0 +1,326 @@
+"""Pure background-model estimation (touches real pixels; the "estimate" half
+of the estimate/apply split discussed in sketch §7 "Background") - ports the
+background functions out of ``processing/preprocess.py`` (sketch §10's
+``preprocess.py`` note) verbatim.
+
+**Estimate/apply split built 2026-09-21**: ``flatten_background`` below now
+computes the background estimate (and, on the binned+region path, the
+scalar baseline) itself, then hands both to ``apply.apply_background()`` for
+the actual subtract-recenter-clip - it no longer inlines that arithmetic.
+Behavior is unchanged (verified byte-for-byte identical against the
+pre-split inline version); this only moves the "cheap formula" half into its
+own reusable function, per ``apply.py``'s docstring for why it isn't a
+cached "model" object.
+
+Note the ``mask_settings`` parameter below is ``AreaRoiDetectionSettings``
+(ROI's own ignored-pixel settings, via ``ignored_pixel_mask``) - not this
+app's ``image_tools.mask.MaskSettings``. Confusing, but that's the existing
+naming in the source this was ported from; preserved as-is rather than
+renamed during the port to keep the diff verbatim.
+
+No Qt import allowed in this file (CLAUDE.md testing rule).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from scipy import ndimage
+
+from ...domain.ignored_pixels import ignored_pixel_mask
+from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings
+from ...domain.roi_shapes import reach_radius
+from .apply import apply_background, apply_background_at
+
+
+def flatten_background(
+    image: np.ndarray,
+    *,
+    sigma_px: float,
+    binning: int = 1,
+    rois: list[AreaRoi] | None = None,
+    mask_settings: AreaRoiDetectionSettings | None = None,
+    external_mask: np.ndarray | None = None,
+    region: tuple[int, int, int, int] | None = None,
+    exclusion_dilation_px: int = 0,
+    roi_exclusion: np.ndarray | None = None,
+    weights_cache: "BackgroundWeightsCache | None" = None,
+) -> np.ndarray:
+    """Background-flatten `image` (divide by the background estimate, see
+    `apply.apply_background`).
+
+    `roi_exclusion`, if given, is the ROI part of the exclusion mask worked out beforehand with `roi_exclusion_mask`
+    (same shape as `image`); it replaces `rois`. Passing it gives the same result as passing the ROIs, without
+    rebuilding the mask for every frame. `weights_cache` (a `BackgroundWeightsCache`) reuses the part of the estimate
+    that depends only on which pixels are valid; same result with or without it.
+
+    The background estimate is always computed from the *whole* image (same
+    cost/accuracy for TIFF and zarr - nothing about the estimate itself is
+    scoped). When `region` (x0, y0, x1, y1) is given, only that region of the
+    flattened result is returned.
+
+    `exclusion_dilation_px` grows the combined ROI/mask exclusion zone by that
+    many pixels (in the direction of more exclusion) before it's used to
+    weight the background estimate. Exists because a mask or ROI boundary
+    doesn't always land exactly on the true edge of the region it's meant to
+    exclude (e.g. a hand-painted mask or a rotation-fill edge can have a
+    stray transition pixel or two just outside it) - dilating gives a margin
+    against that without requiring pixel-perfect masks. Purely a background
+    estimation concern: it never touches the returned image's pixel values or
+    any other computation.
+    """
+    image_f32 = image.astype(np.float32, copy=False)
+    valid_mask = ~_combined_exclusion_mask(
+        image_f32, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
+        dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion,
+    )
+    background, baseline = _background_and_baseline(image_f32, valid_mask, sigma_px, binning, weights_cache=weights_cache)
+    if region is not None:
+        x0, y0, x1, y1 = region
+        return apply_background(image_f32[y0:y1, x0:x1], background[y0:y1, x0:x1], baseline)
+    return apply_background(image_f32, background, baseline)
+
+
+def flatten_background_at(
+    image: np.ndarray,
+    flat_index: np.ndarray,
+    *,
+    sigma_px: float,
+    binning: int = 1,
+    rois: list[AreaRoi] | None = None,
+    mask_settings: AreaRoiDetectionSettings | None = None,
+    external_mask: np.ndarray | None = None,
+    exclusion_dilation_px: int = 0,
+    roi_exclusion: np.ndarray | None = None,
+    weights_cache: "BackgroundWeightsCache | None" = None,
+) -> np.ndarray:
+    """`flatten_background(...)` at the pixels ``flat_index`` only (row-major indices): the estimate is still made from
+    the whole frame (it needs it), only the final divide is skipped elsewhere. Bit-identical to
+    ``flatten_background(...).reshape(-1)[flat_index]`` (pinned by a test)."""
+    image_f32 = image.astype(np.float32, copy=False)
+    valid_mask = ~_combined_exclusion_mask(
+        image_f32, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
+        dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion,
+    )
+    background, baseline = _background_and_baseline(image_f32, valid_mask, sigma_px, binning, weights_cache=weights_cache)
+    return apply_background_at(image_f32, background, baseline, flat_index)
+
+
+def estimate_background_profile(
+    image: np.ndarray,
+    *,
+    sigma_px: float,
+    binning: int = 1,
+    rois: list[AreaRoi] | None = None,
+    mask_settings: AreaRoiDetectionSettings | None = None,
+    external_mask: np.ndarray | None = None,
+    region: tuple[int, int, int, int] | None = None,
+    exclusion_dilation_px: int = 0,
+) -> np.ndarray:
+    """Estimate the smooth spatial background of `image`: at every pixel, the
+    average of the nearby *valid* pixels (a Gaussian-weighted mean that skips
+    the excluded ones), i.e. "what the surrounding substrate reads here" in
+    the image's own intensity units. When `region` is given, only that
+    (x0, y0, x1, y1) region is returned.
+    """
+    image_f32 = image.astype(np.float32, copy=False)
+    valid_mask = ~_combined_exclusion_mask(
+        image_f32, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
+        dilation_px=max(int(exclusion_dilation_px), 0),
+    )
+    background = _profile_from_mask(image_f32, valid_mask, sigma_px, binning)
+    if region is not None:
+        x0, y0, x1, y1 = region
+        return background[y0:y1, x0:x1]
+    return background
+
+
+def _profile_from_mask(image_f32: np.ndarray, valid_mask: np.ndarray, sigma_px: float, binning: int) -> np.ndarray:
+    return _background_and_baseline(image_f32, valid_mask, sigma_px, binning, want_baseline=False)[0]
+
+
+@dataclass(frozen=True)
+class _WeightsPart:
+    """The part of the estimate that depends only on the valid mask (and the shape, sigma, binning), not on the pixels."""
+
+    denominator: np.ndarray  # blurred (binned) validity weights
+    has_support: np.ndarray
+    all_support: bool
+    baseline_select: object  # what the baseline median is taken over (bool array, or slice(None))
+
+
+def _weights_part(valid_mask: np.ndarray, shape: tuple[int, int], sigma: float, factor: int) -> _WeightsPart:
+    weights = valid_mask.astype(np.float32, copy=False)
+    if factor > 1:
+        height, width = shape
+        small_shape = (-(-width // factor), -(-height // factor))
+        binned_weights = cv2.resize(weights, small_shape, interpolation=cv2.INTER_AREA)
+        denominator = cv2.GaussianBlur(binned_weights, (0, 0), max(sigma / float(factor), 1.0), borderType=cv2.BORDER_REPLICATE)
+        binned_valid = binned_weights > 0.5
+        select: object = binned_valid if np.any(binned_valid) else slice(None)
+    else:
+        denominator = cv2.GaussianBlur(weights, (0, 0), sigma, borderType=cv2.BORDER_REPLICATE)
+        select = valid_mask if np.any(valid_mask) else slice(None)
+    has_support = denominator > 1e-6
+    return _WeightsPart(denominator, has_support, bool(has_support.all()), select)
+
+
+class BackgroundWeightsCache:
+    """Reuses `_WeightsPart` between frames whose valid mask is the same: in an analysis run, every frame without an
+    ignore mask has the same one (the ROI exclusion and the rotation's NaN corners do not change between frames). Keyed by
+    the mask's *content* (a digest, then confirmed by comparing the masks), never by a label, so a wrong label cannot give
+    a wrong result. Saves the weights' downsample and blur (~3 ms per 1 MP frame). Thread-safe; small LRU."""
+
+    def __init__(self, max_entries: int = 8) -> None:
+        self._max = max(int(max_entries), 1)
+        self._items: OrderedDict = OrderedDict()
+        self._lock = threading.Lock()
+        self.hits = 0
+        self.misses = 0
+
+    def part(self, valid_mask: np.ndarray, sigma: float, factor: int) -> _WeightsPart:
+        digest = hashlib.blake2b(np.packbits(valid_mask, axis=None).tobytes(), digest_size=16).digest()
+        key = (digest, valid_mask.shape, float(sigma), int(factor))
+        with self._lock:
+            entry = self._items.get(key)
+            if entry is not None and np.array_equal(entry[0], valid_mask):
+                self._items.move_to_end(key)
+                self.hits += 1
+                return entry[1]
+            self.misses += 1
+        part = _weights_part(valid_mask, valid_mask.shape[:2], sigma, factor)
+        with self._lock:
+            self._items[key] = (valid_mask.copy(), part)
+            while len(self._items) > self._max:
+                self._items.popitem(last=False)
+        return part
+
+
+def _background_and_baseline(
+    image_f32: np.ndarray,
+    valid_mask: np.ndarray,
+    sigma_px: float,
+    binning: int,
+    want_baseline: bool = True,
+    weights_cache: BackgroundWeightsCache | None = None,
+) -> tuple[np.ndarray, float]:
+    """The full-resolution background estimate and the scalar baseline (the
+    median background level over the valid pixels - the "typical white" that
+    `apply_background` re-centres on).
+
+    **cv2 fast path (2026-10-06) for `binning > 1`** - the same maths as the
+    unbinned path below (cv2 full-resolution blur too), done on a reduced grid: area-average the
+    image and the validity weights by `binning`, blur both with a Gaussian
+    of `sigma / binning`, divide (weighted mean), upsample linearly. Measured
+    on real 1269x742 frames at ~10x the speed of the previous scipy
+    bin/blur/`ndimage.zoom` version with no loss on any quality metric (see
+    `docs/background_method_study_2026-10-06.md`). The only differences are
+    sub-pixel: cv2's grid is centre-aligned (the old `zoom` aligned corner
+    pixels, shifting the estimate by up to half a bin) and cv2's kernel is
+    truncated at ~3 sigma, not 4.
+
+    The baseline comes from the already-computed small grid (the estimate has
+    no structure finer than one bin, so this equals the full-resolution
+    median to within noise) - no full-resolution median needed.
+
+    The weights half (2026-10-19, `_weights_part`) depends only on the valid mask and may come from `weights_cache`;
+    the operations are the same either way, so the result is identical.
+    """
+    sigma = max(float(sigma_px), 1.0)
+    factor = max(int(binning), 1)
+    height, width = image_f32.shape[:2]
+    part = weights_cache.part(valid_mask, sigma, factor) if weights_cache is not None else _weights_part(valid_mask, (height, width), sigma, factor)
+    masked = np.where(valid_mask, image_f32, 0.0).astype(np.float32, copy=False)
+    if factor > 1:
+        small_shape = (-(-width // factor), -(-height // factor))  # cv2 wants (w, h); ceil division
+        binned_weighted = cv2.resize(masked, small_shape, interpolation=cv2.INTER_AREA)
+        numerator = cv2.GaussianBlur(binned_weighted, (0, 0), max(sigma / float(factor), 1.0), borderType=cv2.BORDER_REPLICATE)
+    else:
+        numerator = cv2.GaussianBlur(masked, (0, 0), sigma, borderType=cv2.BORDER_REPLICATE)
+    estimate = np.empty_like(numerator)
+    np.divide(numerator, part.denominator, out=estimate, where=part.has_support)
+    if not part.all_support:  # rare: only then is the (8 ms) median fallback needed
+        estimate[~part.has_support] = _fallback_level(image_f32, valid_mask)
+    background = cv2.resize(estimate, (width, height), interpolation=cv2.INTER_LINEAR) if factor > 1 else estimate
+    if not want_baseline:
+        return background, float("nan")
+    baseline = float(np.median(estimate[part.baseline_select]))
+    return background, baseline
+
+
+def _fallback_level(image_f32: np.ndarray, valid_mask: np.ndarray) -> float:
+    """Scalar stand-in used where a pixel's neighbourhood has no usable
+    weight: the median of the valid pixels, else of any finite pixel, else NaN
+    (nothing measured at all - the result is then NaN everywhere, never 0)."""
+    if np.any(valid_mask):
+        return float(np.median(image_f32[valid_mask]))
+    finite = image_f32[np.isfinite(image_f32)]
+    return float(np.median(finite)) if finite.size else float("nan")
+
+
+def roi_exclusion_mask(
+    image_shape: tuple[int, int],
+    rois: list[AreaRoi] | None = None,
+) -> np.ndarray:
+    """Pixels near any ROI's sample aperture that the background estimate must not use. Depends only on the ROI geometry
+    and the image shape (not on the pixel values or on the wavelength), so a run that analyses many frames can compute it
+    once and pass it to `flatten_background` / `apply_preprocessing` as ``roi_exclusion``."""
+    exclusion_mask = np.zeros(image_shape, dtype=bool)
+    if not rois:
+        return exclusion_mask
+
+    for roi in rois:
+        sample_radius = reach_radius(roi.shape, roi.center_x, roi.center_y)
+        exclusion_radius = max(sample_radius * 1.35, sample_radius + 2.0)
+        radius_ceil = int(np.ceil(exclusion_radius))
+        x0 = max(int(np.floor(roi.center_x)) - radius_ceil, 0)
+        x1 = min(int(np.floor(roi.center_x)) + radius_ceil + 1, image_shape[1])
+        y0 = max(int(np.floor(roi.center_y)) - radius_ceil, 0)
+        y1 = min(int(np.floor(roi.center_y)) + radius_ceil + 1, image_shape[0])
+        if x0 >= x1 or y0 >= y1:
+            continue
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        distance_sq = (xx - float(roi.center_x)) ** 2 + (yy - float(roi.center_y)) ** 2
+        exclusion_mask[y0:y1, x0:x1] |= distance_sq <= exclusion_radius**2
+    return exclusion_mask
+
+
+_roi_exclusion_mask = roi_exclusion_mask  # the old private name, still used in docs and tools
+
+
+def _combined_exclusion_mask(
+    image: np.ndarray,
+    *,
+    rois: list[AreaRoi] | None = None,
+    mask_settings: AreaRoiDetectionSettings | None = None,
+    external_mask: np.ndarray | None = None,
+    dilation_px: int = 0,
+    roi_exclusion: np.ndarray | None = None,
+) -> np.ndarray:
+    if roi_exclusion is not None:
+        # Already worked out by the caller (see `roi_exclusion_mask`); `rois` is then not looked at. A wrong-sized mask
+        # must fail loudly: broadcasting it silently would exclude the wrong pixels.
+        if roi_exclusion.shape != image.shape[:2]:
+            raise ValueError(f"roi_exclusion has shape {roi_exclusion.shape}, the image {image.shape[:2]}")
+        exclusion_mask = np.array(roi_exclusion, dtype=bool, copy=True)  # modified below, so never the caller's array
+    else:
+        exclusion_mask = roi_exclusion_mask(image.shape[:2], rois)
+    if mask_settings is not None:
+        exclusion_mask |= ignored_pixel_mask(
+            image.astype(np.float32, copy=False),
+            mask_settings,
+            external_mask=external_mask,
+        )
+    # Pixels with no measurement (NaN - e.g. created by rotation) are always
+    # excluded, independent of the toggles above: they carry no value, so
+    # they can neither pull on the local average nor be averaged into it.
+    exclusion_mask = exclusion_mask | ~np.isfinite(image)
+    dilation = max(int(dilation_px), 0)
+    if dilation > 0 and np.any(exclusion_mask):
+        exclusion_mask = ndimage.binary_dilation(exclusion_mask, iterations=dilation)
+    return exclusion_mask

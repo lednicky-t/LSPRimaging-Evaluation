@@ -1,0 +1,419 @@
+"""The LbL plot (2026-11-22): a floating window with the shift of each line against the cycle number (bilayers deposited) of a layer-by-layer experiment.
+
+Screen purpose: see how the resonance moves with every deposited bilayer, and whether the growth is regular. Two views of the same numbers: the **accumulated** shift (total
+shift from the start step, a growing curve) and the shift **per cycle** (the change from the previous cycle alone, a falling curve when the layers saturate). A floating window,
+not a panel (as the S_bulk plot: a rare check), opened and closed from the Sensorgram's LbL pop-up.
+
+Layout::
+
+    [Lines: (individual) (groups)] | [Shift: (accumulated) (per cycle)] | [Points & lines] [Uncertainty] [Legend] [Calculate groups] [save]
+    +----------------------------------------------------------+
+    |  y: accumulated shift (nm)   or   shift per cycle (nm)     |   per line (its Sensorgram colour / the group colour):
+    |      ●──●──●──●  points joined by a line, bars = the           |   one point per cycle, vertical bar = the two step SEMs
+    |                  uncertainty of the shift                      |   added in quadrature
+    |  x: cycle (0 = the start step, 1 = after the first bilayer ...) |
+    +----------------------------------------------------------+
+    status line: why something is missing (no series set, lines not calculated, ...)
+
+Display only: the numbers are the ones the Sensorgram's lines carry per step (computed with the curves while this window is open, `StepOverlays.stats_wanted`) or the ROI table's
+group rows (`StepTableModule.group_numbers`); the arithmetic is `analysis/lbl_series.py`. The window remembers its size, place and the Lines and Shift choices.
+
+**Ribbon (2026-11-22).** Lines and Shift are pairs of picture buttons (the Sensorgram's own "individual" and "average by group" pictures; a dashed baseline with strokes up from it for
+Accumulated, a staircase with a stroke between neighbouring dots for Per cycle). Points & lines, Uncertainty and Legend are the same menus as the Sensorgram's View tab and the S_bulk
+window (`plot_look.py`, one definition for every plot; **each plot keeps its own values**): points and lines on / off, size, width, Straight / Spline, the legend, and the bars or band of the points (SEM or SD of
+the steps).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pyqtgraph as pg
+from PyQt6.QtCore import QByteArray, Qt, pyqtSignal
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+
+from lspr_ui import get_active_theme
+
+from ...analysis.export_tables import Table
+from ...analysis.lbl_series import LblPoint, lbl_points
+from ..plot_export_button import ExportData, PlotExportButton
+from ..ui_state import UiStateStore
+from .bulk_plot import MAX_LINES, BulkLine, _separator
+from .curve_smoothing import smooth_run
+from ..spectra.pick_menu import PickMenu
+from .draw_order import roughness
+from .plot_window_draw import (
+    LegendEntry,
+    PlotAreaButton,
+    DrawnState,
+    StepCursor,
+    add_band,
+    cursor_value_at,
+    fill_legend,
+    legend_name,
+    make_legend,
+    mean_of,
+    rows_of,
+    stack_lines,
+    style_legend,
+)
+from ...selection.plot_axes_module import PlotAxesModule
+from ...selection.plot_line_order_module import PLOT_LBL, PlotLineOrderModule
+from .axis_apply import AxisStyler
+from .axis_controls import AxisControls
+from .guide_controls import GuideControls
+from .broken_axis import BrokenAxisItem
+from .guide_items import GuideGestures, GuideLines, GuideViewBox
+from .view_settings import LINE_SPLINE, UNCERTAINTY_BAND, SensorgramViewSettings, UncertaintyLook
+from .plot_look import LINES_SENSORGRAM, WINDOW_LOOK_DEFAULTS, PlotLookControls, PlotLookKeys, UncertaintyControls, UncertaintyKeys, lines_pick_menu, restore_pick
+from .window_look_icons import accumulated_picture, cycle_picture
+
+SHIFT_ACCUMULATED = "accumulated"
+SHIFT_CYCLE = "cycle"
+GEOMETRY_KEY = "sensorgram/lbl_plot_geometry"
+LINES_KEY = "sensorgram/lbl_plot_lines"
+SHIFT_KEY = "sensorgram/lbl_plot_shift"
+CURSOR_KEY = "sensorgram/lbl_plot_cursor"  # the cycle the cursor stands on
+SHIFT_LABELS = {SHIFT_ACCUMULATED: "Accumulated", SHIFT_CYCLE: "Per cycle"}
+SHIFT_PICTURES = {SHIFT_ACCUMULATED: accumulated_picture(), SHIFT_CYCLE: cycle_picture()}
+SHIFT_TIPS = {
+    SHIFT_ACCUMULATED: "Accumulated: the total shift from the start step (cycle 0), growing with every bilayer. Every point is measured from the start level.",
+    SHIFT_CYCLE: "Per cycle: the shift of each bilayer alone, the change from the previous cycle. Every point is measured from the cycle before it.",
+}
+MAX_TICKED_CYCLES = 30  # up to this many cycles every one is a tick; more: the axis chooses
+_SHIFT_NAME = {SHIFT_ACCUMULATED: "Accumulated shift", SHIFT_CYCLE: "Shift per cycle"}
+
+
+@dataclass(frozen=True)
+class LblStep:
+    """One cycle of the series as the plan has it: the step's reference, its number on the bar (``order``) and its solution's name."""
+
+    ref: object
+    order: int
+    name: str
+
+
+class LblPlotWindow(QWidget):
+    """The floating LbL plot. The owner hands it the lines (`set_lines`) and the series' steps (`set_steps`); it asks for group numbers through `calculate_requested`.
+    Its Points & lines, Legend and Uncertainty menus are the shared definitions of `plot_look.py` with this window's own values and remembered keys."""
+
+    calculate_requested = pyqtSignal()
+    lines_mode_changed = pyqtSignal(str)
+    closed = pyqtSignal()
+
+    def __init__(self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None) -> None:
+        super().__init__(parent, Qt.WindowType.Window)
+        self.setWindowTitle("LbL series")
+        self.resize(640, 440)
+        # This window's own look: the menus are the shared definitions (`plot_look.py`), the values and the remembered keys are this window's.
+        self.look = PlotLookControls(self, PlotLookKeys.with_prefix("sensorgram/lbl_plot_look"), WINDOW_LOOK_DEFAULTS, object_prefix="lbl_plot", joined=True)
+        self.uncertainty = UncertaintyControls(self, UncertaintyKeys.with_prefix("sensorgram/lbl_plot_look"), object_prefix="lbl_plot")
+        self._store: UiStateStore | None = None
+        self._lines: list[BulkLine] = []
+        self._steps: list[LblStep] = []
+        self._y_label = "Step mean (nm)"
+        self._labels = ("", "")  # the quantities the axes show, as the last redraw named them (the Plot menu keeps its options per quantity)
+        self._drawing = False
+        self._note = ""
+        self._drawn: list[tuple[BulkLine, list[LblPoint]]] = []
+        self._last_entries: list[LegendEntry] = []  # the lines drawn now: the Line order table's rows
+        self._state: DrawnState | None = None  # what was drawn last, for a change that only re-orders (None: draw everything again)
+        self.look.attach_line_order(line_order, PLOT_LBL, "LbL series", lambda: rows_of(self._last_entries))  # the Manual draw order's list is the session's
+
+        self._plot = pg.PlotWidget(parent=self, viewBox=GuideViewBox(), axisItems={"bottom": BrokenAxisItem("bottom")})  # the bottom axis counts from the Plot menu's zero
+        self._plot.showGrid(x=True, y=True, alpha=0.15)
+        self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range (2026-11-27)
+        self.axes = AxisControls(self, plot_axes, PLOT_LBL, lambda: self._labels, lambda: self._visible_range(), object_prefix="lbl_axes", zero_steps=self._zero_step_choices)
+        self.guides = GuideControls(self, self.axes.module, PLOT_LBL, lambda: self._labels, object_prefix="lbl_guides", view_middle=lambda: self._guide_lines.view_middle())
+        self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn after every redraw: `PlotItem.clear()` takes them out
+        self._guide_lines.label_moved.connect(self.guides.move_label)
+        self._guide_lines.moved.connect(self.guides.move_guide)  # dragged with the mouse: the table keeps it
+        self._guide_gestures = GuideGestures(self._plot.getPlotItem(), self._guide_lines, self.guides, lambda text: self.status.setText(text))  # right-click: add a guide here, a guide's menu
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(6)
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        self._lines_pick = lines_pick_menu(self)
+        bar.addWidget(self._lines_pick)
+        bar.addWidget(_separator(self))
+        self._shift_pick = PickMenu(self, name_on_face=False)  # as the Sensorgram's Plot tab picks: the chosen picture is the button
+        for key in (SHIFT_ACCUMULATED, SHIFT_CYCLE):
+            self._shift_pick.add_choice(key, SHIFT_LABELS[key], SHIFT_TIPS[key], SHIFT_PICTURES[key])
+        self._shift_pick.finish()
+        self._shift_pick.setToolTip("Which shift is plotted.")
+        bar.addWidget(self._shift_pick)
+        bar.addWidget(_separator(self))
+        for menu in (self.look.lines_menu, self.uncertainty.menu, self.look.legend_menu, self.axes.menu, self.guides.menu):
+            bar.addWidget(menu)
+        bar.addStretch(1)
+        self.export_button = PlotExportButton("lbl_series", lambda: self._plot.getPlotItem(), self.export_data, self)
+        bar.addWidget(self.export_button)
+        outer.addLayout(bar)
+        self._legend = make_legend(self._plot.getPlotItem())
+        self._cursor = StepCursor(self._plot.getPlotItem(), CURSOR_KEY, self)  # the cycle the legend's "Value at step" order reads (jumps from cycle to cycle)
+        self._cursor.moved.connect(self._look_changed)
+        outer.addWidget(self._plot, 1)
+        self.calculate_button = PlotAreaButton("Calculate groups", self._plot)  # in the plot area, not the row: the plot is empty exactly when it is needed
+        self.calculate_button.setToolTip("The groups' step numbers are not calculated yet (or out of date): calculate them, as the ROI table's refresh button does.")
+        self.status = QLabel("", self)
+        self.status.setWordWrap(True)
+        outer.addWidget(self.status)
+
+        self._lines_pick.currentIndexChanged.connect(lambda _i: self.lines_mode_changed.emit(self.lines_mode()))
+        self._shift_pick.currentIndexChanged.connect(lambda _i: self.redraw() if self.isVisible() else None)
+        self.calculate_button.clicked.connect(lambda _checked=False: self.calculate_requested.emit())
+        self.look.settings_changed.connect(self._look_changed)
+        self.uncertainty.settings_changed.connect(self._look_changed)
+        self.axes.axes_changed.connect(self._axes_changed)
+        self.refresh_theme()
+
+    # -- what it shows ------------------------------------------------------------------------------------------------------------
+
+    def lines_mode(self) -> str:
+        return self._lines_pick.currentData() or LINES_SENSORGRAM
+
+    def set_lines_mode(self, mode: str) -> None:
+        """Press the Lines button of `mode` and report it, as a click does (a restore calls `restore_ui_state`, which does not)."""
+        index = self._lines_pick.findData(mode)
+        if index >= 0:
+            self._lines_pick.setCurrentIndex(index)  # reports, as a pick does (a restore does not)
+
+    def shift_mode(self) -> str:
+        return self._shift_pick.currentData() or SHIFT_ACCUMULATED
+
+    def set_shift_mode(self, mode: str) -> None:
+        """Press the Shift button of `mode` (the plot is redrawn when shown)."""
+        index = self._shift_pick.findData(mode)
+        if index >= 0:
+            self._shift_pick.setCurrentIndex(index)
+
+    def _visible_range(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        (x_low, x_high), (y_low, y_high) = self._plot.getPlotItem().getViewBox().viewRange()
+        return (float(x_low), float(x_high)), (float(y_low), float(y_high))
+
+    def _axes_changed(self) -> None:
+        """The Plot menu's options changed (or an axis shows another quantity): ticks and grid at once; a range is shown by drawing the plot again."""
+        new = self.axes.axes()
+        old = self._styler.axes()
+        only_guides, redraw_needed = old.only_guides_differ(new), old.needs_redraw(new)
+        self._styler.set_axes(new)
+        if only_guides:  # a guide was added, edited or removed: the lines are put right without drawing the plot again
+            self._guide_lines.set_guides(new.y.guides, new.y.guide_decimals)
+            return
+        if not redraw_needed:  # a new step value, the minor step, the grid: the styler applied it at once; only a range or a step set / cleared needs the items drawn again
+            if old.x.zero != new.x.zero:
+                self._set_cycle_ticks()  # the one-tick-per-cycle labels count from the zero
+            return
+        if not self._drawing and self.isVisible():
+            self.redraw()
+
+    def _look_changed(self, *_args: object) -> None:
+        """A look option changed, or the cursor moved. When that only re-orders (`DrawnState.can_reorder`: the legend's order, the Draw order, the legend's corner, the cursor) the lines stay and
+        the legend rows and the stacking are put in the new order (~30 ms instead of ~80-120); anything else, or nothing drawn yet, draws the plot again."""
+        if not self.isVisible():
+            return
+        state, view, unc = self._state, self.look.settings(), self.uncertainty.settings()
+        if state is None or not state.can_reorder(view, unc):
+            self.redraw()
+            return
+        self._legend.clear()
+        style_legend(self._legend, view)
+        self._state = state.reordered(view, self._cursor.x())
+        self._apply_order(self._state.entries, view, state.groups)
+
+    def set_steps(self, steps: Sequence[LblStep]) -> None:
+        self._steps = list(steps)
+        self._state = None
+
+    def set_lines(self, lines: Sequence[BulkLine], *, y_label: str, note: str = "", need_calculation: bool = False) -> None:
+        """New lines (or none, with `note` saying why); redraws when shown."""
+        self._lines, self._y_label, self._note = list(lines), y_label, note
+        self._state = None
+        self.calculate_button.set_centered(not self._lines)
+        self.calculate_button.setVisible(need_calculation)
+        if self.isVisible():
+            self.redraw()
+
+    def _set_cycle_ticks(self) -> None:
+        """One tick per cycle, labelled with the cycle's number counted from the Plot menu's zero (the cycle itself when there is none). A tick step of the Plot menu replaces these
+        (pyqtgraph would draw them over it); then the axis counts from the zero by itself."""
+        axis = self._plot.getPlotItem().getAxis("bottom")
+        if self._styler.ticks_are_pinned("x") or not 0 < len(self._steps) <= MAX_TICKED_CYCLES:
+            axis.setTicks(None)
+            return
+        zero = self._styler.axes().x.zero or 0.0
+        axis.setTicks([[(k, f"{round(k - zero, 9) + 0.0:g}") for k in range(len(self._steps))]])
+
+    def _zero_step_choices(self) -> list[tuple[str, float]]:
+        """The cycles as (label, x) for the Plot menu's "Zero at" list: the x of a cycle is its number."""
+        return [(f"{k} · {step.name}" if step.name else str(k), float(k)) for k, step in enumerate(self._steps)]
+
+    def _unit(self) -> str:
+        return self._y_label.split("(")[-1].rstrip(")") if "(" in self._y_label else ""
+
+    def redraw(self) -> None:
+        self._state = None
+        item = self._plot.getPlotItem()
+        self._styler.release_unpinned()
+        item.clear()
+        self._cursor.readd()  # `clear()` took its line out of the plot
+        self._legend.clear()
+        self._drawn = []
+        view, unc = self.look.settings(), self.uncertainty.settings()
+        style_legend(self._legend, view)
+        self._cursor.set_steps([float(k) for k in range(len(self._steps))])
+        entries: list[LegendEntry] = []
+        groups: dict[int, list] = {}  # entry index -> the plot items of that line (for the draw order)
+        mode = self.shift_mode()
+        unit = self._unit()
+        item.setLabel("bottom", "Cycle (bilayers; 0 = the start step)")
+        item.setLabel("left", _SHIFT_NAME[mode] + (f" ({unit})" if unit else ""))
+        self._drawing, self._labels = True, (item.getAxis("bottom").labelText, item.getAxis("left").labelText)
+        self.axes.labels_changed()
+        self.guides.labels_changed()
+        self._drawing = False
+        self._set_cycle_ticks()
+        notes = [self._note] if self._note else []
+        if len(self._steps) < 2:
+            notes.append("Set the start step and the steps per cycle in the LbL pop-up: the series needs at least two cycles inside the plan.")
+        shown = self._lines[:MAX_LINES]
+        if len(self._lines) > MAX_LINES:
+            notes.append(f"Showing the first {MAX_LINES} of {len(self._lines)} lines.")
+        refs = [s.ref for s in self._steps]
+        for line in shown:
+            points = lbl_points(line.numbers, refs, unc.kind) if refs else []
+            self._drawn.append((line, points))
+            suffix = "" if line.current else " (out of date)"
+            first = len(item.items)
+            entry = self._draw_line(item, line, points, mode, view, unc, suffix, index=len(entries))
+            if entry is not None:
+                entries.append(entry)
+                groups[entry.index] = list(item.items[first:])
+        self._apply_order(entries, view, groups)
+        self._state = DrawnState(view, unc, entries, groups)
+        self.status.setText(" ".join(notes))
+        self._guide_lines.set_guides(self.axes.axes().y.guides, self.axes.axes().y.guide_decimals)
+        self._styler.pin_ranges(autoscale_first=True)  # the Plot menu's display range replaces the autoscale
+
+    def _apply_order(self, entries: list[LegendEntry], view: SensorgramViewSettings, groups: dict[int, list]) -> None:
+        """The legend rows in the order the Legend menu asks for, which line lies over which (the Draw order), and the step cursor (drawn only while the order reads the value at a step)."""
+        order = view.legend_order()
+        step = self._cursor.x()
+        fill_legend(self._legend, entries, view, step_known=step is not None)
+        stack_lines(groups, entries, view, self.look.manual_order(), step_known=step is not None)
+        self._last_entries = entries
+        self.look.lines_changed()  # an open Line order table follows the lines
+        self._cursor.show(bool(view.show_cursor and order.needs_step() and step is not None))
+        note = ""
+        if order.needs_step():
+            note = f"Order by the value at cycle {step:g}. Drag the cursor to change it." if step is not None else "No cycles yet: there is no step to read a value at."
+        self.look.set_order_note(note)
+
+    def _draw_line(
+        self, item, line: BulkLine, points: list[LblPoint], mode: str, view: SensorgramViewSettings, unc: UncertaintyLook, suffix: str, *, index: int
+    ) -> LegendEntry | None:
+        """One line: the points joined, with the uncertainty of the shift as bars or a band. Cycle 0 has no per-cycle value (it has no cycle before it) and is left out of that view."""
+        xs, ys, errs, tips = [], [], [], []
+        kind = unc.kind.upper()
+        for p in points:
+            value, u = (p.accumulated, p.accumulated_u) if mode == SHIFT_ACCUMULATED else (p.cycle_shift, p.cycle_shift_u)
+            if not math.isfinite(value):
+                continue
+            step = self._steps[p.cycle]
+            xs.append(float(p.cycle))
+            ys.append(value)
+            errs.append(u if math.isfinite(u) else 0.0)
+            tips.append(f"cycle {p.cycle} (step {step.order}, {step.name}): {value:.3f}" + (f" ± {u:.3f} ({kind})" if math.isfinite(u) else ""))
+        if not xs:
+            return None
+        x, y, e = np.array(xs), np.array(ys), np.array(errs)
+        spline = view.line_style == LINE_SPLINE
+        entry = LegendEntry(
+            index, line.short_label or line.label, legend_name(line.label, line.short_label, view) + suffix, line.color, view.line_width,
+            mean=mean_of(ys), at_cursor=cursor_value_at(xs, ys, self._cursor.x()), key=line.short_label or line.label, rough=roughness(ys),
+            value_at=lambda x, xs=xs, ys=ys: cursor_value_at(xs, ys, x),
+        )
+        if view.show_lines:
+            line_x, line_y = smooth_run(x, y) if spline else (x, y)
+            item.addItem(pg.PlotCurveItem(line_x, line_y, pen=pg.mkPen(line.color, width=view.line_width), antialias=True))
+        if unc.show:
+            if unc.style == UNCERTAINTY_BAND:
+                add_band(item, x, y - e, y + e, line.color, spline=spline)
+            else:
+                item.addItem(pg.ErrorBarItem(x=x, y=y, height=2 * e, beam=0.0, pen=pg.mkPen(line.color, width=1.0)))
+        if view.show_points:
+            item.addItem(
+                pg.ScatterPlotItem(
+                    x=x, y=y, size=view.point_size, pen=pg.mkPen(line.color, width=1.6), brush=pg.mkBrush(line.color), data=tips, hoverable=True, tip=lambda x, y, data: data,
+                )
+            )
+        return entry
+
+    # -- export ---------------------------------------------------------------------------------------------------------------------
+
+    def export_data(self) -> ExportData | None:
+        if not self._drawn or not any(points for _line, points in self._drawn):
+            raise ValueError("Nothing to export: no line has LbL steps.")
+        rows = []
+        for line, points in self._drawn:
+            for p in points:
+                step = self._steps[p.cycle]
+                rows.append((line.label, p.cycle, step.order, step.name, p.mean, p.sem, p.sd, p.n, p.accumulated, p.accumulated_u, p.cycle_shift, p.cycle_shift_u))
+        tables = {
+            "lbl_points": Table(
+                ("line", "cycle", "step", "solution", "mean", "sem", "sd", "n", "accumulated_shift", "accumulated_u", "cycle_shift", "cycle_shift_u"), tuple(rows),
+            ),
+        }
+        return ExportData(tables, {"y": self._y_label, "lines": self.lines_mode(), "shift_shown": self.shift_mode(), "uncertainty": self.uncertainty.settings().kind, "cycles": len(self._steps)})
+
+    # -- window -------------------------------------------------------------------------------------------------------------------
+
+    def refresh_theme(self) -> None:
+        theme = get_active_theme()
+        self._plot.setBackground(theme.toolbar_bg)
+        item = self._plot.getPlotItem()
+        for name in ("bottom", "left"):
+            axis = item.getAxis(name)
+            axis.setPen(pg.mkPen(theme.text_muted))
+            axis.setTextPen(pg.mkPen(theme.text_muted))
+        self.export_button.refresh_theme()
+        self._guide_lines.refresh_theme()
+        self.guides.refresh_theme()
+        self._cursor.refresh_theme()
+        self.look.refresh_theme()
+        self.uncertainty.refresh_theme()
+        self._lines_pick.refresh_theme()
+        self._shift_pick.refresh_theme()
+        if self.isVisible():
+            self.redraw()
+
+    def restore_ui_state(self, store: UiStateStore) -> None:
+        self._store = store
+        self.look.restore_ui_state(store)
+        self.uncertainty.restore_ui_state(store)
+        self._cursor.restore_ui_state(store)
+        restore_pick(store, LINES_KEY, self._lines_pick)
+        restore_pick(store, SHIFT_KEY, self._shift_pick)
+        geometry = store.get(GEOMETRY_KEY)
+        if isinstance(geometry, str) and geometry:
+            try:
+                self.restoreGeometry(QByteArray.fromBase64(geometry.encode("ascii")))
+            except (ValueError, UnicodeError):  # a damaged value: the default size and place
+                pass
+
+    def _remember_geometry(self) -> None:
+        if self._store is not None:
+            self._store.set(GEOMETRY_KEY, bytes(self.saveGeometry().toBase64()).decode("ascii"))
+
+    def showEvent(self, event) -> None:  # type: ignore[override]
+        super().showEvent(event)
+        self.redraw()
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        self._remember_geometry()
+        super().closeEvent(event)
+        self.closed.emit()
