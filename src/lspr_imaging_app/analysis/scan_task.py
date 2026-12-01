@@ -323,7 +323,8 @@ class ScanTask(ThreadedTask):
                     writer.submit(result.cube_pos, result.roi_subset, run_hashes[result.cube_pos])
                 log_event(
                     logger, "analysis.scan_cube", logging.DEBUG, cube=run_plan.cube_indices[result.cube_pos], frames=len(run_plan.jobs[result.cube_pos].frames),
-                    layout_s=round(result.seconds.get("layout", 0.0), 3), read_s=round(result.seconds.get("read", 0.0), 3), prepare_s=round(result.seconds.get("prepare", 0.0), 3),
+                    layout_s=round(result.seconds.get("layout", 0.0), 3), read_s=round(result.seconds.get("read", 0.0), 3),
+                    read_wait_s=round(result.seconds.get("read_wait", 0.0), 3), prepare_s=round(result.seconds.get("prepare", 0.0), 3),
                     reduce_s=round(result.seconds.get("reduce", 0.0), 3), partial_frames=result.partial_frames,
                     index_s=round(result.index_seconds, 3), crc_s=round(result.crc_seconds, 3),
                 )
@@ -365,7 +366,7 @@ class ScanTask(ThreadedTask):
             rois_scanned=rois_scanned, partial_frames=partial_frames, busy_index_s=round(index_seconds, 2), busy_crc_s=round(crc_seconds, 2),
             warm_pool=warm is not None, first_cube_s=round(first_cube_seconds, 2),
             seconds=round(summary.seconds, 1), frames_per_s=round(summary.frames_per_second, 1), busy_layout_s=round(busy["layout"], 1), busy_read_s=round(busy["read"], 1),
-            busy_prepare_s=round(busy["prepare"], 1), busy_reduce_s=round(busy["reduce"], 1), write_s=round(write_seconds, 1),
+            busy_read_wait_s=round(busy.get("read_wait", 0.0), 1), busy_prepare_s=round(busy["prepare"], 1), busy_reduce_s=round(busy["reduce"], 1), write_s=round(write_seconds, 1),
             write_wait_s=round(write_wait_seconds, 2), write_batches=writer.batches if writer is not None else 0,
             file_mb=round(summary.file_mb, 1), warnings=len(run_plan.warnings), **{f"perf_{k}": v for k, v in fields.items()},
         )

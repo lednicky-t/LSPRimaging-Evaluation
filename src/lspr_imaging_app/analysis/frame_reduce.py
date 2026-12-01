@@ -435,6 +435,7 @@ def _scratch_array(name: str, size: int, dtype) -> np.ndarray:
 
 def _mean_std_in_blocks(
     values: np.ndarray, roi: np.ndarray, block_counts: np.ndarray, counts: np.ndarray, n: int, dev: np.ndarray, dropped: np.ndarray | None,
+    whole_counts: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """:func:`group_mean_std` for float64 ``values`` that are already in a work array, with the same arithmetic in the same order, so **bit for
     bit the same result** (pinned by tests/unit/test_lspri_frame_reduce_mean_fast_path.py), without its copies: no ``astype``, no second
@@ -449,7 +450,16 @@ def _mean_std_in_blocks(
     has_any = counts > 0
     if not has_any.any():
         return mean, std
-    sums = np.bincount(roi, weights=values, minlength=n)
+    if whole_counts:
+        # Each ROI's block summed by one reduceat (2026-12-01; ~9x faster than bincount's pixel-by-pixel adds). Bit for bit the same: the values
+        # are whole numbers of at most 16 bits (see `reduce_frame`), so every partial sum is a whole number far below 2**53, exact in float64 in
+        # any order of adding. Only the non-empty blocks are given: reduceat of an empty block would return its first value, not 0.
+        sums = np.zeros(n)
+        starts = np.flatnonzero(block_counts > 0)
+        if starts.size:
+            sums[starts] = np.add.reduceat(values, np.concatenate(([0], np.cumsum(block_counts)))[starts])
+    else:
+        sums = np.bincount(roi, weights=values, minlength=n)
     mean[has_any] = sums[has_any] / counts[has_any]
     has_two = counts > 1
     if has_two.any():
@@ -472,6 +482,7 @@ def _mean_std_in_blocks(
 
 def _reduce_mean_from_layout(
     rs: RoiSet, layout: PixelLayout, layout_values: np.ndarray, ignore: np.ndarray | None, timers: dict[str, float] | None,
+    whole_counts: bool = False,
 ) -> FrameReduction:
     """:func:`reduce_frame` for the scan's case (``methods == ("mean",)``, a layout and the values at ``layout.needed_flat``), the **same numbers
     bit for bit** as the general path with less memory traffic (measured 2026-11-28: 29.7 -> 16.2 ms per frame of 160 ROIs and 600 k pixels with
@@ -513,8 +524,8 @@ def _reduce_mean_from_layout(
     t2 = clock()
 
     dev = _scratch_array("deviation", max(s64.size, r64.size), np.float64)
-    s_mean, s_std = _mean_std_in_blocks(s64, s_roi, layout.sample_count, n_valid[:, SAMPLE], n, dev[:s64.size], s_drop)
-    r_mean, r_std = _mean_std_in_blocks(r64, r_roi, layout.ring_count, n_valid[:, REFERENCE], n, dev[:r64.size], r_drop)
+    s_mean, s_std = _mean_std_in_blocks(s64, s_roi, layout.sample_count, n_valid[:, SAMPLE], n, dev[:s64.size], s_drop, whole_counts)
+    r_mean, r_std = _mean_std_in_blocks(r64, r_roi, layout.ring_count, n_valid[:, REFERENCE], n, dev[:r64.size], r_drop, whole_counts)
     std = np.stack((s_std, r_std), axis=1)
     t3 = clock()
     out = np.full((n, 2), np.nan)
@@ -751,6 +762,7 @@ def reduce_frame(
     timers: dict[str, float] | None = None,
     layout: PixelLayout | None = None,
     layout_values: np.ndarray | None = None,
+    whole_counts: bool = False,
 ) -> FrameReduction:
     """Step 1 for one frame and all ROIs; see the module docstring for the rules.
 
@@ -761,6 +773,11 @@ def reduce_frame(
     located again; the result is the same with or without it. ``layout_values`` (with ``processed=None`` and a
     ``layout``): the processed values at ``layout.needed_flat`` only, as `apply_preprocessing_at` returns them, instead
     of a whole processed frame; same result.
+
+    ``whole_counts`` (only with ``layout_values`` and ``methods == ("mean",)``; ignored otherwise): the caller vouches that every value is NaN
+    or a whole number of at most 16 bits (the raw counts of an integer export read unchanged, as the scan's chunk reads are). The mean's sums
+    are then taken with a faster call; the result is the same bytes (exact sums, see `_mean_std_in_blocks`). Never pass it for values that
+    were divided, scaled or resampled.
 
     ``mean`` is float64 (the one numeric difference from ``compute_cell``, see the module docstring); every other method
     gives the values ``compute_cell`` gives."""
@@ -789,7 +806,7 @@ def reduce_frame(
     elif layout.shape != (int(shape[0]), int(shape[1])) or layout.n_rois != n or layout.exclusion_mode != exclusion_mode:
         raise ValueError("the pixel layout was built for another image shape, ROI count or exclusion mode")
     if processed is None and tuple(methods) == ("mean",):  # the scan's case: same numbers, less memory traffic (see the function)
-        return _reduce_mean_from_layout(rs, layout, layout_values, ignore, timers)
+        return _reduce_mean_from_layout(rs, layout, layout_values, ignore, timers, whole_counts)
     s_roi, s_flat, r_roi, r_flat = layout.sample_roi, layout.sample_flat, layout.ring_roi, layout.ring_flat
     t1 = clock()
     if processed is None:

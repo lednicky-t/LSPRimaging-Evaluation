@@ -394,6 +394,18 @@ def ome_zarr_plane_grid(path_str: str) -> ZarrPlaneGrid | None:
     return ZarrPlaneGrid(int(meta["image_height"]), int(meta["image_width"]), int(meta["ich"]), int(meta["icw"]))
 
 
+def ome_zarr_chunks_are_small_integers(path_str: str) -> bool:
+    """True when `read_plane_pixels` of this record path returns whole numbers of at most 16 bits (or NaN): the export stores an integer type of
+    at most 2 bytes, and the read only converts it to float32, which holds every such number exactly. The scan uses it to take exact, faster sums
+    (`frame_reduce.reduce_frame(whole_counts=True)`, 2026-12-01). False when unsure."""
+    root = _plane_root_of_dir(os.path.dirname(path_str))
+    meta = _ome_zarr_fast_read_metadata(root) if root is not None else None
+    if meta is None:
+        return False
+    dtype = np.dtype(meta["dtype"])
+    return dtype.kind in "ui" and dtype.itemsize <= 2
+
+
 def partial_read_plan(grid: ZarrPlaneGrid, flat_index: np.ndarray, max_share: float = 1.0) -> PartialReadPlan | None:
     """The chunks that hold the pixels ``flat_index`` of a plane of ``grid``; None when they are more than ``max_share`` of all the plane's
     chunks (then reading the whole plane is cheaper). ValueError for a pixel outside the plane."""

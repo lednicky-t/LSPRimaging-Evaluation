@@ -42,6 +42,7 @@ from ..image_tools.preprocess import apply_preprocessing_at, apply_spatial_prepr
 from ..progress import Cancelled
 from ..domain.roi_model import AreaRoiDetectionSettings
 from .frame_reduce import LayoutCache, RoiSet, reduce_frame, release_scratch
+from .parent_watch import PARENT_WATCH_SECONDS, parent_info, start_parent_watch
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
 
@@ -70,6 +71,10 @@ class ScanSettings:
     """Read only the chunks around the ROIs of an OME-Zarr plane when that is possible (background removal off, no rotation / flip /
     crop, an export of this app, few enough chunks). Same numbers either way (pinned by tests), so like ``fast_tiff_decoder`` it is not
     in the recipe and never makes a stored cell stale; False reads every plane whole."""
+    read_ahead: bool = True
+    """Each worker reads the next frames of a cube in a thread of its own while it reduces the current one (:class:`_FrameReads`, 2026-12-01).
+    Changes when a frame is read, never what is read or computed (pinned by tests), so it is not in the recipe either; False reads each frame
+    when it is needed, as before."""
 
 
 @dataclass(frozen=True)
@@ -114,6 +119,79 @@ class CubeResult:
     partial_frames: int = 0  # frames of this cube that were read as chunks instead of as whole planes
     index_seconds: float = 0.0  # time this cube spent reading and checking shard indexes (part of ``seconds["read"]``); KNOWN BOTTLENECK, see dataset/plane_reader.py
     crc_seconds: float = 0.0  # of which the CRC32C
+
+
+READ_AHEAD_FRAMES = 2
+"""How many frames the reader thread may have read beyond the one being reduced (a frame of 160 ROIs is ~2-3 MB of pixels)."""
+
+
+class _FrameReads:
+    """The pixels of one cube's frames, frame by frame: ``get(k)`` gives ``(values at the ROIs or None, whole raw plane or None, seconds spent
+    reading)``, exactly what the worker used to read itself (a chunk read when there is a plan, the whole plane when there is none or it fails).
+
+    With ``ahead`` a thread of this worker process reads them in order, up to :data:`READ_AHEAD_FRAMES` before the frame being reduced, so the
+    disk wait and the decoding (file reads and the blosc decoder release the interpreter lock) overlap the reduction of the frame before
+    (2026-12-01, docs/scan_speed_2026-12-01.md). Only *when* a frame is read changes: each read is the same call on the same plan, and every
+    frame is reduced in order on the worker's own thread, so the numbers are the same bytes (pinned by tests/unit/test_lspri_scan_read_ahead.py).
+    A read that raises is raised again by ``get`` of that frame, as before. Always ``close()`` it (the worker does, in a ``finally``)."""
+
+    def __init__(self, paths: Sequence[str], plans: Sequence[plane_reader.PartialReadPlan | None], fast_tiff: bool, *, ahead: bool = True) -> None:
+        self._paths, self._plans, self._fast_tiff = list(paths), list(plans), bool(fast_tiff)
+        self._done: dict[int, object] = {}
+        self._wanted = 0  # the frame the worker is on: the thread stays within READ_AHEAD_FRAMES of it
+        self._stop = False
+        self._cond = threading.Condition()
+        self._thread: threading.Thread | None = None
+        if ahead and len(self._paths) > 1:
+            self._thread = threading.Thread(target=self._run, name="scan-read-ahead", daemon=True)
+            self._thread.start()
+
+    def _read(self, k: int) -> tuple[np.ndarray | None, np.ndarray | None, float]:
+        started = time.perf_counter()
+        plan = self._plans[k]
+        at_rois = plane_reader.read_plane_pixels(self._paths[k], plan) if plan is not None else None
+        raw = plane_reader.load_image_array_uncached(self._paths[k]) if at_rois is None else None
+        return at_rois, raw, time.perf_counter() - started
+
+    def _run(self) -> None:
+        plane_reader.use_fast_tiff_decoder(self._fast_tiff)  # per thread: this one reads as the worker's own thread did
+        for k in range(len(self._paths)):
+            with self._cond:
+                while not self._stop and k > self._wanted + READ_AHEAD_FRAMES:
+                    self._cond.wait()
+                if self._stop:
+                    return
+            try:
+                item: object = self._read(k)
+            except BaseException as exc:  # noqa: BLE001 - handed to the worker's thread, which raises it at this frame
+                item = exc
+            with self._cond:
+                self._done[k] = item
+                self._cond.notify_all()
+            if isinstance(item, BaseException):
+                return
+
+    def get(self, k: int) -> tuple[np.ndarray | None, np.ndarray | None, float]:
+        if self._thread is None:
+            return self._read(k)
+        with self._cond:
+            self._wanted = k
+            self._cond.notify_all()
+            while k not in self._done:
+                self._cond.wait()
+            item = self._done.pop(k)
+        if isinstance(item, BaseException):
+            raise item
+        return item  # type: ignore[return-value]
+
+    def close(self) -> None:
+        if self._thread is None:
+            return
+        with self._cond:
+            self._stop = True
+            self._cond.notify_all()
+        self._thread.join()  # at most the one read in progress
+        self._done.clear()
 
 
 class _Worker:
@@ -176,55 +254,67 @@ class _Worker:
         # Stage timing (2026-11-30): "layout" is the pixel layout of the ROIs (built once per ROI set and affine, then cached) and the read plan made from it;
         # "read" is only the pixel fetch (chunks or whole plane); "prepare" the preprocessing of a whole plane; "reduce" the ROI means. Before, a chunk read's
         # layout time was inside "read" and a whole-plane read's inside "prepare", so the cost of the layouts was not visible on its own.
-        seconds = {"layout": 0.0, "read": 0.0, "prepare": 0.0, "reduce": 0.0}
+        # With read-ahead (2026-12-01) "read" is the reader thread's time and "read_wait" the part of it this thread had to wait for (the rest overlapped).
+        seconds = {"layout": 0.0, "read": 0.0, "read_wait": 0.0, "prepare": 0.0, "reduce": 0.0}
         clock = time.perf_counter
         partial_frames = 0
         index_before = plane_reader.shard_index_seconds()
-        for k, frame in enumerate(job.frames):
-            frame_layout = frame_read = frame_prepare = 0.0
-            mark = clock()
-            at_rois = None
+        # The chunk-read plan of every frame first (layouts are cached, so after the first cube this is lookups), so that the reads can run ahead.
+        mark = clock()
+        layouts: list = []
+        plans: list[plane_reader.PartialReadPlan | None] = []
+        for frame in job.frames:
             grid = plane_reader.ome_zarr_plane_grid(frame.path) if self._chunk_reads else None
+            layout = plan = None
             if grid is not None:
                 # The processed frame is the stored plane, so its shape is the grid's and the layout needs no pixels.
                 layout = self.layouts.get(rs, frame.affine, (grid.height, grid.width), s.exclusion_mode, subset=subset)
                 plan = self._read_plan(layout, grid)
+            layouts.append(layout)
+            plans.append(plan)
+        seconds["layout"] += clock() - mark
+        reads = _FrameReads([f.path for f in job.frames], plans, s.fast_tiff_decoder, ahead=s.read_ahead)
+        try:
+            for k, frame in enumerate(job.frames):
+                frame_layout = frame_prepare = 0.0
+                mark = clock()
+                at_rois, raw, frame_read = reads.get(k)
                 now = clock()
-                frame_layout, mark = frame_layout + now - mark, now
-                if plan is not None:
-                    at_rois = plane_reader.read_plane_pixels(frame.path, plan)
+                seconds["read_wait"] += now - mark
+                mark = now
+                layout = layouts[k]
+                whole_counts = False  # the raw counts unchanged (chunk reads of an integer export): the reduction may take exact, faster sums
+                if at_rois is not None:
+                    partial_frames += 1
+                    whole_counts = plane_reader.ome_zarr_chunks_are_small_integers(frame.path)
+                else:
+                    shape = self.processed_shape(raw)
+                    layout = self.layouts.get(rs, frame.affine, shape, s.exclusion_mode, subset=subset)
                     now = clock()
-                    frame_read, mark = frame_read + now - mark, now  # also counted when the read failed: it was time spent reading
-            if at_rois is not None:
-                partial_frames += 1
-            else:
-                raw = plane_reader.load_image_array_uncached(frame.path)
-                now = clock()
-                frame_read, mark = frame_read + now - mark, now
-                shape = self.processed_shape(raw)
-                layout = self.layouts.get(rs, frame.affine, shape, s.exclusion_mode, subset=subset)
-                now = clock()
-                frame_layout, mark = frame_layout + now - mark, now
-                at_rois = apply_preprocessing_at(
-                    raw, layout.needed_flat, s.geometry, s.background, mask_settings=s.detection, external_mask=frame.ignore,
-                    roi_exclusion=self.exclusion(rs, shape), weights_cache=self.weights,
+                    frame_layout, mark = frame_layout + now - mark, now
+                    at_rois = apply_preprocessing_at(
+                        raw, layout.needed_flat, s.geometry, s.background, mask_settings=s.detection, external_mask=frame.ignore,
+                        roi_exclusion=self.exclusion(rs, shape), weights_cache=self.weights,
+                    )
+                    raw = None  # the whole plane is not needed any more
+                    now = clock()
+                    frame_prepare, mark = frame_prepare + now - mark, now
+                result = reduce_frame(
+                    run_rois, None, frame.ignore, frame.affine, s.methods, trimmed_fraction=s.trimmed_fraction,
+                    exclusion_mode=s.exclusion_mode, layout=layout, layout_values=at_rois, whole_counts=whole_counts,
                 )
-                now = clock()
-                frame_prepare, mark = frame_prepare + now - mark, now
-            result = reduce_frame(
-                run_rois, None, frame.ignore, frame.affine, s.methods, trimmed_fraction=s.trimmed_fraction,
-                exclusion_mode=s.exclusion_mode, layout=layout, layout_values=at_rois,
-            )
-            seconds["reduce"] += clock() - mark
-            for m in s.methods:
-                values[m][:, k, :] = result.values[m]
-            std[:, k, :] = result.std
-            n_valid[:, k, :] = result.n_valid
-            n_nominal[:, k, :] = result.n_nominal
-            n_masked[:, k, :] = result.n_masked
-            seconds["layout"] += frame_layout
-            seconds["read"] += frame_read
-            seconds["prepare"] += frame_prepare
+                seconds["reduce"] += clock() - mark
+                for m in s.methods:
+                    values[m][:, k, :] = result.values[m]
+                std[:, k, :] = result.std
+                n_valid[:, k, :] = result.n_valid
+                n_nominal[:, k, :] = result.n_nominal
+                n_masked[:, k, :] = result.n_masked
+                seconds["layout"] += frame_layout
+                seconds["read"] += frame_read
+                seconds["prepare"] += frame_prepare
+        finally:
+            reads.close()
         index_after = plane_reader.shard_index_seconds()
         return CubeResult(
             job.cube_pos, values, std, n_valid, n_nominal, n_masked, seconds, subset, partial_frames,
@@ -235,43 +325,12 @@ class _Worker:
 _WORKER: _Worker | None = None  # the worker of this process (multiprocessing path)
 _WORKER_RUN: int | None = None  # the run `_WORKER` belongs to: a task of another run gets a fresh worker (caches never leak between scans)
 _SCAN_WORKER_BYTES = 600 * 1024 * 1024  # memory one scan worker process may need, for the automatic worker limit
-PARENT_WATCH_SECONDS = 5.0
-"""How often a worker process checks that the application that started it is still alive (see `_start_parent_watch`)."""
+# The parent watch (a worker ends itself when the application is gone) lives in parent_watch.py since 2026-12-01, shared with the Sensorgram
+# helper; these names stay for scan_pool.py and scan_check_process.py.
+_parent_info = parent_info
+_start_parent_watch = start_parent_watch
 
 _run_numbers = itertools.count(1)
-
-
-def _parent_info() -> tuple[int, float] | None:
-    """(pid, start time) of this process, for the workers it starts to watch; None when psutil is not installed (no watch then)."""
-    try:
-        import psutil
-
-        return os.getpid(), psutil.Process().create_time()
-    except Exception:  # noqa: BLE001 - the watch is a safety net, never a reason for a scan to fail
-        return None
-
-
-def _start_parent_watch(pid: int, created: float, interval: float) -> None:
-    """In a worker: end this process when the application that started it is gone. A scan's own pool is shut down by the scan, but a pool that
-    stays warm between scans (performance mode) would otherwise live on as idle processes after a crash or a kill of the application, because
-    on Windows child processes are not stopped with their parent. The start time is compared too, so a new process that got the old pid is
-    not mistaken for the application."""
-    try:
-        import psutil
-    except ImportError:
-        return
-
-    def watch() -> None:
-        while True:
-            time.sleep(interval)
-            try:
-                alive = psutil.pid_exists(pid) and abs(psutil.Process(pid).create_time() - created) < 1.0
-            except psutil.Error:
-                alive = False
-            if not alive:
-                os._exit(0)
-
-    threading.Thread(target=watch, name="scan-parent-watch", daemon=True).start()
 
 
 def _init_process(low_priority: bool = False, parent: tuple[int, float] | None = None, watch_interval: float = PARENT_WATCH_SECONDS) -> None:

@@ -57,6 +57,7 @@ from lspr_core.perf import get_runtime, lower_process_priority
 
 from ..applog import current as current_log_system
 from ..applog.events import log_event
+from .parent_watch import parent_info, start_parent_watch
 from .scan_view import RoiSpectrum, SpectrumFitJob, fit_spectra
 from .settings import MetricSettings
 from .trace_fit import BATCH_ROWS, TraceInput, traces_from_inputs
@@ -79,8 +80,12 @@ _IDLE_SHRINK_S = 120.0  # seconds without a run after which the extra processes 
 _fault_file = None  # in the helper process: kept open for as long as the process lives (faulthandler writes to it when the process crashes)
 
 
-def _init_worker(low_priority: bool, fault_path: str | None = None) -> None:
+def _init_worker(low_priority: bool, fault_path: str | None = None, parent: tuple[int, float] | None = None) -> None:
     global _fault_file
+    if parent is not None:
+        # Ends this helper when the app is gone (2026-12-01): ``shutdown`` does not wait for the helper to hear it, so a quick quit (or a crash)
+        # left it waiting on its pipe for ever; 18 of them (~0.5 GB each) had piled up from one day's launches.
+        start_parent_watch(parent[0], parent[1])
     if fault_path:
         try:
             _fault_file = open(fault_path, "w", encoding="utf-8")  # noqa: SIM115 - must outlive this function
@@ -220,7 +225,7 @@ class TracePool:
                 self._pool_size = self._wanted_pool_size()
                 self._executor = ProcessPoolExecutor(  # processes start only as tasks need them: warm_up and short runs use one
                     max_workers=self._pool_size, mp_context=multiprocessing.get_context("spawn"), initializer=_init_worker,
-                    initargs=(low_priority, None if self._fault_path is None else str(self._fault_path)),
+                    initargs=(low_priority, None if self._fault_path is None else str(self._fault_path), parent_info()),
                 )
             return self._executor
 
