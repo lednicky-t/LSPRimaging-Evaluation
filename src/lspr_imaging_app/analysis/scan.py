@@ -43,7 +43,7 @@ from ..image_tools.preprocess import apply_preprocessing_at, apply_spatial_prepr
 from ..progress import Cancelled
 from ..domain.roi_model import AreaRoiDetectionSettings
 from .frame_reduce import IgnoreLookup, LayoutCache, RoiSet, ignore_lookup, reduce_frame, release_scratch
-from .parent_watch import PARENT_WATCH_SECONDS, parent_info, start_parent_watch
+from ..parent_watch import PARENT_WATCH_SECONDS, parent_info, start_parent_watch
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
 
@@ -361,7 +361,16 @@ _start_parent_watch = start_parent_watch
 _run_numbers = itertools.count(1)
 
 
-def _init_process(low_priority: bool = False, parent: tuple[int, float] | None = None, watch_interval: float = PARENT_WATCH_SECONDS) -> None:
+# Set in a worker of a warm pool by `_init_process` (a `multiprocessing.Barrier` for the pool's size, made by `scan_pool.WarmPool`): see `_ping_process`.
+_START_BARRIER = None
+START_BARRIER_WAIT_S = 120.0  # a worker waits this long for the others to be up (they import ~1,000 modules each: 2-6 s, far more on a busy machine)
+
+
+def _init_process(
+    low_priority: bool = False, parent: tuple[int, float] | None = None, watch_interval: float = PARENT_WATCH_SECONDS, start_barrier=None,
+) -> None:
+    global _START_BARRIER
+    _START_BARRIER = start_barrier
     if low_priority:
         lower_process_priority()  # the window and the rest of the computer keep their turn (Preferences, default on)
     if parent is not None:
@@ -380,7 +389,17 @@ def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob
 
 
 def _ping_process(pause: float = 0.0) -> int:
-    """Start-up check of a warm pool: returns this worker's pid. ``pause`` keeps the worker busy so that a batch of pings reaches every worker."""
+    """Start-up check of a warm pool: returns this worker's pid. A batch of pings must reach every worker once, so each ping keeps its worker busy:
+    with a start barrier (a warm pool, `_init_process`) until every worker has taken one, else for ``pause`` seconds. The pause alone fails when a
+    worker is slow to start (a busy machine): the first worker is free again before the last one is up and takes its ping too (2026-12-02: 6 of 8
+    starts of a 2-worker pool gave one pid with 12 busy processes on 8 cores). A barrier that is broken (a worker never came) falls back to the pause."""
+    barrier = _START_BARRIER
+    if barrier is not None:
+        try:
+            barrier.wait(START_BARRIER_WAIT_S)
+            return os.getpid()
+        except threading.BrokenBarrierError:
+            pass  # the pause below is what every ping did before the barrier
     time.sleep(pause)
     return os.getpid()
 

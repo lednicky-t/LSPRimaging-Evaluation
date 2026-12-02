@@ -6,7 +6,9 @@ idle, holding its memory. Found 2026-12-01: 18 Sensorgram helpers (~0.5 GB of me
 helper pool was the one pool without this watch (docs/scan_speed_2026-12-01.md).
 
 Every process pool of the app passes :func:`parent_info` (taken in the application) to its worker initializer, which calls
-:func:`start_parent_watch`. No Qt and nothing heavy is imported here: worker processes import this file at start.
+:func:`start_parent_watch`: the scan pools and the scan check (`analysis/scan.py`), the Sensorgram helper (`analysis/trace_pool.py`), the feature map
+(`image_tools/mask/feature_map_run.py`) and the OME-Zarr export (`dataset/io.py`; the last two since 2026-12-02). A new pool does the same. This file is on the
+lowest layer (not in `analysis/`) because `image_tools` may not import `analysis`. No Qt and nothing heavy is imported here: worker processes import it at start.
 """
 
 from __future__ import annotations

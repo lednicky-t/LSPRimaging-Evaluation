@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import atexit
 import logging
+import multiprocessing
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor, wait
@@ -91,8 +92,10 @@ class WarmPool:
                 return executor
             if executor is not None:
                 self._close(executor, wait_for_workers=True)
+            # The barrier makes the start-up pings (`start`, `worker_pids`) reach every worker once: see `scan._ping_process`.
+            barrier = multiprocessing.get_context().Barrier(size) if size > 1 else None
             self._executor = ProcessPoolExecutor(
-                max_workers=size, initializer=_init_process, initargs=(bool(low_priority), _parent_info(), self._watch_interval),
+                max_workers=size, initializer=_init_process, initargs=(bool(low_priority), _parent_info(), self._watch_interval, barrier),
             )
             self._size, self._low_priority = size, bool(low_priority)
             return self._executor

@@ -27,6 +27,7 @@ except Exception:  # pragma: no cover - optional acceleration path  # noqa: BLE0
 
 from lspr_core import ImagingAcquisitionMetadata, software_stamp
 from lspr_core.perf import get_runtime, lower_process_priority
+from lspr_imaging_app.parent_watch import parent_info, start_parent_watch
 from lspr_io import is_imaging_measurement_file, read_imaging_acquisition_metadata
 
 # ImageDataset/ImageKey/ImageRecord: the rewrite's own copy (ported verbatim
@@ -957,13 +958,24 @@ def compare_ome_zarr_summaries(
     return all_match, rows
 
 
-def _export_worker_init_low_priority() -> None:
-    """Worker-process initializer when the user keeps background work at low priority (Preferences, default on): the export's
-    usual start-up (single-threaded Blosc), then below-normal process priority so the window keeps its turn."""
+def _export_worker_init(low_priority: bool, parent: tuple[int, float] | None) -> None:
+    """Worker-process initializer of the export pool: the export's usual start-up (single-threaded Blosc), the parent watch (the worker ends
+    itself when the application is gone; a hard kill leaves it running otherwise) and, when the user keeps background work at low priority
+    (Preferences, default on), below-normal process priority so the window keeps its turn."""
     from lspr_imaging_app.io._zarr_export_worker import _worker_init
 
     _worker_init()
-    lower_process_priority()
+    if parent is not None:
+        start_parent_watch(parent[0], parent[1])
+    if low_priority:
+        lower_process_priority()
+
+
+def _export_executor(perf_run) -> ProcessPoolExecutor:
+    """The export's process pool (a function of its own so that a test can see what it is made with)."""
+    return ProcessPoolExecutor(
+        max_workers=perf_run.maximum, initializer=_export_worker_init, initargs=(bool(perf_run.low_priority), parent_info()),
+    )
 
 
 def export_ome_zarr_dataset(
@@ -1190,7 +1202,7 @@ def _export_ome_zarr_dataset_to_path(
         fill_value=0 if np.issubdtype(target_dtype, np.integer) else np.nan,
         compressors=BloscCodec(cname="lz4", clevel=1, shuffle="bitshuffle") if compression_enabled else None,
     )
-    from lspr_imaging_app.io._zarr_export_worker import ShardWriteSpec, _worker_init, write_shard
+    from lspr_imaging_app.io._zarr_export_worker import ShardWriteSpec, write_shard
 
     fill_value = float(0 if np.issubdtype(target_dtype, np.integer) else float("nan"))
     compression_cname = "lz4" if compression_enabled else None
@@ -1295,10 +1307,7 @@ def _export_ome_zarr_dataset_to_path(
     shard_bytes_written = 0
 
     report_progress(force=True)
-    executor = ProcessPoolExecutor(
-        max_workers=perf_run.maximum,
-        initializer=_export_worker_init_low_priority if perf_run.low_priority else _worker_init,
-    )
+    executor = _export_executor(perf_run)
 
     def submit_next() -> bool:
         try:

@@ -24,6 +24,7 @@ from typing import Any
 from lspr_core.perf import get_runtime, lower_process_priority
 
 from ...applog.events import log_event
+from ...parent_watch import parent_info, start_parent_watch
 from ...progress import Cancelled
 
 logger = logging.getLogger(__name__)
@@ -43,7 +44,9 @@ _JOBS_PER_TASK = {"fitting the disks": 8, "refining the disk centres": 8, "model
 _WORKER_BYTES = 500 * 1024 * 1024  # memory one worker may need: numpy + scipy ~90 MB, the picture's model ~60 MB, a job ~40 MB; x2.5
 
 
-def _init_process(low_priority: bool) -> None:
+def _init_process(low_priority: bool, parent: tuple[int, float] | None = None) -> None:
+    if parent is not None:
+        start_parent_watch(parent[0], parent[1])  # the worker ends itself when the application is gone (a hard kill leaves it running otherwise)
     if low_priority:
         lower_process_priority()  # the window and the rest of the computer keep their turn (Preferences, default on)
 
@@ -112,7 +115,7 @@ class ProcessMapper:
         if self._pool is None:
             self._pool_size = max(int(self._processes), 1) if run is None else run.maximum
             low_priority = True if run is None else run.low_priority
-            self._pool = ProcessPoolExecutor(max_workers=self._pool_size, initializer=_init_process, initargs=(low_priority,))
+            self._pool = ProcessPoolExecutor(max_workers=self._pool_size, initializer=_init_process, initargs=(low_priority, parent_info()))
         pool = self._pool
         in_flight = (lambda: self._pool_size) if run is None else (lambda: min(run.workers, self._pool_size))
         queue = iter(chunks)

@@ -61,7 +61,7 @@ from ..applog import current as current_log_system
 from ..applog.events import log_event
 from . import gaussian_fit
 from .gaussian_fit import use_compiled_solver
-from .parent_watch import parent_info, start_parent_watch
+from ..parent_watch import parent_info, start_parent_watch
 from .scan_view import RoiSpectrum, SpectrumFitJob, fit_spectra
 from .settings import MetricSettings
 from .trace_fit import BATCH_ROWS, TraceInput, traces_from_inputs

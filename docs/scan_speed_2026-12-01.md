@@ -19,7 +19,7 @@ orphaned helper processes** (~0.5 GB each) from the day's earlier launches, plus
 code gave 70-80 frames/s. Cause: the Sensorgram helper pool (`analysis/trace_pool.py`) was the one process pool whose workers had no parent watch;
 `shutdown()` does not wait for the helper to hear it, so after a quick quit (or a crash) the helper waited on its pipe for ever. Fix: the watch moved
 to `analysis/parent_watch.py` (shared by the scan pools, the scan check and now the helper); the helper ends itself within 5 s of the app
-(`tests/unit/test_lspri_parent_watch.py`). `image_tools/mask/feature_map_run.py`'s pool still has no watch (it is not started at launch; not changed).
+(`tests/unit/test_lspri_parent_watch.py`). `image_tools/mask/feature_map_run.py`'s pool had no watch then (it is not started at launch). **Added 2026-12-02**, together with the OME-Zarr export pool (`dataset/io.py`): measured, feature-map workers were still alive 40 s after a hard-killed parent, now they end within 5 s. The module moved to `src/lspr_imaging_app/parent_watch.py` (lowest layer: `image_tools` may not import `analysis`).
 
 ## Read-ahead (`scan._FrameReads`, `ScanSettings.read_ahead`, default on)
 
