@@ -62,7 +62,25 @@ SUBSET_MAX_SHARE = 0.5
 """A cube is computed for its stale ROIs only when they are at most this share of its ROIs. A speed and memory knob (a worker keeps one
 restricted layout per wavelength and subset); it never changes a result."""
 
+CUBES_PER_TASK_MIN = 4  # a whole-cube (all ROIs) run: a task is seconds of work, this is what ``scan_cubes`` always used
+CUBES_PER_TASK_MAX = 64
+CUBES_PER_TASK_ROI_BUDGET = 256  # ROIs x cubes per task: a task of a few ROIs holds more cubes, up to the maximum
+"""Task size (2026-12-02, ``docs/roi_subset_scan_task_size_2026-12-02.md``). A worker is handed ``cubes_per_task`` neighbouring cubes at a time. With 160 ROIs
+a task of 4 cubes is seconds of work; with 1 ROI it is ~0.4 s, and the parent process (collector + writer, one interpreter lock) could not turn tasks
+round fast enough: the workers sat idle about half the time (1 ROI over 2,655 cubes: 118 s with 4 cubes per task, 56-62 s with 64). A speed knob only;
+the numbers are the same at any task size. Measured at 1 ROI and at 160 ROIs only: in between, the budget keeps a task's work about what it is at 1 ROI."""
+
 logger = logging.getLogger(__name__)
+
+
+def cubes_per_task(jobs: Sequence) -> int:
+    """How many neighbouring cubes ``scan_cubes`` hands a worker at once for ``jobs``: ``CUBES_PER_TASK_MAX`` when the jobs compute one ROI each,
+    fewer as they compute more, ``CUBES_PER_TASK_MIN`` for a whole-cube run. Progress and Cancel are checked once per task, so bigger is coarser
+    (64 cubes of one ROI: the first result after ~5 s)."""
+    if not jobs:
+        return CUBES_PER_TASK_MIN
+    rois = sum(job.rois.n if job.roi_subset is None else len(job.roi_subset) for job in jobs) / len(jobs)  # ROIs computed per cube
+    return int(min(CUBES_PER_TASK_MAX, max(CUBES_PER_TASK_MIN, CUBES_PER_TASK_ROI_BUDGET // max(rois, 1.0))))
 
 
 @dataclass(frozen=True)
@@ -298,8 +316,13 @@ class ScanTask(ThreadedTask):
         reports: list[RunReport | None] = []
         report_progress = throttled(self._emit_progress)
 
+        # "1 of 160 ROIs" for a Fast scan after one ROI moved, else "160 ROIs": the same wording as the finished-scan text below.
+        rois_text = f"{rois_scanned} of {len(plan.roi_ids)} ROIs" if rois_scanned not in (0, len(plan.roi_ids)) else f"{len(plan.roi_ids)} ROIs"
+
         def scan_progress(fraction: float, message: str) -> None:
-            report_progress(PREPARE_SHARE + (1.0 - PREPARE_SHARE) * fraction, message)
+            # `message` is "cube 5 of 40" from scan_cubes; the share done is that same count (cubes finished / cubes to scan), not the bar's
+            # fraction, which also holds the preparing stage.
+            report_progress(PREPARE_SHARE + (1.0 - PREPARE_SHARE) * fraction, f"{message} ({fraction * 100:.0f}%), {rois_text}")
 
         self._emit_progress(PREPARE_SHARE, "Starting the worker processes")  # a few seconds before the first cube is back
         scan_started = time.perf_counter()
@@ -309,7 +332,7 @@ class ScanTask(ThreadedTask):
         try:
             for result in scan_cubes(
                 run_plan.jobs, settings, processes=processes, progress=scan_progress, cancelled=self._cancel_event.is_set,
-                on_finished=reports.append, warm=warm,
+                on_finished=reports.append, warm=warm, cubes_per_task=cubes_per_task(run_plan.jobs),
             ):
                 if not first_cube_seconds:
                     first_cube_seconds = time.perf_counter() - scan_started
