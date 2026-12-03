@@ -98,6 +98,7 @@ from .cell_clipboard import MIME_TYPE, CellBlock, block_from_payload, block_to_p
 from .delegate import RoiTableDelegate
 from .dialogs import ShiftDialog
 from .column_display import ColumnDisplayMenu
+from .column_plot_source import ColumnPlotSource
 from .freeze import FreezeColumns
 from .geometry_icon import dimensions_picture
 from .hide_columns import HideColumns
@@ -332,6 +333,7 @@ class RoiTablePanel(QWidget):
             ),
         )
         self.export_button = self._step_controls.export_button  # the app gives it the folder to save in, like the plots' buttons
+        self.column_plot_source = ColumnPlotSource(self, self._model, self._tree, self._gate, self._step_controls, self.refresh_now)  # what the column plot reads, and its button
         self._step_controls.add_menu_entries(self._view_menu)  # after the freeze entries: "Fit step columns to content"
 
 
@@ -345,6 +347,7 @@ class RoiTablePanel(QWidget):
         toolbar.addWidget(self._view_toggle)
         toolbar.addWidget(self._group_only_toggle)
         self._step_controls.add_to_toolbar(toolbar)
+        toolbar.addWidget(self.column_plot_source.button)
         toolbar.addStretch(1)
         toolbar.addWidget(self._unit_toggle)
 
@@ -457,6 +460,7 @@ class RoiTablePanel(QWidget):
     # -- refresh --------------------------------------------------------------------------
 
     def _schedule_refresh(self, *_args: object) -> None:
+        self.column_plot_source.mark_stale()
         if self._gate.defer():
             return
         self._redraw_timer.start()
@@ -496,6 +500,7 @@ class RoiTablePanel(QWidget):
                 None if self._display_style is None else self._display_style.sample.color,
             )
         )
+        self.column_plot_source.mark_fresh()
 
     def _edit_kwargs(self) -> dict:
         return {} if self._edit_target is None else self._edit_target.kwargs()

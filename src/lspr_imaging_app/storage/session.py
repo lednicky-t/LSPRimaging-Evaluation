@@ -133,7 +133,9 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.19"
+SESSION_SCHEMA_VERSION = "1.20"
+# 1.20 (2026-12-03): the "plot_axes" and "plot_line_order" blocks may hold a fourth plot, "columns" (the ROI / Groups table's column plot, panels/roi_table/column_plot_window.py).
+# Written only when something is set there; a 1.19 file loads unchanged. An older build leaves the entry out. No migration.
 # 1.19 (2026-12-03): an added step of the "plan" block made on a dataset without image timestamps holds "start_cube" / "end_cube" (cube numbers, end excluded) instead of
 # "start_unix_ms" / "end_unix_ms" (plan/clock.py). Steps with times are written as before. Migration: none needed. An older build skips such a step with a warning and
 # refuses to save over the file (`refuse_to_overwrite_newer_session`).

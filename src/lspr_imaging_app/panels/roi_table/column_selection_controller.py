@@ -25,6 +25,8 @@ Frame = tuple[bool, bool]
 class ColumnSelectionController(QObject):
     changed = pyqtSignal(object)
     """The user changed the selected columns by clicking headers: a tuple of their keys, left to right. Not sent for `set_keys` / `set_step_keys`."""
+    shown_changed = pyqtSignal()
+    """What `selected_keys` answers changed, whoever changed it (a header click, the Sensorgram's plan bar, a column hidden or gone)."""
 
     def __init__(self, tree: RoiTreeView) -> None:
         super().__init__(tree)
@@ -32,6 +34,7 @@ class ColumnSelectionController(QObject):
         self._keys: frozenset[ColumnKey] = frozenset()
         self._anchor: ColumnKey | None = None  # the column a Shift-click measures its range from
         self._frames: dict[int, Frame] = {}  # selected (and shown) column number -> its frame sides
+        self._chosen: tuple[ColumnKey, ...] = ()  # the selected and shown columns, as last told by `shown_changed`
 
     # -- what the painting asks ----------------------------------------------------------------------------------------------------
 
@@ -90,6 +93,10 @@ class ColumnSelectionController(QObject):
             self._frames = frames
             self._tree.viewport().update()
             self._tree.header().viewport().update()
+        chosen = tuple(key for _column, key in shown if key in self._keys)
+        if chosen != self._chosen:
+            self._chosen = chosen
+            self.shown_changed.emit()
 
     # -- inside --------------------------------------------------------------------------------------------------------------------
 

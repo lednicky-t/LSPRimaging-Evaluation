@@ -20,7 +20,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 logger = logging.getLogger(__name__)
 
 PLOT_SENSORGRAM, PLOT_LBL, PLOT_BULK = "sensorgram", "lbl", "bulk"
-PLOTS = (PLOT_SENSORGRAM, PLOT_LBL, PLOT_BULK)
+PLOT_COLUMNS = "columns"  # the ROI table's column plot (session 1.20)
+PLOTS = (PLOT_SENSORGRAM, PLOT_LBL, PLOT_BULK, PLOT_COLUMNS)
 
 
 class PlotLineOrderModule(QObject):

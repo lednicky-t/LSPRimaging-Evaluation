@@ -91,6 +91,8 @@ PANEL_HELP: dict[str, str] = {
         "<li>Copy cells: [[roi_table.copy]]. Paste: [[roi_table.paste]]. Fill the top row's value down the selection: [[roi_table.fill_down]]. "
         "Move ROIs in the list (they are renumbered): [[roi_table.move]].</li>"
         "<li>Right-click a row or a group header for the commands that apply right now (group, colour, delete ...).</li>"
+        "<li>The chart button plots the selected columns (click their headers) over the ROIs or groups, as points / lines or a histogram; a click on a point or bar "
+        "selects its ROIs.</li>"
         "</ul>" + _MORE
     ),
     "Spectra": (

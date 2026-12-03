@@ -282,7 +282,7 @@ class RoiTreeModel(QAbstractItemModel):
         if self._cells is None or not 0 <= position < len(self._step_columns):
             return []
         column = self._step_columns[position]
-        mode = self._mode_of(column)
+        mode = self.column_mode(column)
         decimals = self._decimals if column.decimals is None else column.decimals
         display = self._display_of.get(COLUMN_COUNT + position)
         texts = [format_cell(self._cells.roi_cell(row.roi_id, column.ref), mode, decimals, display) for row in self._rows]
@@ -409,7 +409,7 @@ class RoiTreeModel(QAbstractItemModel):
             if self._cells is None or not 0 <= position < len(self._step_columns):
                 return None
             step = self._step_columns[position]
-            return sort_value(self._cells.roi_cell(row.roi_id, step.ref), self._mode_of(step))
+            return sort_value(self._cells.roi_cell(row.roi_id, step.ref), self.column_mode(step))
         if column in (COLUMN_X, COLUMN_Y):
             return to_display(row.x if column == COLUMN_X else row.y, unit)
         if column == COLUMN_AREA:
@@ -486,7 +486,7 @@ class RoiTreeModel(QAbstractItemModel):
             self._decimals = table_decimals(self._all_cells(), self._display)
             self._decimals_key = key
 
-    def _mode_of(self, column: StepColumn) -> str:
+    def column_mode(self, column: StepColumn) -> str:
         """What a column shows: the chosen display, except a column with no spread (signal to noise) which has only its value, whatever is chosen."""
         return self._display if column.has_sd or is_excess(self._display) else DISPLAY_MEAN  # (in an excess mode a ratio column is blank: nothing predicts it)
 
@@ -495,7 +495,7 @@ class RoiTreeModel(QAbstractItemModel):
         if self._sort_column < COLUMN_COUNT or self._cells is None:
             return None
         column = self._step_columns[self._sort_column - COLUMN_COUNT]
-        ref, mode = column.ref, self._mode_of(column)
+        ref, mode = column.ref, self.column_mode(column)
         roi ={row.roi_id: v for row in self._rows if (v := sort_value(self._cells.roi_cell(row.roi_id, ref), mode)) is not None}
         group = {
             key: v for key, members in self._members_by_group().items()
@@ -862,7 +862,7 @@ class RoiTreeModel(QAbstractItemModel):
                 return "", False, False, _ALIGN_RIGHT, None
             step = self._step_columns[column - COLUMN_COUNT]
             value = self._cells.roi_cell(row.roi_id, step.ref)
-            text = format_cell(value, self._mode_of(step), self._decimals if step.decimals is None else step.decimals, self._display_of.get(column))
+            text = format_cell(value, self.column_mode(step), self._decimals if step.decimals is None else step.decimals, self._display_of.get(column))
             return text or "", False, value is not None and not value.current, _ALIGN_RIGHT, self._tint_of(column)
         text = self._cell_value(row, column)[0]
         dim = (column in RIM_COLUMNS and row.rim_inherited and row.has_rim) or (row.is_mask and text == "mask")
@@ -941,7 +941,7 @@ class RoiTreeModel(QAbstractItemModel):
             value = self._cells.roi_cell(row.roi_id, step.ref)
             row_text, is_group = f"ROI {row.roi_id}", False
         if role == Qt.ItemDataRole.DisplayRole:
-            return format_cell(value, self._mode_of(step), self._decimals if step.decimals is None else step.decimals, self._display_of.get(column))
+            return format_cell(value, self.column_mode(step), self._decimals if step.decimals is None else step.decimals, self._display_of.get(column))
         if role == Qt.ItemDataRole.ToolTipRole:
             return cell_tooltip(row_text, step, value, is_group=is_group)
         if role == STEP_STALE_ROLE:

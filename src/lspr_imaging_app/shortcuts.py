@@ -144,6 +144,10 @@ BINDINGS: tuple[Binding, ...] = (
         gesture="Wheel", scope=_ROI_TABLE,
     ),
     Binding(
+        "mouse.roi_table.plot_select", "Mouse: ROI table",
+        "In the column plot (the table's chart button): select the ROIs of a point or bar; with Ctrl add them, or take them out", gesture="Click or Ctrl+click a point or bar",
+    ),
+    Binding(
         "mouse.roi_table.step_any", "Mouse: ROI table", "The same over the number of any ROI, selected or not", gesture="Ctrl+wheel", scope=_ROI_TABLE,
     ),
     Binding(

@@ -112,6 +112,7 @@ from .perf_setup import install_runtime as install_perf_runtime
 from .perf_setup import status_text as perf_status_text
 from .perf_setup import write_perf_preferences
 from .panels.roi_table import RoiTablePanel
+from .panels.roi_table.column_plot_link import wire_column_plot
 from .panels.check_report_window import CheckReportWindow
 from .panels.image.analysis_tab import AnalysisTab
 from .panels.image.motion_presenter import MotionPresenter
@@ -386,6 +387,9 @@ def _wire_theme_menu(
         lbl_plot = getattr(window, "lbl_plot", None)  # the floating LbL plot (2026-11-22)
         if lbl_plot is not None:
             lbl_plot.refresh_theme()
+        column_plot = getattr(window, "column_plot", None)  # the ROI table's column plot (2026-12-03)
+        if column_plot is not None:
+            column_plot.refresh_theme()
         apply_windows_titlebar_color(window, theme)
         if on_theme_changed is not None:
             on_theme_changed(name)
@@ -2146,6 +2150,7 @@ def build_main_window(
     plot_export_args = (export_context, remember_export_folder, lambda: str(read(ui_state, PLOT_EXPORT_FIGURE_FORMAT)), remember_export_format)
     _wire_bulk_plot(m, window, sensorgram_panel, ui_state, plot_export_args)
     _wire_lbl_plot(m, window, sensorgram_panel, ui_state, plot_export_args)
+    window.column_plot = wire_column_plot(window, roi_table_panel, m.selection, m.step_table, m.line_order, m.plot_axes, ui_state, plot_export_args)  # the ROI table's selected columns as a graph
     # Qt's default dock options include AllowTabbedDocks, which is what let
     # a plain drag of one panel's title bar onto another's create a tab
     # group interactively - the exact behavior the maintainer asked to
