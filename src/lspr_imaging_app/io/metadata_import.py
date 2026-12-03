@@ -1,6 +1,7 @@
 """One "Import metadata..." entry point that accepts any mix of recognized
 acquisition-metadata files - a legacy `measureing_times.csv`, a legacy
-`metaData.txt`, a pump-plan CSV (the per-step pump/valve settings, see `io/pump_plan.py`), a native
+`metaData.txt`, a pump-plan CSV (the per-step pump/valve settings, see `io/pump_plan.py`), a raw-frame run's
+`EvaluationResults.csv` (see `io/evaluation_results_csv.py`), a native
 `lspr_measurement` v6.4 HDF5 file, or a previously exported `acquisition_metadata.json` sidecar (see
 `storage/workspace.py`) -
 and figures out from each file's actual content (not its name or extension)
@@ -18,6 +19,7 @@ from pathlib import Path
 from lspr_core import ImagingAcquisitionMetadata
 from lspr_io import is_imaging_measurement_file, is_pump_plan_csv, read_imaging_acquisition_metadata
 
+from lspr_imaging_app.io.evaluation_results_csv import import_evaluation_results_metadata, is_evaluation_results_csv
 from lspr_imaging_app.io.legacy_metadata import import_legacy_imaging_metadata
 from lspr_imaging_app.io.pump_plan import attach_pump_plan
 from lspr_imaging_app.storage.workspace import ACQUISITION_METADATA_SCHEMA_NAME, load_acquisition_metadata_sidecar
@@ -27,11 +29,13 @@ CLASSIFICATION_LEGACY_TXT = "legacy_txt"
 CLASSIFICATION_NATIVE_HDF5 = "native_hdf5"
 CLASSIFICATION_SIDECAR_JSON = "sidecar_json"
 CLASSIFICATION_PUMP_PLAN_CSV = "pump_plan_csv"
+CLASSIFICATION_EVALUATION_CSV = "evaluation_results_csv"
 CLASSIFICATION_UNKNOWN = "unknown"
 
 _KIND_LABELS = {
     CLASSIFICATION_NATIVE_HDF5: "native measurement file",
     CLASSIFICATION_SIDECAR_JSON: "exported metadata file",
+    CLASSIFICATION_EVALUATION_CSV: "evaluation-results file",
 }
 
 
@@ -61,6 +65,9 @@ def classify_metadata_file(path: Path) -> str:
 
     if is_pump_plan_csv(path):
         return CLASSIFICATION_PUMP_PLAN_CSV
+
+    if is_evaluation_results_csv(path):  # header row only: this file can be over 100 MB
+        return CLASSIFICATION_EVALUATION_CSV
 
     try:
         head = path.read_text(encoding="utf-8", errors="replace")[:2000]
@@ -113,6 +120,7 @@ def import_metadata_files(
         CLASSIFICATION_NATIVE_HDF5: [],
         CLASSIFICATION_SIDECAR_JSON: [],
         CLASSIFICATION_PUMP_PLAN_CSV: [],
+        CLASSIFICATION_EVALUATION_CSV: [],
         CLASSIFICATION_UNKNOWN: [],
     }
     for path in paths:
@@ -126,6 +134,7 @@ def import_metadata_files(
     readers = {
         CLASSIFICATION_SIDECAR_JSON: load_acquisition_metadata_sidecar,
         CLASSIFICATION_NATIVE_HDF5: read_imaging_acquisition_metadata,
+        CLASSIFICATION_EVALUATION_CSV: import_evaluation_results_metadata,
     }
     for kind, reader in readers.items():
         candidates = by_kind[kind]

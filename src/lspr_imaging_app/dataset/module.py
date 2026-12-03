@@ -633,7 +633,7 @@ class DatasetModule(QObject):
                 self.task_finished.emit(LOAD_TASK_ID, "completed", f"found {len(result.candidates)} datasets - choose one")
                 self.dataset_choice_needed.emit(result)
             else:
-                self.task_finished.emit(LOAD_TASK_ID, "completed", f"{len(result.records):,} images")
+                self.task_finished.emit(LOAD_TASK_ID, "completed", " ".join([f"{len(result.records):,} images", *result.load_notes]))
                 self.load_dataset(result)
 
         self._worker.submit(task)

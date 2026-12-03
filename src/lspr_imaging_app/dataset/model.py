@@ -138,6 +138,9 @@ class ImageDataset:
     `dataset/io.py`'s `discover_dataset_candidates`).
     `None` when they're the same (the common case: pointing directly at the
     data). Use the `home` property rather than this field directly."""
+    load_notes: tuple[str, ...] = ()
+    """What the loader left out or could not tell (raw frames: skipped incomplete cubes, cubes without a time), for the
+    load message. Empty for a load with nothing to say."""
 
     @property
     def home(self) -> Path:
@@ -198,7 +201,9 @@ class ImageDataset:
 
     @property
     def format_label(self) -> str:
-        return "OME-Zarr" if self.is_ome_zarr else "ImageStack"
+        if self.is_ome_zarr:
+            return "OME-Zarr"
+        return "RawFrames" if self.source_format == "raw_stack" else "ImageStack"
 
 
 def compact_dataset_image_timings(dataset: ImageDataset) -> CompactImageTimings:

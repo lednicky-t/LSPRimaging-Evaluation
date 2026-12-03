@@ -57,6 +57,7 @@ from lspr_ui import get_active_theme, transparent_icon_button_stylesheet
 from ...dataset import DatasetModule
 from ...dataset.io import acquisition_metadata_sidecar_path, experimental_data_dir
 from ...dataset.model import CubeIntervalStats, ImageDataset
+from ...io.evaluation_results_csv import SOURCE_FORMAT_RAW_EVALUATION_RESULTS_CSV
 from ...io.metadata_import import CLASSIFICATION_UNKNOWN, classify_metadata_file, import_metadata_files
 from ...selection import CubeDisplayModule, SelectionModule
 from ...storage.workspace import save_acquisition_metadata_sidecar
@@ -67,6 +68,7 @@ logger = logging.getLogger(__name__)
 _SOURCE_FORMAT_LABELS = {
     SOURCE_FORMAT_LSPRI_ACQUISITION_V6_4: "Native acquisition file (v6.4)",
     SOURCE_FORMAT_LEGACY_MEASURING_TIMES_CSV: "Legacy export (measureing_times.csv + metaData.txt)",
+    SOURCE_FORMAT_RAW_EVALUATION_RESULTS_CSV: "Raw-frame run (EvaluationResults.csv)",
 }
 
 

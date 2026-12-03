@@ -134,8 +134,9 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "1. Open a dataset",
         "File &gt; Open Dataset... ([[file.open_dataset]])",
         "<p>Pick the folder of a dataset. <b>OME-Zarr is the format to use</b>: it is much faster, and it is stored in chunks, so the app reads "
-        "only the pixels it needs. A TIFF stack (files named like <i>WL500Frame0.tif</i>: wavelength and cube) opens too; step 3 turns it "
-        "into OME-Zarr.</p>"
+        "only the pixels it needs. A TIFF stack (files named like <i>WL500Frame0.tif</i>: wavelength and cube) opens too, and so does a folder of "
+        "raw camera frames (<i>RawImage_1.raw</i>, ...) with its <i>EvaluationResults.csv</i>, which gives the wavelengths and times; step 3 "
+        "turns either into OME-Zarr.</p>"
         "<p>It loads in the background and the status bar says when it is done. The Image panel then shows the first picture.</p>"
         "<p><b>File &gt; Dataset Manager</b> ([[file.dataset_manager]]) shows what was loaded (folder, counts, size), the experiment plan, and "
         "your sessions.</p>"

@@ -137,7 +137,7 @@ class DatasetSummarySection(QWidget):
         self._data_folder_label.setVisible(separate)
         if self._data_folder_row_label is not None:
             self._data_folder_row_label.setVisible(separate)
-        self._type_label.setText("OME-Zarr" if is_ome_zarr else "TIFF Stack")
+        self._type_label.setText("OME-Zarr" if is_ome_zarr else "Raw frames" if dataset.source_format == "raw_stack" else "TIFF Stack")
         self._images_label.setText(str(len(records)))
         self._cubes_label.setText(str(len(dataset.spectral_cube_indices)))
         self._wavelengths_label.setText(str(len(dataset.wavelengths_nm)))

@@ -1,12 +1,12 @@
-"""Reads the pixels of one plane from disk: OME-Zarr (the whole plane, or only the chunks around some pixels) and TIFF / PNG (the
-native libtiff decoder, with tifffile as the checked fallback).
+"""Reads the pixels of one plane from disk: OME-Zarr (the whole plane, or only the chunks around some pixels), raw camera
+frames (`raw_frame.py`) and TIFF / PNG (the native libtiff decoder, with tifffile as the checked fallback).
 
 Moved here from `dataset/io.py` on 2026-11-02 (layering): the analysis scan and the Zarr export worker process read planes, and
 `analysis` and `io` sit below `dataset`. The code was cut and pasted, not changed (the parsed code is identical to the committed
 `dataset/io.py`); `dataset/io.py` imports what its dataset loading and export still use. Names with a leading underscore are shared with
 `dataset/io.py` on purpose.
 
-It imports nothing of the app except the log helper, so a worker process that needs only planes does not load the dataset code.
+It imports nothing of the app except the log helper and two small readers (shard CRC, raw frames), so a worker process that needs only planes does not load the dataset code.
 Module state (the shard-index cache, the fast-decoder flags, the cached zarr handles) lives here, once per process: patch or reset it
 on this module, not on `dataset.io`.
 """
@@ -36,6 +36,7 @@ except Exception:  # pragma: no cover - optional acceleration path  # noqa: BLE0
     _zarrs = None
 
 from .applog.events import log_event
+from .raw_frame import RAW_SUFFIX, read_raw_frame
 from .shard_crc import _crc32c
 
 _LOGGER = logging.getLogger("lspr_imaging_app.workflow")
@@ -711,6 +712,8 @@ def _load_image_array_uncached(path_str: str) -> np.ndarray:
     if ome_root is not None and path.parent == _ome_zarr_array_dir(ome_root):
         # Pixels without a source (rotated export: `valid_mask`) become NaN, never the stored 0.
         return _apply_valid_mask(np.asarray(_read_ome_zarr_plane_by_path(path, ome_root), dtype=np.float32), str(ome_root))
+    if path.suffix.lower() == RAW_SUFFIX:
+        return np.asarray(read_raw_frame(path), dtype=np.float32)
     if path.suffix.lower() in {".tif", ".tiff"} and _tifffile_imread is not None and fast_tiff_decoder_active():
         fast = _read_tiff_fast(path_str)
         if fast is not None:

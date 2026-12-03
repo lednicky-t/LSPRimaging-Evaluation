@@ -185,6 +185,10 @@ def _load_image(path_str: str) -> np.ndarray:
     ome_root = _source_ome_root(path.parent.parent if path.parent.name == OME_ZARR_ARRAY_DIRNAME else path.parent)
     if ome_root is not None and path.parent == _ome_zarr_array_dir(ome_root):
         return _read_ome_zarr_plane_by_path(path, ome_root)
+    if path.suffix.lower() == ".raw":
+        from lspr_imaging_app.raw_frame import read_raw_frame
+
+        return read_raw_frame(path)
     if path.suffix.lower() in {".tif", ".tiff"}:
         # libtiff decodes the whole file in ONE native call, the decoder the Image panel's render thread already uses
         # (`plane_reader.py`, "fast TIFF decoding"): the same pixels, 2x faster on LZW files with hundreds of strips

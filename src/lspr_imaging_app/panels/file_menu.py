@@ -50,7 +50,7 @@ from .menu_icons import give_persistent_icon
 
 logger = logging.getLogger(__name__)
 
-_FORMAT_LABELS = {"image_stack": "TIFF image stack", "ome_zarr": "OME-Zarr"}
+_FORMAT_LABELS = {"image_stack": "TIFF image stack", "ome_zarr": "OME-Zarr", "raw_stack": "Raw camera frames"}
 
 
 def _sweep_file_kind(path: Path) -> str:

@@ -42,6 +42,11 @@ from lspr_io import is_imaging_measurement_file, read_imaging_acquisition_metada
 # storage/session.py, image_naming/legacy_metadata have no assigned new home
 # yet (not named in sketch §10 - flag this when revisiting).
 from lspr_imaging_app.domain.exclusions import ImageExclusionRule, is_excluded
+from lspr_imaging_app.io.evaluation_results_csv import (
+    find_evaluation_results_csv,
+    import_evaluation_results_metadata,
+    is_evaluation_results_csv,
+)
 from lspr_imaging_app.io.image_naming import IMAGE_PATTERN
 from lspr_imaging_app.io.legacy_metadata import find_legacy_metadata_files, import_legacy_imaging_metadata
 from lspr_imaging_app.io.metadata_import import import_metadata_files
@@ -66,6 +71,8 @@ from ..export_stats import ExportStats
 from ..progress import ProgressCallback, StageProgress
 from .model import ImageDataset, ImageKey, ImageRecord, compact_dataset_image_timings, rehydrated_acquisition_metadata
 from .plane_cache import PlaneCache
+from .raw_stack import RAW_STACK_SOURCE_FORMAT, RawStackError, has_raw_stack, load_raw_stack_dataset
+from ..raw_frame import RAW_SUFFIX, read_raw_frame, read_raw_header
 from .ome_metadata import (
     build_axes,
     build_omero_channels,
@@ -193,9 +200,12 @@ def _load_acquisition_metadata_sources(dataset_folder: Path, say: ProgressCallba
        sidecar JSON is recognized regardless of filename - and a file added
        here later (after the export that created the folder) is picked up
        on the next load too, not just what existed at export time.
-    3. A native v6.4 HDF5 file found nearby.
-    4. The legacy `measureing_times.csv`/`metaData.txt` pair found nearby.
-    5. None - most datasets (including every OME-Zarr export made before
+    3. `EvaluationResults.csv` in the folder or directly above it (a raw-frame
+       run, `io/evaluation_results_csv.py`). Before the two searches below
+       because those reach several folders up and could find another run's file.
+    4. A native v6.4 HDF5 file found nearby.
+    5. The legacy `measureing_times.csv`/`metaData.txt` pair found nearby.
+    6. None - most datasets (including every OME-Zarr export made before
        this existed) have none of the above, which is not an error.
     """
     say(0.0, "looking for saved metadata")
@@ -214,6 +224,15 @@ def _load_acquisition_metadata_sources(dataset_folder: Path, say: ProgressCallba
                 return import_metadata_files(candidate_files).metadata
             except ValueError:
                 pass  # nothing recognized in there - fall through to the other sources
+
+    run_csv = find_evaluation_results_csv(dataset_folder)
+    if run_csv is not None and is_evaluation_results_csv(run_csv):
+        try:
+            return import_evaluation_results_metadata(
+                run_csv, progress=lambda fraction, message: say(0.1 + 0.8 * fraction, message)
+            )
+        except (OSError, ValueError) as exc:
+            _LOGGER.warning("Could not read %s: %s", run_csv, exc)
 
     say(0.2, "looking for a measurement file (.h5) near the images")
     native_path = find_native_imaging_measurement_file(dataset_folder)
@@ -254,18 +273,21 @@ def _load_tiff_stack_dataset(folder: Path) -> ImageDataset:
 
 def _direct_dataset_candidate(folder: Path) -> ImageDataset | None:
     """`folder` as an `ImageDataset` if it directly (not in a subfolder) holds
-    an OME-Zarr dataset or a TIFF stack, else `None`."""
+    an OME-Zarr dataset, a TIFF stack or raw camera frames, else `None`.
+    Raises `RawStackError` for raw frames that cannot be loaded."""
     if is_ome_zarr_dataset(folder):
         return load_ome_zarr_dataset(folder)
     if _has_tiff_stack(folder):
         return _load_tiff_stack_dataset(folder)
+    if has_raw_stack(folder):
+        return load_raw_stack_dataset(folder)
     return None
 
 
 def discover_dataset_candidates(folder: Path) -> list[ImageDataset]:
     """Find the dataset(s) `folder` refers to: `folder` itself if it directly
-    holds a TIFF stack or OME-Zarr dataset (today's only supported layout),
-    otherwise every TIFF-stack/OME-Zarr dataset found one level down, in
+    holds a TIFF stack, OME-Zarr dataset or raw frames, otherwise every such
+    dataset found one level down, in
     `folder`'s immediate subfolders. Real datasets often keep the metadata
     files (`measureing_times.csv`/`metaData.txt`, a native v6.4 HDF5 file)
     directly in a parent folder with the actual image data one level below
@@ -284,10 +306,18 @@ def discover_dataset_candidates(folder: Path) -> list[ImageDataset]:
     if not folder.is_dir():
         return []
     candidates: list[ImageDataset] = []
+    refused: RawStackError | None = None
     for child in sorted((path for path in folder.iterdir() if path.is_dir()), key=lambda path: path.name):
-        candidate = _direct_dataset_candidate(child)
+        try:
+            candidate = _direct_dataset_candidate(child)
+        except RawStackError as exc:  # one unloadable raw folder must not hide the datasets beside it
+            _LOGGER.warning("%s", exc)
+            refused = refused or exc
+            continue
         if candidate is not None:
             candidates.append(candidate)
+    if not candidates and refused is not None:
+        raise refused
     return candidates
 
 
@@ -403,7 +433,7 @@ def _found_message(candidates: list[ImageDataset]) -> str:
     if len(candidates) > 1:
         return f"found {len(candidates)} datasets to choose from"
     only = candidates[0]
-    return f"found {len(only.records):,} images in {only.folder.name}"
+    return " ".join([f"found {len(only.records):,} images in {only.folder.name}", *only.load_notes])
 
 
 def load_dataset(
@@ -444,11 +474,22 @@ def load_dataset(
     candidates = discover_dataset_candidates(folder)
     if not candidates:
         raise FileNotFoundError(
-            f"No TIFF image stack or OME-Zarr dataset found in {folder} or its immediate subfolders."
+            f"No TIFF image stack, OME-Zarr dataset or raw camera frames found in {folder} or its immediate subfolders."
         )
     stages("images", 1.0, _found_message(candidates))
-    metadata = load_acquisition_metadata(folder, step=lambda fraction, message: stages("metadata", fraction, message))
+
+    def say(fraction: float, message: str) -> None:
+        stages("metadata", fraction, message)
+
+    metadata = load_acquisition_metadata(folder, step=say)
+    if metadata is None:
+        for candidate in candidates:
+            # Raw frames kept in a subfolder with their EvaluationResults.csv: the search from `folder` does not look there.
+            if candidate.source_format == RAW_STACK_SOURCE_FORMAT and candidate.folder != folder:
+                candidate.acquisition_metadata = load_acquisition_metadata(candidate.folder, step=say)
     stages("metadata", 1.0, "acquisition metadata read" if metadata is not None else "no acquisition metadata found")
+    for candidate in candidates:
+        _note_untimed_raw_cubes(candidate, metadata or candidate.acquisition_metadata)
     if len(candidates) > 1:
         return DatasetLoadChoice(parent_folder=folder, candidates=candidates, acquisition_metadata=metadata)
     dataset = candidates[0]
@@ -456,6 +497,17 @@ def load_dataset(
         dataset.acquisition_metadata = metadata
     dataset.home_folder = folder
     return dataset
+
+
+def _note_untimed_raw_cubes(dataset: ImageDataset, metadata: ImagingAcquisitionMetadata | None) -> None:
+    """Raw frames only: say when cubes have images but no time (an `EvaluationResults.csv` that ends before the images)."""
+    if dataset.source_format != RAW_STACK_SOURCE_FORMAT or metadata is None or not metadata.image_timings:
+        return
+    untimed = set(dataset.spectral_cube_indices) - {int(timing.spectral_cube_index) for timing in metadata.image_timings}
+    if untimed:
+        note = f"{len(untimed)} cube(s) have no time in the metadata (first: cube {min(untimed)})."
+        dataset.load_notes += (note,)
+        _LOGGER.warning("%s: %s", dataset.folder.name, note)
 
 
 def dataset_record_map(dataset: ImageDataset) -> dict[tuple[int, float], ImageRecord]:
@@ -1628,6 +1680,9 @@ def _export_experimental_data(dataset: ImageDataset, destination: Path) -> None:
             plan_csv = find_pump_plan_csv(dataset.folder)
             if plan_csv is not None:
                 source_files.append(plan_csv)
+            run_csv = find_evaluation_results_csv(dataset.folder)  # raw-frame runs: wavelengths, times, the other software's results
+            if run_csv is not None:
+                source_files.append(run_csv)
             if source_files:
                 dest_dir.mkdir(parents=True, exist_ok=True)
                 for path in source_files:
@@ -1681,6 +1736,8 @@ def _load_image_array_native(path_str: str) -> np.ndarray:
     ome_root = _ome_zarr_root(path.parent.parent if path.parent.name == OME_ZARR_ARRAY_DIRNAME else path.parent)
     if ome_root is not None and path.parent == _ome_zarr_array_dir(ome_root):
         return _read_ome_zarr_plane_by_path(path, ome_root)
+    if path.suffix.lower() == RAW_SUFFIX:
+        return read_raw_frame(path)
     if path.suffix.lower() in {".tif", ".tiff"} and _tifffile_imread is not None and fast_tiff_decoder_active():
         fast = _read_tiff_fast(path_str)  # the same native decoder as the float32 reader above, dtype kept
         if fast is not None:
@@ -1710,6 +1767,9 @@ def load_image_shape(path_str: str) -> tuple[int, int]:
         shape = getattr(array, "shape", None)
         if isinstance(shape, tuple) and len(shape) == 4:
             return int(shape[2]), int(shape[3])
+    if path.suffix.lower() == RAW_SUFFIX:
+        header = read_raw_header(path)
+        return header.height, header.width
     if path.suffix.lower() in {".tif", ".tiff"} and _tifffile_TiffFile is not None:
         try:
             with _tifffile_TiffFile(path_str) as tif:

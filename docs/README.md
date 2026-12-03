@@ -177,6 +177,7 @@ Layout, ribbons, preferences, and what runs on the GUI thread.
 
 Saving, loading and exporting data; the zarr crash investigation.
 
+- [`raw_camera_frames_2026-12-03.md`](raw_camera_frames_2026-12-03.md): `RawImage_N.raw` runs as a dataset: file layout, which file is which wavelength, why times come from `ElapsedSeconds`, what is skipped or refused (2026-12-03)
 - [`session_autosave_blocking_analysis_2026-10-17.md`](session_autosave_blocking_analysis_2026-10-17.md): Session autosave freezes the GUI with hundreds of masks (analysis, 2026-10-17)
 - [`session_write_cost_2026-10-21.md`](session_write_cost_2026-10-21.md): The 11-second session write (2026-10-21)
 - [`session_load_off_gui_thread_2026-10-22.md`](session_load_off_gui_thread_2026-10-22.md): Session load off the GUI thread, and a faster session carry (2026-10-22)
