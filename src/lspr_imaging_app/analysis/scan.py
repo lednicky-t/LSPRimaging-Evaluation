@@ -415,18 +415,40 @@ def _trim_process(pause: float = 0.0) -> int:
     return os.getpid()
 
 
+TASK_CUBES_MAX = 64  # the largest task measured (2026-12-02); bigger gains nothing and makes progress and Cancel coarse
+_TASK_BUSY_STAGES = ("layout", "read_wait", "prepare", "reduce")  # what the worker's own thread spends on a cube ("read" runs ahead of it)
+
+
+def next_task_cubes(seconds_per_cube: float | None, target_seconds: float, remaining: int, workers: int, start: int) -> int:
+    """How many cubes the next task holds when tasks are sized by time (2026-12-02, ``docs/roi_subset_scan_task_size_2026-12-02.md``).
+
+    ``target_seconds / seconds_per_cube`` cubes, so a task lasts about ``target_seconds`` of a worker's time whatever a cube costs (1 ROI or all of
+    them, chunk reads or whole planes, fast or slow disk); ``start`` while nothing has been measured. Never more than ``TASK_CUBES_MAX``. Near the
+    end tasks shrink towards half a fair share of the ``remaining`` cubes, so one worker is not left with a long task while the others are idle, but
+    never below a quarter of the timed size: shrinking all the way brought the small-task starvation back (1 ROI, 768 cubes: 50 tasks, 900 frames/s)."""
+    size = start if seconds_per_cube is None else round(target_seconds / max(seconds_per_cube, 1e-6))
+    size = max(1, min(size, TASK_CUBES_MAX))
+    fair = -(-remaining // (2 * max(workers, 1)))  # ceiling division
+    floor = -(-size // 4)
+    return int(max(1, min(size, max(fair, floor), remaining)))
+
+
 def scan_cubes(
     jobs: Sequence[CubeJob],
     settings: ScanSettings,
     *,
     processes: int | None = None,
     cubes_per_task: int = 4,
+    task_seconds: float | None = None,
     progress: Callable[[float, str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     on_finished: Callable[[RunReport | None], None] | None = None,
     warm: object | None = None,
 ) -> Iterator[CubeResult]:
     """Run step 1 over ``jobs``, yielding one :class:`CubeResult` per cube **in completion order** (use ``cube_pos``).
+
+    ``task_seconds`` (the app) sizes the tasks by measured time (:func:`next_task_cubes`); ``cubes_per_task`` is then only the size before the
+    first measurement. None: every task holds ``cubes_per_task`` cubes. The numbers are the same either way.
 
     ``processes``: None (the default) = automatic: ``lspr_core.perf`` picks the number of worker processes and tunes it while the
     scan runs (the pool is created once at the largest size; the number of tasks in flight is the tuned count). A number = exactly
@@ -459,11 +481,11 @@ def scan_cubes(
             on_finished(None)
         return
     step = max(int(cubes_per_task), 1)
-    tasks = [tuple(jobs[i:i + step]) for i in range(0, total, step)]
+    units = -(-total // step)  # the work as the worker-count tuner counts it: one unit = ``step`` cubes, whatever size the tasks have
     # Per-process memory: the interpreter with numpy/cv2 and the three caches, plus a few float32 planes (a guess to bound the pool, not a
     # promise; checked in docs/performance_tuning.md).
     run = None if processes is not None else get_runtime().begin(
-        "analysis.scan", total_units=len(tasks), per_worker_bytes=_SCAN_WORKER_BYTES, max_useful=len(tasks),
+        "analysis.scan", total_units=units, per_worker_bytes=_SCAN_WORKER_BYTES, max_useful=units,
     )
     pool_size = max(int(processes), 1) if run is None else run.maximum
     in_flight = (lambda: pool_size) if run is None else (lambda: run.workers)
@@ -479,14 +501,16 @@ def scan_cubes(
             run.close()  # no pool, no work: the cores go back to the other jobs
         raise
     try:
-        queue = iter(tasks)
+        position = 0  # cubes handed out
+        seconds_per_cube: float | None = None  # measured on the finished tasks (``task_seconds`` only)
         pending: set = set()
 
         def top_up() -> None:
-            while len(pending) < in_flight():
-                chunk = next(queue, None)
-                if chunk is None:
-                    return
+            nonlocal position
+            while len(pending) < in_flight() and position < total:
+                size = step if task_seconds is None else next_task_cubes(seconds_per_cube, task_seconds, total - position, pool_size, step)
+                chunk = tuple(jobs[position:position + size])
+                position += len(chunk)
                 pending.add(pool.submit(_run_in_process, run_number, settings, chunk))
 
         done = 0
@@ -511,8 +535,12 @@ def scan_cubes(
                         yield result
                         if progress is not None:
                             progress(done / total, f"{unit} {done} of {total}")
+                    if task_seconds is not None and results:
+                        measured = sum(r.seconds.get(stage, 0.0) for r in results for stage in _TASK_BUSY_STAGES) / len(results)
+                        # Averaged with what came before: a worker's first cubes also build its pixel layouts.
+                        seconds_per_cube = measured if seconds_per_cube is None else 0.5 * (seconds_per_cube + measured)
                     if run is not None:
-                        run.unit_done(1)
+                        run.unit_done(len(results) / step)
                 if cancelled is not None and cancelled():
                     raise Cancelled()
                 top_up()

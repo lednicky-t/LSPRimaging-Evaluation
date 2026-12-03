@@ -62,25 +62,13 @@ SUBSET_MAX_SHARE = 0.5
 """A cube is computed for its stale ROIs only when they are at most this share of its ROIs. A speed and memory knob (a worker keeps one
 restricted layout per wavelength and subset); it never changes a result."""
 
-CUBES_PER_TASK_MIN = 4  # a whole-cube (all ROIs) run: a task is seconds of work, this is what ``scan_cubes`` always used
-CUBES_PER_TASK_MAX = 64
-CUBES_PER_TASK_ROI_BUDGET = 256  # ROIs x cubes per task: a task of a few ROIs holds more cubes, up to the maximum
-"""Task size (2026-12-02, ``docs/roi_subset_scan_task_size_2026-12-02.md``). A worker is handed ``cubes_per_task`` neighbouring cubes at a time. With 160 ROIs
-a task of 4 cubes is seconds of work; with 1 ROI it is ~0.4 s, and the parent process (collector + writer, one interpreter lock) could not turn tasks
-round fast enough: the workers sat idle about half the time (1 ROI over 2,655 cubes: 118 s with 4 cubes per task, 56-62 s with 64). A speed knob only;
-the numbers are the same at any task size. Measured at 1 ROI and at 160 ROIs only: in between, the budget keeps a task's work about what it is at 1 ROI."""
+SCAN_TASK_SECONDS = 4.0
+"""How long one task handed to a worker should last (2026-12-02, ``docs/roi_subset_scan_task_size_2026-12-02.md``); ``scan_cubes`` picks the number of cubes
+from the measured time per cube (``scan.next_task_cubes``). Too short and the parent cannot turn tasks round fast enough (1 ROI per cube, 4 cubes: workers
+idle half the time); throughput levels off at 3-5 s on the 2,655-cube test dataset, and a longer task only makes progress and Cancel coarse. A speed knob
+only; the numbers are the same at any task size."""
 
 logger = logging.getLogger(__name__)
-
-
-def cubes_per_task(jobs: Sequence) -> int:
-    """How many neighbouring cubes ``scan_cubes`` hands a worker at once for ``jobs``: ``CUBES_PER_TASK_MAX`` when the jobs compute one ROI each,
-    fewer as they compute more, ``CUBES_PER_TASK_MIN`` for a whole-cube run. Progress and Cancel are checked once per task, so bigger is coarser
-    (64 cubes of one ROI: the first result after ~5 s)."""
-    if not jobs:
-        return CUBES_PER_TASK_MIN
-    rois = sum(job.rois.n if job.roi_subset is None else len(job.roi_subset) for job in jobs) / len(jobs)  # ROIs computed per cube
-    return int(min(CUBES_PER_TASK_MAX, max(CUBES_PER_TASK_MIN, CUBES_PER_TASK_ROI_BUDGET // max(rois, 1.0))))
 
 
 @dataclass(frozen=True)
@@ -332,7 +320,7 @@ class ScanTask(ThreadedTask):
         try:
             for result in scan_cubes(
                 run_plan.jobs, settings, processes=processes, progress=scan_progress, cancelled=self._cancel_event.is_set,
-                on_finished=reports.append, warm=warm, cubes_per_task=cubes_per_task(run_plan.jobs),
+                on_finished=reports.append, warm=warm, task_seconds=SCAN_TASK_SECONDS,
             ):
                 if not first_cube_seconds:
                     first_cube_seconds = time.perf_counter() - scan_started
