@@ -8,7 +8,9 @@ four kinds of edit since schema 1.5, the rest since 1.6):
   never moved onto a different step (``edits.apply_edits``). Only what the user changed is stored: a field equal to the measured value is not an edit.
 - a measured step the user **removed** (its fingerprint). Its edit, if any, is kept, so restoring it brings it back as it was. A step the user **unified** with its neighbour is the first
   step's end moved plus the others removed; there is no record of its own.
-- a step the user **added** (a ``uid`` given once and never reused, its start and end, note and colour). It has no measured counterpart.
+- a step the user **added** (a ``uid`` given once and never reused, its start and end, note and colour). It has no measured counterpart. Its start and end are times
+  (``start_unix_ms`` / ``end_unix_ms``), or, made on a dataset without image timestamps, cube numbers (``start_cube`` / ``end_cube``, end excluded; since 1.19,
+  2026-12-03; ``plan/clock.py``).
 - the **evaluation pairs**: which step is the baseline and which is the signal of pair 1, 2, ... (shown as ``B1`` / ``S1`` on the bar). A step is named by its *reference*:
   ``("m", step, measured_start, measured_note)`` for a measured step, ``("a", uid)`` for an added one. Other panels keep a reference, never an index or a number: the number a user
   sees is the step's place in time, and that changes when a step is added or removed.
@@ -27,6 +29,8 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+
+from .clock import cube_at, cube_position
 
 logger = logging.getLogger(__name__)
 
@@ -131,9 +135,14 @@ class AddedStep:
     end_unix_ms: int
     label: str = ""
     color: str | None = None
+    by_cube: bool = False  # counted in cubes: `start_unix_ms` / `end_unix_ms` are then positions on the cube clock (`plan/clock.py`), saved as cube numbers
 
     def to_payload(self) -> dict:
-        payload: dict = {"uid": self.uid, "start_unix_ms": self.start_unix_ms, "end_unix_ms": self.end_unix_ms, "label": self.label}
+        if self.by_cube:
+            extent = {"start_cube": cube_at(self.start_unix_ms), "end_cube": cube_at(self.end_unix_ms)}
+        else:
+            extent = {"start_unix_ms": self.start_unix_ms, "end_unix_ms": self.end_unix_ms}
+        payload: dict = {"uid": self.uid, **extent, "label": self.label}
         if self.color is not None:
             payload["color"] = self.color
         return payload
@@ -143,10 +152,12 @@ class AddedStep:
         """Raises ``ValueError`` / ``TypeError`` / ``KeyError`` for a record that cannot be read (the caller skips it)."""
         if not isinstance(raw, dict):
             raise TypeError("an added step must be an object")
+        by_cube = "start_cube" in raw
         step = cls(
             uid=int(raw["uid"]),
-            start_unix_ms=int(raw["start_unix_ms"]),
-            end_unix_ms=int(raw["end_unix_ms"]),
+            start_unix_ms=cube_position(int(raw["start_cube"])) if by_cube else int(raw["start_unix_ms"]),
+            end_unix_ms=cube_position(int(raw["end_cube"])) if by_cube else int(raw["end_unix_ms"]),
+            by_cube=by_cube,
             label=" ".join(str(raw.get("label") or "").split()),
             color=normalise_color(raw.get("color")),
         )

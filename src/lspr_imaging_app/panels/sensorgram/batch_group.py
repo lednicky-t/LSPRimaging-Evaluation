@@ -19,6 +19,7 @@ Layout (a group of the Experimental plan tab, after "Edit"): two icon buttons, e
 - **Live preview**: while a pop-up is open, every change of a setting asks the owner for a new preview (`preview_requested(spec)`); the plan bar draws the new edges. Closing the pop-up in
   any way but the tick (Esc, a click outside, the cross) changes nothing (`preview_cleared`). The tick asks for the edit (`apply_requested(spec)`) and closes the pop-up.
 - **Both** (shrink) splits the amount between the two sides; a percentage is of each step's own length (taken off in total, split for both).
+- **Seconds** are not offered for a dataset without image timestamps (`set_time_available`).
 - The settings (unit, side, the amount of each unit) are remembered (``sensorgram/batch_<kind>/...``).
 """
 
@@ -157,6 +158,7 @@ class BatchToolPanel(QWidget):
         self._kind = kind
         self._units = SHRINK_UNITS if kind == KIND_SHRINK else OFFSET_UNITS
         self._unit = UNIT_CUBES
+        self._unit_put_aside: str | None = None  # "s" was the unit when seconds became unavailable: it comes back with them
         self._side = SIDE_BOTH
         self._amounts = dict(_DEFAULT_AMOUNTS[kind])
         outer = QVBoxLayout(self)
@@ -263,7 +265,21 @@ class BatchToolPanel(QWidget):
         )
         box.blockSignals(False)
 
+    def set_time_available(self, available: bool) -> None:
+        """Seconds are offered only for a dataset with image timestamps. While they are not, a chosen "s" is shown as cubes, and kept for the next dataset that has them."""
+        units = tuple(u for u in self._units if available or u != UNIT_TIME)
+        if units == self._unit_text.units:
+            return
+        self._unit_text.units = units
+        if self._unit not in units:
+            self._unit_put_aside, self._unit = self._unit, UNIT_CUBES
+        elif available and self._unit_put_aside is not None:
+            self._unit, self._unit_put_aside = self._unit_put_aside, None
+        self._unit_text.set_unit(self._unit)
+        self._show_unit()
+
     def _on_unit_chosen(self, unit: str) -> None:
+        self._unit_put_aside = None
         if unit == self._unit:
             return
         self._unit = unit
@@ -336,7 +352,7 @@ class BatchToolPanel(QWidget):
         self.changed.connect(lambda: self._save(store))
 
     def _save(self, store: UiStateStore) -> None:
-        store.set(self._key("unit"), self._unit)
+        store.set(self._key("unit"), self._unit_put_aside or self._unit)
         if self._side_buttons:
             store.set(self._key("side"), self._side)
         for name in self._units:
@@ -401,6 +417,10 @@ class BatchEditControls(QObject):
 
     def menu(self, kind: str) -> QMenu:
         return self._tools[kind].menu
+
+    def set_time_available(self, available: bool) -> None:
+        for tool in self._tools.values():
+            tool.panel.set_time_available(available)
 
     def set_state(self, available: bool, target_text: str, *, has_axis: bool = True) -> None:
         """`available`: the dataset has steps. `has_axis`: traces are drawn (an edge lands on their cubes). `target_text`: which steps a batch edit would act on ("All 12 steps",

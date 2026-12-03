@@ -251,6 +251,8 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "step_before": _plan_step("add_step_before_icon", "green"),
     "step_after": _plan_step("add_step_after_icon", "green"),
     "step_add": "plus",
+    "step_add_to_here": _plan_step("add_step_to_cursor_icon", "green"),  # a new step that ends at the cursor / the clicked x
+    "step_add_from_here": _plan_step("add_step_at_cursor_icon", "green"),  # ... and one that starts there
     "step_remove": _plan_step("remove_step_icon", "red"),
     "step_restore": _plan_step("restore_steps_icon", "blue"),
     "step_move": "arrows-move",  # slide the selected step(s) along time (Move mode)

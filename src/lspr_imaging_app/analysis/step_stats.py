@@ -16,14 +16,16 @@ that straddles the edge of the window holds images of two solutions: it is left 
 with no timing is in no step.
 
 **What is computed**, per ROI and step, from the cubes' finite values (a failed fit is a gap and is skipped; ``n`` counts what was used). All in the unit
-of the trace (nm, or nm relative to the baseline when the Sensorgram's baseline correction is on); time in seconds from the cube's first frame:
+of the trace (nm, or nm relative to the baseline when the Sensorgram's baseline correction is on); time in seconds from the cube's first frame. **A dataset without image
+timestamps** counts its steps in cubes (`plan/clock.py`): the "time" is then the cube number (cubes taken as evenly spaced), ``slope`` is per cube (`StepStats.slope_unit`)
+and a `StepWindow` in seconds is refused. ``noise`` does not depend on the unit.
 
 - ``mean``: the arithmetic mean.
 - ``std``: the *sample* standard deviation (``ddof=1``), the scatter of single cube values around the mean. If the signal drifts inside the step, the drift
   is part of it, so it is an upper bound of the noise. NaN for n < 2.
 - ``sem``: ``std / sqrt(n)``, how well the *mean* is known. It is **not** noise: it shrinks as the step gets longer. NaN for n < 2. (It assumes the cube values
   are independent; slow wander makes it too small.)
-- ``slope_per_s``: the least-squares straight line of the values against time, the drift rate inside the step. NaN for n < 2.
+- ``slope``: the least-squares straight line of the values against time, the drift rate inside the step. NaN for n < 2.
 - ``noise``: the standard deviation of what is left after that straight line is taken out (``ddof=2``, two fitted numbers). This is the number to quote as the
   noise of the measurement: it equals ``std`` for a flat step and does not count a steady drift or a slow binding trend as noise. NaN for n < 3.
 
@@ -115,6 +117,8 @@ def assign_cubes(
     """Decide which cubes belong to which step. `first_unix_ms` / `last_unix_ms`: the time of each cube's first and last frame, one value per cube of the
     trace arrays (NaN = no timing; `DatasetModule.cube_spans_unix_ms`). Steps are taken in time order; the cubes of two steps never overlap unless the steps do."""
     window = window or StepWindow()
+    if window != StepWindow() and any(s.by_cube for s in steps):
+        raise ValueError("a step window in seconds needs image timestamps: these steps are counted in cubes")
     ordered = tuple(sorted(steps, key=lambda s: s.start_unix_ms))
     first = np.asarray(first_unix_ms, dtype=np.float64)
     last = np.asarray(last_unix_ms, dtype=np.float64)
@@ -167,12 +171,17 @@ class StepStats:
     mean: np.ndarray
     std: np.ndarray
     sem: np.ndarray
-    slope_per_s: np.ndarray
+    slope: np.ndarray  # per `slope_unit`
     noise: np.ndarray
 
     @property
     def steps(self) -> tuple[EffectiveStep, ...]:
         return self.membership.steps
+
+    @property
+    def slope_unit(self) -> str:
+        """What ``slope`` is per: ``"s"``, or ``"cube"`` for a dataset without image timestamps."""
+        return "cube" if any(step.by_cube for step in self.steps) else "s"
 
 
 @dataclass(frozen=True)
@@ -229,7 +238,7 @@ def step_statistics(roi_ids: Sequence[int], values: np.ndarray, membership: Step
         sxx = np.sum(dt**2, axis=1)
         sxy = np.sum(dt * dev, axis=1)
         slope_s = _divide(sxy, sxx, (n_s > 1) & (sxx > 0))
-        slope[:, s] = slope_s
+        slope[:, s] = slope_s  # on the cube clock a "second" of `t_s` is one cube
         residual = np.where(finite, dev - slope_s[:, None] * dt, 0.0)  # from the residuals themselves: "ss - slope * sxy" loses ~1e-8 nm to cancellation
         noise[:, s] = np.sqrt(_divide(np.sum(residual**2, axis=1), n_s - 2, (n_s > 2) & np.isfinite(slope_s)))
     return StepStats(tuple(int(r) for r in roi_ids), membership, n, mean, std, sem, slope, noise)

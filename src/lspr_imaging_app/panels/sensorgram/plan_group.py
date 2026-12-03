@@ -102,7 +102,8 @@ ROLES_PLACE_TIPS = {  # the five pips of the place picker, like the 5 of a die
 # The markers always sit in the bar, so they follow its height. A step name on the same line as them moves aside; with a bar of one line that is the whole bar.
 SHOW_TIP = "Show or hide the bar of experiment steps on the plot: which solution ran when, on the same axis as the traces."
 NO_STEPS_TIP = (
-    "This dataset has no experiment steps. Import the measurement notes (and the pump plan) in Workflow > Experimental plan to get them."
+    "This dataset has no experiment steps. Add one (right-click the plot > Add experimental step), or import the measurement notes (and the pump plan) in "
+    "Workflow > Experimental plan."
 )
 POSITION_TIP = "Which edge of the plot the bar of steps sits on."
 HEIGHT_TIP = (

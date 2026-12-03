@@ -30,6 +30,7 @@ import numpy as np
 
 from lspr_core import ImagingPlan
 
+from .clock import PlanClock, cube_at
 from .lbl import lbl_indices
 from .state import AddedStep, EvalPair, LblSeries, PlanEdit, PlanEditsState, StepRef, added_ref, measured_ref, normalise_color
 
@@ -46,6 +47,7 @@ def describe_role(role: str) -> str:
         return f"In the S_bulk set: its mean is one point of the bulk sensitivity fit ({role})."
     return f"{'Baseline' if role.startswith('B') else 'Signal'} step of evaluation pair {role[1:]} ({role})."
 Side = Literal["before", "after"]
+Reach = Literal["start", "end"]  # a step added at the cursor goes back towards the start of the data, or on towards its end (`add_step_at`)
 
 MIN_LENGTH_MS = 1  # a step keeps at least this much; the module passes one cube period so a step never shrinks below one cube
 
@@ -70,6 +72,7 @@ class EffectiveStep:
     order: int = 0  # 1, 2, 3 ... by start time: the number the user sees (``step`` is the plan file's own number, 0 for an added step)
     added_uid: int | None = None  # set for a step the user made
     roles: tuple[str, ...] = ()  # "B1", "S1", ... the evaluation roles this step plays
+    by_cube: bool = False  # the dataset has no timestamps: the ``unix_ms`` fields are positions on the cube clock (`plan/clock.py`), not times
 
     @property
     def key(self) -> tuple[int, int, str]:
@@ -89,7 +92,16 @@ class EffectiveStep:
 
     @property
     def duration_s(self) -> float:
-        return max(0.0, (self.end_unix_ms - self.start_unix_ms) / 1000.0)
+        """The length in seconds; NaN for a step counted in cubes (the dataset has no timestamps)."""
+        return float("nan") if self.by_cube else max(0.0, (self.end_unix_ms - self.start_unix_ms) / 1000.0)
+
+    @property
+    def duration_text(self) -> str:
+        """The length as written for the user: seconds, or cubes when the dataset has no timestamps."""
+        if not self.by_cube:
+            return f"{self.duration_s:.1f} s"
+        count = cube_at(self.end_unix_ms) - cube_at(self.start_unix_ms)
+        return f"{count} cube" + ("" if count == 1 else "s")
 
 
 @dataclass(frozen=True)
@@ -98,9 +110,28 @@ class AppliedPlan:
     warnings: tuple[str, ...] = ()
 
 
-def apply_edits(plan: ImagingPlan | None, state: PlanEditsState) -> AppliedPlan:
-    """The measured steps of `plan` (None: the dataset has none) with `state`'s edits applied, in time order."""
+def _placed(added: AddedStep, clock: PlanClock | None) -> tuple[int, int] | None:
+    """Where an added step lies on the dataset's clock (None for `clock`: a timed one whose cubes are not known), or None when it cannot be placed: a step saved in time on a
+    dataset without timestamps, or one counted in cubes that the cube times do not place."""
+    by_cube = clock is not None and clock.by_cube
+    if added.by_cube == by_cube:
+        return added.start_unix_ms, added.end_unix_ms
+    if not added.by_cube or clock is None:
+        return None
+    start, end = clock.boundary(cube_at(added.start_unix_ms)), clock.boundary(cube_at(added.end_unix_ms))  # saved in cubes, timestamps since: those cubes' start times
+    return None if start is None or end is None or end <= start else (start, end)
+
+
+def apply_edits(plan: ImagingPlan | None, state: PlanEditsState, clock: PlanClock | None = None) -> AppliedPlan:
+    """The measured steps of `plan` (None: the dataset has none) with `state`'s edits applied, in time order. `clock`: the dataset's (`plan/clock.py`); None reads as a dataset
+    with timestamps. On the cube clock only added steps can be shown: measured steps are times."""
     warnings: list[str] = []
+    by_cube = clock is not None and clock.by_cube
+    if by_cube and plan is not None and plan.steps:
+        warnings.append("The dataset's measured steps need image timestamps, which it does not have: they are not shown.")
+        plan, state_measured = None, False
+    else:
+        state_measured = not by_cube
     measured = sorted(plan.steps, key=lambda s: s.start_unix_ms) if plan is not None else []
     by_key = {edit.key: edit for edit in state.edits}
     removed_keys = {ref[1:] for ref in state.removed}
@@ -133,23 +164,29 @@ def apply_edits(plan: ImagingPlan | None, state: PlanEditsState) -> AppliedPlan:
                 edited=edit is not None and not edit.is_empty(),
             )
         )
-    for edit in state.edits:
+    for edit in state.edits if state_measured else ():
         if edit.key not in used:
             warnings.append(
                 f"An edit of step {edit.step} ('{edit.measured_label}') does not match any step of this dataset any more and is not applied."
             )
     measured_keys = {(s.step, s.start_unix_ms, s.label) for s in measured}
-    for ref in state.removed:
+    for ref in state.removed if state_measured else ():
         if ref[1:] not in measured_keys:
             warnings.append(f"A removed step {ref[1]} ('{ref[3]}') does not match any step of this dataset any more.")
     for added in state.added:
         if added.end_unix_ms <= added.start_unix_ms:
             warnings.append(f"The step you added (id {added.uid}) ends before it starts and is left out.")
             continue
+        found = _placed(added, clock)
+        if found is None:
+            why = "counts in cubes, and no cube times place it" if added.by_cube else "was placed in time, and the dataset has no image timestamps"
+            warnings.append(f"The step you added (id {added.uid}) {why}: it is not shown.")
+            continue
+        start, end = found
         steps.append(
             EffectiveStep(
-                step=0, label=added.label, start_unix_ms=added.start_unix_ms, end_unix_ms=added.end_unix_ms, color=added.color,
-                measured_label="", measured_start_unix_ms=added.start_unix_ms, measured_end_unix_ms=added.end_unix_ms, added_uid=added.uid,
+                step=0, label=added.label, start_unix_ms=start, end_unix_ms=end, color=added.color,
+                measured_label="", measured_start_unix_ms=start, measured_end_unix_ms=end, added_uid=added.uid, by_cube=by_cube,
             )
         )
     steps.sort(key=lambda s: (s.start_unix_ms, s.end_unix_ms))  # stable: measured steps first on a tie
@@ -199,6 +236,8 @@ def _updated_added(state: PlanEditsState, step: EffectiveStep, *, start: Any, en
     current = next((a for a in state.added if a.uid == step.added_uid), None)
     if current is None:
         return state
+    if current.by_cube != step.by_cube:  # saved in cubes on a dataset that has timestamps now: an edit saves it where it stands in time
+        current = replace(current, start_unix_ms=step.start_unix_ms, end_unix_ms=step.end_unix_ms, by_cube=step.by_cube)
     changed = replace(
         current,
         start_unix_ms=current.start_unix_ms if start is _KEEP else int(start),
@@ -475,27 +514,29 @@ def add_step(
             base, start, end = _updated(state, step, end=middle), middle, step.end_unix_ms
         else:
             base, start, end = _updated(state, step, start=middle), step.start_unix_ms, middle
-    return _with_new_step(base, state, start, end)
+    return _with_new_step(base, state, start, end, by_cube=step.by_cube)
 
 
 def _with_new_step(
-    base: PlanEditsState, state: PlanEditsState, start: float, end: float, *, label: str = "", color: str | None = None
+    base: PlanEditsState, state: PlanEditsState, start: float, end: float, *, label: str = "", color: str | None = None, by_cube: bool = False
 ) -> tuple[PlanEditsState, StepRef]:
     """`base` (`state` with the neighbour already shortened, if it was) plus a new step from `start` to `end` (empty unless a note and a colour are given), and its reference."""
     uid = state.next_uid
-    made = AddedStep(uid=uid, start_unix_ms=int(start), end_unix_ms=int(end), label=label, color=color)
+    made = AddedStep(uid=uid, start_unix_ms=int(start), end_unix_ms=int(end), label=label, color=color, by_cube=by_cube)
     return replace(base, added=base.added + (made,), next_uid=uid + 1), added_ref(uid)  # `base`, not `state`: a shortened added step is in `base.added`
 
 
 def add_step_at(
-    steps: Sequence[EffectiveStep], state: PlanEditsState, at_unix_ms: float, grid_unix_ms: np.ndarray, *, min_length_ms: int = MIN_LENGTH_MS,
+    steps: Sequence[EffectiveStep], state: PlanEditsState, at_unix_ms: float, grid_unix_ms: np.ndarray, *, reach: Reach = "end", min_length_ms: int = MIN_LENGTH_MS,
+    by_cube: bool = False,
 ) -> tuple[PlanEditsState, StepRef | None]:
-    """A new, empty step that starts at `at_unix_ms` (the cursor; moved to the nearest point of `grid_unix_ms`) and needs no other step to be chosen. Returns the new state and the
-    new step's reference, or `state` and None when there is no room.
+    """A new, empty step with one edge at `at_unix_ms` (the cursor; moved to the nearest point of `grid_unix_ms`) that needs no other step to be chosen. `reach` says which way it
+    goes from there: ``"end"`` (the step starts at the cursor) or ``"start"`` (the step ends there, so the cursor's cube is not part of it). Returns the new state and the new step's
+    reference, or `state` and None when there is no room.
 
-    In free time (no step covers that moment) the new step runs to the next step, or to the end of the data when there is none. Inside a step, that step is cut at the cursor and the
-    new step takes the rest of it, as `add_step` does on joined steps (steps never overlap). Either way the user then drags the new step into place. No room: the cursor is on the
-    start of a step or too close to one of its edges (less than `min_length_ms` from it), or there is no data after it."""
+    In free time (no step covers that moment) the new step runs to the next step, or to the end of the data when there is none (``"start"``: back to the step before, or to the start
+    of the data). Inside a step, that step is cut at the cursor and the new step takes the part on that side, as `add_step` does on joined steps (steps never overlap). Either way the
+    user then drags the new step into place. No room: less than `min_length_ms` between the cursor and where the new step would have to stop."""
     grid, at = _snap_to_grid(grid_unix_ms, at_unix_ms)
     if at is None:
         return state, None
@@ -503,12 +544,19 @@ def add_step_at(
     if covering is not None:
         if at - covering.start_unix_ms < min_length_ms or covering.end_unix_ms - at < min_length_ms:
             return state, None
-        return _with_new_step(_updated(state, covering, end=int(round(at))), state, round(at), covering.end_unix_ms)
-    next_starts = [float(step.start_unix_ms) for step in steps if step.start_unix_ms >= at]
-    free_to = min(next_starts) if next_starts else float(grid[-1])
-    if free_to - at < min_length_ms:
+        cut = int(round(at))
+        if reach == "start":
+            return _with_new_step(_updated(state, covering, start=cut), state, covering.start_unix_ms, cut, by_cube=by_cube)
+        return _with_new_step(_updated(state, covering, end=cut), state, cut, covering.end_unix_ms, by_cube=by_cube)
+    if reach == "start":
+        previous_ends = [float(step.end_unix_ms) for step in steps if step.end_unix_ms <= at]
+        free_from, free_to = (max(previous_ends) if previous_ends else float(grid[0])), at
+    else:
+        next_starts = [float(step.start_unix_ms) for step in steps if step.start_unix_ms >= at]
+        free_from, free_to = at, (min(next_starts) if next_starts else float(grid[-1]))
+    if free_to - free_from < min_length_ms:
         return state, None
-    return _with_new_step(state, state, round(at), round(free_to))
+    return _with_new_step(state, state, round(free_from), round(free_to), by_cube=by_cube)
 
 
 def _snap_to_grid(grid_unix_ms: np.ndarray, at_unix_ms: float) -> tuple[np.ndarray, float | None]:
@@ -534,7 +582,7 @@ def split_step(
     if step is None or at - step.start_unix_ms < min_length_ms or step.end_unix_ms - at < min_length_ms:
         return state, None
     cut = int(round(at))
-    return _with_new_step(_updated(state, step, end=cut), state, cut, step.end_unix_ms, label=step.label, color=step.color)
+    return _with_new_step(_updated(state, step, end=cut), state, cut, step.end_unix_ms, label=step.label, color=step.color, by_cube=step.by_cube)
 
 
 # -- evaluation pairs ------------------------------------------------------------------------------------------------------------------

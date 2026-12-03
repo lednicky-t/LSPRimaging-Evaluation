@@ -12,6 +12,9 @@ commands below; they keep no step state of their own.
   `FrameRolesModule` does not: the session restore runs after the load and must not be undone by a second reset. `dataset_cleared` does reset.
 - The steps are computed on demand and cached against the measured plan object and the state, so a dataset replaced or re-imported is picked up without
   any other wiring.
+- **A plan can be started by hand (2026-12-03)**: a dataset without measured steps takes added steps like any other; they are the whole plan then, saved in the same ``"plan"`` block.
+- **A dataset without image timestamps counts its steps in cubes** (2026-12-03, `plan/clock.py`). Whoever needs to know where a cube lies, to place or fill a step, asks **here**
+  (`cube_start`, `cube_spans`, `data_end`, `membership`), not the dataset, whose ``..._unix_ms`` queries are empty then.
 - **Structure and evaluation roles (2026-10-29).** `remove_steps`, `restore_removed`, `unify_steps` and `add_step` change which steps exist (reason ``"structure"``: the bar's
   selection is by index, so a view clears it, and the smoothing pieces and the step statistics are made from the steps, so they are redrawn like after a moved boundary).
   `set_role` names the baseline or the signal step of an evaluation pair (reason ``"roles"``, cosmetic); `clear_pair` empties both roles of a pair in one undo step. **Other panels read the steps and the roles from here**: `steps()` (each
@@ -47,13 +50,14 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from lspr_core import ImagingPlan
 
-from ..analysis.step_stats import assign_cubes
+from ..analysis.step_stats import StepMembership, assign_cubes
 from ..dataset.module import DatasetModule
 from ..diagnostics import instrumented
 from ..plan import batch_edit, edits
 from ..plan import refractive_index as ri
 from ..plan.axis_map import AxisMap
-from ..plan.edits import AppliedPlan, Edge, EffectiveStep, Role, Side
+from ..plan.clock import PlanClock
+from ..plan.edits import AppliedPlan, Edge, EffectiveStep, Reach, Role, Side
 from ..plan.lbl import lbl_indices
 from ..plan.state import LblSeries, PlanEditsState, StepRef
 from ..undo import FunctionCommand, undo_manager
@@ -81,12 +85,13 @@ class ExperimentPlanModule(QObject):
         self._dataset = dataset
         self._state = PlanEditsState()
         self._move_origin: tuple[tuple, PlanEditsState] | None = None  # (steps, edits) when a drag that slides whole steps began (`begin_move`)
-        self._cache: tuple[ImagingPlan | None, PlanEditsState, AppliedPlan] | None = None
+        self._cache: tuple[ImagingPlan | None, PlanEditsState, PlanClock | None, AppliedPlan] | None = None
+        self._clock: tuple[object, PlanClock] | None = None  # (the metadata it was made from, the clock)
         self._ri_table: ri.RiTable | None = None
         self._ri_file_changed = False
         self.ri_wavelength_nm: float | None = None
         """The refractometer's wavelength (Preferences; None: not given), stamped on a table when it is imported."""
-        dataset.dataset_loaded.connect(lambda _dataset: self.steps_changed.emit(REASON_DATASET))  # also fires when the metadata is replaced
+        dataset.dataset_loaded.connect(self._on_dataset_loaded)  # also fires when the metadata is replaced
         dataset.dataset_cleared.connect(self._on_dataset_cleared)
 
     # -- queries ------------------------------------------------------------------------------------------------------------
@@ -97,12 +102,56 @@ class ExperimentPlanModule(QObject):
         return None if metadata is None else metadata.plan
 
     def applied(self) -> AppliedPlan:
-        plan = self.measured_plan()
-        if self._cache is not None and self._cache[0] is plan and self._cache[1] == self._state:
-            return self._cache[2]
-        applied = edits.apply_edits(plan, self._state)
-        self._cache = (plan, self._state, applied)
+        plan, clock = self.measured_plan(), self.clock()
+        if self._cache is not None and self._cache[0] is plan and self._cache[1] == self._state and self._cache[2] is clock:
+            return self._cache[3]
+        applied = edits.apply_edits(plan, self._state, clock)
+        self._cache = (plan, self._state, clock, applied)
         return applied
+
+    # -- the clock the steps are placed on (`plan/clock.py`) -------------------------------------------------------------------
+
+    def clock(self) -> PlanClock | None:
+        """The dataset's clock: its image timestamps, or, when it has none, its cube numbers. None without a dataset. Made once per dataset and metadata."""
+        metadata = self._dataset.acquisition_metadata()
+        if self._clock is not None and self._clock[0] is metadata:
+            return self._clock[1]
+        cubes = self._dataset.spectral_cubes()
+        if not cubes:
+            return None
+        end = self._dataset.data_end_unix_ms()
+        clock = PlanClock.counting_cubes(cubes) if end is None else PlanClock.timed(cubes, [self._dataset.cube_start_unix_ms(c) for c in cubes], end)
+        self._clock = (self._dataset.acquisition_metadata(), clock)  # asked again: reading the timings may have replaced the object
+        return clock
+
+    def by_cube(self) -> bool:
+        """The dataset has no image timestamps: steps are counted in cubes, and nothing about them is in seconds."""
+        clock = self.clock()
+        return clock is not None and clock.by_cube
+
+    def cube_start(self, cube: int) -> int | None:
+        """Where cube `cube` starts on the steps' clock (None: unknown)."""
+        return self.clock().start(cube) if self.by_cube() else self._dataset.cube_start_unix_ms(cube)
+
+    def cube_spans(self, cubes: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
+        """The first and the last position of each cube on the steps' clock, NaN where unknown (`DatasetModule.cube_spans_unix_ms` for a dataset with timestamps)."""
+        return self.clock().spans(cubes) if self.by_cube() else self._dataset.cube_spans_unix_ms(cubes)
+
+    def data_end(self) -> int | None:
+        """Just after the last cube on the steps' clock."""
+        return self.clock().end if self.by_cube() else self._dataset.data_end_unix_ms()
+
+    def data_start(self) -> int | None:
+        """Where the first cube of the dataset (the first one with a time) starts on the steps' clock: how far back a step can reach. None without one."""
+        clock = self.clock()
+        if clock is None:
+            return None
+        known = clock.starts[np.isfinite(clock.starts)]
+        return int(known.min()) if known.size else None
+
+    def membership(self, cubes: Sequence[int], steps: Sequence[EffectiveStep] | None = None) -> StepMembership:
+        """Which of `cubes` belong to which step (`step_stats.assign_cubes`; `steps`: default all of them)."""
+        return assign_cubes(self.steps() if steps is None else steps, *self.cube_spans(cubes))
 
     def steps(self) -> tuple[EffectiveStep, ...]:
         """The steps to draw, in time order: measured, with the user's edits applied."""
@@ -146,20 +195,18 @@ class ExperimentPlanModule(QObject):
         cubes = self._dataset.spectral_cubes()
         if not cubes:
             return ()
-        first, last = self._dataset.cube_spans_unix_ms(cubes)
-        used = assign_cubes((step,), first, last).used[0]
+        used = self.membership(cubes, (step,)).used[0]
         return tuple(int(c) for c in np.asarray(cubes)[used])
 
     def axis_map(self, cubes: list[int], x: list[float]) -> AxisMap | None:
         """The time <-> x map of the cubes the Sensorgram plots (`x`: the plot's x of each, same order). None when it cannot be built (no timing)."""
-        return AxisMap.build([self._dataset.cube_start_unix_ms(cube) for cube in cubes], x)
+        return AxisMap.build([self.cube_start(cube) for cube in cubes], x)
 
     def snap_grid_unix_ms(self, cubes: list[int]) -> np.ndarray:
-        """Where a dragged edge may land: the start time of each plotted cube, and the end of the data."""
-        points = [self._dataset.cube_start_unix_ms(cube) for cube in cubes]
-        end = self._dataset.data_end_unix_ms()
-        if end is not None:
-            points.append(end)
+        """Where a dragged edge may land: the start time of each plotted cube, and the start and the end of the data (they differ from the plotted ones while only part of the
+        dataset is drawn)."""
+        points = [self.cube_start(cube) for cube in cubes]
+        points.extend((self.data_start(), self.data_end()))
         return np.unique(np.array([p for p in points if p is not None], dtype=np.float64))
 
     # -- session restore ----------------------------------------------------------------------------------------------------
@@ -172,7 +219,12 @@ class ExperimentPlanModule(QObject):
             logger.warning("Plan edits: %s", warning)
         self.steps_changed.emit(REASON_RESTORED)
 
+    def _on_dataset_loaded(self, _dataset: object) -> None:
+        self._clock = None
+        self.steps_changed.emit(REASON_DATASET)
+
     def _on_dataset_cleared(self) -> None:
+        self._clock = None
         self._state = PlanEditsState()
         self.steps_changed.emit(REASON_DATASET)
         self._set_ri_table(None, changed_file=False)
@@ -213,9 +265,9 @@ class ExperimentPlanModule(QObject):
         return found
 
     def experiment_day(self) -> date | None:
-        """The local calendar day the first step started (what an RI measurement's age is counted to); None without steps."""
+        """The local calendar day the first step started (what an RI measurement's age is counted to); None without steps or without image timestamps."""
         steps = self.steps()
-        if not steps:
+        if not steps or self.by_cube():
             return None
         return datetime.fromtimestamp(min(step.start_unix_ms for step in steps) / 1000.0).date()
 
@@ -493,14 +545,23 @@ class ExperimentPlanModule(QObject):
         self._commit("Add step", REASON_STRUCTURE, new)
         return ref
 
-    @instrumented("ExperimentPlanModule.add_step_at")
-    def add_step_at(self, at_unix_ms: float, grid_unix_ms: np.ndarray) -> StepRef | None:
-        """A new empty step that starts at `at_unix_ms` (the cursor, moved to the nearest point of `grid_unix_ms`), with no other step chosen: in free time it runs to the next step
-        or the end of the data, inside a step that step is cut at the cursor and the new step takes the rest of it. Returns its reference, or None when there is no room."""
+    def _step_at(self, at_unix_ms: float, grid_unix_ms: np.ndarray, reach: Reach) -> tuple[PlanEditsState, StepRef | None]:
         grid = np.asarray(grid_unix_ms, dtype=np.float64)
-        new, ref = edits.add_step_at(self.steps(), self._state, at_unix_ms, grid, min_length_ms=self._min_step_length(grid))
+        return edits.add_step_at(self.steps(), self._state, at_unix_ms, grid, reach=reach, min_length_ms=self._min_step_length(grid), by_cube=self.by_cube())
+
+    def can_add_step_at(self, at_unix_ms: float, grid_unix_ms: np.ndarray, reach: Reach = "end") -> bool:
+        """Whether `add_step_at` would find room there, without changing anything (a menu offers the command only then). Cheap (a few steps)."""
+        return self._step_at(at_unix_ms, grid_unix_ms, reach)[1] is not None
+
+    @instrumented("ExperimentPlanModule.add_step_at")
+    def add_step_at(self, at_unix_ms: float, grid_unix_ms: np.ndarray, reach: Reach = "end") -> StepRef | None:
+        """A new empty step with one edge at `at_unix_ms` (the cursor, moved to the nearest point of `grid_unix_ms`), with no other step chosen. `reach` ``"end"``: it starts there
+        and runs to the next step or the end of the data; ``"start"``: it ends there and begins at the step before or the start of the data. Inside a step, that step is cut at the
+        cursor and the new step takes the part on that side. Returns its reference, or None when there is no room."""
+        new, ref = self._step_at(at_unix_ms, grid_unix_ms, reach)
         if ref is None:
-            self.notice.emit("There is no room for a new step at the cursor: it is on the start of a step or too close to an edge of one. Move the cursor to another cube.")
+            side = "before" if reach == "start" else "after"
+            self.notice.emit(f"There is no room for a new step {side} the cursor: it is on an edge of a step or of the data, or too close to one. Move the cursor to another cube.")
             return None
         self._commit("Add step", REASON_STRUCTURE, new)
         return ref

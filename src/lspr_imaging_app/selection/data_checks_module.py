@@ -30,7 +30,7 @@ from ..analysis.check_report import CheckReport, diagnostics_report
 from ..analysis.scan_trace import fit_missing_traces, trace_key
 from ..analysis.settings import MetricSettings
 from ..analysis.step_diagnostics import run_diagnostics
-from ..analysis.step_stats import StepMembership, assign_cubes
+from ..analysis.step_stats import StepMembership
 from ..analysis.trace_store import TraceStore
 from ..applog import log_event
 from .background_run import BackgroundRun
@@ -237,7 +237,7 @@ class DataChecksModule(QObject):
         if not steps:
             self.notice.emit("This dataset has no experiment steps: the checks compare steps. Import the measurement notes in Workflow > Experimental plan.")
             return False
-        membership = assign_cubes(steps, *self._dataset.cube_spans_unix_ms(stored.cube_indices))
+        membership = self._plan.membership(stored.cube_indices, steps)
         formula = self._toolbox.detection_settings().formula_key
         metric = self._settings.metric_settings()
         groups = self._group_members()

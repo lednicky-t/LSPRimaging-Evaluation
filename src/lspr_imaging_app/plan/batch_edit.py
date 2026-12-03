@@ -17,6 +17,7 @@ How an amount becomes an edge (the grid is the plotted cubes' start times plus t
   extra cube.
 - **Seconds / per cent** aim at a time and snap to the nearest grid point that keeps the edge inside the step. An amount smaller than half a cube spacing therefore moves nothing
   (reported as "would not move").
+- **Seconds need image timestamps**: for steps counted in cubes (`plan/clock.py`) the pop-ups leave the unit out and `plan_batch` refuses it.
 - An offset in cubes moves each edge from its nearest grid point by n points; in seconds, each edge is aimed at its time plus the offset and snapped to the nearest grid point.
 """
 
@@ -159,6 +160,8 @@ def plan_batch(steps: Sequence[EffectiveStep], indices: Iterable[int], spec: Bat
     chosen = sorted({int(i) for i in indices if 0 <= int(i) < len(steps)})
     grid = np.unique(np.asarray(grid_unix_ms, dtype=np.float64))
     grid = grid[np.isfinite(grid)]
+    if spec.unit == UNIT_TIME and any(steps[i].by_cube for i in chosen):
+        raise ValueError("an amount in seconds needs image timestamps: these steps are counted in cubes")
     if grid.size == 0:
         return BatchPlan((), len(chosen), refused=len(chosen))
     work = _shrink_one if spec.kind == KIND_SHRINK else _offset_one

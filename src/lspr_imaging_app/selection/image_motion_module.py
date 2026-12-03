@@ -22,7 +22,6 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..analysis.check_report import CheckReport, motion_report
 from ..analysis.image_motion import StepMotion, step_motion
-from ..analysis.step_stats import assign_cubes
 from ..applog import log_event
 from ..dataset.model import is_dark_frame_wavelength
 from .background_run import BackgroundRun
@@ -103,7 +102,7 @@ class ImageMotionModule(QObject):
         if wanted is None:
             self.notice.emit("This dataset has no spectral images.")
             return False
-        membership = assign_cubes(steps, *self._dataset.cube_spans_unix_ms(cubes))
+        membership = self._plan.membership(cubes, steps)
         plane_of: dict[int, float] = {}  # the wavelength read in each cube (the nearest it has: a short cube may lack the exact one)
         for c in cubes:
             found = nearest_wavelength(self._dataset.wavelengths_for_cube(c), wanted)

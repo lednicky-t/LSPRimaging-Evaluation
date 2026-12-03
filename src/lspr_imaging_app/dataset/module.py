@@ -478,11 +478,13 @@ class DatasetModule(QObject):
         return compact_dataset_image_timings(self._dataset).earliest_ms_by_cube.get(int(cube_index))
 
     def data_end_unix_ms(self) -> int | None:
-        """Just after the last recorded frame (unix ms, exclusive end): where a step that runs to the end of the data ends. `None` without timing."""
+        """Just after the last recorded frame **of a cube this dataset has** (unix ms, exclusive end): where a step that runs to the end of the data ends. `None` without
+        timing. The metadata can list more cubes than the dataset holds (a cut-down copy keeps the whole run's record), and those are not data here."""
         if self._dataset is None or self._dataset.acquisition_metadata is None:
             return None
         latest = compact_dataset_image_timings(self._dataset).latest_ms_by_cube
-        return max(latest.values()) + 1 if latest else None
+        ends = [latest[cube] for cube in self._dataset.spectral_cube_indices if cube in latest]
+        return max(ends) + 1 if ends else None
 
     def cube_spans_unix_ms(self, cubes: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
         """The first and the last frame of each cube in unix milliseconds (same clock as `cube_start_unix_ms`), two `float64` arrays in the order of `cubes`.

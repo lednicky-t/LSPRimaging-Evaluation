@@ -41,7 +41,8 @@ import numpy as np
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..analysis.scan_trace import fit_missing_traces, trace_key
-from ..analysis.step_stats import assign_cubes, membership_segments
+from ..analysis.step_stats import membership_segments
+from ..plan.clock import cube_at
 from ..analysis.bulk_sensitivity import WEIGHT_INVERSE_VARIANCE, WEIGHTINGS
 from ..analysis.step_table import (
     OP_BULK,
@@ -77,6 +78,13 @@ if TYPE_CHECKING:  # only used in annotations
     from ..roi import RoiToolbox
 
 logger = logging.getLogger(__name__)
+
+
+def _step_extent(step) -> dict[str, int]:
+    """Where a step lies, for the record beside an exported table: times, or (a dataset without image timestamps) cube numbers, end excluded."""
+    if step.by_cube:
+        return {"start_cube": cube_at(step.start_unix_ms), "end_cube": cube_at(step.end_unix_ms)}
+    return {"start_unix_ms": step.start_unix_ms, "end_unix_ms": step.end_unix_ms}
 
 _UNSET = object()
 _TIME_CHANGES = ("boundary", "reset", "restored", "structure")  # `ExperimentPlanModule.steps_changed` reasons that move or add/remove steps (the dataset reason clears everything)
@@ -389,7 +397,7 @@ class StepTableModule(QObject):
 
     def _column(self, step, color: str) -> StepColumn:
         title = shown_label(step.label, self._title_mode, self._separators) or f"Step {step.order}"
-        lines = [f"Step {step.order}: {step.label}" if step.label else f"Step {step.order}", f"{step.duration_s:.1f} s"]
+        lines = [f"Step {step.order}: {step.label}" if step.label else f"Step {step.order}", step.duration_text]
         lines.extend(describe_devices(step.devices))
         for role in step.roles:
             lines.append(describe_role(role))
@@ -589,7 +597,7 @@ class StepTableModule(QObject):
             "settings": {"formula": detection.formula_key, "metric": asdict(self._settings.metric_settings()), "statistics": asdict(self._settings.statistics_settings())},
             "spectral_correction": {"mode": "none"} if self._scan.stored() is None else self._scan.stored().spectral_info(),
             "steps": [
-                {"order": s.order, "title": c.title, "note": s.label, "start_unix_ms": s.start_unix_ms, "end_unix_ms": s.end_unix_ms, "roles": list(s.roles)}
+                {"order": s.order, "title": c.title, "note": s.label, **_step_extent(s), "roles": list(s.roles)}
                 for s, c in zip(self._plan.steps(), self.columns())
             ],
             "comparisons": [
@@ -712,7 +720,7 @@ class StepTableModule(QObject):
         detection = self._toolbox.detection_settings()
         metric = self._settings.metric_settings()
         statistics = self._settings.statistics_settings()
-        membership = assign_cubes(steps, *self._dataset.cube_spans_unix_ms(stored.cube_indices))
+        membership = self._plan.membership(stored.cube_indices, steps)
         within = statistics.smooth_within_steps and statistics.smoothing_method != "none"
         needed = tuple(dict.fromkeys([*rois, *(r for g in group_rows for r in g.roi_ids)]))
         group_members = self._group_members()

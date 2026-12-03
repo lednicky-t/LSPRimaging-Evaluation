@@ -253,9 +253,9 @@ def describe_devices(devices: Mapping[str, object] | None) -> list[str]:
 def _tooltip(step: EffectiveStep, x_start: float, x_end: float, time_mode: bool, ri_line: str | None = None) -> str:
     lines = [f"Step {step.order}: {step.label}" if step.label else f"Step {step.order}"]
     if time_mode:
-        lines.append(f"{x_start:.1f} s to {x_end:.1f} s ({step.duration_s:.1f} s)")
+        lines.append(f"{x_start:.1f} s to {x_end:.1f} s ({step.duration_text})")
     else:
-        lines.append(f"cube {x_start:.1f} to cube {x_end:.1f} ({step.duration_s:.1f} s)")
+        lines.append(f"cube {x_start:.1f} to cube {x_end:.1f} ({step.duration_text})")
     if ri_line:
         lines.append(ri_line)
     lines.extend(describe_devices(step.devices))

@@ -33,7 +33,7 @@ from ...applog import StageTimer
 from ...analysis.scan_store import StoredScan
 from ...analysis.scan_trace import Series
 from ...analysis.settings_module import AnalysisSettingsModule
-from ...analysis.step_stats import StepMembership, assign_cubes, membership_segments
+from ...analysis.step_stats import StepMembership, membership_segments
 from ...dataset import DatasetModule
 from ...plan.bar_model import PlanBarStep, build_bar_steps
 from ...plan.batch_edit import BatchSpec, status_text
@@ -103,6 +103,7 @@ class StepOverlays(QObject):
         self._defer = defer
         self._on_steps_available = on_steps_available
         self._current_cube = current_cube
+        self._request_used_steps = False  # the last request was made with pieces or numbers from the steps (`step_inputs`)
         self._edit_has_axis = False  # what the last full update of the Edit group found: traces drawn, so the plan has an axis
         self._edit_cursor_flags = (False, False)  # (the cursor is on the plot, it is inside a step) as the Edit group last showed them
         self._numbers_for_plot = False  # the S_bulk plot is open (`set_numbers_for_plot`)
@@ -168,11 +169,11 @@ class StepOverlays(QObject):
             self.actions.set_structure_tools(active)
 
     def _on_add_requested(self, where: str) -> None:
-        """An Add button of the Edit group: "cursor" starts a new step at the cursor, "before" / "after" put one next to the selected step."""
+        """An Add button of the Edit group: "to_cursor" / "cursor" put a new step up to / from the cursor, "before" / "after" next to the selected step."""
         if self.actions is None:
             return
-        if where == "cursor":
-            self.actions.add_at_cursor()
+        if where in ("to_cursor", "cursor"):
+            self.actions.add_at_cursor("start" if where == "to_cursor" else "end")
         else:
             self.actions.add_at_selection(where)
 
@@ -180,13 +181,13 @@ class StepOverlays(QObject):
         """The time of the cube cursor (the dashed line the cube slider moves) on the plot, or None when the cursor is not on it: nothing drawn, the cube is not one of the plotted
         cubes, or it has no timing."""
         drawn = self._drawn()
-        if drawn is None or self._current_cube is None:
+        if drawn is None or self._current_cube is None or self._plan is None:
             return None
         stored, _series = drawn
         cube = int(self._current_cube())
         if cube not in stored.cube_indices:
             return None
-        start = self._dataset.cube_start_unix_ms(cube)
+        start = self._plan.cube_start(cube)
         return None if start is None else float(start)
 
     def _on_role_chosen(self, role: str, ref: object, pair: int) -> None:
@@ -244,9 +245,10 @@ class StepOverlays(QObject):
         table). Each is None when not wanted (switch off, nothing smoothed, table off, no steps). One look at the steps and at the cube times serves both. Cheap (a few steps x the
         cubes), so it is made on every redraw and a dragged boundary is picked up."""
         pieces, numbers = self.smoothing_follows_steps(), self.stats_wanted()
+        self._request_used_steps = pieces or numbers
         if not (pieces or numbers):
             return None, None
-        membership = assign_cubes(self._plan.steps(), *self._dataset.cube_spans_unix_ms(stored.cube_indices))
+        membership = self._plan.membership(stored.cube_indices)
         return (membership_segments(membership) if pieces else None), (membership if numbers else None)
 
     def anchor_steps_marked(self) -> bool:
@@ -260,7 +262,7 @@ class StepOverlays(QObject):
             return None
         if self._plan is None or not self._plan.has_steps():
             return ()
-        membership = assign_cubes(self._plan.steps(), *self._dataset.cube_spans_unix_ms(stored.cube_indices))
+        membership = self._plan.membership(stored.cube_indices)
         return window_step_regions(membership, self._settings.statistics_settings())
 
     def anchor_step_indices(self) -> frozenset[int]:
@@ -279,7 +281,9 @@ class StepOverlays(QObject):
             self._plot.plan_bar().clear_selection()
         if not self._defer():
             self.refresh()
-        if reason in _STEP_TIME_CHANGES and (self.smoothing_follows_steps() or self.stats_wanted() or self.anchor_steps_marked()):
+        # also when the last step just went (an undo of a plan's first step): the lines must not stay smoothed in pieces of a step that is gone
+        emptied = self._request_used_steps and not self._plan.has_steps()
+        if reason in _STEP_TIME_CHANGES and (emptied or self.smoothing_follows_steps() or self.stats_wanted() or self.anchor_steps_marked()):
             # the pieces smoothed on their own, the cubes of each step's numbers and the Range baseline's anchor steps are the steps: another boundary,
             # other values (the fits are cached)
             self._schedule_redraw()
@@ -299,7 +303,7 @@ class StepOverlays(QObject):
     def _plan_axis(self):
         """(time <-> x map, plotted cubes) for the traces being drawn, or None when nothing is drawn or the cubes have no timing."""
         drawn = self._drawn()
-        if self._plan is None or drawn is None:
+        if self._plan is None or drawn is None or drawn[0] is None:  # drawn[0]: lines without a scan behind them have no cube times
             return None
         stored, _series = drawn
         _label, x = self._x_axis()
@@ -344,13 +348,13 @@ class StepOverlays(QObject):
         self.plan_controls.set_available(bool(steps))
         self._on_steps_available(bool(steps))
         stages.mark("controls")
-        found = self._plan_axis() if steps else None
+        found = self._plan_axis()  # also without steps: the first one can be added only on drawn traces
         stages.mark("plan_axis")
-        if found is None:
+        if found is None or not steps:
             self._show_evaluation(steps, None)
             self._plot.set_plan((), settings)
             self.show_stats_table((), [], bool(steps))
-            self._update_edit_tools(has_axis=False)
+            self._update_edit_tools(has_axis=found is not None)
             self.bulk_inputs_changed.emit()
             return
         axis, _cubes = found
@@ -396,6 +400,7 @@ class StepOverlays(QObject):
             self._plan.has_steps(), len(self.actions.selected_steps()), has_axis, self.actions.can_merge_selected(), self._plan.has_removed(),
             can_add_at_cursor=on_plot, can_split=inside,
         )
+        self.batch_controls.set_time_available(not self._plan.by_cube())  # no image timestamps: no amount in seconds
         self.batch_controls.set_state(self._plan.has_steps(), self._batch_target_text(), has_axis=has_axis)
 
     # -- the ribbon's Batch edit group (2026-11-26) -------------------------------------------------------------------------------

@@ -17,7 +17,7 @@ over a step (`open_plan_text_editor`). The plot decides nothing about them: ``pl
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from dataclasses import replace
 
@@ -275,6 +275,7 @@ class SensorgramPlot(QWidget):
     plan_move_finished = pyqtSignal()
     plan_text_edit_requested = pyqtSignal(int)
     plan_menu_requested = pyqtSignal(int, QPoint)
+    plan_step_add_requested = pyqtSignal(float, str)  # the view menu's "Add experimental step: ...": the data x under the pointer, and "start" (up to it) | "end" (from it on)
     plan_text_committed = pyqtSignal(int, str)  # (step index, new text) from the in-place editor
     anchor_point_added = pyqtSignal(float)  # anchor-edit mode: a left click on the plot, at this data x (the cube cursor does not move)
     anchor_point_remove_requested = pyqtSignal(float)  # anchor-edit mode: a right click on an anchor square, at its data x
@@ -366,6 +367,7 @@ class SensorgramPlot(QWidget):
         view_box.sigRangeChangedManually.connect(self._on_view_changed_by_user)
         self._item.autoBtn.clicked.disconnect()  # pyqtgraph's own handler ranges to the data alone, without the room for the plan bar and the table
         self._item.autoBtn.clicked.connect(self.reset_view)
+        self._add_step_actions: dict[str, QAction] = {}  # by reach: "start" | "end"
         if view_box.menu is not None:
             view_box.menu.viewAll.triggered.connect(self.reset_view)  # after the menu's own auto-range: the same full view as the "A" button
             self._add_guide_action = QAction("Add guide here", view_box.menu)  # the view menu's first entry: a reference line at the pointer's y (2026-11-27)
@@ -373,7 +375,16 @@ class SensorgramPlot(QWidget):
             self._add_guide_action.triggered.connect(self._on_add_guide_here)
             first = view_box.menu.actions()[0] if view_box.menu.actions() else None
             view_box.menu.insertAction(first, self._add_guide_action)
+            for reach, text, icon in (("start", "Add experimental step: start to here", "step_add_to_here"), ("end", "Add experimental step: here to end", "step_add_from_here")):
+                action = QAction(text, view_box.menu)  # a step of the experimental plan up to / from the pointer's x (2026-12-03)
+                give_persistent_icon(action, icon)
+                action.setVisible(False)  # offered per click (`_offer_add_step`)
+                action.triggered.connect(lambda _checked=False, which=reach: self._on_add_step_here(which))
+                view_box.menu.insertAction(first, action)
+                self._add_step_actions[reach] = action
             view_box.menu.insertSeparator(first)
+            view_box.menu.aboutToShow.connect(self._offer_add_step)
+        self.step_can_be_added: Callable[[float, str], bool] | None = None  # set by the plan's actions: is there room for a step from this data x towards "start" | "end"
         self._window = pg.LinearRegionItem(values=(0.0, 1.0), movable=True, span=BASELINE_BAND_SPAN)
         self._window.setZValue(-5)
         self.set_baseline_style(QColor(DEFAULT_COLOR), DEFAULT_ALPHA)
@@ -897,6 +908,29 @@ class SensorgramPlot(QWidget):
             return
         y = float(self._item.getViewBox().mapSceneToView(pos).y())
         self.guide_add_requested.emit(rounded_for_span(y, self._guides.view_span()))
+
+    def _right_clicked_x(self) -> float | None:
+        """The data x of the right-click that opened the view's menu; None when it was not inside the plot area (an axis) or none is remembered."""
+        view_box = self._item.getViewBox()
+        pos = view_box.last_menu_scene_pos
+        if pos is None or not view_box.sceneBoundingRect().contains(pos):
+            return None
+        return self._data_x(float(view_box.mapSceneToView(pos).x()))
+
+    def add_step_action(self, reach: str) -> QAction:
+        """The view menu's "Add experimental step: start to here" (``reach`` "start") or "...: here to end" ("end")."""
+        return self._add_step_actions[reach]
+
+    def _offer_add_step(self) -> None:
+        """The view's menu opens: each "Add experimental step" entry is in it only while there is room for a step on that side of the clicked x."""
+        x = self._right_clicked_x()
+        for reach, action in self._add_step_actions.items():
+            action.setVisible(x is not None and self.step_can_be_added is not None and self.step_can_be_added(x, reach))
+
+    def _on_add_step_here(self, reach: str) -> None:
+        x = self._right_clicked_x()
+        if x is not None:
+            self.plan_step_add_requested.emit(x, reach)
 
     def guide_view_middle(self) -> float:
         """The y in the middle of the view (the Guides panel's + puts a guide there)."""

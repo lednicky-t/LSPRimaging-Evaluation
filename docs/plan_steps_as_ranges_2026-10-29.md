@@ -131,3 +131,22 @@ the last pair out). Decisions made unasked (change on request):
   new pair ("New pair n"), so with nothing set it is just pair 1; a pair with any role set is never left out (`plan_actions.pairs_offered`, at most `MAX_PAIRS`). Greyed out for a selection of several steps.
 
 Tests: `tests/integration/test_lspri_evaluation_menu.py` (11, the pop-up on its own), a second-pair test in `test_lspri_plan_bar.py`, `clear_pair` in `test_lspri_plan_structure.py` and `test_lspri_plan_structure_module.py`.
+
+## Starting a plan by hand (2026-12-03)
+
+- A dataset without measured steps can get a plan: right-click the Sensorgram plot > **Add experimental step: start to here** / **here to end** (from the pointer's x), or the two cursor buttons on the ribbon. The added steps are the whole plan, saved in the session's `"plan"` block; the dataset's metadata is not written. No format change: added steps were stored this way before.
+- The menu entry (`panels/sensorgram/plot.py` `_offer_add_step`) is offered only while traces are drawn and there is room (`ExperimentPlanModule.can_add_step_at`). It is not tied to the Experimental plan tab, unlike the structure tools in a step's own menu.
+- Needs drawn traces (a boundary snaps to the plotted cubes).
+- **Two directions** (`edits.add_step_at(reach=...)`): `"end"` starts at the cursor and stops at the next step or the data end; `"start"` stops where the cursor's cube begins and reaches back to the step before or the data start. Inside a step, that step is cut and the new one takes the side asked for.
+- **The data ends at the dataset's own last cube** (`DatasetModule.data_end_unix_ms`). It used to take the latest time in the metadata, which can list more cubes than the dataset holds (a cut-down copy keeps the whole run's record), so a new step ran far past the plot. Steps already saved that way are not rewritten: remove or drag them. A measured plan built from pump events still follows the whole record.
+- The snap grid also holds the data start, so a step reaches it while only later cubes are drawn.
+- `StepOverlays._request_used_steps`: undoing the only step must still redraw, or lines stay smoothed in its pieces.
+- Measured steps imported later are shown together with the hand-made ones and may overlap them; **Reset all steps** removes the added ones (all of a hand-made plan; undoable).
+
+## Datasets without image timestamps: steps counted in cubes (2026-12-03)
+
+- `plan/clock.py` `PlanClock`: with no timestamps, cube `c` covers positions `[c*1000, (c+1)*1000)`, so the edit, snap, membership and axis-map code is unchanged. The `unix_ms` names are positions then, never times (`EffectiveStep.by_cube`, `duration_text`; `duration_s` is NaN).
+- Ask `ExperimentPlanModule.cube_start / cube_spans / data_end / membership` to place or fill a step, never the dataset's `..._unix_ms` queries (they are empty on such a dataset).
+- Session 1.19: such a step is saved as `start_cube` / `end_cube` (end excluded). If timestamps are imported later it is placed at those cubes' start times; an edit then saves it in time. The other direction (a timed step, timestamps gone) is not shown, kept in the session, and logged.
+- Not offered without timestamps: seconds in Batch edit, the experiment day (so no RI age), step lengths in seconds. Measured steps (notes) are not shown on the cube clock.
+- Drift: `StepStats.slope` is per cube (`slope_unit`), cubes taken as evenly spaced. No screen shows a slope; step noise and the data checks' "drift in noise SDs" do not depend on the unit.

@@ -133,7 +133,10 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.18"
+SESSION_SCHEMA_VERSION = "1.19"
+# 1.19 (2026-12-03): an added step of the "plan" block made on a dataset without image timestamps holds "start_cube" / "end_cube" (cube numbers, end excluded) instead of
+# "start_unix_ms" / "end_unix_ms" (plan/clock.py). Steps with times are written as before. Migration: none needed. An older build skips such a step with a warning and
+# refuses to save over the file (`refuse_to_overwrite_newer_session`).
 # 1.18 (2026-12-01): the "chromatic" block holds "model_runs" instead of "models". "models" was one record per (cube, wavelength) - 69,030 of them (27.5 MB) in a 2,655-cube x 26-wavelength session that
 # really held 26 different fits, because a fit is made once per wavelength and applied to every cube (`ChromaticModule.refit`). A run is one wavelength and the cubes `first_cube` .. `last_cube`
 # (both included) that all have exactly these numbers: {"wavelength_nm", "model_kind", "affine_matrix", "global_shift_x_px", "global_shift_y_px", "rmse_px", "mean_score", "min_score", "tile_count",

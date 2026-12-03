@@ -6,11 +6,13 @@ is the one place that knows both, so the plot stays free of commands and the pan
 - **Drag an edge of the selected step**: the pointer's x is converted to a time (`AxisMap`), the module moves the edge, snapped to a cube point (it knows the grid). Only that step
   changes; with Shift held, a boundary it shares with its neighbour moves both. The whole drag is one undo step (`undo_manager.begin_batch` ... `end_batch`). While it lasts a small
   label shows where the edge is (seconds, or the cube number).
+- **Right-click the plot beside the bar** (2026-12-03): the view menu's "Add experimental step: start to here" / "...: here to end" put a step up to or from the pointer's x
+  (`add_at_x`), on any control tab; they also work on a dataset without steps, where they start the experimental plan.
 - **Double-click a step**: the in-place editor opens over it with the whole note; a changed text becomes `set_label` (empty = back to the measured note).
 - **Right-click a step**: a menu with Edit text, Colour, Default colour, Reset step and Reset all; each is one undo step. The colour dialog is the system one.
 - **The ribbon's Edit group** (2026-11-10): add / remove / merge the steps selected on the bar and restore the removed ones (`add_at_selection`, `remove_selected`, `merge_selected`,
   `restore_removed`), the menu's Add step, Remove step, Unify and Restore removed steps commands without the pointer; and two commands the menu has not: `add_at_cursor`, a new step
-  that starts at the cube cursor with no step chosen, and `split_at_cursor`, the step the cursor is inside cut in two there.
+  up to or from the cube cursor with no step chosen, and `split_at_cursor`, the step the cursor is inside cut in two there.
 
 It needs to know the plot's axis, so the panel passes a function that returns it for the traces being drawn (`PlanAxisContext`), or None when nothing is drawn.
 """
@@ -39,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 NO_TRACES_SAY = "No step can be added: nothing is drawn on the plot (a new boundary snaps to the plotted cubes). Run a scan and select a ROI first."
 NO_CURSOR_SAY = "The cursor is not on the plot: run a scan, select a ROI and pick a cube that is drawn."
+BAR_HIDDEN_SAY = "Step added. The bar of steps is hidden: turn it on in the Steps menu (View tab) to see it."
 
 
 def pairs_offered(pairs: Iterable[EvalPair]) -> int:
@@ -91,6 +94,8 @@ class PlanBarActions(QObject):
         plot.plan_text_edit_requested.connect(self._edit_text)
         plot.plan_text_committed.connect(self._text_committed)
         plot.plan_menu_requested.connect(self._show_menu)
+        plot.plan_step_add_requested.connect(self.add_at_x)
+        plot.step_can_be_added = self.can_add_at_x
 
     # -- dragging a boundary --------------------------------------------------------------------------------------------------
 
@@ -312,10 +317,17 @@ class PlanBarActions(QObject):
         if context is None:
             self._say(NO_TRACES_SAY)
             return
-        ref = self._plan.add_step(index, side, context.grid_unix_ms)
+        self._select_new(self._plan.add_step(index, side, context.grid_unix_ms))
+
+    def _select_new(self, ref) -> None:
+        """Select the step a command made (`ref`; None: it made none), ready to be dragged into place. Says so when the bar that would show it is hidden."""
         new = self._plan.step_by_ref(ref) if ref is not None else None
-        if new is not None:
-            self._plot.plan_bar().select(new.order - 1)  # the new step, ready to be dragged into place
+        if new is None:
+            return
+        bar = self._plot.plan_bar()
+        bar.select(new.order - 1)
+        if not bar.is_shown():
+            self._say(BAR_HIDDEN_SAY)
 
     def _unify(self, targets: list[int]) -> None:
         runs = self._plan.unify_runs(targets)  # before the change: steps 2, 3, 5, 6 give [[2, 3], [5, 6]]
@@ -348,16 +360,27 @@ class PlanBarActions(QObject):
         """The time of the cube cursor on the plot, or None when it is not on the plot (nothing drawn, or the cube is not one of the plotted cubes)."""
         return None if self._cursor is None else self._cursor()
 
-    def add_at_cursor(self) -> None:
-        """A new step that starts at the cursor, with no step chosen (`ExperimentPlanModule.add_step_at`); it is selected afterwards, ready to be dragged into place."""
+    def add_at_cursor(self, reach: str = "end") -> None:
+        """A new step from the cursor on (``reach`` "end") or up to the cursor ("start"), with no step chosen (`ExperimentPlanModule.add_step_at`); it is selected afterwards,
+        ready to be dragged into place."""
         context, at = self._context(), self.cursor_unix_ms()
         if context is None or at is None:
             self._say(NO_CURSOR_SAY)
             return
-        ref = self._plan.add_step_at(at, context.grid_unix_ms)
-        new = self._plan.step_by_ref(ref) if ref is not None else None
-        if new is not None:
-            self._plot.plan_bar().select(new.order - 1)
+        self._select_new(self._plan.add_step_at(at, context.grid_unix_ms, reach))
+
+    def can_add_at_x(self, x: float, reach: str) -> bool:
+        """Whether a step can go from the plot's x towards `reach` (traces drawn, and room there)."""
+        context = self._context()
+        return context is not None and self._plan.can_add_step_at(context.axis.unix_ms_at(x), context.grid_unix_ms, reach)
+
+    def add_at_x(self, x: float, reach: str) -> None:
+        """A new step from the plot's x on, or up to it (the view menu's "Add experimental step" entries), by the rules of `add_at_cursor`."""
+        context = self._context()
+        if context is None:
+            self._say(NO_TRACES_SAY)
+            return
+        self._select_new(self._plan.add_step_at(context.axis.unix_ms_at(x), context.grid_unix_ms, reach))
 
     def split_at_cursor(self) -> None:
         """The step the cursor is inside, cut in two at the cursor (`ExperimentPlanModule.split_step_at`); no step has to be selected. The second part, the new step, is selected
@@ -366,10 +389,7 @@ class PlanBarActions(QObject):
         if context is None or at is None:
             self._say(NO_CURSOR_SAY)
             return
-        ref = self._plan.split_step_at(at, context.grid_unix_ms)
-        new = self._plan.step_by_ref(ref) if ref is not None else None
-        if new is not None:
-            self._plot.plan_bar().select(new.order - 1)
+        self._select_new(self._plan.split_step_at(at, context.grid_unix_ms))
 
     def remove_selected(self) -> None:
         selected = self.selected_steps()

@@ -7,7 +7,8 @@ threshold and a sentence. **Nothing here changes a result**: the checks only rea
 **Inputs.** The stored scan (`StoredScan`), the formula, the metric traces of the ROIs (``{roi id: float64 [cube]}``, the Sensorgram's own), which cubes
 belong to which step (`step_stats.StepMembership`), optionally an evaluation pair (baseline and signal step, as positions in ``membership.steps``), the ROI
 groups and the template-shift traces (for the "how much of the shift does the method read" check). Noise everywhere is the step noise of the app: the SD
-about the least-squares line through the step (`step_stats`), so a slow linear drift is not counted as noise.
+about the least-squares line through the step (`step_stats`), so a slow linear drift is not counted as noise. "Time" here is the cube number for a dataset without image
+timestamps (`plan/clock.py`); no finding states a slope per second, and the noise and "drift in noise SDs" do not depend on the unit.
 
 **Checks** (``Finding.check``):
 
@@ -95,7 +96,7 @@ class DiagnosticsReport:
 
 
 def _residuals(values: np.ndarray, t_s: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Least-squares line through each column of ``values`` ``[cube, ...]`` (NaN = missing): ``(residuals, slope per s, n)``; residual NaN where missing."""
+    """Least-squares line through each column of ``values`` ``[cube, ...]`` (NaN = missing): ``(residuals, slope per unit of t_s, n)``; residual NaN where missing."""
     v = values.reshape(values.shape[0], -1)
     ok = np.isfinite(v)
     n = ok.sum(0)

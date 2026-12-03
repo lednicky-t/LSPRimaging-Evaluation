@@ -3,7 +3,7 @@ not vendored icon files (``lspr_ui/ICONS.md``), a plot frame with a bar of steps
 
 ``plan_bar_icon`` the toggle: a plot frame with a bar of three steps along its top and a trace under it; ``role_chips_icon`` the Evaluation menu and its toggle (2026-11-13): a step's bar with a dim and a solid chip inside it; ``position_picture`` where the bar sits (top / bottom);
 ``text_content_picture`` the whole note or only the solution before the separator; ``align_picture`` what the text position is measured against (the bar, or the data of the step);
-``evaluation_picture`` the Evaluation menu (a baseline bar and a signal bar over a stepped trace); ``add_step_at_cursor_icon`` / ``add_step_before_icon`` / ``add_step_after_icon`` /
+``evaluation_picture`` the Evaluation menu (a baseline bar and a signal bar over a stepped trace); ``add_step_to_cursor_icon`` / ``add_step_at_cursor_icon`` / ``add_step_before_icon`` / ``add_step_after_icon`` /
 ``remove_step_icon`` / ``merge_steps_icon`` / ``split_step_icon`` / ``restore_steps_icon`` the buttons of the Edit group (2026-11-10), each a few outlined boxes standing for steps;
 the step that a command changes is in an accent colour (add green, remove red, restore blue; split has two ink halves and a gold cut line, merge is all ink);
 ``shrink_steps_icon`` / ``offset_steps_icon`` the Batch edit group's two buttons (2026-11-26): the step as it was (dashed ink) and as it becomes (solid gold).
@@ -150,6 +150,20 @@ def add_step_at_cursor_icon(color: str, accent: str) -> QIcon:
     painter.drawLine(_at(0.58, 0.39), _at(0.58, 0.61))
     painter.setPen(_pen(QColor(color)))
     painter.drawLine(_at(0.20, 0.08), _at(0.20, 0.92))  # the cursor, drawn over the dashed box's left edge
+    painter.end()
+    return QIcon(pixmap)
+
+
+def add_step_to_cursor_icon(color: str, accent: str) -> QIcon:
+    """The Edit group's "add a step up to the cursor": `add_step_at_cursor_icon` mirrored, a dashed new step with a plus inside it that ends at the cursor line on the right."""
+    pixmap, painter = _canvas()
+    mark = QColor(accent)
+    _step_rect(painter, mark, 0.05, 0.30, 0.80, 0.70, ghost=True)
+    painter.setPen(_pen(mark))
+    painter.drawLine(_at(0.31, 0.50), _at(0.53, 0.50))
+    painter.drawLine(_at(0.42, 0.39), _at(0.42, 0.61))
+    painter.setPen(_pen(QColor(color)))
+    painter.drawLine(_at(0.80, 0.08), _at(0.80, 0.92))  # the cursor, drawn over the dashed box's right edge
     painter.end()
     return QIcon(pixmap)
 
@@ -378,6 +392,6 @@ def align_picture(kind: str) -> PictureFor:
 
 __all__ = [
     "bulk_picture", "lbl_picture",
-    "add_step_after_icon", "add_step_at_cursor_icon", "add_step_before_icon", "align_picture", "evaluation_picture", "merge_steps_icon", "plan_bar_icon", "position_picture",
+    "add_step_after_icon", "add_step_at_cursor_icon", "add_step_before_icon", "add_step_to_cursor_icon", "align_picture", "evaluation_picture", "merge_steps_icon", "plan_bar_icon", "position_picture",
     "pip_icon", "remove_step_icon", "restore_steps_icon", "role_chips_icon", "split_step_icon", "text_content_picture",
 ]
