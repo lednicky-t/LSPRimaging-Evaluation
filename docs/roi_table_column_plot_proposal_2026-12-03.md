@@ -20,10 +20,11 @@ Decisions:
 - Colour by group (ROIs in no group: their own colour) or by column; point shape tells columns apart. At most 12 columns drawn (`MAX_COLUMNS`), said in the status line.
 - Missing values are left out and counted; out-of-date values are hollow (histogram: included, counted).
 - Click a point / bar selects its ROIs (Ctrl toggles); the selection lock applies. Bars of several columns lie over each other: a click takes the ROIs of every bar under it.
-- Histogram bins: auto = Freedman-Diaconis, 5-60; or typed.
+- Histogram bins: auto = Freedman-Diaconis, 5-60; or typed. A row of each panel's Axes menu (X axis block, `AxisControls(x_rows=...)`), one value per quantity.
+- Controls (2026-12-03, after the first look: "two rows"): one row of icon menus (**Plot** = type / rows / colour, Points & lines, Uncertainty, Legend); Axes, Guides and export are in that row too (maintainer, after seeing them beside the plots). They belong to one panel each: with several panels a pick button in front of them names it (pick there or click in a plot). The line above a plot is shown for the histogram only (its statistics).
 - `ColumnSelectionController.shown_changed` (new): `changed` is not sent when the Sensorgram's plan bar changes the selection.
 - **Session schema 1.20**: plot id `columns` in the `plot_axes` and `plot_line_order` blocks. Additive; no migration.
-- Window options (type, rows, colour, bins, look, geometry) are remembered UI state, keys `roi_table/column_plot_*`.
+- Window options (type, rows, colour, bins per quantity, look, geometry) are remembered UI state, keys `roi_table/column_plot_*`.
 
 Tests: umbrella `tests/integration/test_lspri_column_plot.py`.
 

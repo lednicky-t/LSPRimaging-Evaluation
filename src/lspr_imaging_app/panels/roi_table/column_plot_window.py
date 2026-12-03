@@ -2,26 +2,28 @@
 
 Screen purpose: look at any column of the table across the ROIs (or groups) without exporting it: which ROIs stand out, how a quantity is spread.
 
-Main user actions: click column headers in the table (the window follows); pick Type, Rows and Colour; click a point or bar to select its ROIs (the image and the table follow);
-set axes / guides per panel; save the figure or the numbers.
+Main user actions: click column headers in the table (the window follows); pick Type, Rows and Colour (the Plot menu); click a point or bar to select its ROIs (the image and
+the table follow); set axes (with the histogram's bins) / guides per panel; save the figure or the numbers.
 
-Layout::
+Layout (one row of icon menus)::
 
-    [Points | Histogram] [Selected | All | Groups] [Colour: Groups | Columns] [Bins] [Points & lines] [Uncertainty] [Legend]
+    [Plot: type, rows, colour]  |  [Points & lines] [Uncertainty] [Legend]  |  [Shift (nm) v] [Axes] [Guides] [save]
     +----------------------------------------------------------------------------------------+
-    | [Axes] [Guides]  Shift (nm)                                                      [save] |   one panel per quantity (columns of one
-    |   points over the rows in table order, or a histogram of the values                     |   quantity share it; never two y axes)
+    |   points over the rows in table order, or a histogram of the values                    |   one panel per quantity (columns of one
+    |   (histogram: a line of n / mean / median / SD above the plot)                         |   quantity share it; never two y axes)
     +----------------------------------------------------------------------------------------+
-    | [Axes] [Guides]  Size (px)                                                       [save] |
+    |   Size (px) ...                                                                        |
     +----------------------------------------------------------------------------------------+
-    status: how many rows, values missing (blank in the table), out of date                      [Calculate]
+    status: how many rows, values missing (blank in the table), out of date                    [Calculate]
+
+Axes, Guides and save act on one panel. With several panels the pick button in front of them names it (pick there, or click in a plot); with one it is not shown.
 
 Important states: no column selected, or no ROI selected with Rows = Selected (a sentence in the middle says what to do); numbers missing or out of date (left out / drawn
 hollow, counted, "Calculate" offered); more than `MAX_COLUMNS` columns (the first ones, said).
 
 Display only: the numbers are collected by `column_plot_data.py`; the owner (`column_plot_link.py`) hands them over (`set_table`) and acts on `rows_clicked` /
 `calculate_requested`. Points & lines, Legend and Uncertainty are the shared menus of `plot_look.py` with this window's own values; axis and guide options are the session's
-(`PlotAxesModule`, per panel through its axis titles).
+(`PlotAxesModule`, per panel through its axis titles). The histogram's bins are a row of the panel's Axes menu, one value per quantity, remembered by the app (UI state, not the session).
 """
 
 from __future__ import annotations
@@ -32,8 +34,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QByteArray, Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSpinBox, QSplitter, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtCore import QByteArray, QSize, Qt, pyqtSignal
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QSpinBox, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget
 
 from lspr_ui import get_active_theme
 
@@ -46,10 +48,10 @@ from ..sensorgram.axis_controls import AxisControls
 from ..sensorgram.draw_order import roughness
 from ..sensorgram.broken_axis import BrokenAxisItem
 from ..sensorgram.bulk_plot import _separator
-from ..sensorgram.group_menu import segment_stylesheet, segmented_buttons
+from ..sensorgram.group_menu import GroupMenuButton, segment_stylesheet, segmented_buttons
 from ..sensorgram.guide_controls import GuideControls
 from ..sensorgram.guide_items import GuideGestures, GuideLines, GuideViewBox
-from ..sensorgram.plot_look import WINDOW_LOOK_DEFAULTS, PlotLookControls, PlotLookKeys, UncertaintyControls, UncertaintyKeys, press, pressed
+from ..sensorgram.plot_look import WINDOW_LOOK_DEFAULTS, PlotLookControls, PlotLookKeys, UncertaintyControls, UncertaintyKeys, press, pressed, tabler
 from ..sensorgram.plot_window_draw import LegendEntry, add_band, legend_name, make_legend, ordered_entries, rows_of, stack_lines, style_legend
 from ..sensorgram.view_settings import UNCERTAINTY_BAND, SensorgramViewSettings, UncertaintyLook
 from ..super_highlight import SUPER_HIGHLIGHT_COLOR
@@ -84,10 +86,17 @@ ROWS_KEY = f"{KEY_PREFIX}_rows"
 COLOUR_KEY = f"{KEY_PREFIX}_colour"
 BINS_KEY = f"{KEY_PREFIX}_bins"
 MAX_BINS = 200
+BINS_TIP = (
+    "Number of histogram bins of this quantity. Auto: the Freedman-Diaconis rule (from the spread of the middle half of the values), 5 to 60 bins. "
+    "Each quantity keeps its own number; Reset to default puts it back to auto."
+)
+PLOT_MENU_TIP = "What to plot: points or histogram, which rows, how they are coloured."
+PICK_TIP = "The plot that Axes, Guides and export act on. Pick it here, or click in a plot."
 HINT_NO_COLUMN = "Click a column header in the ROI / Groups table to plot it. Ctrl or Shift selects several."
 HINT_NO_SELECTION = "Select ROIs in the table or on the image, or switch Rows to All."
 
 _TYPE_LABELS = {TYPE_POINTS: "Points", TYPE_HISTOGRAM: "Histogram"}
+_TYPE_ICONS = {TYPE_POINTS: "chart-line", TYPE_HISTOGRAM: "chart-histogram"}
 _TYPE_TIPS = {
     TYPE_POINTS: "Points: one point per ROI (or group), in the order the table lists them; sort the table to sort the plot. Points and lines: the Points & lines menu.",
     TYPE_HISTOGRAM: "Histogram: how often each value occurs among the ROIs (or groups) shown.",
@@ -103,6 +112,10 @@ _COLOUR_TIPS = {
     COLOUR_GROUPS: "Colour by group (a ROI in no group: its own colour). The point shape tells the columns apart.",
     COLOUR_COLUMNS: "Colour by column (a step column keeps its colour on the Sensorgram's plan bar).",
 }
+# The pictures of the Plot menu's other options, beside their words: Selected / All / Groups wear the app's own selecting, ROI-array and group icons, Columns the table columns'.
+_ROW_ICONS = {ROWS_SELECTED: "select-all-area", ROWS_ALL: "grid-dots", ROWS_GROUPS: "group-rois"}
+_COLOUR_ICONS = {COLOUR_GROUPS: "group-rois", COLOUR_COLUMNS: "layout-columns"}
+_OPTION_ICON_PX = 18
 _HISTOGRAM_PATTERNS = (
     Qt.BrushStyle.SolidPattern, Qt.BrushStyle.BDiagPattern, Qt.BrushStyle.FDiagPattern, Qt.BrushStyle.DiagCrossPattern, Qt.BrushStyle.Dense4Pattern,
     Qt.BrushStyle.HorPattern, Qt.BrushStyle.VerPattern, Qt.BrushStyle.CrossPattern, Qt.BrushStyle.Dense5Pattern, Qt.BrushStyle.Dense6Pattern,
@@ -162,10 +175,10 @@ class _Panel(QWidget):
 
     clicked = pyqtSignal(object, bool)  # (ROI ids, toggle)
 
-    def __init__(self, window: ColumnPlotWindow, plot_axes: PlotAxesModule | None) -> None:
+    def __init__(self, window: ColumnPlotWindow, plot_axes: PlotAxesModule | None, quantity: str) -> None:
         super().__init__(window)
         self._window = window
-        self.quantity = ""
+        self.quantity = quantity
         self.entries: list[LegendEntry] = []
         self.bars: list[_Bar] = []
         self._labels = ("", "")
@@ -179,7 +192,17 @@ class _Panel(QWidget):
         self.plot.showGrid(x=True, y=True, alpha=0.15)
         item = self.plot.getPlotItem()
         self.styler = AxisStyler(item)
-        self.axes = AxisControls(self, plot_axes, PLOT_COLUMNS, lambda: self._labels, self._visible_range, object_prefix="column_plot_axes")
+        self.bins_field = QSpinBox(self)
+        self.bins_field.setObjectName("column_plot_bins")
+        self.bins_field.setRange(AUTO_BINS, MAX_BINS)
+        self.bins_field.setSpecialValueText("auto")
+        self.bins_field.setKeyboardTracking(False)
+        self.bins_field.setToolTip(BINS_TIP)
+        self.bins_field.setValue(window.bins(quantity))
+        self.axes = AxisControls(
+            self, plot_axes, PLOT_COLUMNS, lambda: self._labels, self._visible_range, object_prefix="column_plot_axes", x_rows=(("Bins", self.bins_field),)
+        )
+        self._bins_shown = True
         self.guides = GuideControls(self, self.axes.module, PLOT_COLUMNS, lambda: self._labels, object_prefix="column_plot_guides", view_middle=lambda: self.guide_lines.view_middle())
         self.guide_lines = GuideLines(item)
         self.guide_lines.label_moved.connect(self.guides.move_label)
@@ -189,21 +212,24 @@ class _Panel(QWidget):
         self.title = QLabel("", self)
         self.title.setWordWrap(True)
         self.export_button = PlotExportButton("table_columns", lambda: self.plot.getPlotItem(), self.export_data, self)
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(6)
-        header.addWidget(self.axes.menu)
-        header.addWidget(self.guides.menu)
-        header.addWidget(self.title, 1)
-        header.addWidget(self.export_button)
+        self.tools = QWidget(window)  # this panel's own icons: the window shows them in its one row of controls while this panel is the picked one
+        tools = QHBoxLayout(self.tools)
+        tools.setContentsMargins(0, 0, 0, 0)
+        tools.setSpacing(6)
+        for button in (self.axes.menu, self.guides.menu, self.export_button):
+            tools.addWidget(button)
+        self.tools.setVisible(False)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        layout.addLayout(header)
+        layout.addWidget(self.title)
         layout.addWidget(self.plot, 1)
-        self.setMinimumHeight(170)
+        self.setMinimumHeight(150)
         self.axes.axes_changed.connect(self._axes_changed)
+        self.axes.was_reset.connect(lambda: self.bins_field.setValue(AUTO_BINS))
+        self.bins_field.valueChanged.connect(lambda value: window.set_bins(self.quantity, value))
         self.plot.scene().sigMouseClicked.connect(self._scene_clicked)
+        self.plot.scene().sigMouseClicked.connect(lambda _event: window.pick_panel(self.quantity))
 
     def _visible_range(self) -> tuple[tuple[float, float], tuple[float, float]]:
         (x_low, x_high), (y_low, y_high) = self.plot.getPlotItem().getViewBox().viewRange()
@@ -227,7 +253,7 @@ class _Panel(QWidget):
         histogram = window.plot_type() == TYPE_HISTOGRAM
         self.quantity, self._table, self._positions = quantity, table, list(positions)
         item = self.plot.getPlotItem()
-        shape = (histogram, window.bins() if histogram else 0, tuple(row.members for row in table.rows), tuple(table.columns[p].key for p in positions))
+        shape = (histogram, window.bins(quantity) if histogram else 0, tuple(row.members for row in table.rows), tuple(table.columns[p].key for p in positions))
         if shape != self._shape:  # other rows or columns: a zoom made for the old ones could hide them all
             self._shape = shape
             item.enableAutoRange()
@@ -262,13 +288,19 @@ class _Panel(QWidget):
         ordered = ordered_entries(entries, view, step_known=False)
         self.legend.add_entries([(_sample(*samples[e.index], view.line_width), e.text) for e in ordered])
         stack_lines(groups, entries, view, window.look.manual_order(), step_known=False)
-        self.title.setText(self._title_text(table, positions, histogram))
+        self.title.setText(self._title_text(table, positions) if histogram else "")  # the points plot names its quantity on its y axis
+        self.title.setVisible(histogram)
+        self._show_bins(histogram)
         self.guide_lines.set_guides(self.axes.axes().y.guides, self.axes.axes().y.guide_decimals)
         self.styler.pin_ranges(autoscale_first=True)
 
-    def _title_text(self, table: PlotTable, positions: Sequence[int], histogram: bool) -> str:
-        if not histogram:
-            return self.quantity
+    def _show_bins(self, shown: bool) -> None:
+        if shown != self._bins_shown:
+            self._bins_shown = shown
+            self.axes.menu.set_row_visible(self.bins_field, shown)
+            self.axes.menu.relayout()
+
+    def _title_text(self, table: PlotTable, positions: Sequence[int]) -> str:
         parts = []
         for position in positions:
             column = table.columns[position]
@@ -345,7 +377,7 @@ class _Panel(QWidget):
         """Bars of one column stack by group; the bars of several columns lie over each other, translucent and with a fill pattern each."""
         window = self._window
         values = np.concatenate([table.columns[p].y for p in self._positions]) if self._positions else np.empty(0)
-        edges = bin_edges(values, window.bins())
+        edges = bin_edges(values, window.bins(self.quantity))
         if edges is None:
             return
         bins = len(edges) - 1
@@ -437,7 +469,7 @@ class _Panel(QWidget):
         tables = {"column_values": Table(tuple(header), tuple(rows))}
         histogram = self._window.plot_type() == TYPE_HISTOGRAM
         if histogram:
-            edges = bin_edges(np.concatenate([c.y for c in columns]), self._window.bins())
+            edges = bin_edges(np.concatenate([c.y for c in columns]), self._window.bins(self.quantity))
             if edges is not None:
                 bins = []
                 for series in self._series:
@@ -491,7 +523,9 @@ class ColumnPlotWindow(QWidget):
         self._table = PlotTable(ROWS_SELECTED, (), ())
         self._has_columns = False
         self._panels: dict[str, _Panel] = {}
+        self._bins: dict[str, int] = {}  # quantity -> histogram bins typed for it (not listed: auto)
         self._shown_panels: list[_Panel] = []
+        self._picked = ""  # the quantity whose panel Axes / Guides / export act on
         self.look.attach_line_order(line_order, PLOT_COLUMNS, "Table columns", lambda: rows_of(self._all_entries()))
 
         outer = QVBoxLayout(self)
@@ -502,23 +536,25 @@ class ColumnPlotWindow(QWidget):
         type_holder, self._type_group, self._type_buttons = segmented_buttons(self, TYPES, _TYPE_LABELS, _TYPE_TIPS, "column_plot_type")
         rows_holder, self._rows_group, self._row_buttons = segmented_buttons(self, ROW_MODES, _ROW_LABELS, _ROW_TIPS, "column_plot_rows")
         colour_holder, self._colour_group, self._colour_buttons = segmented_buttons(self, COLOUR_MODES, _COLOUR_LABELS, _COLOUR_TIPS, "column_plot_colour")
-        self.bins_field = QSpinBox(self)
-        self.bins_field.setObjectName("column_plot_bins")
-        self.bins_field.setRange(AUTO_BINS, MAX_BINS)
-        self.bins_field.setPrefix("Bins: ")
-        self.bins_field.setSpecialValueText("Bins: auto")
-        self.bins_field.setKeyboardTracking(False)
-        self.bins_field.setToolTip("Number of histogram bins. Auto: the Freedman-Diaconis rule (from the spread of the middle half of the values), 5 to 60 bins.")
-        bar.addWidget(type_holder)
-        bar.addWidget(_separator(self))
-        bar.addWidget(rows_holder)
-        bar.addWidget(_separator(self))
-        bar.addWidget(QLabel("Colour:", self))
-        bar.addWidget(colour_holder)
-        bar.addWidget(self.bins_field)
+        self.plot_menu = GroupMenuButton(
+            lambda color: tabler(_TYPE_ICONS[self.plot_type()])(color), PLOT_MENU_TIP, (("Type", type_holder), ("Rows", rows_holder), ("Colour", colour_holder)), self
+        )
+        self.plot_menu.setObjectName("column_plot_menu")
+        bar.addWidget(self.plot_menu)
         bar.addWidget(_separator(self))
         for menu in (self.look.lines_menu, self.uncertainty.menu, self.look.legend_menu):
             bar.addWidget(menu)
+        bar.addWidget(_separator(self))
+        self.pick_button = QToolButton(self)
+        self.pick_button.setObjectName("column_plot_pick")
+        self.pick_button.setToolTip(PICK_TIP)
+        self.pick_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.pick_button.setMenu(QMenu(self.pick_button))
+        self.pick_button.setVisible(False)
+        bar.addWidget(self.pick_button)
+        self._tools_bar = QHBoxLayout()  # every panel's own icons; the picked panel's are the visible ones
+        self._tools_bar.setContentsMargins(0, 0, 0, 0)
+        bar.addLayout(self._tools_bar)
         bar.addStretch(1)
         outer.addLayout(bar)
 
@@ -546,10 +582,9 @@ class ColumnPlotWindow(QWidget):
         self._type_group.buttonClicked.connect(lambda _b: self._option_picked(TYPE_KEY, self.plot_type()))
         self._colour_group.buttonClicked.connect(lambda _b: self._option_picked(COLOUR_KEY, self.colour_mode()))
         self._rows_group.buttonClicked.connect(lambda _b: self._rows_picked())
-        self.bins_field.valueChanged.connect(lambda _v: self.redraw())
         self.look.settings_changed.connect(self.redraw)
         self.uncertainty.settings_changed.connect(self.redraw)
-        self._sync_type_controls()
+        self._sync_options()
         self.refresh_theme()
 
     # -- options --------------------------------------------------------------------------------------------------------------------
@@ -563,8 +598,19 @@ class ColumnPlotWindow(QWidget):
     def colour_mode(self) -> str:
         return pressed(self._colour_buttons) or COLOUR_GROUPS
 
-    def bins(self) -> int:
-        return self.bins_field.value()
+    def bins(self, quantity: str) -> int:
+        """The histogram bins of a quantity (`AUTO_BINS`: auto)."""
+        return self._bins.get(quantity, AUTO_BINS)
+
+    def set_bins(self, quantity: str, bins: int) -> None:
+        if bins == self.bins(quantity):
+            return
+        if bins == AUTO_BINS:
+            self._bins.pop(quantity, None)
+        else:
+            self._bins[quantity] = bins
+        self._remember(BINS_KEY, dict(self._bins))  # a copy: the store compares with what it holds
+        self.redraw()
 
     def _remember(self, key: str, value: object) -> None:
         if self._store is not None:
@@ -572,19 +618,23 @@ class ColumnPlotWindow(QWidget):
 
     def _option_picked(self, key: str, value: str) -> None:
         self._remember(key, value)
-        self._sync_type_controls()
+        self._sync_options()
         self.redraw()
 
     def _rows_picked(self) -> None:
         self._remember(ROWS_KEY, self.rows_mode())
+        self._sync_options()
         self.rows_mode_changed.emit()
 
-    def _sync_type_controls(self) -> None:
-        """The controls of the other type are not shown: they would do nothing."""
+    def _sync_options(self) -> None:
+        """The Plot menu's icon and tool tip say what is picked; the menus of the other type are not shown (they would do nothing)."""
         histogram = self.plot_type() == TYPE_HISTOGRAM
-        self.bins_field.setVisible(histogram)
         self.look.lines_menu.setVisible(not histogram)
         self.uncertainty.menu.setVisible(not histogram)
+        self.plot_menu.refresh_theme()
+        self.plot_menu.setToolTip(
+            f"{PLOT_MENU_TIP}\nNow: {_TYPE_LABELS[self.plot_type()]} · rows: {_ROW_LABELS[self.rows_mode()]} · colour: {_COLOUR_LABELS[self.colour_mode()]}"
+        )
 
     # -- what it shows --------------------------------------------------------------------------------------------------------------
 
@@ -637,8 +687,9 @@ class ColumnPlotWindow(QWidget):
         for place, quantity in enumerate(wanted):
             panel = self._panels.get(quantity)
             if panel is None:
-                panel = self._panels[quantity] = _Panel(self, self._plot_axes)
+                panel = self._panels[quantity] = _Panel(self, self._plot_axes, quantity)
                 panel.clicked.connect(self.rows_clicked)
+                self._tools_bar.addWidget(panel.tools)
                 panel.refresh_theme()
                 if self._export_context:
                     panel.export_button.set_context(*self._export_context)
@@ -649,6 +700,7 @@ class ColumnPlotWindow(QWidget):
             panel.setVisible(panel in self._shown_panels)
         for panel, (quantity, columns) in zip(self._shown_panels, wanted.items()):
             panel.draw(quantity, table, columns)
+        self._sync_pick()
         self.look.lines_changed()
         needs_step = self.look.settings().legend_order().needs_step()
         self.look.set_order_note("This plot has no step cursor: order by the mean value instead." if needs_step else "")
@@ -659,6 +711,33 @@ class ColumnPlotWindow(QWidget):
             self._stack.setCurrentWidget(self.hint)
         self.calculate_button.setVisible(table.needs_calculation())
         self.status.setText(self._status_text(positions))
+
+    # -- the panel the row's Axes / Guides / export act on ----------------------------------------------------------------------------
+
+    def picked_panel(self) -> _Panel | None:
+        return next((panel for panel in self._shown_panels if panel.quantity == self._picked), None)
+
+    def pick_panel(self, quantity: str) -> None:
+        if quantity != self._picked and any(panel.quantity == quantity for panel in self._shown_panels):
+            self._picked = quantity
+            self._sync_pick()
+
+    def _sync_pick(self) -> None:
+        """Show the picked panel's icons (a picked quantity that is not drawn: the first panel); the pick button only where there is a choice."""
+        if self._shown_panels and self.picked_panel() is None:
+            self._picked = self._shown_panels[0].quantity
+        picked = self.picked_panel()
+        for panel in self._panels.values():
+            panel.tools.setVisible(panel is picked)
+        menu = self.pick_button.menu()
+        menu.clear()
+        for panel in self._shown_panels:
+            action = menu.addAction(panel.quantity.replace("&", "&&"))
+            action.setCheckable(True)
+            action.setChecked(panel is picked)
+            action.triggered.connect(lambda _checked=False, quantity=panel.quantity: self.pick_panel(quantity))
+        self.pick_button.setText("" if picked is None else f"{picked.quantity} ▾".replace("&", "&&"))
+        self.pick_button.setVisible(len(self._shown_panels) > 1)
 
     def _status_text(self, positions: Sequence[int]) -> str:
         table = self._table
@@ -686,10 +765,15 @@ class ColumnPlotWindow(QWidget):
     def refresh_theme(self) -> None:
         self.look.refresh_theme()
         self.uncertainty.refresh_theme()
+        self.plot_menu.refresh_theme()
         sheet = segment_stylesheet()
-        for buttons in (self._type_buttons, self._row_buttons, self._colour_buttons):
-            for button in buttons.values():
+        self.pick_button.setStyleSheet(sheet + " QToolButton::menu-indicator { image: none; width: 0px; }")
+        for buttons, icons in ((self._type_buttons, _TYPE_ICONS), (self._row_buttons, _ROW_ICONS), (self._colour_buttons, _COLOUR_ICONS)):
+            for key, button in buttons.items():
                 button.setStyleSheet(sheet)
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                button.setIconSize(QSize(_OPTION_ICON_PX, _OPTION_ICON_PX))
+                button.setIcon(tabler(icons[key])(get_active_theme().text_primary))
         for panel in self._panels.values():
             panel.refresh_theme()
         if self.isVisible():
@@ -703,8 +787,12 @@ class ColumnPlotWindow(QWidget):
             value = store.get(key)
             if isinstance(value, str):
                 press(buttons, value)
-        store.bind(BINS_KEY, self.bins_field)
-        self._sync_type_controls()
+        saved = store.get(BINS_KEY)
+        if isinstance(saved, dict):
+            self._bins = {str(q): n for q, n in saved.items() if isinstance(n, int) and not isinstance(n, bool) and AUTO_BINS < n <= MAX_BINS}
+        for quantity, panel in self._panels.items():
+            panel.bins_field.setValue(self.bins(quantity))
+        self._sync_options()
         geometry = store.get(GEOMETRY_KEY)
         if isinstance(geometry, str) and geometry:
             try:

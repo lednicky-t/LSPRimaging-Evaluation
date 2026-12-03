@@ -4,7 +4,7 @@
       Open Dataset...                Ctrl+O
       Show Dataset Folder
       -----
-      Session                      >  New Session / (one radio entry per session: the checked one is active)
+      Session                      >  New Session / (one radio entry per session: the checked one is active) / Recent Sessions > / Find Sessions...
       -----
       Import                       >  Experiment Plan / Metadata...  /  Refractive Indices... (2026-11-12)  /  Spectral Correction... (2026-11-20)
       Export                       >  Acquisition Metadata (JSON)...
@@ -29,7 +29,7 @@ import logging
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup
 from PyQt6.QtWidgets import QFileDialog, QInputDialog, QMainWindow, QMenu, QMessageBox
 
@@ -40,13 +40,16 @@ from ..plan.refractive_index import RiFileError, step_numbers_text
 from ..selection.experiment_plan_module import ExperimentPlanModule
 from ..selection.spectral_correction_module import SpectralCorrectionModule, camera_report, import_report
 from ..shortcuts import bind_action
+from ..storage.recent_sessions import folder_key
 from ..storage.session_coordinator import SessionCoordinator
-from ..storage.session_index import SessionRecord
+from ..storage.session_index import SessionRecord, index_path
 from .dataset_manager import DatasetManagerDialog
 from .dataset_manager.experimental_plan import export_metadata_dialog, import_metadata_dialog
 from .dataset_manager.sessions import session_label
 from .dataset_manager.summary import format_bytes
 from .menu_icons import give_persistent_icon
+from .session_menu_extras import SessionMenuExtras
+from .ui_state import UiStateStore
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +93,7 @@ class FileMenu(QObject):
         *,
         experiment_plan: ExperimentPlanModule | None = None,
         spectral: SpectralCorrectionModule | None = None,
+        ui_state: UiStateStore | None = None,
     ) -> None:
         super().__init__(window)
         self._window = window
@@ -115,6 +119,12 @@ class FileMenu(QObject):
         self._session_group = QActionGroup(self)
         self._session_group.setExclusive(True)
         self._session_actions: list[QAction] = []
+        self._after_sessions = self.session_menu.addSeparator()  # the dataset's sessions are listed above it
+        self.session_extras = SessionMenuExtras(
+            self.session_menu, window, ui_state if ui_state is not None else UiStateStore({}), dataset.dataset_home, parent=self
+        )
+        self.session_extras.open_requested.connect(self.open_session)
+        sessions.requested_session_missing.connect(self._on_session_missing)
         menu.addSeparator()
 
         import_menu = give_persistent_icon(menu.addMenu("Import"), "import")
@@ -182,11 +192,13 @@ class FileMenu(QObject):
         if folder:
             self.load_folder(Path(folder))
 
-    def load_folder(self, folder: Path) -> None:
+    def load_folder(self, folder: Path, session_id: str | None = None) -> None:
+        """Open the dataset in `folder`; with `session_id`, with that session instead of the one that was active there."""
         if self._dataset.is_loading():
             self.status_message.emit("A dataset is already loading - please wait for it to finish.")
             return
         self.status_message.emit(f"Loading dataset from {folder.name}...")
+        self._sessions.open_on_next_bind(None if session_id is None else (folder, session_id))
         try:
             self._dataset.load_dataset_from_folder(folder)
         except RuntimeError as exc:
@@ -203,6 +215,7 @@ class FileMenu(QObject):
             QMessageBox.warning(self._window, "Cannot open folder", f"Could not open the folder in File Explorer: {exc}")
 
     def _on_load_failed(self, message: str) -> None:
+        self._sessions.open_on_next_bind(None)
         self.status_message.emit("Dataset load failed.")
         QMessageBox.critical(self._window, "Load failed", message)
 
@@ -398,13 +411,40 @@ class FileMenu(QObject):
             action.deleteLater()
         self._session_actions = []
         for record in records:
-            action = self.session_menu.addAction(session_label(record))
+            action = QAction(session_label(record), self.session_menu)
+            self.session_menu.insertAction(self._after_sessions, action)
             action.setCheckable(True)
             action.setChecked(record.session_id == active_id)
             action.triggered.connect(lambda _checked=False, session_id=record.session_id: self._switch_to(session_id))
             self._session_group.addAction(action)
             self._session_actions.append(action)
         self.new_session_action.setEnabled(self._sessions.home() is not None)
+        self.session_extras.note_active(self._sessions.home(), next((r for r in records if r.session_id == active_id), None))
+
+    def open_session(self, home: Path, session_id: str) -> None:
+        """Open a session of any dataset (Recent Sessions, Find Sessions): switch to it when its dataset is the open one, else load the dataset with it."""
+        if self._dataset.is_loading():
+            self.status_message.emit("A dataset is already loading - please wait for it to finish.")
+            return
+        current = self._sessions.home()
+        if current is not None and folder_key(current) == folder_key(home):
+            if any(record.session_id == session_id for record in self._sessions.sessions()):
+                self._switch_to(session_id)
+            else:
+                self._on_session_missing(home, session_id)
+            return
+        if not index_path(home).is_file():
+            QMessageBox.warning(
+                self._window, "Session not found",
+                f"There are no sessions in {home} now. The folder may have been moved or deleted, or its drive is not connected.",
+            )
+            return
+        self.load_folder(Path(home), session_id)
+
+    def _on_session_missing(self, home: Path, session_id: str) -> None:
+        message = f"Session {session_id} is no longer among the sessions of {home}."
+        self.status_message.emit(message)
+        QTimer.singleShot(0, lambda: QMessageBox.warning(self._window, "Session not found", message))  # after the dataset's own loading has run through
 
     def _switch_to(self, session_id: str) -> None:
         if session_id != self._sessions.active_session_id():

@@ -139,6 +139,7 @@ def _field(parent: QWidget, name: str, tip: str) -> QLineEdit:
 class AxisControls(QObject):
     break_edit_requested = pyqtSignal(bool)  # the user switched the break edit mode on or off; the owner starts it (and may refuse: `set_break_edit_state(False)`)
     axes_changed = pyqtSignal()  # what the plot should draw its axes with changed (an edit, a restored session, another quantity on an axis): `axes()` has the new value
+    was_reset = pyqtSignal()  # "Reset to default" was pressed: an owner with rows of its own in the panel (`x_rows`) puts those back too
 
     def __init__(
         self,
@@ -151,9 +152,10 @@ class AxisControls(QObject):
         object_prefix: str = "axes",
         breaks: bool = False,
         zero_steps: Callable[[], list[tuple[str, float]]] | None = None,
+        x_rows: tuple[tuple[str, QWidget], ...] = (),
     ) -> None:
         """`module`: the session's (None: a private one, for a plot with no session). `labels()`: the quantities the x and y axes show now. `current_view()`: the visible
-        ((x low, x high), (y low, y high)) for "Use view". `breaks`: the x axis can have breaks (the Sensorgram's): a row with the edit mode, a Clear button and the count. `zero_steps()`: the plan's steps as (label, x of its start); given = the x axis has a "Zero at" row (the Sensorgram's)."""
+        ((x low, x high), (y low, y high)) for "Use view". `breaks`: the x axis can have breaks (the Sensorgram's): a row with the edit mode, a Clear button and the count. `zero_steps()`: the plan's steps as (label, x of its start); given = the x axis has a "Zero at" row (the Sensorgram's). `x_rows`: the owner's own (caption, control) rows in the x axis block, under Range (the column plot's histogram bins); the owner reads, remembers and shows or hides them."""
         super().__init__(parent)
         self._module = module if module is not None else PlotAxesModule()
         self._plot_id, self._labels, self._current_view = plot_id, labels, current_view
@@ -194,6 +196,8 @@ class AxisControls(QObject):
         rows: list[tuple[str, QWidget | None]] = []
         for side, block in self._sides.items():
             rows += [(SIDE_TITLES[side], None), ("Ticks", block.ticks_row), ("Range", block.range_row)]
+            if side == "x":
+                rows += x_rows
             if side == "x" and self._has_zero:
                 rows.append(("Zero at", widgets_row(parent, self.zero, self.zero_step)))
             rows.append(("Grid", block.grid))
@@ -363,6 +367,7 @@ class AxisControls(QObject):
         kept = self._module.axes(self._plot_id, *self._labels()).y
         self._module.set_axes(self._plot_id, *self._labels(), PlotAxes(y=AxisOptions(guides=kept.guides, guide_decimals=kept.guide_decimals)))
         self.refresh()
+        self.was_reset.emit()
 
     def refresh_theme(self) -> None:
         self.menu.refresh_theme()

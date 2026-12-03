@@ -41,7 +41,7 @@ class _Getter(Protocol):
 class UiKey:
     key: str
     default: object
-    kind: type  # bool, int, float or str
+    kind: type  # bool, int, float, str or list
     legacy: str | None = None  # the AppSettings field this key replaced, migrated on load
 
     def valid(self, value: object) -> bool:
@@ -65,6 +65,12 @@ def read(store: _Getter, key: UiKey) -> object:
         return float(value)
     return value
 
+
+# -- File -> Session: recent sessions and Find Sessions ------------------------------
+RECENT_SESSIONS = UiKey("sessions/recent", None, list)  # storage/recent_sessions.py
+SESSION_SEARCH_FOLDER = UiKey("sessions/search_folder", None, str)
+SESSION_SEARCH_GEOMETRY = UiKey("sessions/search_geometry", None, str)
+SESSION_SEARCH_HEADER = UiKey("sessions/search_header", None, str)
 
 # -- Histogram panel ---------------------------------------------------------------
 HISTOGRAM_Y_MODE = UiKey("histogram/y_mode", "percent", str, "histogram_y_mode")

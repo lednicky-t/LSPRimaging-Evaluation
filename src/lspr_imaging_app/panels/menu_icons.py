@@ -264,6 +264,8 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "open_dataset": "folder-open",
     "show_folder": "folder-search",
     "session": "device-floppy",
+    "recent_sessions": "clock",  # File -> Session -> Recent Sessions
+    "find_sessions": "search",  # File -> Session -> Find Sessions
     "new": "plus",
     "import": "file-import",
     "import_spectral": "color-filter",  # File -> Import -> Spectral Correction (the filter's measured passbands)

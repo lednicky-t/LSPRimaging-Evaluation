@@ -31,6 +31,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from . import session_index
+from .recent_sessions import folder_key
 from .session_index import SessionRecord
 
 logger = logging.getLogger(__name__)
@@ -51,9 +52,14 @@ class SessionCoordinator(QObject):
     #: the one signal `app_rewrite.py` actually restores from.
     active_session_changed = pyqtSignal(object)  # Path | None
 
+    #: A session asked for with :meth:`open_on_next_bind` is not among the dataset's
+    #: sessions any more; the dataset opened with its active one.
+    requested_session_missing = pyqtSignal(object, str)  # dataset home, session id
+
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._home: Path | None = None
+        self._wanted: tuple[Path, str] | None = None
 
     def home(self) -> Path | None:
         return self._home
@@ -68,6 +74,11 @@ class SessionCoordinator(QObject):
             return None
         return session_index.load_session_index(self._home).active_session_id
 
+    def open_on_next_bind(self, wanted: tuple[Path, str] | None) -> None:
+        """``(dataset home, session id)``: when that dataset is bound next, this session is the one that opens (Recent Sessions, Find Sessions: the dataset
+        is still loading when the session is picked). ``None`` forgets an earlier wish; whoever starts loading a dataset says one or the other."""
+        self._wanted = wanted
+
     def bind_dataset(self, home: Path) -> None:
         """Point this coordinator at `home` (a dataset's `.home` folder) and
         resolve its active session - creating a first, blank one
@@ -81,7 +92,17 @@ class SessionCoordinator(QObject):
         if not index.sessions:
             session_index.create_session(home)
             index = session_index.load_session_index(home)
+        missing = None
+        if self._wanted is not None and folder_key(self._wanted[0]) == folder_key(home):
+            session_id, self._wanted = self._wanted[1], None
+            if index.get(session_id) is None:
+                missing = session_id
+            elif session_id != index.active_session_id:
+                session_index.set_active_session(home, session_id)  # before the restore, so the session shown last is not loaded first
+                index = session_index.load_session_index(home)
         self._emit_current(index)
+        if missing is not None:
+            self.requested_session_missing.emit(home, missing)
 
     def unbind(self) -> None:
         """Call when the dataset is cleared - no session is active until

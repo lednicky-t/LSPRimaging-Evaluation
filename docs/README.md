@@ -200,6 +200,7 @@ Measurements of where time or memory went.
 - [`testing7_playback_analysis_2026-10-14.md`](testing7_playback_analysis_2026-10-14.md): Slideshow preview test `testing7` - analysis (2026-10-14)
 - [`bulk_analysis_performance_investigation.md`](bulk_analysis_performance_investigation.md): Bulk analysis performance investigation: "Start analysis" slowness
 - [`roi_table_column_selection_2026-11-26.md`](roi_table_column_selection_2026-11-26.md): ROI table column selection (click header, Ctrl / Shift), sort moved to the header's left end; step columns and the Sensorgram plan bar share one selection
+- [`recent_and_find_sessions_2026-12-03.md`](recent_and_find_sessions_2026-12-03.md): File -> Session -> Recent Sessions (last ten, any dataset) and Find Sessions (search a folder tree, session summaries): what was built and decided
 - [`roi_table_column_plot_proposal_2026-12-03.md`](roi_table_column_plot_proposal_2026-12-03.md): the ROI table's column plot (selected columns as points / lines or histogram; session 1.20): what was built, what was not
 - [`matlab_image_analysis_comparison_2026-12-03.md`](matlab_image_analysis_comparison_2026-12-03.md): `ImageAnalysisGUI_V24.m` compared with our methods; inflection point not adopted, image motion in the example frames open
 - [`roi_table_performance_2026-11-19.md`](roi_table_performance_2026-11-19.md): ROI / Group table performance: selection 15 x, rebuild 6-10 x faster (in-place update, `selectedRows` cost), pixel-identical; `tools/roi_table_timing.py`

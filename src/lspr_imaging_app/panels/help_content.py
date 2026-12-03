@@ -92,7 +92,7 @@ PANEL_HELP: dict[str, str] = {
         "Move ROIs in the list (they are renumbered): [[roi_table.move]].</li>"
         "<li>Right-click a row or a group header for the commands that apply right now (group, colour, delete ...).</li>"
         "<li>The chart button plots the selected columns (click their headers) over the ROIs or groups, as points / lines or a histogram; a click on a point or bar "
-        "selects its ROIs.</li>"
+        "selects its ROIs. Type, rows and colour are in its Plot menu, a histogram's bins in the plot's Axes menu.</li>"
         "</ul>" + _MORE
     ),
     "Spectra": (
@@ -143,7 +143,9 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "<p><b>File &gt; Dataset Manager</b> ([[file.dataset_manager]]) shows what was loaded (folder, counts, size), the experiment plan, and "
         "your sessions.</p>"
         "<p>Your work (ROIs, masks, settings, the scan) belongs to a <b>session</b> of the dataset. <b>File &gt; Session &gt; New Session</b> "
-        "starts a blank one over the same images. The original image files are never changed.</p>",
+        "starts a blank one over the same images. The original image files are never changed.</p>"
+        "<p>To get back to earlier work, <b>File &gt; Session &gt; Recent Sessions</b> lists the last ten sessions opened, of any dataset, and "
+        "<b>Find Sessions...</b> looks through a folder and its subfolders and shows what each session holds before you open it.</p>",
     ),
     HelpStep(
         "2. Check the data",
