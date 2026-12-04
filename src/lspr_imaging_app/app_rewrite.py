@@ -340,11 +340,9 @@ def _wire_theme_menu(
        switch on their own (see ``PanelContainer.refresh_theme``'s own
        docstring).
     3. Pyqtgraph canvases - also don't respond to QSS (see
-       ``ImagePanel.refresh_theme``). Only ``ImagePanel`` has a real one
-       today; Histogram/Spectra/Sensorgram get the same call once their
-       real plot widgets exist (currently still ``NotImplementedError``
-       stubs - see the build log) - ``getattr(..., None)`` guards each one
-       so this doesn't have to change when they do.
+       ``ImagePanel.refresh_theme``). Each panel that has a ``refresh_theme``
+       gets the call; ``getattr(..., None)`` guards each one, so a panel
+       without one is simply skipped.
     """
     view_menu.addSeparator()
     theme_menu = give_persistent_icon(view_menu.addMenu("Theme"), "theme")

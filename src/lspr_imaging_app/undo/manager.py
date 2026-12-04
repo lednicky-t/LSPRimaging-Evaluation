@@ -40,11 +40,12 @@ one :class:`FunctionCommand` - there is deliberately no per-operation
 dataclass hierarchy (`MoveRoiCommand`, `DeleteRoiCommand`, ...): a module
 already has direct access to its own private state in its own method body,
 so a pair of closures there is simpler than a family of dataclasses that
-would need back-references into that same private state anyway. Only
-:class:`RoiToolbox` uses this today; Geometry/Mask/Chromatic/Background
-adopt the identical pattern once their own command methods are built past
-the `NotImplementedError` stub stage (CLAUDE.md should be updated to
-document this once a second module actually does).
+would need back-references into that same private state anyway. Modules
+that push commands this way: `RoiToolbox`, `GeometryModule`,
+`ChromaticModule`, `BackgroundModule`, `AreaSelectionModule`, `MaskModule`,
+`FrameRolesModule`, `ExperimentPlanModule` (some gestures batch from the panels:
+ROI drags, crop / rotate tools, plan-step drags). The list is kept in
+`.claude/rules/lspri-sessions-undo-state.md`.
 """
 
 from __future__ import annotations

@@ -9,7 +9,8 @@ Titles below are read from the files. Date in a file name = when it was written 
 Rules, structure, and the records every other doc builds on.
 
 - [`import_layering_2026-11-02.md`](import_layering_2026-11-02.md): LSPRi Evaluation: import layering (the floors packages may import from, how the 16 exceptions found at the start were all fixed, how to read a failure)
-- [`release_readiness_audit_2026-12-01.md`](release_readiness_audit_2026-12-01.md): LSPRi Evaluation: release readiness audit for 0.4.0, the first stable release (clean-up after the position-tuning removal, release preparation, smoke test by eye) *(latest audit)*
+- [`audit_before_testing_2026-12-04.md`](audit_before_testing_2026-12-04.md): LSPRi Evaluation: audit before handing the app to testers (release hygiene, science gaps, documentation inconsistencies, unfinished work) *(latest audit)*
+- [`release_readiness_audit_2026-12-01.md`](release_readiness_audit_2026-12-01.md): LSPRi Evaluation: release readiness audit for 0.4.0, the first stable release (clean-up after the position-tuning removal, release preparation, smoke test by eye)
 - [`maintenance_pass_2026-11-25.md`](maintenance_pass_2026-11-25.md): LSPRi Evaluation: maintenance pass (red CI from stale tests, newer-session guard, CLAUDE.md slimmed, size budgets)
 - [`maintainability_audit_2026-11-01.md`](maintainability_audit_2026-11-01.md): LSPRi Evaluation: maintainability audit after the cut-over (size, coupling, doc rot, lint, what to do first)
 - [`whole_app_audit_2026-10-29.md`](whole_app_audit_2026-10-29.md): LSPRi Evaluation: whole-app audit (clean-up, maintenance, documentation), 2026-10-29 *(start here for cut-over questions; the latest audit is `release_readiness_audit_2026-12-01.md`)*
@@ -105,6 +106,7 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`single_roi_tuning_design_2026-10-28.md`](single_roi_tuning_design_2026-10-28.md): Tuning one ROI: scan modes, a pixel cache around the ROI, and a live preview (design, 2026-10-28)
 - [`roi_nudge_partial_scan_proposal_2026-10-26.md`](roi_nudge_partial_scan_proposal_2026-10-26.md): Nudging one ROI: re-scan only what changed (proposal, 2026-10-26)
 - [`roi_subset_scan_bottlenecks_2026-10-28.md`](roi_subset_scan_bottlenecks_2026-10-28.md): Scanning one or a few ROIs of an OME-Zarr export: where the time goes now (2026-10-28)
+- [`roi_subset_scan_task_size_2026-12-02.md`](roi_subset_scan_task_size_2026-12-02.md): scan tasks sized by measured time (about 4 s of work), not by ROI count: a 1-ROI Fast scan of 2,655 cubes 118 -> ~65 s, same numbers (2026-12-02)
 - [`roi_drag_slowdown_2026-10-21.md`](roi_drag_slowdown_2026-10-21.md): ROI drag went slow: Auto crop's readiness check (2026-10-21)
 - [`roi_scoped_resample_cv2_fast_path.md`](roi_scoped_resample_cv2_fast_path.md): ROI-scoped resample: cv2 fast path, and exactly what it changes about the data
 - [`roi_editor_branch_plan.md`](roi_editor_branch_plan.md): ROI Editor Branch Plan *(historical: an earlier ROI redesign proposal, not the ROI model that shipped)*
@@ -172,6 +174,7 @@ Layout, ribbons, preferences, and what runs on the GUI thread.
 - [`plan_drag_table_hold_and_move_mode_2026-11-29.md`](plan_drag_table_hold_and_move_mode_2026-11-29.md): Dragging a plan step: why it was slow, and Move mode (2026-11-29)
 - [`startup_and_close_2026-11-28.md`](startup_and_close_2026-11-28.md): Startup and close: what the logs show (2026-11-28)
 - [`perf_resource_sanity_pass_2026-12-01.md`](perf_resource_sanity_pass_2026-12-01.md): Performance / resource sanity pass: plane cache byte budget (measured), crc32c fallback warning, what was checked and is fine
+- [`roi_edit_aftermath_stalls_2026-12-01.md`](roi_edit_aftermath_stalls_2026-12-01.md): stalls after a ROI edit: the scan-check snapshot copied each ROI once per cube (5 s -> 0.26 s), chromatic models stored as runs of cubes (session 47 MB -> 0.3 MB, schema 1.18)
 
 ## Sessions, export and OME-Zarr
 

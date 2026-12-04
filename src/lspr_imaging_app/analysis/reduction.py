@@ -267,33 +267,9 @@ def weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
     return float(np.sum(values * weights) / total_weight)
 
 
-def weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
-    """§6a fractional pixel weighting - a genuine weighted median via linear
-    interpolation on the weighted cumulative distribution (`cum_weight[i] =
-    sum(weights[:i+1]) - 0.5 * weights[i]`, normalized, then `np.interp` to
-    the 0.5 crossing) - not `values[weights.argmax()]` or any other
-    pass-through. **Verified (2026-09-22, not just derived by hand) to
-    match `reduce_median` (`np.median`) to within float noise (~1e-13) over
-    2000 random trials when every weight is equal**, including matching
-    `np.median`'s "average the two middle values" convention for
-    even-length arrays - a naive weighted-median formula (e.g. "smallest
-    value where cumulative weight >= half the total") does *not* have this
-    property for even n, which would have silently broken the CLAUDE.md
-    degenerate-case parity rule.
-
-    Falls back to `reduce_mean` if every weight is zero, same as
-    `weighted_mean`."""
-    values = np.asarray(values, dtype=np.float64).ravel()
-    weights = np.asarray(weights, dtype=np.float64).ravel()
-    require_finite(values)
-    require_finite(weights, "weights")
-    total_weight = float(np.sum(weights))
-    if total_weight <= 0.0:
-        return reduce_mean(values)
-    sorter = np.argsort(values)
-    sorted_values, sorted_weights = values[sorter], weights[sorter]
-    weighted_positions = (np.cumsum(sorted_weights) - 0.5 * sorted_weights) / total_weight
-    return float(np.interp(0.5, weighted_positions, sorted_values))
+# `weighted_median` was removed on 2026-12-04 (maintainer's decision: no caller, no test, the scan offers no median). Its method, should a
+# weighted median ever be wanted: interpolate on the weighted cumulative distribution, `(cumsum(w) - 0.5 w) / sum(w)` at 0.5 (`np.interp`),
+# which equals `np.median` for equal weights also for an even number of pixels; the code is in git history before that date.
 
 
 def weighted_trimmed_mean(values: np.ndarray, weights: np.ndarray, trim_fraction: float) -> float:

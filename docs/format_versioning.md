@@ -1,196 +1,34 @@
-# Format Versioning
-
-This document defines how file and schema versions should be handled in LSPRimaging.
-
-The goal is simple:
-
-- keep the app manageable as it grows
-- preserve backward compatibility where practical
-- make breaking changes explicit and reviewable
-
-## Principles
-
-- Every persisted format should carry a version field.
-- Versions should be checked on load, not guessed from shape alone.
-- New versions should try to read older supported files.
-- Breaking changes should be rare and documented.
-- Compatibility code should live near the importer or migration layer, not spread through the UI.
-
-## Version Layers
-
-Use separate versions for different concerns.
-
-### App Version
-
-This is the user-facing release version.
-
-Recommended style:
-
-- semantic versioning: `MAJOR.MINOR.PATCH`
-- examples:
-  - `0.1.0` initial usable release
-  - `0.2.0` backward-compatible feature release
-  - `1.0.0` stable format milestone
-
-Rules:
-
-- patch: bug fix only
-- minor: compatible feature or non-breaking workflow change
-- major: breaking file format or behavior change
-
-### Schema Version
-
-This is the version of a specific saved data model.
-
-Examples:
-
-- workspace/session state
-- processing profile
-- ROI export
-- CSV summary export, if we want to preserve stable behavior
-
-Each format should own its own `schema_version` or equivalent.
-
-### File Format Version
-
-Some exports may need an explicit `format_version` in addition to schema version if they are meant for external exchange.
-
-Use this when:
-
-- the same logical data may be written in multiple encodings
-- a format has a human-friendly summary variant and a full-fidelity variant
-- a file is expected to be imported by other tools
-
-## Recommended Storage Policy
-
-### Canonical Data
-
-Use JSON for canonical project data that needs full fidelity.
-
-Reasons:
-
-- easy to version
-- easy to extend with new fields
-- supports nested shapes and rich metadata
-- works well for migration code
-
-### Human-Friendly Export
-
-Keep CSV for compact inspection and spreadsheet use, but treat it as a summary format.
-
-CSV should be able to represent:
-
-- row order
-- IDs
-- names
-- colors
-- simple geometry summaries
-
-CSV should not be forced to represent:
-
-- arbitrary polygon vertices in a fragile way
-- nested ROI structures
-- multiple geometry variants without a schema escape hatch
-
-### Sidecar Strategy
-
-Implemented: `analysis/roi_table.json` (`schema_name="lspri_roi_table"`, versioned via
-`ROI_EXPORT_VERSION`, see `storage/workspace.py`'s `build_roi_table_payload`/`save_roi_table`/
-`load_roi_table`) replaced the old `roi_table_*.csv` snapshots. It carries full ROI geometry -
-including freeform mask shapes a CSV summary could never represent - by reusing the same
-`AreaRoi` encoding as the processing profile, so the two formats can't drift apart. There is
-no separate `roi_geometry.json`; one JSON file covers both roles.
-
-All of this app's own sidecar files (processing profile, ROI table, per-image masks/
-backgrounds, chromatic landmark exports) now live under `<dataset>/analysis/` instead of
-loose in the dataset root, so they don't mix with the raw source images. Older datasets
-saved before this change keep loading from their original flat layout (read-only fallback);
-the next save always writes to the new location without touching or deleting the old file.
-
-## Suggested Format Rules
-
-### Workspace
-
-The workspace file should include:
-
-- `format_version`
-- `schema_version`
-- app metadata if useful
-- payload data
-
-The loader should:
-
-- reject obviously incompatible versions with a helpful message
-- migrate supported older versions
-- preserve unknown fields when practical
-
-### ROI Export
-
-ROI exports should include:
-
-- ROI identity
-- sample shape
-- reference shape
-- enabled flag
-- shape kind and geometry payload
-- schema version
-
-### Processing Profiles
-
-Processing profiles already have `profile_version`.
-
-That should be formalized as:
-
-- `profile_type`
-- `profile_version`
-- optional app version that wrote the file
-
-The loader should continue to support older profile versions through explicit migration steps.
-
-## Migration Policy
-
-Migration should be deliberate.
-
-Recommended approach:
-
-- keep a small chain of versioned loader functions
-- migrate one version step at a time
-- write tests for every migration step
-- preserve old readers until the next major release if possible
-
-Example loader shape:
-
-- read raw JSON
-- inspect version
-- migrate payload `v1 -> v2`
-- migrate payload `v2 -> v3`
-- validate final structure
-- construct domain objects
-
-## Compatibility Matrix
-
-Suggested support levels:
-
-- current version: full read/write support
-- previous minor version: read support
-- previous major version: best-effort support if easy, otherwise explicit warning
-
-This is flexible, but the key rule is that support should be documented before breaking changes are shipped.
-
-## Proposed Repository Files
-
-As the format system grows, it will help to keep these files in the repo:
-
-- `docs/format_versioning.md`
-- `docs/roi_editor_branch_plan.md`
-- `docs/versioning_and_repo_practices.md`
-- `CHANGELOG.md`
-- `CONTRIBUTING.md`
-
-## Suggested Implementation Order
-
-1. Add version fields to workspace and ROI exports.
-2. Define the ROI JSON schema.
-3. Add migration helpers for older file variants.
-4. Add import tests for legacy examples.
-5. Record format changes in the changelog.
+# Files the app writes, and how their versions work
+
+Current reference (rewritten 2026-12-04; the earlier text described the original app's `roi_table.json` and processing profile, which no longer exist). The detailed field history of each format is in the code next to its version constant, and that code is authoritative; this page says what exists and the rules. Where the files sit: [`DATA.md`](../DATA.md).
+
+## The rules (as practised)
+
+- Every file carries a **schema name** and a **schema version** `MAJOR.MINOR` (HDF5: as attributes; JSON: top-level keys), plus the app name / version that wrote it and a UTC time where the format has room (`docs/schemas/hdf_standard.md` of the Suite for HDF5).
+- **Minor** = additive: a new optional key or block, and the older reader simply ignores it. **Major** = breaking: older readers refuse the file.
+- A reader **rejects** an unknown schema name or another major version with a clear message, and never guesses from the shape.
+- **A file of a newer minor version is opened but never saved over** (sessions: `refuse_to_overwrite_newer_session`), so nothing the newer build stored is lost.
+- A migration reads the old form and the next save writes the new one. Each step is described in a comment next to the version constant and covered by a test.
+- **Raw images are never written.** A file the app cannot use any more (a scan that no longer fits the ROIs) is moved to a backup name, not deleted.
+- The app version (`version.py` `APP_VERSION`, semantic versioning) is separate from every schema version. A release bumps the app version and records schema changes in `CHANGELOG.md`.
+
+## The files
+
+| File | Schema name / version | Owner (history in the comment beside the constant) | Notes |
+|---|---|---|---|
+| `sessions/<id>/session/session.json` (+ `masks/*.png`) | `lspri_rewrite_session` **1.20** | `storage/session.py` `SESSION_SCHEMA_VERSION` | one block per module (ROIs, groups, masks, geometry, chromatic, background, plan, RI, spectral correction, plot settings). Masks are PNGs in raw pixel space, versioned by file name |
+| `sessions/index.json` | `lspri_rewrite_session_index` 1.0 | `storage/session_index.py` | which sessions exist and which is active |
+| `sessions/<id>/analysis/scan.h5` | `lspri_scan` **1.1** (HDF5) | `analysis/scan_store.py` (layout in its docstring) | per cube x ROI x wavelength x side: mean, std, `n_valid`, `n_nominal`, `n_masked`; plus `cell_hash`, readable recipes and ROI layouts. A file that does not fit the ROIs / wavelengths / cubes is moved to `scan.previous.h5` and rebuilt. **`SCAN_ALGORITHM_VERSION`** (`analysis/scan_fingerprint.py`, now 1) is part of every cell hash: bump it when a change can alter a stored number, and every cell becomes out of date |
+| `sessions/<id>/analysis/sensorgram_traces.npz` | `lspri_sensorgram_traces`, `CACHE_VERSION` 2 | `analysis/trace_disk_cache.py` | a cache, not a result: used only when the scan and the fit setup are identical (fit modules' source is hashed); safe to delete |
+| `sessions/<id>/spectral_correction/spectral_correction.h5` | `lspri_spectral_correction` 1.0 (HDF5) | `analysis/passband_store.py` | the imported LCTF passband sweep |
+| `sessions/<id>/derived_from.json` (exported datasets only) | `lspri_session_origin` 1.0 | `storage/session_carry.py` | where a carried session came from |
+| `analysis/acquisition_metadata.json` (dataset level) | `lspri_acquisition_metadata`, version 2 | `storage/workspace.py`, `format_versions.ACQUISITION_METADATA_VERSION` | camera, illumination, cube times, plan |
+| Plot export: `<name>.csv` + `<name>.json` | `lspri_plot_export` **0.1, provisional** | `analysis/export_tables.py`, `storage/plot_export.py` | the data of a plot as drawn; full precision, units in column names, empty = no value. The JSON records app version, settings (formula, metric, statistics), spectral correction, out-of-date cubes. The format will change when the results export is designed |
+| OME-Zarr export `*.ome.zarr` | OME-NGFF + `lspr` attributes | `dataset/io.py` | a converted copy of the images (sharded zarr v3), with ROIs, masks, chromatic correction and a citation note carried |
+| App settings `%LOCALAPPDATA%\lspr-suite\lspri_eva_rewrite_settings.json` | `lspri_rewrite_app_settings` 1.1 | `storage/app_settings.py` | last dataset, theme, layout, remembered controls (`ui_state`) |
+
+Not written any more: the original app's `measurement_backup.h5`, `roi_table.json` and `processing_profile.json`. They are described for old files only (`imaging_measurement_export_format.md`, marked historical); no importer exists, deliberately.
+
+## Before changing a format
+
+Check in with the maintainer first (root `CLAUDE.md`). Then: bump the version (minor or major as above), write the history comment beside the constant, add a load test for the previous version, and add a line to `CHANGELOG.md`. A change that can alter a number in `scan.h5` bumps `SCAN_ALGORITHM_VERSION` instead of (or as well as) the schema.

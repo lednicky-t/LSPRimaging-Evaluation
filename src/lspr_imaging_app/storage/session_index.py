@@ -4,7 +4,7 @@ one is active (2026-09-26).
 A *session* (`storage/session.py`) is one complete, independently-
 reproducible working copy of everything derived from a dataset: ROI table,
 masks, geometry/background/chromatic/mask settings, and its own analysis
-results (`analysis/data.h5`). Two sessions over the same dataset never share
+results (`analysis/scan.h5`). Two sessions over the same dataset never share
 a file - that is the point of this module. This is a genuinely new concept,
 not a port: the stable app's own "sessions" only forked
 `processing_profile.json`/`preprocessing.json`, never the ROI table or the
@@ -16,9 +16,9 @@ this module was built for).
 used to sit directly (that folder now lives one level deeper, per session)::
 
     <home>/sessions/index.json
-    <home>/sessions/2026-09-26_143012/session.json
-    <home>/sessions/2026-09-26_143012/masks/...
-    <home>/sessions/2026-09-26_143012/analysis/data.h5
+    <home>/sessions/2026-09-26_143012/session/session.json
+    <home>/sessions/2026-09-26_143012/session/masks/...
+    <home>/sessions/2026-09-26_143012/analysis/scan.h5
 
 **Session ids are creation timestamps** (`YYYY-MM-DD_HHMMSS`), not a hash or
 a bare counter - sortable in a plain folder listing and, on their own,

@@ -126,10 +126,6 @@ class StoredScan:
         """The spectral correction as plain data for the record beside an exported table (``{"mode": "none"}`` without one)."""
         return {"mode": "none"} if self.spectral is None else dict(self.spectral.info)
 
-    def spectral_key(self) -> str:
-        """Part of every cache key: what the spectral correction is (``none`` when there is none)."""
-        return "none" if self.spectral is None else self.spectral.key
-
 
 def _shape_json(shape) -> dict:
     """A ROI's shape for the readable layout record (a mask is described by its box, not its pixels)."""

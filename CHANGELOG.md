@@ -2,6 +2,36 @@
 
 This project follows a simple release log so format and workflow changes stay visible. It says what changed **for a user**; the reasons, design choices and measured numbers are in the dated records listed in `docs/README.md` (the per-feature record is `docs/rewrite_status_by_feature_2026-10-29.md`).
 
+## 0.5.0 (2026-12-04): first version for testers
+
+New features and a much faster scan since 0.4.0. Sessions are saved as schema **1.20**. A 0.4.0 build opens a 1.18+ session without its chromatic correction and will not save over it, so **everyone testing should use the same build** (see `TESTING.md`).
+
+### Added
+
+- **Raw camera frame runs**: a folder of `RawImage_<N>.raw` files with `EvaluationResults.csv` opens with Open Dataset like a TIFF stack and converts with the ordinary OME-Zarr export. Incomplete cubes and files of the wrong size are skipped and reported; a jumping frame counter or a missing CSV refuses the run (`docs/raw_camera_frames_2026-12-03.md`).
+- **Plot selected columns** of the ROI / Groups table: a chart button opens a window that follows the column and ROI selection; points / lines or histogram; Selected, All or Groups; colour by group or column; click a point to select its ROIs; Axes, Guides and export in one control row.
+- **File -> Session -> Recent Sessions** (the last ten, over all folders) and **Find Sessions...** (searches a folder tree and lists each session with its dataset, sizes, ROIs, groups and plan length; read-only).
+- **Plan steps from the plot**: "Add experimental step: start to here" / "here to end" in the Sensorgram plot menu, "add up to cursor" in the ribbon. A dataset without image timestamps counts steps in cubes.
+- **Chromatic stability check** (optional tick in the Chromatic gear): Run also fits cubes at 0 / 25 / 50 / 75 / 100 % of the run and reports how far each differs from the reference cube, in pixels (the 0.3 px limit is a reading of earlier lab data, not a measured limit).
+- `GLOSSARY.md`: one meaning per project word.
+
+### Changed
+
+- **Faster scan**: read-ahead per worker, exact sums for raw counts, reused mask look-ups, chunk reads straight into tiles, task size by measured time (a 1-ROI Fast scan of 2,655 cubes: about 120 s -> 65 s). Each step was checked byte-identical on 40-80-cube slices of the real LbL export; `SCAN_ALGORITHM_VERSION` unchanged.
+- **Faster fits**: template shift, Gaussian (optional numba-compiled solver in the helper processes, about 2x) and Voigt (about 1.5x); traces within 1e-7 nm of before.
+- Session files much smaller (chromatic models stored as runs of cubes: 47 MB -> 0.3 MB on a large session; schema 1.18, older files are converted on the next save); memory of the decoded-image cache limited to 10 % of RAM.
+- No more 3-5 s freeze after a ROI edit (out-of-date check in its own process); the ROI table repaints only changed rows.
+- Worker processes end by themselves when the app is killed (scan, Sensorgram, feature map, export).
+
+### Fixed
+
+- A plan step added near the end of the data ran far past the plot.
+- A warm worker pool sometimes started only part of its workers on a busy machine.
+
+### Removed
+
+- The unused `weighted_median` reduction and the unused `StoredScan.spectral_key()` (no feature used them; no number changes).
+
 ## 0.4.0 (2026-12-01): first stable release
 
 The first release meant for everyone, after a month of work on top of 0.3.0 (167 commits). Sessions are saved as schema 1.17; sessions of older minor versions are read, and the app refuses to save over a session written by a *newer* version (it says so in the status bar). Results export is still not built (see "Not in this release").

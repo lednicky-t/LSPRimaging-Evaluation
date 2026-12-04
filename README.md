@@ -13,7 +13,11 @@ Current version: see [`CHANGELOG.md`](CHANGELOG.md) (what changed for a user, re
 - **Analysis**: a **scan** turns pixels into numbers per ROI, cube and wavelength (stored in `scan.h5` next to the session). It runs only when you press Scan; nothing recomputes by itself, and out-of-date numbers are marked. Spectra show polynomial, Gaussian, Voigt and template fits (optionally with the spectral correction of the tunable filter); Sensorgram shows the fitted quantity over time with plan-step statistics, drift baseline and bulk sensitivity.
 - **Sessions**: your work is saved automatically per dataset and restored when you open it again. Raw data is never overwritten.
 
-Not built yet: export of results as a file (the format is deliberately deferred), an editable step manager, a command line.
+- **Getting numbers out**: every plot exports its data as CSV with a JSON record of the settings beside it (and figures as SVG); ROI table cells copy to the clipboard.
+
+Not built yet: one results file for a whole analysis (the format is deliberately deferred; the plot exports above are the way out for now), dark-current subtraction, an editable step manager, a command line.
+
+**Testing this app?** Start with [`TESTING.md`](TESTING.md): install, what to try, known limits, how to report a problem.
 
 ## Running
 
@@ -28,12 +32,12 @@ For VS Code "Run Python File", use [`run.py`](run.py) in this directory. In the 
 
 ## Data layout
 
-See [`DATA.md`](DATA.md) for where the app looks for dataset folders and how to point it at your own data.
+See [`DATA.md`](DATA.md) for the dataset kinds the app opens and where it writes its sessions, scan results and logs.
 
 ## For developers
 
 - Rules for working on the code, architecture and invariants: [`CLAUDE.md`](CLAUDE.md); every design record and measurement is indexed in [`docs/README.md`](docs/README.md). Contribution rules: [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- File formats: [`docs/format_versioning.md`](docs/format_versioning.md); coordinate spaces (read before touching ROI code): [`docs/image_tools_coordinate_spaces.md`](docs/image_tools_coordinate_spaces.md).
+- File formats (every file the app writes, its schema version and the versioning rules): [`docs/format_versioning.md`](docs/format_versioning.md); words: [`GLOSSARY.md`](GLOSSARY.md); coordinate spaces (read before touching ROI code): [`docs/image_tools_coordinate_spaces.md`](docs/image_tools_coordinate_spaces.md).
 - The app was rebuilt from scratch in 2026-09 to 2026-10 and replaced the original app on 2026-10-29; the original is kept as the git tag `legacy-final`.
 
 ### Tests
