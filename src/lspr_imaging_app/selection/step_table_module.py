@@ -568,7 +568,7 @@ class StepTableModule(QObject):
         stale, stored = self._scan.stale_cubes(), self._scan.stored()
         if not stale or stored is None:
             return ""
-        return f"{len(stale)} of {len(stored.cube_indices)} cubes of the scan are out of date (grey diamonds on the Sensorgram); run the scan again."
+        return f"{len(stale)} of {len(stored.cube_indices)} cubes of the scan are out of date (grey diamonds on the Sensorgram); press Update (Analysis tab)."
 
     def is_running(self) -> bool:
         return self._job is not None

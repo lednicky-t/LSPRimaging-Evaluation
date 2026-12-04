@@ -6,16 +6,20 @@ Screen purpose: start and stop the scan (step 1 of the analysis: mean / STD / pi
 
 Layout (one ribbon row, captioned groups):
 
-    [play / stop]  |  [skip / stop]  |  [bolt]  |  [move]  |  [map gear refresh legend hover export]  |  [folder]
-        Scan          Fast scan         Mode     Motion                 Signal map                       Scan file
+    [live]  |  [refresh / stop]  |  [move]  |  [map gear refresh legend hover export]  |  [folder]
+     Live        Update             Motion                 Signal map                       Scan file
 
-- **Scan:** play reads every cube again. While it runs the same button is a red Stop (as the Export tab's), which stops it like the
-  Cancel in the status bar's task indicator. Cubes that were finished stay saved.
-- **Fast scan:** skip-forward reads again only the cubes whose inputs changed since the last scan (``analysis/scan_fingerprint.py``). A
-  button since 2026-10-27 (it was a toggle, ``analysis/fast_scan``; that saved value is not used any more). While a scan runs, the button
-  that started it is the Stop and the other one is disabled.
-- **Mode** (2026-10-27): Normal or Performance, a pick-up menu (``analysis_mode_picker.py``). Performance keeps the worker processes ready
-  between scans so that a scan starts at once (``analysis/scan_pool.py``); Normal starts them for each scan. Remembered; disabled while a scan runs.
+- **Update** (one button since 2026-12-04, maintainer request; before, two buttons "Scan" and "Fast scan" and a Mode pick-up):
+  - Left click: **Update** reads again only the cubes whose inputs changed since the last scan (``analysis/scan_fingerprint.py``); on a
+    session with no scan that is every cube. The same numbers as a complete scan, less waiting.
+  - Right click: a menu with **Update** and **Complete scan** (read every cube again for every ROI, whatever the file holds: for when the
+    raw files may have changed under the same names, which the out-of-date check cannot see). More scan settings (a scope) may join it later.
+  - Its face says what a click does and whether there is work to do: the refresh icon in amber with the caption "Update" while some cubes are
+    out of date, there is no scan yet or it is not known; the same icon dim with the caption "Up to date" when every stored cell is current (a
+    click then checks and says "up to date"). While a scan runs it is a red **Stop** (as the Export tab's), which stops it like the Cancel in
+    the status bar's task indicator; cubes that were finished stay saved. No menu while a scan runs.
+- **Worker processes:** the app keeps them ready between scans (``analysis/scan_pool.py``); there is no control any more (the Normal / Performance
+  pick-up was retired 2026-12-04). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
 - **Motion** (2026-11-07): the image-motion check. How far the image moves between the cubes of each experiment step, read from one raw plane per cube at the wavelength of
   the image on screen (since 2026-11-10 there is no wavelength box: the presenter reads the current wavelength when the button is pressed). A moving image shifts what the
   sample and reference ROIs cover, so it adds noise or a trend. The button runs it in the background (while it runs the same button is a red Stop). The result is one
@@ -23,44 +27,42 @@ Layout (one ribbon row, captioned groups):
 - **Signal map** (2026-11-10): every ROI coloured by its response; its own widget and docstring, ``signal_map_group.py``.
 - **Scan file:** opens the folder that holds the scan file the Spectra and Sensorgram panels are showing. Visible only while the file exists.
 - **Text:** what the last scan did ("scanned in ...", "up to date", why it could not start) is the "i" icon's text while this tab is open and the
-  Scan button's tooltip; a message that must be seen (a refusal, an outcome) also goes to the status bar. Progress and Cancel are the
+  Update button's tooltip; a message that must be seen (a refusal, an outcome) also goes to the status bar. Progress and Cancel are the
   task indicator's.
 
 A display and a few buttons, nothing more: the buttons only emit requests, and the owner (``app_rewrite._wire_analysis_scan``) starts
-``analysis/scan_task.ScanTask`` and tells this tab what is running (``set_running``), what to say (``set_status``) and whether the file
-exists (``set_scan_file_available``). It touches no module and no file.
+``analysis/scan_task.ScanTask`` and tells this tab what is running (``set_running``), how many cubes are out of date (``set_out_of_date``), what
+to say (``set_status``) and whether the file exists (``set_scan_file_available``). It touches no module and no file.
 """
 
 from __future__ import annotations
 
 import html
 
-from PyQt6.QtCore import QSize, pyqtSignal
+from PyQt6.QtCore import QPoint, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QToolButton, QWidget
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QWidget
 
 from lspr_ui import get_active_theme, load_tabler_icon
 
 from ...analysis.live_state import AnalysisLiveModule
+from ...analysis.scan_pool import IDLE_WORKER_MB
 from ..live_toggle import LiveToggle
+from ..menu_icons import give_icon
 from ..ribbon_group import labeled_icon_group, ribbon_separator
-from .analysis_mode_picker import DESCRIPTIONS, LABELS, AnalysisModePicker
 from .general_group import ICON_SIZE, style_general_icon_button
 from .signal_map_group import SignalMapGroup
 
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
 _STOP_COLOR = "#ef4444"  # as the Export tab's cancel
-_FAST_COLOR = "#38bdf8"  # the ribbon's tool blue
-_RUN_TIP = (
-    "Scan: read every frame of every cube again and save the mean, spread and pixel counts of each ROI (all ROIs, both sides, all "
-    "wavelengths) to analysis/scan.h5 of this session. Progress and Cancel are in the status bar."
+_WORK_COLOR = "#f59e0b"  # amber: something to do (the Signal map's and the ROI table's refresh wear it too)
+_UPDATE_TIP = (
+    "Update: read again only the cubes whose inputs changed since the last scan (ROIs, masks, chromatic correction, background, frame "
+    "roles) and save them to analysis/scan.h5 of this session. The same numbers as a complete scan, less waiting.\n"
+    "Right-click: Complete scan (every cube again)."
 )
-_FAST_TIP = (
-    "Fast scan: read again only the cubes whose inputs changed since the last scan (ROIs, masks, chromatic correction, background, "
-    "frame roles). The same numbers as a full Scan, less waiting."
-)
-_STOP_TIP = "Stop the scan. Cubes that are already finished stay saved; scan again to continue."
+_STOP_TIP = "Stop the scan. Cubes that are already finished stay saved; Update continues."
 _FILE_TIP = "Open the folder of the scan file (analysis/scan.h5 of this session)."
 _MOTION_COLOR = "#38bdf8"
 _MOTION_TIP = (
@@ -70,14 +72,33 @@ _MOTION_TIP = (
 )
 _MOTION_STOP_TIP = "Stop the motion measurement."
 
+UPDATE_TEXT = "Update: only what is out of date"
+COMPLETE_TEXT = "Complete scan: every cube again"
+_COMPLETE_TIP = (
+    "Read every frame of every cube again for every ROI, whatever the scan file holds. Gives the same numbers as Update when nothing changed; "
+    "use it when the raw files may have been replaced under the same names (the out-of-date check looks at file names, not contents)."
+)
+
+
+def pool_state_text(state: str, workers: int) -> str:
+    """One line about the worker processes kept ready between scans, for the "i" text."""
+    if state == "starting":
+        return f"Starting {workers} worker processes..." if workers else "Starting the worker processes..."
+    if state == "ready":
+        return f"Worker processes: {workers} ready (about {workers * IDLE_WORKER_MB} MB while idle)."
+    if state == "idle":
+        return "Worker processes: closed after a while without a scan; they start again when something is out of date, or with the next scan."
+    if state == "failed":
+        return "The worker processes could not be kept ready; each scan starts its own (a few seconds more per scan)."
+    return ""
+
 
 class AnalysisTab(QWidget):
-    run_requested = pyqtSignal(bool)  # True = Fast scan (only what is out of date), False = Scan (every cube)
+    run_requested = pyqtSignal(bool)  # True = Update (only what is out of date), False = Complete scan (every cube)
     stop_requested = pyqtSignal()
     open_folder_requested = pyqtSignal()
     motion_requested = pyqtSignal()
     motion_stop_requested = pyqtSignal()
-    mode_changed = pyqtSignal(str)  # "normal" | "performance": the user picked a mode (the owner tells the scan task)
     status_message = pyqtSignal(str)  # a message to show on the status bar (see `set_status`)
     info_changed = pyqtSignal()  # the "i" text changed (the panel re-reads it while this tab is open)
 
@@ -85,21 +106,19 @@ class AnalysisTab(QWidget):
         super().__init__(parent)
         self._running = False
         self._motion_running = False
-        self._running_fast = False  # which of the two run buttons started the scan in progress (it is the Stop button meanwhile)
+        self._out_of_date: int | None = None  # cubes out of date; None = not known (no scan, not checked yet, or a change since the check)
+        self._pool_line = ""
         self._status = "No scan yet."
         self._icon_cache: dict[tuple[str, str], QIcon] = {}
 
         self.live_toggle = LiveToggle(self)  # bound to the shared live / paused flag by `bind_live`
         self.run_button = self._icon_button()
-        self.fast_run_button = self._icon_button()
-        self.mode_picker = AnalysisModePicker(self)
+        self.run_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.folder_button = self._icon_button(_FILE_TIP)
         self.motion_button = self._icon_button()
 
         live_group, _ = labeled_icon_group(self, self.live_toggle, "Live")
-        run_group, self._run_caption = labeled_icon_group(self, self.run_button, "Scan")
-        fast_group, self._fast_caption = labeled_icon_group(self, self.fast_run_button, "Fast scan")
-        mode_group, _ = labeled_icon_group(self, self.mode_picker, "Mode")
+        run_group, self._run_caption = labeled_icon_group(self, self.run_button, "Update")
         motion_group, self._motion_caption = labeled_icon_group(self, self.motion_button, "Motion")
         self.signal_map = SignalMapGroup(self)  # ROIs coloured by their response (2026-11-10, `signal_map_group.py`); wired by `app_rewrite._wire_signal_map`
         self._folder_group, _ = labeled_icon_group(self, self.folder_button, "Scan file")
@@ -109,7 +128,7 @@ class AnalysisTab(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        for index, group in enumerate((live_group, run_group, fast_group, mode_group, motion_group, self.signal_map, self._folder_group)):
+        for index, group in enumerate((live_group, run_group, motion_group, self.signal_map, self._folder_group)):
             if index:
                 separator = ribbon_separator(self)
                 self._separators.append(separator)
@@ -117,11 +136,10 @@ class AnalysisTab(QWidget):
             layout.addWidget(group)
         layout.addStretch(1)
 
-        self.run_button.clicked.connect(lambda _checked=False: self._clicked(fast=False))
-        self.fast_run_button.clicked.connect(lambda _checked=False: self._clicked(fast=True))
+        self.run_button.clicked.connect(lambda _checked=False: self._clicked())
+        self.run_button.customContextMenuRequested.connect(self._show_menu)
         self.folder_button.clicked.connect(lambda _checked=False: self.open_folder_requested.emit())
         self.motion_button.clicked.connect(lambda _checked=False: self._motion_clicked())
-        self.mode_picker.mode_changed.connect(self._on_mode_picked)
         self._refresh_icons()
 
     # -- driven by the owner -------------------------------------------------------------------------------------------------
@@ -132,8 +150,18 @@ class AnalysisTab(QWidget):
 
     def set_running(self, running: bool) -> None:
         self._running = bool(running)
-        self.mode_picker.setEnabled(not self._running)  # the workers of a running scan are not changed under it
         self._refresh_icons()
+
+    def set_out_of_date(self, cubes: int | None) -> None:
+        """How many cubes of the scan file are out of date: 0 = every stored cell is current ("Up to date"), None = not known (no scan file, the
+        check has not run, or something changed since it ran). Only the button's face and tooltip follow it; a click always runs Update."""
+        cubes = None if cubes is None else max(int(cubes), 0)
+        if cubes != self._out_of_date:
+            self._out_of_date = cubes
+            self._refresh_icons()
+
+    def out_of_date(self) -> int | None:
+        return self._out_of_date
 
     def set_motion_running(self, running: bool) -> None:
         """The motion measurement is running (the button is the Stop meanwhile) or not."""
@@ -144,24 +172,19 @@ class AnalysisTab(QWidget):
         return self._motion_running
 
     def announce(self, text: str) -> None:
-        """Say ``text`` on the status bar without touching the scan's own status (the "i" text and the Scan tooltip): the motion check's result."""
+        """Say ``text`` on the status bar without touching the scan's own status (the "i" text and the Update tooltip): the motion check's result."""
         if text:
             self.status_message.emit(text)
 
-    def mode(self) -> str:
-        return self.mode_picker.mode()
-
-    def set_mode(self, mode: str, *, announce: bool = False) -> None:
-        """Show ``mode`` (a remembered one at launch: ``announce`` False, the owner sets the task itself)."""
-        self.mode_picker.set_mode(mode, announce=announce)
-        self.info_changed.emit()
-
     def set_pool_state(self, state: str, workers: int = 0) -> None:
-        """What the worker pool of Performance mode is doing (from the scan task): shown in the Mode tooltip and the "i" text; a failure is announced."""
-        self.mode_picker.set_pool_state(state, workers)
+        """What the worker processes kept ready between scans are doing (from the scan task): a line of the "i" text; a failure is announced."""
+        self._pool_line = pool_state_text(state, workers)
         self.info_changed.emit()
         if state == "failed":
-            self.status_message.emit(self.mode_picker.pool_state_line())
+            self.status_message.emit(self._pool_line)
+
+    def pool_state_line(self) -> str:
+        return self._pool_line
 
     def set_status(self, text: str, *, announce: bool = False) -> None:
         """What the last scan did. `announce`: also show it on the status bar (a refusal or an outcome; not the quiet "No scan yet")."""
@@ -184,30 +207,44 @@ class AnalysisTab(QWidget):
     def is_running(self) -> bool:
         return self._running
 
+    def context_menu(self) -> QMenu | None:
+        """The Update button's right-click menu: Update and Complete scan. None while a scan runs (nothing to choose then; the button is Stop).
+        Made new for each right-click; the caller deletes it (tests trigger its actions without showing it)."""
+        if self._running:
+            return None
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        update = give_icon(menu.addAction(UPDATE_TEXT), "scan_update")
+        update.setToolTip(_UPDATE_TIP.split("\n")[0])
+        update.triggered.connect(lambda _checked=False: self.run_requested.emit(True))
+        complete = give_icon(menu.addAction(COMPLETE_TEXT), "scan_complete")
+        complete.setToolTip(_COMPLETE_TIP)
+        complete.triggered.connect(lambda _checked=False: self.run_requested.emit(False))
+        return menu
+
     def info_html(self) -> str:
         """The "i" icon's text while this tab is open: what the tab does, then what the last scan did."""
         return (
-            "<b>Scan</b><br>Scan (play): read every frame of every cube again and save the mean, spread and pixel counts of every ROI to "
-            "this session's <i>analysis/scan.h5</i>; the Spectra and Sensorgram panels draw from it. Fast scan (skip): read again only "
-            "the cubes whose inputs changed. While a scan runs, the button that started it is Stop (finished cubes stay saved). Folder "
-            "icon (when a scan file exists): open its folder."
+            "<b>Update</b><br>Click: read again only the cubes whose inputs changed and save the mean, spread and pixel counts of every ROI to "
+            "this session's <i>analysis/scan.h5</i>; the Spectra and Sensorgram panels draw from it. Amber: something is out of date; dim "
+            "(\"Up to date\"): every stored number is current. Right-click: <b>Complete scan</b> reads every cube again. While a scan runs the "
+            "button is Stop (finished cubes stay saved). Folder icon (when a scan file exists): open its folder."
+            f"{('<br>' + html.escape(self._pool_line)) if self._pool_line else ''}"
             "<br><br><b>Motion</b><br>Measure how far the image moves between the cubes of each experiment step, on the raw plane at the wavelength of the image on screen. "
             "The status bar says the result; a report opens only if a step moves over the limits. While it runs the button is Stop."
             "<br><br><b>Signal map</b><br>Colour every ROI by how much it changed: the shift S − B of an evaluation pair (default), S/N, or one step's mean, "
             "each ROI or by group, in a colour scheme and range of your choice (gear). The numbers are the Sensorgram's lines as drawn (the ROI / Groups table's step numbers). "
             "Refresh (amber) calculates missing or out-of-date numbers; legend and hover values have their own switches; export saves the figure or the values."
             f"<br>{html.escape(self.signal_map.status_text())}"
-            f"<br><br><b>Mode</b><br>{html.escape(LABELS[self.mode_picker.mode()])}: {html.escape(DESCRIPTIONS[self.mode_picker.mode()])}."
-            f"{('<br>' + html.escape(self.mode_picker.pool_state_line())) if self.mode_picker.pool_state_line() else ''}"
             f"<br><br>{html.escape(self._status).replace(chr(10), '<br>')}"
         )
 
     def refresh_theme(self) -> None:
         self.live_toggle.refresh_theme()
-        for button in (self.run_button, self.fast_run_button, self.folder_button, self.motion_button):
+        for button in (self.run_button, self.folder_button, self.motion_button):
             style_general_icon_button(button)
-        self.mode_picker.refresh_theme()
         self.signal_map.refresh_theme()
+        self._icon_cache.clear()
         self._refresh_icons()
         for separator in self._separators:
             separator.setStyleSheet(f"color: {get_active_theme().control_border};")
@@ -234,33 +271,44 @@ class AnalysisTab(QWidget):
         if self._separators:
             self._separators[-1].setVisible(self._folder_group.isVisibleTo(self))
 
-    def _on_mode_picked(self, mode: str) -> None:
-        self.info_changed.emit()
-        self.mode_changed.emit(mode)
-
     def _motion_clicked(self) -> None:
         if self._motion_running:
             self.motion_stop_requested.emit()
         else:
             self.motion_requested.emit()
 
-    def _clicked(self, *, fast: bool) -> None:
-        if self._running:  # only the button that started the run is enabled, so a click on it means Stop
+    def _clicked(self) -> None:
+        if self._running:  # while a scan runs the button is Stop
             self.stop_requested.emit()
             return
-        self._running_fast = fast
-        self.run_requested.emit(fast)
+        self.run_requested.emit(True)
+
+    def _show_menu(self, pos: QPoint) -> None:
+        menu = self.context_menu()
+        if menu is None:
+            return
+        menu.exec(self.run_button.mapToGlobal(pos))
+        menu.deleteLater()
+
+    def _state_line(self) -> str:
+        if self._out_of_date is None:
+            return ""
+        if self._out_of_date == 0:
+            return "Up to date: every stored number is current."
+        return f"{self._out_of_date} cube{'s' if self._out_of_date != 1 else ''} out of date."
 
     def _refresh_icons(self, *_args: object) -> None:
         theme = get_active_theme()
-        self._set_run_button(
-            self.run_button, self._run_caption, stop=self._running and not self._running_fast, other_busy=self._running and self._running_fast,
-            icon="player-play", color=theme.accent_green, text="Scan", tip=_RUN_TIP,
-        )
-        self._set_run_button(
-            self.fast_run_button, self._fast_caption, stop=self._running and self._running_fast, other_busy=self._running and not self._running_fast,
-            icon="player-skip-forward", color=_FAST_COLOR, text="Fast scan", tip=_FAST_TIP,
-        )
+        if self._running:
+            self.run_button.setIcon(self._icon("player-stop", _STOP_COLOR))
+            self.run_button.setToolTip(_STOP_TIP)
+            self._run_caption.setText("Stop")
+        else:
+            current = self._out_of_date == 0
+            self.run_button.setIcon(self._icon("refresh", theme.text_dim if current else _WORK_COLOR))
+            self._run_caption.setText("Up to date" if current else "Update")
+            lines = [_UPDATE_TIP, self._state_line(), self._status]
+            self.run_button.setToolTip("\n\n".join(line for line in lines if line))
         self.folder_button.setIcon(self._icon("folder-open", theme.text_dim))
         if self._motion_running:
             self.motion_button.setIcon(self._icon("player-stop", _STOP_COLOR))
@@ -271,15 +319,3 @@ class AnalysisTab(QWidget):
             self.motion_button.setToolTip(_MOTION_TIP)
             self._motion_caption.setText("Motion")
         self._sync_separators()
-
-    def _set_run_button(self, button: QToolButton, caption, *, stop: bool, other_busy: bool, icon: str, color: str, text: str, tip: str) -> None:
-        """A run button is idle (its own icon), the Stop button (it started the scan in progress) or greyed out (the other one did)."""
-        if stop:
-            button.setIcon(self._icon("player-stop", _STOP_COLOR))
-            button.setToolTip(_STOP_TIP)
-            caption.setText("Stop")
-        else:
-            button.setIcon(self._icon(icon, get_active_theme().text_dim if other_busy else color))
-            button.setToolTip(f"{tip}\n\n{self._status}" if self._status else tip)
-            caption.setText(text)
-        button.setEnabled(not other_busy)

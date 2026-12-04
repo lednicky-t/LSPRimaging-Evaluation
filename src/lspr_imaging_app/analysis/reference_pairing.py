@@ -87,7 +87,7 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi]) -> PairedScan:
         missing = [int(i) for i in roi.reference_roi_ids if int(i) not in file_row]
         if missing:  # the reference was added after the scan: nothing to measure against until the next scan
             _empty_reference(values, std, n_valid, n_nominal, n_masked, cell_hash, position)
-            problems[roi_id] = f"Linked reference ROI {', '.join(map(str, missing))} is not in the scan file: run the scan again."
+            problems[roi_id] = f"Linked reference ROI {', '.join(map(str, missing))} is not in the scan file: press Update (Analysis tab)."
             continue
         rows = [file_row[int(i)] for i in roi.reference_roi_ids]
         if len(rows) == 1:

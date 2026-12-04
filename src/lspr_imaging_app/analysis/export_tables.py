@@ -61,7 +61,7 @@ def sensorgram_table(series: Sequence[object], x_label: str, cube_indices: Seque
     rows = tuple(
         (int(cube_indices[i]) if i < len(cube_indices) else None, x[i], bool(out_of_date[i]), *(col[i] for col in columns)) for i in range(n)
     )
-    notes = (f"{int(out_of_date.sum())} of {n} cubes are out of date (marked in the out_of_date column); run the scan again.",) if out_of_date.any() else ()
+    notes = (f"{int(out_of_date.sum())} of {n} cubes are out of date (marked in the out_of_date column); press Update (Analysis tab).",) if out_of_date.any() else ()
     return Table(tuple(header), rows, notes)
 
 

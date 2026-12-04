@@ -266,6 +266,9 @@ worker counts come from measured throughput); (c) lazy imports in the worker pat
 
 ## 11. Performance mode: a warm worker pool, chosen in the Analysis tab (maintainer: "try 1, as a toggle or pick-up menu ... performance mode vs normal mode")
 
+> **2026-12-04:** the Mode pick-up was retired; the app always runs Performance, with an idle close after 10 min, and Scan / Fast scan became one
+> Update button (right-click: Complete scan). Record: `unfinished_ideas_plan_2026-12-04.md`, item 4. The text below is the original design.
+
 **What the user sees.** Analysis tab, a new group **Mode** between Fast scan and Scan file: one icon button with an instant-popup menu, `Normal` and
 `Performance` (checkmark on the current one). The face is the current mode: an amber bolt for Performance, a struck-through dim bolt for Normal
 (two Tabler icons vendored for it, `bolt.svg` and `bolt-off.svg`). The tooltip says what the mode does, what it costs (about 150 MB of memory

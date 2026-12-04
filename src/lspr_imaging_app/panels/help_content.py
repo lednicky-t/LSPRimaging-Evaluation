@@ -255,15 +255,16 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
     ),
     HelpStep(
         "8. Scan",
-        "Image panel &gt; the Analysis tab &gt; the Scan (play) button",
-        "<p><b>Nothing is calculated until you press Scan.</b> Scan reads every picture of every cube once more and stores, for each ROI, the "
-        "mean of its sample and reference pixels (with their spread and pixel counts) in the session. The Spectra and Sensorgram panels only "
-        "draw those stored numbers.</p>"
+        "Image panel &gt; the Analysis tab &gt; the Update button",
+        "<p><b>Nothing is calculated until you press Update.</b> Update reads the pictures of the cubes that are out of date (on a new session: "
+        "every cube) and stores, for each ROI, the mean of its sample and reference pixels (with their spread and pixel counts) in the session. "
+        "The Spectra and Sensorgram panels only draw those stored numbers.</p>"
         "<ul>"
-        "<li>While a scan runs its button is <b>Stop</b>; the cubes that finished stay saved.</li>"
-        "<li><b>Fast scan</b> reads again only the cubes whose inputs changed.</li>"
+        "<li>The button is <b>amber</b> while something is out of date and dim (<b>Up to date</b>) when every stored number is current.</li>"
+        "<li>While a scan runs the button is <b>Stop</b>; the cubes that finished stay saved.</li>"
+        "<li>Right-click it for <b>Complete scan</b>: every cube again, whatever is stored.</li>"
         "<li>After you change ROIs, masks, background or chromatic correction, the old results are shown <b>dimmed</b>: they are out of date. "
-        "Scan again.</li>"
+        "Press Update.</li>"
         "</ul>",
     ),
     HelpStep(

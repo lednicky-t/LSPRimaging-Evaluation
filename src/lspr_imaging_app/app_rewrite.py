@@ -45,7 +45,7 @@ from .analysis.trace_store import TraceStore
 from .storage.session_index import session_dir_for
 from .analysis.scan_file_line import ScanFileLine
 from .analysis.scan_store import FILE_NAME as SCAN_FILE_NAME
-from .analysis.scan_pool import MODE_NORMAL, MODES
+from .analysis.scan_pool import MODE_PERFORMANCE
 from .analysis.scan_task import TASK_ID as ANALYSIS_SCAN_TASK_ID, ScanTask
 from .applog import LogSystem, RingBufferHandler, configure_logging, log_event
 from .launch_wiring import hide_windows_when_quitting, start_gui_stall_watchdog, wire_file_stats_after_startup
@@ -141,7 +141,6 @@ from .selection.frame_roles_module import FrameRolesModule
 from .selection.reference_auto_task import TASK_ID as REFERENCE_TASK_ID, ReferenceAutoFind
 from .storage.app_settings import AppSettings, load_app_settings, save_app_settings
 from .storage.ui_state_keys import (
-    ANALYSIS_MODE,
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
     MOTION_WINDOW_NUMBERS,
@@ -234,8 +233,8 @@ logger = logging.getLogger(__name__)
 _DOCK_LAYOUT_STATE_VERSION = 5
 
 LAUNCH_POOL_FALLBACK_MS = 20_000
-"""A remembered Performance mode starts its worker processes when the startup tracker says the app has loaded, or this long after launch if
-nothing was being loaded (analysis/scan_pool.py): seven processes importing at once would slow down the dataset that is still opening."""
+"""The scan's worker processes (kept ready between scans, analysis/scan_pool.py) start when the startup tracker says the app has loaded, or this
+long after launch if nothing was being loaded: seven processes importing at once would slow down the dataset that is still opening."""
 
 def _build_menu_bar(window: QMainWindow) -> tuple[QMenu, QMenu, QMenu]:
     """Standard File/Edit/View/Help menus
@@ -1152,25 +1151,14 @@ def _apply_ri_settings(m: _Modules, file_actions: FileMenu, wavelength_nm: float
 
 
 def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, startup: StartupTracker | None = None) -> None:
-    """The Image panel's Analysis tab (Scan / Fast scan / Scan file) and the scan task: the tab only emits requests and shows text; this
-    decides where the file goes, starts the task on the GUI thread and turns its outcome into the tab's status line.
-    `ui_state` holds the remembered analysis mode (Normal / Performance, 2026-10-27); a remembered Performance mode starts its worker processes
-    once the application has finished starting up (`startup`; or 20 s after launch when nothing is being loaded), not while the dataset loads."""
+    """The Image panel's Analysis tab (Update / Complete scan / Scan file) and the scan task: the tab only emits requests and shows text; this
+    decides where the file goes, starts the task on the GUI thread and turns its outcome into the tab's status line, and tells the Update button
+    how many cubes are out of date (`ScanResultsModule.stale_cubes`).
+    The worker processes kept ready between scans (Performance mode, the only one since 2026-12-04) are switched on by `main()` and started by
+    `_wire_startup_calculation` once the application has finished starting up; a bare window (tests) keeps Normal, so no processes start there.
+    `ui_state` and `startup` are not read here any more (kept for the callers)."""
     row.bind_live(m.analysis_live)  # not remembered: a pause is a working state, the app always starts live
-
-    remembered = read(ui_state, ANALYSIS_MODE)
-    mode = remembered if remembered in MODES else MODE_NORMAL
-    row.set_mode(mode)  # shown, not announced
-    m.analysis_scan.set_mode(mode, start_pool=False)
-
-    def mode_picked(picked: str) -> None:
-        ui_state.set(ANALYSIS_MODE.key, picked)
-        m.analysis_scan.set_mode(picked)  # Performance: the workers start now, on a thread of their own
-
-    row.mode_changed.connect(mode_picked)
     m.analysis_scan.pool_state_changed.connect(row.set_pool_state)  # a bound method of the tab: delivered on the GUI thread
-    # A remembered Performance mode's workers are started by `_wire_startup_calculation`: after the start-up calculation of the ROI / Groups
-    # table, which they used to slow down tenfold (2026-11-11).
 
     def scan_file() -> Path | None:
         home, session_id = m.dataset.dataset_home(), m.session_coordinator.active_session_id()
@@ -1197,7 +1185,7 @@ def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, s
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent))):
             row.set_status(f"Could not open the folder {path.parent}.", announce=True)
 
-    def run(only_stale: bool) -> None:  # True = the Fast scan button, False = the Scan button (every cube)
+    def run(only_stale: bool) -> None:  # True = Update (a click), False = Complete scan (the right-click menu: every cube)
         path = scan_file()
         if path is None:
             row.set_status("Open a dataset first: the scan is saved in its session.", announce=True)
@@ -1228,13 +1216,26 @@ def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, s
     m.analysis_scan.completed.connect(lambda summary: results.reload() if summary.cubes else results.request_check())
     m.analysis_scan.cancelled.connect(results.reload)
     m.analysis_scan.failed.connect(lambda _message: results.reload())
+    def show_out_of_date() -> None:
+        """The Update button's face: amber "Update" while cubes are out of date or it is not known, dim "Up to date" when every cell is current.
+        A check held back (paused, or no display on screen) answers for an older state: not known."""
+        stale = None if results.check_is_waiting() else results.stale_cubes()
+        row.set_out_of_date(None if stale is None else len(stale))
+
+    def inputs_changed(*_args: object) -> None:
+        results.request_check()
+        row.set_out_of_date(None)  # not known until the check has run (debounced, ~2-5 s): never "Up to date" meanwhile
+        m.analysis_scan.wake_pool()  # a scan is likely: workers closed for idleness start again now, not when Update is pressed
+
+    results.staleness_changed.connect(show_out_of_date)
+    results.results_changed.connect(show_out_of_date)
     # Anything that can change a stored number: look again at which cubes are out of date (debounced, off the GUI thread).
     # Formula / fit / metric settings are deliberately not here: they never make a stored cell stale.
     for changed in (
         m.geometry.geometry_changed, m.mask.mask_changed, m.chromatic.chromatic_model_changed, m.background.background_model_changed,
         m.roi_toolbox.geometry_changed, m.roi_toolbox.roi_ids_renumbered, m.frame_roles.roles_changed,
     ):
-        changed.connect(lambda *_args: results.request_check())
+        changed.connect(inputs_changed)
     # A link, an unlink, a role change or a restored session changes which stored numbers a sample is measured against, never a stored number
     # (plan 2026-11-18): the display's view is made again from what is stored, so no check and no scan.
     m.roi_toolbox.links_changed.connect(lambda *_args: results.request_pairing())
@@ -1433,6 +1434,7 @@ def _build_status_bar(
     status_bar.addPermanentWidget(task_indicator, 1)  # stretch: takes the free width, text clips instead of overlapping
     window.long_lived_objects = long_lived = LongLivedObjects()  # a loaded dataset's objects skip full garbage collections (gc_freeze.py)
     window.scan_results_module = m.scan_results  # (main() gives it the check's worker process: scan_check_process.py)
+    window.analysis_scan_task = m.analysis_scan  # (main() switches its warm workers on: analysis/scan_pool.py)
     task_indicator.task_done.connect(long_lived.on_task_done)
     m.dataset.dataset_loaded.connect(lambda _dataset: long_lived.thaw("dataset_loaded"))
     m.reference_auto.task_progress.connect(task_indicator.report)
@@ -2429,6 +2431,9 @@ def main(app: QApplication | None = None, splash: LaunchSplash | None = None) ->
     window = build_main_window(initial_settings, on_settings_changed=save_app_settings, progress=splash.show if splash is not None else None)
     window.long_lived_objects.switch_on()  # never in tests (gc_freeze.py)
     window.scan_results_module.use_check_process(CheckProcess())  # the scan file's check in a process of its own; tests keep it on a thread
+    # Scan workers kept ready between scans (the only mode since 2026-12-04, analysis/scan_pool.py); started once the app has loaded
+    # (`_wire_startup_calculation`), closed after IDLE_CLOSE_SECONDS without a scan. Tests keep Normal: no worker processes in a test window.
+    window.analysis_scan_task.set_mode(MODE_PERFORMANCE, start_pool=False)
     window.show()
     if splash is not None:
         splash.finish(window)

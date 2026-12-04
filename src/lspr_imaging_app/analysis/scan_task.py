@@ -13,7 +13,7 @@ in CLAUDE.md asks for. The thread, signals, Cancel and the stale-result rule are
   is handed to ``scan_store.ScanWriter`` (a thread of its own, batches of up to 16 cubes, crash-safe order of ``scan_store``), so the collector never
   waits for the disk and the pool is not left idle; a cancelled run keeps every cube it finished (the writer drains first).
 
-**What is scanned.** With a ``store_path`` and ``only_stale`` (the Fast scan button) a cube is scanned only if the file holds no current result
+**What is scanned.** With a ``store_path`` and ``only_stale`` (Update; it was called Fast scan until 2026-12-04) a cube is scanned only if the file holds no current result
 for one of its cells (hash differs or never computed); a run on an unchanged session finishes in a few seconds with "up to date". The unit
 of work is the cube, but since 2026-10-27 a cube with only a few stale ROIs is computed for those ROIs alone (``CubeJob.roi_subset``; the
 pixels read are still the whole frame, so the saving is the per-ROI work, until chunk reads exist): moving one ROI makes its cells stale
@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 from lspr_core.perf import RunReport, get_runtime
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ..applog.events import log_event, timed
 from ..progress import Cancelled, throttled
@@ -67,6 +67,11 @@ SCAN_TASK_SECONDS = 4.0
 from the measured time per cube (``scan.next_task_cubes``). Too short and the parent cannot turn tasks round fast enough (1 ROI per cube, 4 cubes: workers
 idle half the time); throughput levels off at 3-5 s on the 2,655-cube test dataset, and a longer task only makes progress and Cancel coarse. A speed knob
 only; the numbers are the same at any task size."""
+
+IDLE_CLOSE_SECONDS = 600.0
+"""Performance mode: the warm workers are closed after this long without a scan (2026-12-04, with the retirement of Normal mode), so an app left
+open does not hold ~150 MB per worker for hours. They start again when something becomes out of date (``wake_pool``) or with the next scan."""
+IDLE_CHECK_MS = 60_000  # how often the idle time is looked at
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +120,7 @@ class ScanTask(ThreadedTask):
     crash_log = "The analysis scan crashed"
     stopped_message = "stopped: the dataset or the session changed"
 
-    pool_state_changed = pyqtSignal(str, int)  # "off" | "starting" | "ready" | "failed", workers (performance mode's pool; any thread may emit)
+    pool_state_changed = pyqtSignal(str, int)  # "off" | "starting" | "ready" | "failed" | "idle", workers (performance mode's pool; any thread may emit)
 
     def __init__(self, on_result: Callable[[ScanPlan, ScanArrays, ScanSummary], None] | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -125,6 +130,11 @@ class ScanTask(ThreadedTask):
         self._warm: WarmPool | None = None
         self._pool_starting = False
         self._pool_generation = 0  # bumped when the pool is switched off, so a start that is still going ends itself
+        self._last_used = time.monotonic()  # the last scan (start or end) or pool start: what the idle close measures from
+        self._idle_closed = False  # the idle close ended the workers; `wake_pool` starts them again
+        self._idle_timer = QTimer(self)
+        self._idle_timer.setInterval(IDLE_CHECK_MS)
+        self._idle_timer.timeout.connect(self._close_if_idle)
 
     # -- performance mode (scan_pool.py) -----------------------------------------------------------------------------------------
 
@@ -145,9 +155,11 @@ class ScanTask(ThreadedTask):
         self._mode = mode
         if uses_warm_pool(mode):
             self._warm = WarmPool()
+            self._idle_timer.start()
             if start_pool:
                 self.start_pool()
         else:
+            self._idle_timer.stop()
             self._stop_pool()
 
     def start_pool(self) -> None:
@@ -156,6 +168,8 @@ class ScanTask(ThreadedTask):
         if warm is None or not uses_warm_pool(self._mode) or self._pool_starting or warm.is_ready():
             return
         self._pool_starting = True
+        self._idle_closed = False
+        self._last_used = time.monotonic()
         generation = self._pool_generation
 
         def work() -> None:
@@ -184,6 +198,25 @@ class ScanTask(ThreadedTask):
 
         threading.Thread(target=work, name="analysis-warm-pool", daemon=True).start()
 
+    def wake_pool(self) -> None:
+        """Something became out of date, so a scan is likely soon: start the workers again if the idle close ended them (GUI thread). Does nothing
+        otherwise, so the first start after launch keeps its own moment (``app_rewrite._wire_startup_calculation``)."""
+        if self._idle_closed and not self._running:
+            self.start_pool()
+
+    def _close_if_idle(self) -> None:
+        """Every ``IDLE_CHECK_MS``: close the warm workers when no scan has run for ``IDLE_CLOSE_SECONDS`` (the pool stays usable)."""
+        warm = self._warm
+        if warm is None or self._running or self._pool_starting or not warm.is_ready():
+            return
+        idle = time.monotonic() - self._last_used
+        if idle < IDLE_CLOSE_SECONDS:
+            return
+        self._idle_closed = True
+        log_event(logger, "analysis.pool_idle_closed", logging.INFO, workers=warm.size, idle_s=round(idle))
+        self.pool_state_changed.emit("idle", 0)
+        threading.Thread(target=warm.release, name="analysis-warm-pool-release", daemon=True).start()
+
     def _stop_pool(self) -> None:
         warm, self._warm = self._warm, None
         self._pool_generation += 1
@@ -199,6 +232,10 @@ class ScanTask(ThreadedTask):
             warm.shutdown(kill=True)  # quitting: the idle workers hold nothing to save, so they are ended, not waited for
 
     def _after_run(self) -> None:
+        self._last_used = time.monotonic()
+        warm = self._warm
+        if warm is not None and uses_warm_pool(self._mode) and warm.is_ready():
+            self.pool_state_changed.emit("ready", warm.size)  # also after a scan that started the workers itself (after an idle close)
         if self._pending_mode is not None:
             pending, self._pending_mode = self._pending_mode, None
             self.set_mode(pending)
@@ -227,6 +264,8 @@ class ScanTask(ThreadedTask):
             self.failed.emit(str(exc))
             return
         self._begin_run()
+        self._last_used = time.monotonic()
+        self._idle_closed = False  # the scan starts the workers itself if the idle close ended them (`WarmPool.acquire`)
         warm = self._warm if uses_warm_pool(self._mode) else None
         self._start_thread(
             lambda: self._compute(snapshot, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm)

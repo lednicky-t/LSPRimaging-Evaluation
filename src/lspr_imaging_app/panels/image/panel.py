@@ -554,7 +554,7 @@ class ImagePanel(QWidget):
 
     @property
     def analysis_tab(self) -> AnalysisTab:
-        """The Analysis ribbon tab: Scan / Fast scan / Scan file (the app shell wires it to the scan task)."""
+        """The Analysis ribbon tab: Update (right-click: Complete scan) / Scan file (the app shell wires it to the scan task)."""
         return self._analysis_tab
 
     @property

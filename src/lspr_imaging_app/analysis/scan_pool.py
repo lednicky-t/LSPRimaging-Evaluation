@@ -1,19 +1,20 @@
-"""Performance mode of the analysis: worker processes that stay ready between scans (2026-10-27, maintainer request).
+"""Worker processes that stay ready between scans (2026-10-27, maintainer request; the only mode of the app since 2026-12-04).
 
 **Why.** A scan runs in worker processes, and starting them is most of the time of a short one: each worker imports ~1,000 modules (zarr, scipy,
 cv2, PIL, ...) in 2.1-2.5 s on an idle machine, and six or seven start at once on four cores, so the first result of a one-ROI refresh of all
 314 cubes arrives after 5.5-6 s and the other cubes within about a second (docs/roi_nudge_partial_scan_proposal_2026-10-26.md section 10). A
-pool that is already running removes that wait: move a ROI, press Fast scan, the workers start reading at once.
+pool that is already running removes that wait: move a ROI, press Update, the workers start reading at once.
 
-**The two modes** (the Analysis tab's Mode pick-up; remembered like every control, ``ANALYSIS_MODE``):
+**The two modes** (internal since 2026-12-04: the Analysis tab's Mode pick-up was retired and the app always runs ``performance``):
 
-* ``normal``: a scan starts its workers and closes them at the end. Nothing is held while the app is idle. The default.
-* ``performance``: the workers are started when the mode is switched on (or, for a remembered mode, once the application has finished
-  starting up) and stay alive until the mode is switched off or the application quits. Costs: about 150 MB of memory per idle worker (the
-  imports; the caches of a scan are dropped after it, :meth:`WarmPool.trim`), and the start-up burst of processor time when the pool starts.
+* ``performance`` (the app; ``app_rewrite.main`` sets it): the workers are started once the application has finished starting up and stay
+  alive until the application quits, or until no scan has run for ``scan_task.IDLE_CLOSE_SECONDS`` (closed with :meth:`WarmPool.release`;
+  started again when something becomes out of date, or by the next scan). Costs: about 150 MB of memory per idle worker (the imports; the
+  caches of a scan are dropped after it, :meth:`WarmPool.trim`), and the start-up burst of processor time when the pool starts.
+* ``normal``: a scan starts its workers and closes them at the end. The default of a bare ``ScanTask`` (tests, scripts), so that a test that
+  builds the window does not start worker processes.
 
-The mode is a name, not a flag, so that more settings can be tied to it later (maintainer: "maybe later we will associate more settings");
-:func:`uses_warm_pool` is the one place that says what a mode means today.
+:func:`uses_warm_pool` is the one place that says what a mode means.
 
 **What is shared between scans and what is not.** Only the processes. Every scan has a run number; a worker that gets a task of a new run
 drops everything it built for the old one (layouts, read plans, background caches), so a result never depends on an earlier scan, and settings
@@ -133,6 +134,15 @@ class WarmPool:
                 logger.debug("could not ask the warm pool to trim its caches", exc_info=True)
 
     # -- end ---------------------------------------------------------------------------------------------------------------------
+
+    def release(self) -> None:
+        """Close the workers but keep the pool usable: the next ``acquire`` (or ``start``) makes new ones. For the idle close of
+        ``ScanTask`` (no scan for ``IDLE_CLOSE_SECONDS``): the memory goes back and a later scan pays the start-up once. Waits for the
+        workers to end: not on the GUI thread."""
+        with self._lock:
+            executor, self._executor, self._size = self._executor, None, 0
+        if executor is not None:
+            self._close(executor, wait_for_workers=True)
 
     def discard(self) -> None:
         """Forget the current pool without waiting for it (it is broken); the next ``acquire`` makes a new one."""

@@ -120,7 +120,7 @@ def prepare_spectra(
     for roi_id in request.roi_ids:
         row = rows.get(roi_id)
         if row is None:
-            out.append(RoiSpectrum(roi_id, empty, empty, empty, note="This ROI is not in the scan file: run the scan again."))
+            out.append(RoiSpectrum(roi_id, empty, empty, empty, note="This ROI is not in the scan file: press Update (Analysis tab)."))
             continue
         if not stored.cell_hash[cube_row, row]:
             out.append(RoiSpectrum(roi_id, empty, empty, empty, note=why_no_reference.get(roi_id) or "This cube has not been scanned yet."))

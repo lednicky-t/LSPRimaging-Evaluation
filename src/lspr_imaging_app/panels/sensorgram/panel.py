@@ -1081,7 +1081,7 @@ class SensorgramPanel(QWidget):
                 parts.append(f"response shape learned per group from cubes {base[0]}-{base[1]} -> {signal[0]}-{signal[1]} (shift-equivalent nm)")
         if stale is not None:
             reason = self._scan.stale_reason()
-            parts.append(f"{int(stale.sum())} of {len(stale)} cubes OUT OF DATE (grey diamonds{': ' + reason if reason else ''}); run the scan again")
+            parts.append(f"{int(stale.sum())} of {len(stale)} cubes OUT OF DATE (grey diamonds{': ' + reason if reason else ''}); press Update (Analysis tab)")
         elif self._scan.is_checking() and self._scan.stale_cubes() is None:
             parts.append("checking if the scan is up to date...")
         stats = job.request.statistics

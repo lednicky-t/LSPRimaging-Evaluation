@@ -182,6 +182,8 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "reset": "reload",  # back to the measured / default value
     "restore_edit": "eraser",  # "Remove this cube's edit": forget one edit
     "settings": "settings",
+    "scan_update": "refresh",  # Analysis > Update: only what is out of date (the refresh = "calculate what is missing" across the app)
+    "scan_complete": "stack-3",  # Analysis > Complete scan: every cube again (stack-3 = "all of them" across the app)
     "mask": "mask",  # make masks
     "mask_add": "square-rounded-plus",  # Mask > Add (the Mask tab's Selection group wears it too)
     "mask_subtract": "square-rounded-minus",

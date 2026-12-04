@@ -58,7 +58,7 @@ def describe(order: int, state: str, counts: tuple[int, int, int]) -> str:
         return f"{name}: under-fitted at this cube (a higher order predicts the points better); out at {over + under} of {judged} cubes."
     if state == "na":
         return f"{name}: the fit never uses more than half as many terms as points, and the window holds too few points for it. Widen the fit window."
-    return f"{name}: no verdict (select ROIs and run the scan, with the polynomial fit chosen)."
+    return f"{name}: no verdict (select ROIs and press Update, with the polynomial fit chosen)."
 
 
 class OrderPicker(PickMenu):

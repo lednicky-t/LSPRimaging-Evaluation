@@ -17,6 +17,7 @@ New features and a much faster scan since 0.4.0. Sessions are saved as schema **
 
 ### Changed
 
+- **One Update button instead of Scan, Fast scan and Mode** (Analysis tab). A click reads again only what is out of date (on a new session: everything). The button is amber while something is out of date, dim ("Up to date") when every stored number is current, and red Stop while a scan runs. Right-click it for **Complete scan** (every cube again). The scan's worker processes are now always kept ready between scans (the former Performance mode) and are closed after 10 minutes without a scan; they start again as soon as something becomes out of date. A saved Normal / Performance choice is ignored.
 - **Faster scan**: read-ahead per worker, exact sums for raw counts, reused mask look-ups, chunk reads straight into tiles, task size by measured time (a 1-ROI Fast scan of 2,655 cubes: about 120 s -> 65 s). Each step was checked byte-identical on 40-80-cube slices of the real LbL export; `SCAN_ALGORITHM_VERSION` unchanged.
 - **Faster fits**: template shift, Gaussian (optional numba-compiled solver in the helper processes, about 2x) and Voigt (about 1.5x); traces within 1e-7 nm of before.
 - Session files much smaller (chromatic models stored as runs of cubes: 47 MB -> 0.3 MB on a large session; schema 1.18, older files are converted on the next save); memory of the decoded-image cache limited to 10 % of RAM.

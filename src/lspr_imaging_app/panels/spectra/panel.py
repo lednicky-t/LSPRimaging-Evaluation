@@ -876,7 +876,7 @@ class SpectraPanel(QWidget):
         current = self._scan.is_cube_current(job.request.cube)
         table = spectra_table(spectra, [f"ROI {s.roi_id}" for s in spectra], HC_EV_NM)
         if current is False:
-            table = replace(table, notes=(f"Cube {job.request.cube} is out of date (the inputs changed since the scan); run the scan again.",))
+            table = replace(table, notes=(f"Cube {job.request.cube} is out of date (the inputs changed since the scan); press Update (Analysis tab).",))
         info = {
             "cube": int(job.request.cube),
             "out_of_date": current is False,
@@ -933,7 +933,7 @@ class SpectraPanel(QWidget):
         parts = [f"Cube {cube}: {len(spectra)} ROI{'s' if len(spectra) != 1 else ''}"]
         if current is False:
             reason = self._scan.stale_reason()
-            parts.append(f"OUT OF DATE ({reason}); run the scan again" if reason else "OUT OF DATE (the inputs changed since the scan); run the scan again")
+            parts.append(f"OUT OF DATE ({reason}); press Update (Analysis tab)" if reason else "OUT OF DATE (the inputs changed since the scan); press Update (Analysis tab)")
         elif current is None and self._scan.is_checking():
             parts.append("checking if the scan is up to date...")
         missing = sum(1 for s in spectra if s.n_missing and s.values.size)

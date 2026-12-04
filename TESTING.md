@@ -26,7 +26,7 @@ Use a dataset you know well, so you can tell whether the numbers make sense. Hel
 2. **Correct the image**: rotate, crop, chromatic correction (Run), background removal.
 3. **Mask** dirt or defects: wand, brush, Auto mask, Feature map.
 4. **Make ROIs**: draw circles or rectangles, use Find\* or Array\*, use rims or linked reference ROIs, make groups.
-5. **Scan**, then look at **Spectra** and the **Sensorgram**. Try the different fit methods and metrics, and compare them on the same steps.
+5. **Update** (Analysis tab: it scans what is out of date; right-click for a complete scan), then look at **Spectra** and the **Sensorgram**. Try the different fit methods and metrics, and compare them on the same steps.
 6. **Plan steps and statistics**: step means in the ROI table, the drift baseline, S_bulk, LbL series, and the column plot.
 7. **Export** a plot (CSV + JSON beside it, or SVG) and open the CSV in your usual software.
 8. **Close and reopen** the app. The same session should come back, and File -> Session -> Recent Sessions should list it.

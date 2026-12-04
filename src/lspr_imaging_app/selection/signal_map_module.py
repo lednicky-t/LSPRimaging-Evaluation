@@ -222,7 +222,7 @@ class SignalMapModule(QObject):
 
     def blocked_reason(self) -> str:
         if not self._steps.can_calculate():
-            return "Signal map: needs a scan and experiment steps (run the scan in Analysis > Scan)."
+            return "Signal map: needs a scan and experiment steps (press Update in the Analysis tab)."
         if self._show == SHOW_CUBE:
             return ""
         if self._show == SHOW_STEP:

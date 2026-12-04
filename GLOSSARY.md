@@ -62,7 +62,8 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
 ## Analysis (from pixels to one number)
 
 - **Scan**: the explicit action that reduces each ROI's pixels to mean, standard deviation and pixel count per (cube, ROI,
-  wavelength, side) and stores them. Never runs by itself. **Fast scan** redoes only stale cells.
+  wavelength, side) and stores them. Never runs by itself. **Update** (the Analysis tab's button) redoes only stale cells; **Complete
+  scan** (its right-click menu) redoes every cell. Until 2026-12-04 the two were the "Fast scan" and "Scan" buttons.
 - **Cell**: one (ROI, cube) unit of the scan. **Stale** = its inputs changed since it was stored; shown as out of date,
   never silently recomputed.
 - **Side**: sample or reference, within one cell.
@@ -102,7 +103,7 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
 |---|---|
 | reference | reference ROI; reference frame (frame role); reference cube / wavelength (chromatic correction); reference spectrum (template shift); reference implementation (code the scan is checked against) |
 | baseline | baseline step; drift baseline; absorbance baseline of a spectrum |
-| scan | analysis Scan / Fast scan; transient scan; spot-size scan |
+| scan | analysis scan (Update / Complete scan); transient scan; spot-size scan |
 | step | plan step; analysis stage; wavelength step (e.g. 10 nm) |
 | mask | ignore mask; pixel-mask ROI shape |
 | run | chromatic correction Run; a fit run; a test run |
