@@ -102,12 +102,14 @@ class MaskChange:
     reference frame just to store it.
 
     `scope` is `"individual"` (applies to this exact `frame` only) or
-    `"persistent"` (applies to `frame`'s whole cube, and every cube after it,
-    until a later persistent change supersedes it - cube granularity only,
-    no per-wavelength splitting of persistence). Persistent changes are
-    stored as full replacements, not diffs, so each one can be verified
-    independently and a lost/corrupted change can't silently corrupt every
-    mask downstream of it.
+    `"persistent"` (applies from `frame` on, in recording order, until the next
+    persistent change supersedes it; `frame_order.py`; 2026-12-04, before that
+    always from the start of `frame`'s cube). `whole_cube` marks a persistent
+    change of an older session (before schema 1.21): it applies from the start
+    of its cube, while `frame` stays the frame it was drawn at, which is the
+    geometry its pixels are in. Persistent changes are stored as full
+    replacements, not diffs, so each one can be verified independently and a
+    lost/corrupted change can't silently corrupt every mask downstream of it.
 
     **The pixels are kept compressed** (2026-10-17): a full-plane boolean mask is 1.2 MB at 900 x 1300, and the Auto mask step
     makes hundreds of them (the test dataset has 35 particle passages of ~7 frames), so the mask is stored as zlib-compressed
@@ -116,14 +118,17 @@ class MaskChange:
     shared. Equal pixels at the same frame and scope compare equal, which is what `set_mask_change`'s no-op check uses.
     """
 
-    __slots__ = ("frame", "scope", "shape", "_packed")
+    __slots__ = ("frame", "scope", "shape", "whole_cube", "_packed")
 
-    def __init__(self, frame: tuple[int, float], scope: str, mask: np.ndarray) -> None:
+    def __init__(self, frame: tuple[int, float], scope: str, mask: np.ndarray, *, whole_cube: bool = False) -> None:
         plane = np.asarray(mask, dtype=bool)
         if plane.ndim != 2:
             raise ValueError(f"a mask must be 2-D, got shape {plane.shape}")
+        if whole_cube and scope != "persistent":
+            raise ValueError("only a persistent mask can apply from the start of its cube")
         self.frame = (int(frame[0]), float(frame[1]))
         self.scope = scope
+        self.whole_cube = bool(whole_cube)
         self.shape = (int(plane.shape[0]), int(plane.shape[1]))
         self._packed = zlib.compress(np.packbits(plane.ravel(order="C")).tobytes(), 1)  # level 1: ~1 ms, within a few % of level 9
 
@@ -151,13 +156,19 @@ class MaskChange:
         return len(self._packed)
 
     def moved(self, frame: tuple[int, float], scope: str) -> MaskChange:
-        """The same pixels at another frame / scope, without decoding them (a persistent mask made individual and back)."""
+        """The same pixels at another frame / scope, without decoding them (a persistent mask made individual and back). The
+        new change starts at `frame` (never `whole_cube`)."""
         other = object.__new__(MaskChange)
         other.frame = (int(frame[0]), float(frame[1]))
         other.scope = scope
         other.shape = self.shape
+        other.whole_cube = False
         other._packed = self._packed
         return other
+
+    def same_pixels(self, other: MaskChange) -> bool:
+        """Equal masks, wherever and however they apply."""
+        return self.shape == other.shape and self._packed == other._packed
 
     def __eq__(self, other: object) -> bool:
         return (
@@ -165,14 +176,16 @@ class MaskChange:
             and self.frame == other.frame
             and self.scope == other.scope
             and self.shape == other.shape
+            and self.whole_cube == other.whole_cube
             and self._packed == other._packed
         )
 
     def __hash__(self) -> int:
-        return hash((self.frame, self.scope, self.shape, self._packed))
+        return hash((self.frame, self.scope, self.shape, self.whole_cube, self._packed))
 
     def __repr__(self) -> str:
-        return f"MaskChange(frame={self.frame}, scope={self.scope!r}, shape={self.shape}, stored_bytes={len(self._packed)})"
+        whole = ", whole_cube=True" if self.whole_cube else ""
+        return f"MaskChange(frame={self.frame}, scope={self.scope!r}, shape={self.shape}{whole}, stored_bytes={len(self._packed)})"
 
 
 @dataclass(slots=True)

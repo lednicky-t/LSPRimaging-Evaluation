@@ -84,7 +84,7 @@ class MaskSelectionEditor:
         else:  # keep the mask outside the lock; inside it the selection takes over
             base = resolve_mask_edit_base(self._mask, self._chromatic, frame, raw_shape) & ~lock
         self._mask.apply_candidate(
-            base, region, target_frame=frame, scope=self._mask_scope.scope().value,
+            base, region, target_frame=frame, scope=self._mask_scope.scope(frame).value,
             subtract=False, label="Replace mask with selection",
         )
         where = " inside the lock (the mask outside it is kept)" if lock is not None else ""
@@ -140,7 +140,7 @@ class MaskSelectionEditor:
             return 0
         base_mask = resolve_mask_edit_base(self._mask, self._chromatic, frame, raw_shape)
         self._mask.apply_candidate(
-            base_mask, raw_region, target_frame=frame, scope=self._mask_scope.scope().value, subtract=True, label="Remove mask blob"
+            base_mask, raw_region, target_frame=frame, scope=self._mask_scope.scope(frame).value, subtract=True, label="Remove mask blob"
         )
         self._status(f"Removed a mask blob ({count:,} px) from the mask.")
         return count
@@ -167,7 +167,7 @@ class MaskSelectionEditor:
         base_mask = resolve_mask_edit_base(self._mask, self._chromatic, frame, raw_shape)
         label = "Subtract selection from mask" if subtract else "Add selection to mask"
         self._mask.apply_candidate(
-            base_mask, region, target_frame=frame, scope=self._mask_scope.scope().value, subtract=subtract, label=label
+            base_mask, region, target_frame=frame, scope=self._mask_scope.scope(frame).value, subtract=subtract, label=label
         )
         self._status(f"{'Took' if subtract else 'Added'} {count:,} selected px {'out of' if subtract else 'to'} the mask.")
         return count

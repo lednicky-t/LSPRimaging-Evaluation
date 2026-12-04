@@ -68,6 +68,7 @@ from .display_options import (
 from .opengl_surface import configure_opengl_surface
 from .gui.app_theme import LSPRI_BRIGHT_THEME, LSPRI_DARK_THEME, apply_app_theme
 from .gui.windows_titlebar import apply_windows_titlebar_color
+from .image_tools.mask.frame_order import follow_dataset as follow_frame_order
 from .image_tools.mask_scope import MaskScope
 from .image_tools.chromatic_auto_task import TASK_ID as CHROMATIC_TASK_ID, ChromaticAutoDetect
 from .image_tools.mask.mask_pointers import MaskPointersModule
@@ -850,6 +851,7 @@ def _build_modules() -> _Modules:
     # Transient UI mode (which canvas tool is on) - not undoable/persisted; see its docstring.
     active_tool = ActiveToolModule()
     mask = MaskModule()
+    follow_frame_order(mask, dataset)  # "from this frame on" is recording order; connected before anything that reads masks on load
     # Transient UI mode (which scope a *new* mask edit would land in) - shared
     # between the Workflow panel's Mask section and the Image panel's own
     # "Mask" tab; see image_tools/mask_scope.py's docstring.
@@ -2097,7 +2099,7 @@ def build_main_window(
         m.mask_scope.set_scope(MaskScope(ui_state.get(MASK_SCOPE.key)))
     except ValueError:  # nothing saved yet
         pass
-    m.mask_scope.scope_changed.connect(lambda scope: ui_state.set(MASK_SCOPE.key, scope.value))
+    m.mask_scope.choice_changed.connect(lambda scope: ui_state.set(MASK_SCOPE.key, scope.value))
     roi_table_panel = RoiTablePanel(m.roi_toolbox, m.selection, m.geometry, edit_target=image_panel.edit_target,
         display_style=image_panel.roi_display, step_table=m.step_table,
     )

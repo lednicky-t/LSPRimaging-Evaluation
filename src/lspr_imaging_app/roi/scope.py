@@ -14,30 +14,24 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject
 
 from ..domain.roi_model import GEOMETRY_SCOPES, SCOPE_INDIVIDUAL, SCOPE_PERSISTENT
+from ..image_tools.scope_choice import ScopeChoice
 
 __all__ = ["RoiEditTarget", "RoiScopeModule", "SCOPE_INDIVIDUAL", "SCOPE_PERSISTENT"]
 
 
-class RoiScopeModule(QObject):
-    scope_changed = pyqtSignal(str)  # the new scope
+class RoiScopeModule(ScopeChoice):
+    """The ROIs' Scope (`image_tools/scope_choice.py`); ``where`` is a cube."""
 
     def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._scope = SCOPE_PERSISTENT
-
-    def scope(self) -> str:
-        return self._scope
+        super().__init__(SCOPE_PERSISTENT, parent)
 
     def set_scope(self, scope: str) -> None:
         if scope not in GEOMETRY_SCOPES:
             raise ValueError(f"scope must be one of {GEOMETRY_SCOPES}, got {scope!r}")
-        if scope == self._scope:
-            return
-        self._scope = scope
-        self.scope_changed.emit(scope)
+        super().set_scope(scope)
 
 
 class RoiEditTarget:
@@ -54,7 +48,7 @@ class RoiEditTarget:
         self._first_cube = first_cube
 
     def scope(self) -> str:
-        return self._scope.scope()
+        return self._scope.scope(self.cube())
 
     def cube(self) -> int:
         """The cube whose geometry is shown and edited."""
@@ -69,7 +63,7 @@ class RoiEditTarget:
         gesture checks before it starts."""
         cube = self.cube()
         first = self._first_cube()
-        scope = self._scope.scope()
+        scope = self._scope.scope(cube)
         if scope == SCOPE_PERSISTENT and (first is None or cube <= int(first)):
             return {}
         if scope == SCOPE_INDIVIDUAL and first is not None and cube <= int(first):

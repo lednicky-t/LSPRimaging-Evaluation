@@ -116,13 +116,20 @@ yet); the per-wavelength-diff mechanism from the old app's
 edits, but the old app's narrower "just this one wavelength, sparse diff"
 idea is now just `scope="individual"` - no separate diff dict needed).
 All flagged rather than guessed at.
+
+**A persistent mask starts at a frame (2026-12-04, maintainer decision; session schema 1.21).** Before, it applied from the start of
+the cube it was drawn in, one per cube. Now it applies from its frame on, in recording order (`frame_order.py`, given to the module
+by `set_wavelength_order`; without it: ascending wavelength), and a cube may hold several. A change of an older session keeps the
+old meaning (`MaskChange.whole_cube`), so an older session resolves to the same mask on every frame. A persistent *edit* of a
+frame that has an individual mask removes that mask in the same undo step, so the edit is what the frame then reads.
 """
 
 from __future__ import annotations
 
 import itertools
 import logging
-from collections.abc import Iterable
+from bisect import bisect_left
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 
 import numpy as np
@@ -150,16 +157,81 @@ class MaskModule(QObject):
         super().__init__(parent)
         self._settings = MaskSettings()
         self._individual_changes: dict[tuple[int, float], MaskChange] = {}
-        self._persistent_changes: dict[int, MaskChange] = {}
+        self._persistent_changes: dict[tuple[int, float | None], MaskChange] = {}  # (cube, start wavelength; None = whole cube)
+        self._wavelength_order: Callable[[int], Sequence[float]] | None = None  # a cube's wavelengths in recording order
+        self._orders: dict[int, tuple[tuple[float, ...], dict[float, int]]] = {}  # its answers, with each wavelength's rank
+        self._persistent_index: tuple[dict[int, list[tuple[float, MaskChange]]], list[int]] | None = None  # see `_persistent_by_cube`
         self._tokens = itertools.count(1)
         self._version = 0  # which state the timeline is in; see `_touch` and the module docstring
         self._individual_index: dict[int, tuple[float, ...]] | None = None  # individual wavelengths by cube, built on demand
 
     def _touch(self) -> None:
         """The timeline was changed by something that is not an undoable row command: a fresh version token (so older
-        undo entries of row commands know the timeline moved on), and the per-cube index of individual masks is stale."""
+        undo entries of row commands know the timeline moved on), and the per-cube indexes are stale."""
         self._version = next(self._tokens)
+        self._forget_indexes()
+
+    def _forget_indexes(self) -> None:
         self._individual_index = None
+        self._persistent_index = None
+
+    # -- recording order -------------------------------------------------
+
+    def set_wavelength_order(self, order: Callable[[int], Sequence[float]] | None) -> None:
+        """``order(cube)``: the cube's wavelengths in recording order (`frame_order.py`). Without it: ascending wavelength."""
+        self._wavelength_order = order
+        self.forget_wavelength_order()
+
+    def forget_wavelength_order(self) -> None:
+        """The order changed (another dataset, other timing metadata): ask again. Emits nothing; whoever changed the dataset does."""
+        self._orders = {}
+        self._persistent_index = None
+
+    def _order(self, cube: int) -> tuple[tuple[float, ...], dict[float, int]]:
+        known = self._orders.get(cube)
+        if known is None:
+            order = () if self._wavelength_order is None else tuple(float(w) for w in self._wavelength_order(cube))
+            known = self._orders[cube] = (order, {wavelength: rank for rank, wavelength in enumerate(order)})
+        return known
+
+    def _position(self, cube: int, wavelength: float) -> float:
+        """Where `wavelength` lies in the cube's recording order (a number to compare within this cube only)."""
+        order, ranks = self._order(cube)
+        if not order:
+            return wavelength
+        rank = ranks.get(wavelength)
+        if rank is None:  # a wavelength this dataset does not have (an export of part of it): placed by its value
+            return sum(1 for known in order if known < wavelength) - 0.5
+        return float(rank)
+
+    def _is_first_wavelength(self, cube: int, wavelength: float) -> bool:
+        return self._order(cube)[1].get(wavelength) == 0
+
+    def _start_wavelength(self, change: MaskChange) -> float:
+        """The wavelength a persistent change starts at (a `whole_cube` one: the cube's first, if the order is known)."""
+        if change.whole_cube:
+            order = self._order(change.frame[0])[0]
+            if order:
+                return order[0]
+        return change.frame[1]
+
+    @staticmethod
+    def _key(change: MaskChange) -> tuple[int, float | None]:
+        """Where a change is stored: an individual one at its frame, a persistent one at (cube, start; None = whole cube)."""
+        return (change.frame[0], None) if change.whole_cube else change.frame
+
+    def _persistent_by_cube(self) -> tuple[dict[int, list[tuple[float, MaskChange]]], list[int]]:
+        """``(cube -> [(position, change)] in recording order, those cubes ascending)``, built on first use after a change."""
+        if self._persistent_index is None:
+            grouped: dict[int, list[tuple[float, MaskChange]]] = {}
+            for change in self._persistent_changes.values():
+                cube = change.frame[0]
+                position = float("-inf") if change.whole_cube else self._position(cube, change.frame[1])
+                grouped.setdefault(cube, []).append((position, change))
+            for entries in grouped.values():
+                entries.sort(key=lambda entry: (entry[0], entry[1].frame[1]))
+            self._persistent_index = (grouped, sorted(grouped))
+        return self._persistent_index
 
     # -- query interface ------------------------------------------------
 
@@ -177,8 +249,8 @@ class MaskModule(QObject):
         """The raw stored mask that applies at `frame`, the frame it was
         authored at, and which timeline it came from (`"persistent"` or
         `"individual"`) - `None` if nothing applies yet (no persistent
-        change has ever been set at or before `frame`'s cube, and no
-        individual override exists at `frame` exactly).
+        change starts at or before `frame`, and no individual override exists
+        at `frame` exactly).
 
         The scope is returned rather than left for the caller to
         re-derive (added 2026-09-23, while wiring the former `AnalysisEngine`): the
@@ -212,10 +284,16 @@ class MaskModule(QObject):
         the pixels later on its own thread. `MaskChange` is immutable, so it can be handed to another thread as it is."""
         if frame in self._individual_changes:
             return self._individual_changes[frame]
-        candidate_cubes = [cube for cube in self._persistent_changes if cube <= frame[0]]
-        if not candidate_cubes:
-            return None
-        return self._persistent_changes[max(candidate_cubes)]
+        cube, wavelength = int(frame[0]), float(frame[1])
+        by_cube, cubes = self._persistent_by_cube()
+        own = by_cube.get(cube)
+        if own:
+            here = self._position(cube, wavelength)
+            for position, change in reversed(own):
+                if position <= here:
+                    return change
+        earlier = bisect_left(cubes, cube) - 1
+        return by_cube[cubes[earlier]][-1][1] if earlier >= 0 else None
 
     def mask_changes(self) -> tuple[MaskChange, ...]:
         """The whole timeline, persistent changes first then individual
@@ -228,16 +306,39 @@ class MaskModule(QObject):
         frozen and its `mask` was already copied on the way in
         (`set_mask_change` stores `normalized.copy()`), so handing the
         records out directly is safe."""
-        persistent = [self._persistent_changes[cube] for cube in sorted(self._persistent_changes)]
+        keys = sorted(self._persistent_changes, key=lambda key: (key[0], key[1] is not None, key[1] or 0.0))
+        persistent = [self._persistent_changes[key] for key in keys]
         individual = [self._individual_changes[frame] for frame in sorted(self._individual_changes)]
         return tuple(persistent + individual)
 
+    def own_scope(self, frame: tuple[int, float]) -> str | None:
+        """What `frame` has of its own: ``"individual"`` (its individual mask, which is what it reads), ``"persistent"`` (a
+        persistent mask starts at it), else ``None`` (it follows an earlier one, or there is none)."""
+        frame = (int(frame[0]), float(frame[1]))
+        if frame in self._individual_changes:
+            return "individual"
+        return None if self.persistent_change_starting_at(frame) is None else "persistent"
+
     # -- what the Mask rows under the sliders show (2026-10-16) -----------------------
 
-    def persistent_points(self) -> dict[int, float]:
-        """Every cube with a persistent mask change of its own, ascending, with the wavelength it was authored at (the change
-        applies to the whole cube and to every cube after it, until the next persistent change)."""
-        return {cube: self._persistent_changes[cube].frame[1] for cube in sorted(self._persistent_changes)}
+    def persistent_points(self) -> dict[int, tuple[float, ...]]:
+        """Every cube in which a persistent mask starts, ascending, with the wavelengths it starts at, in recording order. Each
+        applies from there on until the next one."""
+        by_cube, cubes = self._persistent_by_cube()
+        return {cube: tuple(self._start_wavelength(change) for _position, change in by_cube[cube]) for cube in cubes}
+
+    def persistent_starts(self, cube: int) -> tuple[float, ...]:
+        """`persistent_points` of one cube. O(1) after a change, because the wavelength row asks it on every cube step."""
+        return tuple(self._start_wavelength(change) for _position, change in self._persistent_by_cube()[0].get(int(cube), ()))
+
+    def persistent_change_starting_at(self, frame: tuple[int, float]) -> MaskChange | None:
+        """The persistent change that starts at exactly `frame` (an individual mask of that frame may hide it there), else `None`."""
+        cube, wavelength = int(frame[0]), float(frame[1])
+        direct = self._persistent_changes.get((cube, wavelength))
+        if direct is not None:
+            return direct
+        whole = self._persistent_changes.get((cube, None))
+        return whole if whole is not None and self._start_wavelength(whole) == wavelength else None
 
     def _individual_by_cube(self) -> dict[int, tuple[float, ...]]:
         if self._individual_index is None:
@@ -280,7 +381,7 @@ class MaskModule(QObject):
                     store.pop(key, None)
                 else:
                     store[key] = target
-            self._individual_index = None
+            self._forget_indexes()
             self._version = (before_token, after_token)[which]
             if batch:  # one emission for the whole step, naming the frames (a signal per mask would start hundreds of redraws)
                 frames = tuple((before if before is not None else after).frame for _scope, _key, before, after in edits)
@@ -307,13 +408,34 @@ class MaskModule(QObject):
         if scope not in _SCOPES:
             raise ValueError(f"scope must be one of {_SCOPES}, got {scope!r}")
         frame = (int(frame[0]), float(frame[1]))
-        key: object = frame if scope == "individual" else frame[0]
-        store = self._individual_changes if scope == "individual" else self._persistent_changes
-        before = store.get(key)
         after = MaskChange(frame=frame, scope=scope, mask=mask)  # copies, and compresses
-        if before == after:
+        if scope == "individual":
+            before = self._individual_changes.get(frame)
+            if before != after:
+                self._row_command(label, [(scope, frame, before, after)])
             return
-        self._row_command(label, [(scope, key, before, after)])
+        exception = self._individual_changes.get(frame)
+        current = self.persistent_change_starting_at(frame)
+        if exception is None and current is not None and current.frame == frame and current.same_pixels(after):
+            return
+        edits = self._persistent_edits(frame, after)
+        if exception is not None:  # the edit must be what this frame then reads
+            edits.append(("individual", frame, exception, None))
+        self._row_command(label, edits)
+
+    def _persistent_edits(
+        self, frame: tuple[int, float], after: MaskChange | None
+    ) -> list[tuple[str, object, MaskChange | None, MaskChange | None]]:
+        """The `_row_command` edits that make `after` (`None` = nothing) the persistent change starting at `frame`. A `whole_cube`
+        change that `after` would leave without a single frame (written at the cube's first one) goes with it."""
+        if after is None:
+            current = self.persistent_change_starting_at(frame)
+            return [] if current is None else [("persistent", self._key(current), current, None)]
+        edits = [("persistent", frame, self._persistent_changes.get(frame), after)]
+        whole = self._persistent_changes.get((frame[0], None))
+        if whole is not None and self._is_first_wavelength(*frame):
+            edits.append(("persistent", (frame[0], None), whole, None))
+        return [edit for edit in edits if edit[2] != edit[3]]
 
     @instrumented("MaskModule.set_mask_changes")
     def set_mask_changes(
@@ -325,24 +447,35 @@ class MaskModule(QObject):
         of (for the Auto mask step: the contour merged onto the mask in effect, `ChromaticModule.warp_mask_between` already
         applied): like `apply_candidate`, this module does not reach into other modules. A mask may also be handed over as an
         already built `MaskChange` (the Auto mask task compresses each mask as it goes, so the commit itself is instant)."""
-        pending: dict[tuple[str, object], list[MaskChange | None]] = {}
+        pending: dict[tuple[str, tuple[int, float]], list[MaskChange | None]] = {}
         for frame, scope, mask in items:
             if scope not in _SCOPES:
                 raise ValueError(f"scope must be one of {_SCOPES}, got {scope!r}")
             frame = (int(frame[0]), float(frame[1]))
-            key: object = frame if scope == "individual" else frame[0]
-            store = self._individual_changes if scope == "individual" else self._persistent_changes
-            entry = pending.setdefault((scope, key), [store.get(key), None])
+            store: dict = self._individual_changes if scope == "individual" else self._persistent_changes
+            entry = pending.setdefault((scope, frame), [store.get(frame), None])
             entry[1] = mask.moved(frame, scope) if isinstance(mask, MaskChange) else MaskChange(frame=frame, scope=scope, mask=mask)
-        edits = [(scope, key, before, after) for (scope, key), (before, after) in pending.items() if before != after]
+        edits: list[tuple[str, object, MaskChange | None, MaskChange | None]] = []
+        written = 0
+        for (scope, frame), (before, after) in pending.items():
+            if before == after:
+                continue
+            written += 1
+            edits.extend(self._persistent_edits(frame, after) if scope == "persistent" else [(scope, frame, before, after)])
         self._row_command(label, edits, batch=True)
-        return len(edits)
+        return written
 
-    @instrumented("MaskModule.delete_persistent_mask")
-    def delete_persistent_mask(self, cube: int) -> None:
-        """Delete the persistent mask change of `cube` (undoable). The cube then follows the persistent change before it, if any."""
-        change = self._persistent_changes.get(int(cube))
-        self._row_command("Delete mask", [] if change is None else [("persistent", int(cube), change, None)])
+    @instrumented("MaskModule.delete_persistent_masks")
+    def delete_persistent_masks(self, frames: Iterable[tuple[int, float]]) -> None:
+        """Delete the persistent changes that start at these frames (one undo step); frames where none starts are skipped. The
+        frames then follow the persistent change before, if any."""
+        found: dict[tuple[int, float | None], MaskChange] = {}
+        for frame in frames:
+            change = self.persistent_change_starting_at(frame)
+            if change is not None:
+                found[self._key(change)] = change
+        edits = [("persistent", key, change, None) for key, change in found.items()]
+        self._row_command("Delete mask" if len(edits) == 1 else "Delete masks", edits)
 
     @instrumented("MaskModule.delete_individual_masks")
     def delete_individual_masks(self, frames: Iterable[tuple[int, float]]) -> None:
@@ -356,33 +489,41 @@ class MaskModule(QObject):
         self._row_command("Delete mask" if len(edits) == 1 else "Delete masks", edits)
 
     @instrumented("MaskModule.make_mask_individual")
-    def make_mask_individual(self, cube: int) -> None:
-        """Turn the persistent mask change of `cube` into an individual one at the frame it was drawn at (undoable): the mask
-        then applies to that frame only, and the cubes after it go back to the persistent change before this one (or to no mask).
-        Raises ``ValueError`` if that frame already has an individual mask of its own."""
-        change = self._persistent_changes.get(int(cube))
+    def make_mask_individual(self, frame: tuple[int, float], pixels: np.ndarray | None = None) -> tuple[int, float] | None:
+        """Turn the persistent change that starts at `frame` into an individual mask (undoable): the frames after it go back to
+        the persistent change before (or to no mask). ``pixels``: that mask in `frame`'s geometry. Without them the individual
+        mask goes to the frame the change was drawn at, which differs from `frame` only for a `whole_cube` change. Returns the
+        frame that has the individual mask now, `None` when no persistent change starts at `frame`. Raises ``ValueError`` if
+        the target frame already has an individual mask of its own."""
+        change = self.persistent_change_starting_at(frame)
         if change is None:
-            return
-        if change.frame in self._individual_changes:
-            raise ValueError(f"{change.frame[1]:g} nm of cube {int(cube)} already has an individual mask; delete it first.")
-        moved = change.moved(change.frame, "individual")
+            return None
+        if pixels is None:
+            moved = change.moved(change.frame, "individual")
+        else:
+            moved = MaskChange(frame=frame, scope="individual", mask=pixels)
+        if moved.frame in self._individual_changes:
+            cube, wavelength = moved.frame
+            raise ValueError(f"{wavelength:g} nm of cube {cube} already has an individual mask; delete it first.")
         self._row_command(
-            "Make mask individual", [("persistent", int(cube), change, None), ("individual", change.frame, None, moved)]
+            "Make mask individual",
+            [("persistent", self._key(change), change, None), ("individual", moved.frame, None, moved)],
         )
+        return moved.frame
 
     @instrumented("MaskModule.make_mask_persistent")
-    def make_mask_persistent(self, frame: tuple[int, float]) -> None:
-        """Turn the individual mask change of `frame` into the persistent one of its cube (undoable): it then applies to the whole
-        cube and to every cube after it, until the next persistent change. Raises ``ValueError`` if the cube already has a
-        persistent mask change of its own (it would be overwritten)."""
+    def make_mask_persistent(self, frame: tuple[int, float]) -> bool:
+        """Turn the individual mask of `frame` into the persistent one starting there (undoable): it applies from this frame on,
+        until the next persistent change. A persistent change that already starts at `frame` is replaced (returns ``True``).
+        Nothing happens at a frame without an individual mask."""
         key = (int(frame[0]), float(frame[1]))
         change = self._individual_changes.get(key)
         if change is None:
-            return
-        if key[0] in self._persistent_changes:
-            raise ValueError(f"Cube {key[0]} already has its own persistent mask; delete it first.")
+            return False
+        replaced = self.persistent_change_starting_at(key) is not None
         moved = change.moved(key, "persistent")
-        self._row_command("Make mask persistent", [("individual", key, change, None), ("persistent", key[0], None, moved)])
+        self._row_command("Make mask persistent", [("individual", key, change, None), *self._persistent_edits(key, moved)])
+        return replaced
 
     # -- session restore ------------------------------------------------
 
@@ -393,10 +534,7 @@ class MaskModule(QObject):
         `GeometryModule.restore_settings` documents.
 
         Rebuilds both timeline dicts from scratch rather than merging, so a
-        restore always lands on exactly what was saved. The keying matches
-        `set_mask_change`'s: individual changes by full frame, persistent
-        ones by cube only (a persistent change applies from its cube
-        onward, so only one per cube can be in effect)."""
+        restore always lands on exactly what was saved (keys: `_key`)."""
         self._settings = replace(settings)
         self._individual_changes = {}
         self._persistent_changes = {}
@@ -404,7 +542,7 @@ class MaskModule(QObject):
             if change.scope == "individual":
                 self._individual_changes[change.frame] = change
             elif change.scope == "persistent":
-                self._persistent_changes[change.frame[0]] = change
+                self._persistent_changes[self._key(change)] = change
             else:
                 raise ValueError(f"scope must be one of {_SCOPES}, got {change.scope!r}")
         self._touch()
@@ -488,7 +626,7 @@ class MaskModule(QObject):
     @instrumented("MaskModule.set_mask_change")
     def set_mask_change(self, frame: tuple[int, float], scope: str, mask: np.ndarray | None) -> None:
         """Write - or, with `mask=None`, remove - the mask change at
-        `frame` with the given `scope` (`"individual"` or `"persistent"`,
+        (persistent: starting at) `frame` with the given `scope` (`"individual"` or `"persistent"`,
         see `MaskChange`'s docstring in `model.py`). Removing a persistent
         change means resolution simply falls through to whatever was
         previously in effect at that cube - no reshuffling of other
@@ -502,18 +640,26 @@ class MaskModule(QObject):
         if scope not in _SCOPES:
             raise ValueError(f"scope must be one of {_SCOPES}, got {scope!r}")
         frame = (int(frame[0]), float(frame[1]))
-        store: dict = self._individual_changes if scope == "individual" else self._persistent_changes
-        key: object = frame if scope == "individual" else frame[0]
-
-        existing = store.get(key)
         incoming = None if mask is None else MaskChange(frame=frame, scope=scope, mask=mask)  # copies, and compresses
-        if existing == incoming:  # both absent, or the same pixels at the same frame and scope
-            return
-
-        if incoming is None:
-            store.pop(key, None)
+        if scope == "individual":
+            existing = self._individual_changes.get(frame)
+            if existing == incoming:  # both absent, or the same pixels at the same frame
+                return
+            edits = [(scope, frame, existing, incoming)]
         else:
-            store[key] = incoming
+            current = self.persistent_change_starting_at(frame)
+            if incoming is not None and current is not None and current.frame == frame and current.same_pixels(incoming):
+                return
+            edits = self._persistent_edits(frame, incoming)
+            if not edits:
+                return
+
+        for _scope, key, _before, after in edits:
+            store: dict = self._individual_changes if scope == "individual" else self._persistent_changes
+            if after is None:
+                store.pop(key, None)
+            else:
+                store[key] = after
         self._touch()
         self.mask_changed.emit(MaskComputationalChange(reason="mask_change", frame=frame, scope=scope))
 

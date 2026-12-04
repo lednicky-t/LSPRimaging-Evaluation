@@ -125,6 +125,7 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 Mask tab tools, mask rows, and the transient scan.
 
 - [`mask_rows_2026-10-16.md`](mask_rows_2026-10-16.md): Mask rows under the Cube and wavelength sliders (2026-10-16)
+- [`mask_frame_persistence_2026-12-04.md`](mask_frame_persistence_2026-12-04.md): persistent masks start at a frame (session 1.21); the Mask and ROI Scope buttons show what the frame has and convert it (2026-12-04)
 - [`mask_edit_preview_2026-10-29.md`](mask_edit_preview_2026-10-29.md): Mask-tab edit preview, and Threshold / Local contrast Add / Subtract (2026-10-29)
 - [`mask_eraser_2026-10-29.md`](mask_eraser_2026-10-29.md): Mask tab: Eraser (2026-10-29; retired 2026-11-16)
 - [`manual_edit_retired_and_roi_selection_lock_2026-11-16.md`](manual_edit_retired_and_roi_selection_lock_2026-11-16.md): the Eraser and the "Manual edit" picker retired; the ROI selection lock (2026-11-16)

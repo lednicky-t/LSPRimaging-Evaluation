@@ -30,13 +30,17 @@ _STROKE_WIDTH = 2.1
 _ACTIVE_COLOR = "#38bdf8"  # Crop/Measure's own "tool active" blue, reused for "scope selected"
 
 _ICON_BY_SCOPE = {
-    MaskScope.PERSISTENT: "stack-3",  # a layered stack - this cube and every one after it
+    MaskScope.PERSISTENT: "stack-3",  # a layered stack - this frame and every one after it
     MaskScope.INDIVIDUAL: "focus-2",  # one exact frame
 }
 _TOOLTIP_BY_SCOPE = {
-    MaskScope.PERSISTENT: "Persistent scope: new mask edits apply to this cube and every cube after it.",
-    MaskScope.INDIVIDUAL: "Individual scope: new mask edits apply to this exact (cube, wavelength) frame only.",
+    MaskScope.PERSISTENT: "Persistent: the mask applies from this frame on, until the next persistent one.",
+    MaskScope.INDIVIDUAL: "Individual: the mask applies to this exact (cube, wavelength) frame only.",
 }
+_CLICK_TIP = (
+    "\nA frame with its own mask shows its kind here; clicking the other one converts it (Ctrl+Z undoes). On any other frame "
+    "this is your choice for the next edit."
+)
 
 
 def _scope_button(parent: QWidget, scope: MaskScope) -> QToolButton:
@@ -46,7 +50,7 @@ def _scope_button(parent: QWidget, scope: MaskScope) -> QToolButton:
     button.setFixedSize(_BUTTON_SIZE, _BUTTON_SIZE)
     button.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
     button.setStyleSheet(super_highlight_stylesheet())  # same highlight as the ROI tab's Scope
-    button.setToolTip(_TOOLTIP_BY_SCOPE[scope])
+    button.setToolTip(_TOOLTIP_BY_SCOPE[scope] + _CLICK_TIP)
     return button
 
 
@@ -70,12 +74,9 @@ class MaskScopeToggle(QWidget):
         self._scope_group.addButton(self._persistent_button)
         self._scope_group.addButton(self._individual_button)
 
-        # Exclusivity means only one toggled signal needs watching: checking
-        # Persistent off always means Individual just got checked on, and
-        # vice versa - `MaskScopeModule.set_scope`'s own no-op-if-unchanged
-        # guard (mirroring `ActiveToolModule._set`) is what stops this from
-        # looping back through `_sync_from_module` below.
-        self._persistent_button.toggled.connect(self._on_persistent_toggled)
+        # `clicked`, not `toggled`: only the user's click converts a mask or sets the choice, never `_sync_from_module`.
+        self._persistent_button.clicked.connect(lambda _checked: self._scope_module.pick(MaskScope.PERSISTENT))
+        self._individual_button.clicked.connect(lambda _checked: self._scope_module.pick(MaskScope.INDIVIDUAL))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -85,9 +86,6 @@ class MaskScopeToggle(QWidget):
 
         self._sync_from_module(scope_module.scope())
         self._scope_module.scope_changed.connect(self._sync_from_module)
-
-    def _on_persistent_toggled(self, checked: bool) -> None:
-        self._scope_module.set_scope(MaskScope.PERSISTENT if checked else MaskScope.INDIVIDUAL)
 
     def _sync_from_module(self, scope: MaskScope) -> None:
         button = self._persistent_button if scope is MaskScope.PERSISTENT else self._individual_button

@@ -165,6 +165,7 @@ from .slideshow_state import restore_slideshow_settings
 from .prefetch import prefetch_order
 from .render import ImageRenderer, RenderRequest, RenderResult
 from .roi_gestures import RoiGestures
+from .scope_binding import bind_scope_toggles
 from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST, add_curve
 from .auto_transforms import AutoCropReadiness, AutoTransforms
 from .display_range_controls import FULL_16BIT_RANGE
@@ -380,6 +381,7 @@ class ImagePanel(QWidget):
         self._init_display_state(highlight_range, frame_roles, initial_mask_overlay, initial_highlight_overlay)
 
         self._build_ui()
+        bind_scope_toggles(self)  # the Mask's and ROIs' Scope toggles show what the frame / cube has (scope_binding.py)
 
         self._start_render_thread_and_timers(dataset)
 
@@ -539,7 +541,7 @@ class ImagePanel(QWidget):
         saved_scope = store.get(ROI_SCOPE.key)
         if saved_scope in ("persistent", "individual"):
             self._roi_scope.set_scope(saved_scope)
-        self._roi_scope.scope_changed.connect(lambda scope: store.set(ROI_SCOPE.key, scope))
+        self._roi_scope.choice_changed.connect(lambda scope: store.set(ROI_SCOPE.key, scope))
         self._roi_overlay_store = store  # only now: restoring must not save what it just read
 
     @property

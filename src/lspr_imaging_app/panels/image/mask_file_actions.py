@@ -219,7 +219,7 @@ class MaskPngActions(_FrameTrackingWidget):
         except (ValueError, OSError) as exc:
             QMessageBox.critical(self, "Load mask failed", str(exc))
             return
-        self._mask.set_mask_change(self._last_frame, self._mask_scope.scope().value, loaded)
+        self._mask.set_mask_change(self._last_frame, self._mask_scope.scope(self._last_frame).value, loaded)
         self._image_panel.tool_status_changed.emit(f"Loaded mask from {Path(source).name}.")
 
     def _on_save(self) -> None:
@@ -231,7 +231,7 @@ class MaskPngActions(_FrameTrackingWidget):
         resolution = self._mask.resolve_mask_source(self._last_frame)
         current_mask = resolution[1] if resolution is not None else np.zeros(raw_shape, dtype=bool)
         cube_index, wavelength_nm = self._last_frame
-        default_name = f"mask_cube{cube_index}_{wavelength_nm:.0f}nm_{self._mask_scope.scope().value}.png"
+        default_name = f"mask_cube{cube_index}_{wavelength_nm:.0f}nm_{self._mask_scope.scope(self._last_frame).value}.png"
         destination, _selected_filter = QFileDialog.getSaveFileName(
             self, "Save mask image", str(self._starting_directory() / default_name), "PNG image (*.png)"
         )

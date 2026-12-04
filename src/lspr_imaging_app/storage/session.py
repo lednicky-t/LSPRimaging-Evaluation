@@ -133,7 +133,12 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.20"
+SESSION_SCHEMA_VERSION = "1.21"
+# 1.21 (2026-12-04): a persistent mask change applies from its frame on, in recording order (image_tools/mask/frame_order.py), and a cube may hold several; it is marked
+# "from_frame": true in "mask" -> "changes". An entry without the mark (every persistent change of a 1.20 or older file, and one carried over from it) applies from the
+# start of its cube as before, "wavelength_nm" being the frame it was drawn at: an older session resolves to the same mask on every frame, and saving it writes those
+# entries unchanged. Migration: none needed. An older build ignores the mark (it applies such a mask from the start of its cube and keeps one per cube) and refuses to save
+# over the file (`refuse_to_overwrite_newer_session`).
 # 1.20 (2026-12-03): the "plot_axes" and "plot_line_order" blocks may hold a fourth plot, "columns" (the ROI / Groups table's column plot, panels/roi_table/column_plot_window.py).
 # Written only when something is set there; a 1.19 file loads unchanged. An older build leaves the entry out. No migration.
 # 1.19 (2026-12-03): an added step of the "plan" block made on a dataset without image timestamps holds "start_cube" / "end_cube" (cube numbers, end excluded) instead of
@@ -770,6 +775,7 @@ class SessionWriter:
                 "wavelength_nm": wavelength_nm,
                 "scope": str(change.scope),
                 "version": version,
+                **({"from_frame": True} if change.scope == "persistent" and not change.whole_cube else {}),  # schema 1.21
             })
         self._known = known
         return encoded, stats
@@ -797,7 +803,7 @@ def _decode_mask_changes(
     if not isinstance(raw, list) or not raw:
         return (), {}
 
-    specs: list[tuple[int, float, str, MaskSnapshotRef]] = []
+    specs: list[tuple[int, float, str, bool, MaskSnapshotRef]] = []
     for entry in raw:
         if not isinstance(entry, dict):
             continue
@@ -807,7 +813,8 @@ def _decode_mask_changes(
             scope = str(entry["scope"])
             if scope not in _MASK_SCOPES:
                 raise ValueError(f"unknown mask scope {scope!r}")
-            specs.append((cube_index, wavelength_nm, scope, MaskSnapshotRef(
+            whole_cube = scope == "persistent" and not bool(entry.get("from_frame"))  # absent: a 1.20 or older persistent mask
+            specs.append((cube_index, wavelength_nm, scope, whole_cube, MaskSnapshotRef(
                 cube_index=cube_index, wavelength_nm=wavelength_nm,
                 tag=mask_scope_tag(scope), version=int(entry["version"]),
             )))
@@ -816,17 +823,17 @@ def _decode_mask_changes(
 
     masks_dir = _masks_dir(root)
 
-    def read(spec: tuple[int, float, str, MaskSnapshotRef]) -> tuple[MaskChange, int] | Path:
+    def read(spec: tuple[int, float, str, bool, MaskSnapshotRef]) -> tuple[MaskChange, int] | Path:
         """Worker: decode one mask into a `MaskChange`, or return the path that could not be read."""
         import cv2  # local import, same convention analysis/provenance.py uses
 
-        cube_index, wavelength_nm, scope, ref = spec
+        cube_index, wavelength_nm, scope, whole_cube, ref = spec
         path = masks_dir / ref.filename(naming)
         image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
         if image is None:
             return path
         return MaskChange(
-            frame=(cube_index, wavelength_nm), scope=scope, mask=np.asarray(image, dtype=bool)
+            frame=(cube_index, wavelength_nm), scope=scope, mask=np.asarray(image, dtype=bool), whole_cube=whole_cube
         ), ref.version
 
     workers = max(1, min(len(specs), get_runtime().pool_threads(_MASK_READ_WORKERS_CAP)))

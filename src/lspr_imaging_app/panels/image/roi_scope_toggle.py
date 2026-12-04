@@ -25,6 +25,10 @@ _TIP = {
     ),
     SCOPE_INDIVIDUAL: "Individual scope: a ROI edit applies to this cube only (all its wavelengths follow through the chromatic correction).",
 }
+_CLICK_TIP = (
+    "\nA cube with its own ROI change shows its kind here; clicking the other one converts it for all ROIs changed there "
+    "(Ctrl+Z undoes). On any other cube this is your choice for the next edit."
+)
 
 
 class RoiScopeToggle(QWidget):
@@ -44,13 +48,11 @@ class RoiScopeToggle(QWidget):
             button.setFixedSize(_BUTTON_SIZE, _BUTTON_SIZE)
             button.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
             button.setStyleSheet(super_highlight_stylesheet())
-            button.setToolTip(_TIP[name])
+            button.setToolTip(_TIP[name] + _CLICK_TIP)
+            button.clicked.connect(lambda _checked, picked=name: scope.pick(picked))  # `clicked`: only the user converts
             group.addButton(button)
             layout.addWidget(button)
             self._buttons[name] = button
-        self._buttons[SCOPE_PERSISTENT].toggled.connect(
-            lambda checked: scope.set_scope(SCOPE_PERSISTENT if checked else SCOPE_INDIVIDUAL)
-        )
         self._sync(scope.scope())
         scope.scope_changed.connect(self._sync)
 

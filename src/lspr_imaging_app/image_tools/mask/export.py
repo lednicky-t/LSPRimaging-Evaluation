@@ -6,8 +6,9 @@ The files are the same black-and-white images the single "Save mask" writes (`ma
 the frame's own raw pixel space. A name says what the mask is::
 
     mask_cube061_wl620_individual.png   applies to that frame only
-    mask_cube005_wl500_persistent.png   drawn at that frame; applies to its whole cube and to every cube after it, until the next
-                                        persistent mask
+    mask_cube005_wl500_persistent.png   applies from that frame on, in recording order, until the next persistent mask
+    mask_cube005_wl500_persistent-cube.png   a persistent mask of an older session: applies from the start of that cube (drawn at
+                                        that frame), until the next persistent mask
 
 `masks_index.csv` in the same folder lists every file with its cube, wavelength, scope, masked pixel count and what it applies to. The
 number formats (digits of the cube number, decimals of the wavelength) are the dataset's own `FrameNamingScheme`, the same the session
@@ -41,7 +42,18 @@ class ExportResult:
 
 def mask_file_name(change: MaskChange, naming: FrameNamingScheme) -> str:
     """The PNG name of one mask: ``mask_cube061_wl620_individual.png``."""
-    return f"mask_{naming.frame_tag(change.frame[0], change.frame[1])}_{change.scope}.png"
+    kind = f"{change.scope}-cube" if change.whole_cube else change.scope  # both kinds can be drawn at one frame
+    return f"mask_{naming.frame_tag(change.frame[0], change.frame[1])}_{kind}.png"
+
+
+def _applies_to(change: MaskChange) -> str:
+    """The index file's sentence on which frames use the mask."""
+    cube, wavelength = change.frame
+    if change.scope == "individual":
+        return "this frame only"
+    if change.whole_cube:
+        return f"cube {cube} and every cube after it, until the next persistent mask (drawn at {wavelength:g} nm)"
+    return f"cube {cube} from {wavelength:g} nm on (recording order) and every cube after it, until the next persistent mask"
 
 
 def planned_files(changes: Sequence[MaskChange], naming: FrameNamingScheme) -> list[str]:
@@ -83,12 +95,7 @@ def export_masks(
         plane = change.plane_uncached()  # hundreds of masks: not through the shared decode cache the Image panel uses
         write_mask_image(plane, folder / name)
         names.append(name)
-        applies = (
-            "this frame only"
-            if change.scope == "individual"
-            else f"cube {change.frame[0]} and every cube after it, until the next persistent mask"
-        )
-        rows.append([name, change.frame[0], f"{change.frame[1]:g}", change.scope, int(plane.sum()), applies])
+        rows.append([name, change.frame[0], f"{change.frame[1]:g}", change.scope, int(plane.sum()), _applies_to(change)])
     with open(folder / INDEX_FILE_NAME, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["file", "cube", "wavelength_nm", "scope", "masked_pixels", "applies_to"])

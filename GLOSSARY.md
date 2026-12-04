@@ -50,12 +50,14 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
 
 ## Masks
 
-- **Ignore mask**: pixels left out of every calculation (dust, hair, defects). **Persistent** = the same in every cube;
-  **individual** = only in some cubes.
+- **Ignore mask**: pixels left out of every calculation (dust, hair, defects). **Persistent** = holds from its frame on
+  (in recording order) until the next persistent mask; **individual** = an exception for one frame (cube, wavelength),
+  read there instead of the persistent one.
 - **Transient**: something that passes through the field of view for a while (particle, bubble, hair). The transient scan
   only points at them; masking them is a separate, visible, undoable act.
 - **Feature map**: a tool that finds kinds of image features and turns them into an area selection (not a mask).
-- **Mask scope**: which cubes and wavelengths a mask edit applies to.
+- **Mask scope**: Persistent or Individual. The Scope buttons show what the frame on screen has of its own, otherwise your
+  choice for the next edit; clicking the other button converts it.
 - **Grain**: a group of selected or masked pixels connected to each other. Which neighbours count as connected (sides only,
   or corners too) is set by the tool that uses it.
 

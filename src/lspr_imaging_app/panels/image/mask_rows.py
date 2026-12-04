@@ -1,13 +1,13 @@
 """``MaskRows`` - the two Mask rows under the sliders (2026-10-16, maintainer request): one under the Cube slider, one under
 the wavelength slider. Like the ROIs row (`timeline_strip.py`), each is a thin row of marks on its slider's axis.
 
-- **Cube row**: a mark at every cube that has a mask change of its own. ``>`` = a persistent mask (it applies to the whole
-  cube and to every cube after it, until the next persistent mask); a thin line = individual masks (masks of single
-  wavelengths of that cube); a **filled** ``>`` = both. No mark where nothing was drawn: there is no mask until you draw one.
-- **Wavelength row**: the wavelengths *of the cube shown now* that have an individual mask of their own (thin lines). A
-  persistent mask belongs to the whole cube, not to a wavelength, so it is on the Cube row only.
+- **Cube row**: a mark at every cube that has a mask change of its own. ``>`` = a persistent mask starts in it (it applies
+  from there on, until the next persistent mask); a thin line = individual masks (masks of single wavelengths of that cube); a
+  **filled** ``>`` = both. No mark where nothing was drawn: there is no mask until you draw one.
+- **Wavelength row**: the wavelengths *of the cube shown now* with a mask of their own, by the same marks: ``>`` where a
+  persistent mask starts (2026-12-04: it starts at a frame, not at a cube), a line for an individual mask, filled for both.
 
-The data is `MaskModule`'s (`persistent_points`, `individual_cubes`, `individual_wavelengths`); this class only shows it, runs the
+The data is `MaskModule`'s (`persistent_points`, `persistent_starts`, `individual_cubes`, `individual_wavelengths`); this class only shows it, runs the
 right-click menu (go to / make individual / make persistent / delete, all undoable: `MaskModule`'s row commands) and the wheel
 over the wavelength row (the wheel over the Cube row steps through the slideshow's row-marks mode, wired by the panel).
 **The wheel over either row hops between that row's marks, masks and standing scan pointers alike** (2026-10-18), by the app's one
@@ -32,6 +32,7 @@ wavelength row depends on the cube shown and is refreshed on every cube step, so
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QWidget
@@ -127,7 +128,7 @@ class MaskRows(QObject):
         self.titles: list[QLabel] = []  # the panel gives them the width of the slider titles
         self.cube_row = self._make_row(self.cube_strip, title_style, "Mask: where the Cube axis has a mask of its own.")
         self.wavelength_row = self._make_row(
-            self.wavelength_strip, title_style, "Mask: the wavelengths of the cube shown that have an individual mask."
+            self.wavelength_strip, title_style, "Mask: the wavelengths of the cube shown that have a mask of their own."
         )
 
         self._timer = QTimer(self)  # one rebuild per burst of mask changes
@@ -152,7 +153,8 @@ class MaskRows(QObject):
         title = QLabel("Mask", row)
         title.setStyleSheet(title_style)
         title.setToolTip(
-            tooltip + " > holds from there on, a line is single wavelengths, a filled > is both. Right-click a mark for more. "
+            tooltip + " > a persistent mask starts there and holds from there on, a line is single wavelengths, a filled > is both. "
+            "Right-click a mark for more. "
             "Pink ticks above them are the scan's pointers (not masks)."
         )
         layout.addWidget(title)
@@ -183,6 +185,15 @@ class MaskRows(QObject):
         label = self._cube_label(cube)
         return f"Cube {cube}" if label == str(cube) else f"Cube {cube} ({label})"
 
+    def _persistent_text(self, cube: int, starts: tuple[float, ...]) -> str:
+        """The persistent masks that start in `cube`, in words."""
+        if len(starts) > 1:
+            return f"persistent masks from {_wavelength_list(starts)} nm on"
+        change = self._mask.persistent_change_starting_at((cube, starts[0]))
+        if change is not None and change.whole_cube:  # from a session before masks started at a frame
+            return f"persistent mask, holds from the start of this cube on (drawn at {change.frame[1]:g} nm)"
+        return f"persistent mask, holds from {starts[0]:g} nm on"
+
     def refresh_cube_row(self) -> None:
         if not self._shown:
             return
@@ -198,15 +209,15 @@ class MaskRows(QObject):
             index = position.get(cube)
             if index is None:
                 continue  # a mask of a cube this dataset does not have
-            drawn_at = persistent.get(cube)
+            starts = persistent.get(cube, ())
             wavelengths = individual.get(cube, ())
             singles = f"{_plural(len(wavelengths), 'wavelength')} ({_wavelength_list(wavelengths)} nm)"
-            if drawn_at is not None and wavelengths:
+            if starts and wavelengths:
                 kind = KIND_MIXED
-                tip = f"{self._phrase(cube)} - persistent mask (drawn at {drawn_at:g} nm) and individual masks on {singles}"
-            elif drawn_at is not None:
+                tip = f"{self._phrase(cube)} - {self._persistent_text(cube, starts)} and individual masks on {singles}"
+            elif starts:
                 kind = SCOPE_PERSISTENT
-                tip = f"{self._phrase(cube)} - persistent mask, holds from here on (drawn at {drawn_at:g} nm)"
+                tip = f"{self._phrase(cube)} - {self._persistent_text(cube, starts)}"
             else:
                 kind = SCOPE_INDIVIDUAL
                 tip = f"{self._phrase(cube)} - individual mask on {singles}"
@@ -280,14 +291,18 @@ class MaskRows(QObject):
         strip.setEnabled(bool(wavelengths))
         strip.set_axis_count(len(wavelengths))
         cube = int(self._selection.current_cube())
-        with_mask = set(self._mask.individual_wavelengths(cube))
-        strip.set_marks(
-            [
-                StripMark(index, SCOPE_INDIVIDUAL, f"{wavelength:g} nm - individual mask (cube {cube})")
-                for index, wavelength in enumerate(wavelengths)
-                if wavelength in with_mask
-            ]
-        )
+        individual = set(self._mask.individual_wavelengths(cube))
+        starts = set(self._mask.persistent_starts(cube))
+        marks: list[StripMark] = []
+        for index, wavelength in enumerate(wavelengths):
+            where = f"{wavelength:g} nm, cube {cube}"
+            if wavelength in individual and wavelength in starts:
+                marks.append(StripMark(index, KIND_MIXED, f"{where} - individual mask; a persistent mask starts here too"))
+            elif wavelength in starts:
+                marks.append(StripMark(index, SCOPE_PERSISTENT, f"{where} - {self._persistent_text(cube, (wavelength,))}"))
+            elif wavelength in individual:
+                marks.append(StripMark(index, SCOPE_INDIVIDUAL, f"{wavelength:g} nm - individual mask (cube {cube})"))
+        strip.set_marks(marks)
         strip.set_event_marks(self._wavelength_event_marks(cube, wavelengths))
         strip.set_cursor(wavelengths.index(self._wavelength) if self._wavelength in wavelengths else None)
 
@@ -348,15 +363,15 @@ class MaskRows(QObject):
     # -- the wheel over the wavelength row ---------------------------------------------------------------
 
     def _marked_wavelengths(self, cube: int) -> list[float]:
-        """The wavelengths of `cube`, ascending, that carry an individual mask or a standing scan pointer (not a dismissed one)."""
-        found = set(self._mask.individual_wavelengths(cube))
+        """The wavelengths of `cube`, ascending, that carry a mask mark or a standing scan pointer (not a dismissed one)."""
+        found = set(self._mask.individual_wavelengths(cube)) | set(self._mask.persistent_starts(cube))
         if self._events is not None:
             found |= {record.event.frame[1] for record in self._events.records_in_cube(cube) if not record.dismissed}
         known = self._dataset.wavelengths_for_cube(cube)
         return sorted(wavelength for wavelength in found if wavelength in known)
 
     def _cubes_with_marked_wavelengths(self) -> set[int]:
-        candidates = set(self._mask.individual_cubes())
+        candidates = set(self._mask.individual_cubes()) | set(self._mask.persistent_points())
         if self._events is not None:
             candidates |= set(self._events.active_pointer_cubes())
         return candidates & set(self._dataset.spectral_cubes())
@@ -475,30 +490,30 @@ class MaskRows(QObject):
         if not 0 <= mark.index < len(cubes):
             return
         cube = cubes[mark.index]
-        drawn_at = self._mask.persistent_points().get(cube)
+        starts = self._mask.persistent_starts(cube)
         wavelengths = self._mask.individual_wavelengths(cube)
-        if drawn_at is None and not wavelengths:
+        if not starts and not wavelengths:
             return  # a stale mark (its masks are gone already)
         phrase = self._phrase(cube)
         entries = [MenuEntry(GO_TO, "Go to this cube")]
-        if drawn_at is not None:
-            clash = drawn_at in wavelengths
+        only = self._mask.persistent_change_starting_at((cube, starts[0])) if len(starts) == 1 else None
+        if only is not None:
             entries.append(
                 MenuEntry(
-                    DELETE_PERSISTENT, f"Delete the persistent mask (drawn at {drawn_at:g} nm)",
-                    tooltip="The cube follows the persistent mask before it again, if there is one. Ctrl+Z brings it back.",
+                    DELETE_PERSISTENT,
+                    f"Delete the persistent mask ({'drawn at' if only.whole_cube else 'from'} {only.frame[1]:g} nm)",
+                    tooltip="These frames follow the persistent mask before it again, if there is one. Ctrl+Z brings it back.",
                     separator_before=True,
                 )
             )
+            entries.append(self._individual_entry(cube, only.frame[1], f"Make it individual ({only.frame[1]:g} nm only)"))
+        elif starts:  # several: one is converted from its own mark on the wavelength row
             entries.append(
                 MenuEntry(
-                    MAKE_INDIVIDUAL, f"Make it individual ({drawn_at:g} nm only)", enabled=not clash,
-                    tooltip=(
-                        f"{drawn_at:g} nm of this cube already has an individual mask; delete that one first."
-                        if clash
-                        else "The mask then applies to that wavelength of this cube only; the cubes after it go back to the "
-                        "persistent mask before this one (or to no mask)."
-                    ),
+                    DELETE_PERSISTENT,
+                    f"Delete the persistent masks of this cube ({len(starts)}: from {_wavelength_list(starts)} nm)",
+                    tooltip="Ctrl+Z brings them back. One of them: right-click its mark under the wavelength slider.",
+                    separator_before=True,
                 )
             )
         if wavelengths:
@@ -508,62 +523,95 @@ class MaskRows(QObject):
                     f"Delete the individual {'mask' if len(wavelengths) == 1 else 'masks'} of this cube "
                     f"({_plural(len(wavelengths), 'wavelength')}: {_wavelength_list(wavelengths)} nm)",
                     tooltip="Ctrl+Z brings them back.",
-                    separator_before=drawn_at is None,
+                    separator_before=not starts,
                 )
             )
-        kind = "persistent and individual" if drawn_at is not None and wavelengths else ("persistent" if drawn_at is not None else "individual")
+        kind = "persistent and individual" if starts and wavelengths else ("persistent" if starts else "individual")
         choice = show_entries_menu(self._parent, header=f"{phrase} - {kind} mask", entries=entries, pos=pos, icons=ENTRY_ICONS)
         try:
             if choice == GO_TO:
                 self._selection.set_cube(cube)
             elif choice == DELETE_PERSISTENT:
-                self._mask.delete_persistent_mask(cube)
-                self._status(f"{phrase}: the persistent mask was deleted (Ctrl+Z brings it back).")
-            elif choice == MAKE_INDIVIDUAL and drawn_at is not None:
-                self._mask.make_mask_individual(cube)
-                self._status(
-                    f"{phrase}: the mask is now individual ({drawn_at:g} nm only); the cubes after it go back to the earlier "
-                    "persistent mask (Ctrl+Z undoes)."
-                )
+                self._mask.delete_persistent_masks([(cube, wl) for wl in starts])
+                what = "the persistent mask was" if len(starts) == 1 else f"{len(starts)} persistent masks were"
+                self._status(f"{phrase}: {what} deleted (Ctrl+Z brings it back).")
+            elif choice == MAKE_INDIVIDUAL and only is not None:
+                self._make_individual(cube, starts[0], phrase)
             elif choice == DELETE_INDIVIDUAL:
                 self._mask.delete_individual_masks([(cube, wl) for wl in wavelengths])
                 self._status(f"{phrase}: {_plural(len(wavelengths), 'individual mask')} deleted (Ctrl+Z brings them back).")
         except (ValueError, KeyError) as exc:
             self._status(f"Mask row: {exc}")
 
+    def _individual_entry(self, cube: int, drawn_at: float, label: str) -> MenuEntry:
+        clash = drawn_at in self._mask.individual_wavelengths(cube)
+        return MenuEntry(
+            MAKE_INDIVIDUAL, label, enabled=not clash,
+            tooltip=(
+                f"{drawn_at:g} nm of this cube already has an individual mask; delete that one first."
+                if clash
+                else "The mask then applies to that frame only; the frames after it go back to the persistent mask before this "
+                "one (or to no mask)."
+            ),
+        )
+
+    def _make_individual(self, cube: int, start: float, phrase: str) -> None:
+        frame = self._mask.make_mask_individual((cube, start))
+        if frame is not None:
+            self._status(
+                f"{phrase}: the mask is now individual ({frame[1]:g} nm only); the frames after it go back to the earlier "
+                "persistent mask (Ctrl+Z undoes)."
+            )
+
     def _on_wavelength_menu(self, mark: StripMark, pos: object) -> None:
         if not 0 <= mark.index < len(self._wavelengths):
             return
         wavelength = self._wavelengths[mark.index]
         cube = int(self._selection.current_cube())
-        if wavelength not in self._mask.individual_wavelengths(cube):
+        individual = wavelength in self._mask.individual_wavelengths(cube)
+        starting = self._mask.persistent_change_starting_at((cube, wavelength))
+        if not individual and starting is None:
             return  # a stale mark
-        has_persistent = cube in self._mask.persistent_points()
         phrase = self._phrase(cube)
-        entries = [
-            MenuEntry(GO_TO, f"Go to {wavelength:g} nm"),
-            MenuEntry(
-                MAKE_PERSISTENT, "Make it the persistent mask of this cube", enabled=not has_persistent, separator_before=True,
-                tooltip=(
-                    f"Cube {cube} already has its own persistent mask; delete it first."
-                    if has_persistent
-                    else "The mask then applies to every wavelength of this cube and to every cube after it, until the next "
-                    "persistent mask."
-                ),
-            ),
-            MenuEntry(DELETE_ONE, f"Delete this mask ({wavelength:g} nm)", tooltip="Ctrl+Z brings it back."),
-        ]
-        choice = show_entries_menu(
-            self._parent, header=f"{wavelength:g} nm, {phrase} - individual mask", entries=entries, pos=pos, icons=ENTRY_ICONS
-        )
+        entries = [MenuEntry(GO_TO, f"Go to {wavelength:g} nm")]
+        if individual:
+            replaces = " (replaces the one starting here)" if starting is not None else ""
+            entries.append(
+                MenuEntry(
+                    MAKE_PERSISTENT, f"Make it persistent from this frame on{replaces}", separator_before=True,
+                    tooltip="The mask then applies from this frame on, in recording order, until the next persistent mask.",
+                )
+            )
+            entries.append(MenuEntry(DELETE_ONE, f"Delete this mask ({wavelength:g} nm)", tooltip="Ctrl+Z brings it back."))
+        if starting is not None:
+            entries.append(
+                replace(
+                    self._individual_entry(cube, starting.frame[1], f"Make the persistent mask individual ({starting.frame[1]:g} nm only)"),
+                    separator_before=True,
+                )
+            )
+            entries.append(
+                MenuEntry(
+                    DELETE_PERSISTENT, "Delete the persistent mask starting here",
+                    tooltip="These frames follow the persistent mask before it again, if there is one. Ctrl+Z brings it back.",
+                )
+            )
+        kind = "individual mask" if starting is None else ("individual mask, a persistent one starts here" if individual else "persistent mask starts here")
+        choice = show_entries_menu(self._parent, header=f"{wavelength:g} nm, {phrase} - {kind}", entries=entries, pos=pos, icons=ENTRY_ICONS)
         try:
             if choice == GO_TO:
                 self._selection.set_wavelength(wavelength)
             elif choice == MAKE_PERSISTENT:
-                self._mask.make_mask_persistent((cube, wavelength))
-                self._status(f"{phrase}: the {wavelength:g} nm mask is now the persistent mask; it holds from here on (Ctrl+Z undoes).")
+                replaced = self._mask.make_mask_persistent((cube, wavelength))
+                note = ", replacing the one that started here" if replaced else ""
+                self._status(f"{phrase}: the {wavelength:g} nm mask is now a persistent mask from this frame on{note} (Ctrl+Z undoes).")
             elif choice == DELETE_ONE:
                 self._mask.delete_individual_masks([(cube, wavelength)])
                 self._status(f"{phrase}: the {wavelength:g} nm mask was deleted (Ctrl+Z brings it back).")
+            elif choice == MAKE_INDIVIDUAL:
+                self._make_individual(cube, wavelength, phrase)
+            elif choice == DELETE_PERSISTENT:
+                self._mask.delete_persistent_masks([(cube, wavelength)])
+                self._status(f"{phrase}: the persistent mask starting at {wavelength:g} nm was deleted (Ctrl+Z brings it back).")
         except (ValueError, KeyError) as exc:
             self._status(f"Mask row: {exc}")

@@ -2,6 +2,20 @@
 
 This project follows a simple release log so format and workflow changes stay visible. It says what changed **for a user**; the reasons, design choices and measured numbers are in the dated records listed in `docs/README.md` (the per-feature record is `docs/rewrite_status_by_feature_2026-10-29.md`).
 
+## Unreleased
+
+Sessions are saved as schema **1.21**. Older sessions open unchanged (the same mask on every frame, no recalculation). The 0.5.0 build opens a 1.21 session with a warning, applies a mask that starts inside a cube from the start of that cube, and will not save over it.
+
+### Changed
+
+- **A persistent mask starts at the frame you draw it on** (before: at the start of that cube), in recording order (image time stamps, otherwise ascending wavelength). A cube can hold several.
+- **The Scope buttons (Mask and ROIs) show what the frame / cube on screen has**; clicking the other button converts it (one undo step). Where there is nothing of its own, they show your choice for the next edit. Converting an individual mask to persistent replaces a persistent mask starting at that frame.
+- The wavelength Mask row also marks where persistent masks start; its right-click menu converts both ways.
+
+### Fixed
+
+- A Persistent edit on a frame with an individual mask was not visible there and carried the individual mask's pixels on to other frames.
+
 ## 0.5.0 (2026-12-04): first version for testers
 
 New features and a much faster scan since 0.4.0. Sessions are saved as schema **1.20**. A 0.4.0 build opens a 1.18+ session without its chromatic correction and will not save over it, so **everyone testing should use the same build** (see `TESTING.md`).

@@ -377,7 +377,7 @@ def carry_masks(
 
     def carry_one(change: MaskChange) -> tuple[MaskChange, bool]:
         warped = transform.warp_raw_mask(change.plane_uncached())
-        return MaskChange(change.frame, change.scope, warped), not warped.any()
+        return MaskChange(change.frame, change.scope, warped, whole_cube=change.whole_cube), not warped.any()
 
     # Worked out once here, not raced for by the workers.
     _ = transform.moves_pixels, transform.stored_shape
