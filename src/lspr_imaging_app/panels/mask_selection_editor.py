@@ -145,6 +145,22 @@ class MaskSelectionEditor:
         self._status(f"Removed a mask blob ({count:,} px) from the mask.")
         return count
 
+    def scope_here(self) -> str:
+        """``"persistent"`` / ``"individual"``: what an edit of the frame on screen uses (what the Scope buttons show)."""
+        return self._mask_scope.scope(self._last_frame).value
+
+    def delete_here(self) -> bool:
+        """Leave the frame on screen without a mask, at the shown scope (one undo step). ``False``: no image on screen."""
+        frame = self._last_frame
+        if frame is None:
+            self._status("Delete mask: no image on screen.")
+            return False
+        scope = self.scope_here()
+        self._mask.delete_mask_here(frame, scope)
+        reach = "from this frame on (earlier frames keep theirs)" if scope == "persistent" else "on this frame only"
+        self._status(f"Cube {frame[0]}, {frame[1]:g} nm: mask deleted {reach} (Ctrl+Z undoes).")
+        return True
+
     def apply(self, *, subtract: bool) -> int:
         """Merge the selection into the mask (``subtract=False``) or take it out. Returns the number of selected raw
         pixels used (0 when nothing was done; the status bar says why)."""

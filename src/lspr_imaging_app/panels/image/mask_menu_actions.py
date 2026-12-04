@@ -1,14 +1,17 @@
 """The mask commands of the image's right-click menu (2026-11-23, maintainer request).
 
-Two groups of entries, both on top of commands that already exist:
+Three groups of entries:
 
 * **Mask > Add / Subtract / Convert to selection**: Add and Subtract (only while there is an area selection) are the Mask tab's Selection group
   (`MaskSelectionEditor.apply`), one undo step each. **Convert to selection** (only while the frame has a mask) is the Mask tab's "Selection
   from mask": the mask stays as it is and the selection is made from it (combined as the mode button / Shift / Alt say).
 * **On a mask pixel**: *Remove blob*
   (the 8-connected blob under the pointer is taken out of the mask, one undo step; the blob is found in the displayed mask and mapped back to
-  raw pixels like a selection is: exact without a rotation, about one pixel at the edge under one) and *Clear whole mask* (every cube and
-  wavelength, both scopes; not undoable, so it asks first: the one confirmation of the Mask commands, as the removed Clear button did).
+  raw pixels like a selection is: exact without a rotation, about one pixel at the edge under one).
+* **On a mask pixel, and anywhere on the image while the Mask tab is open** (2026-12-04), while the frame has a mask: *Delete mask
+  (this frame only)* or *(from this frame on)*, whichever the Scope buttons show (`MaskModule.delete_mask_here`, one undo step), and
+  *Clear whole mask* (every cube and wavelength, both scopes; not undoable, so it asks first: the one confirmation of the Mask
+  commands, as the removed Clear button did).
 
 Widget-free but for the confirmation box. The menu itself is built by `CanvasInteraction._context_menu`.
 """
@@ -32,8 +35,10 @@ MASK_SUBTRACT = "Subtract selection from mask"
 MASK_CONVERT = "Convert mask to selection"
 REMOVE_BLOB = "Remove blob"
 CLEAR_MASK = "Clear whole mask"
+DELETE_THIS_FRAME = "Delete mask (this frame only)"
+DELETE_FROM_HERE = "Delete mask (from this frame on)"
 
-MASK_ENTRIES = (MASK_ADD, MASK_SUBTRACT, MASK_CONVERT, REMOVE_BLOB, CLEAR_MASK)
+MASK_ENTRIES = (MASK_ADD, MASK_SUBTRACT, MASK_CONVERT, REMOVE_BLOB, DELETE_THIS_FRAME, DELETE_FROM_HERE, CLEAR_MASK)
 
 def mask_submenu_filler(*, has_selection: bool, has_mask: bool) -> Callable[[QMenu], Mapping[QAction, str]]:
     """The filler of the "Mask" submenu (`context_menu.show_tool_context_menu(submenus=...)`): Add and Subtract need a selection, Convert to
@@ -59,7 +64,9 @@ class MaskMenuActions:
         displayed_mask: Callable[[], np.ndarray | None],
         status: Callable[[str], None],
         dialog_parent: QWidget,
+        tab_open: Callable[[], bool] = lambda: False,
     ) -> None:
+        self.tab_open = tab_open  # whether the Mask tab is the open ribbon tab
         self._editor = editor
         self._mask = mask
         self._displayed_mask = displayed_mask
@@ -79,6 +86,14 @@ class MaskMenuActions:
         row, col = int(np.floor(y)), int(np.floor(x))
         return 0 <= row < mask.shape[0] and 0 <= col < mask.shape[1] and bool(mask[row, col])
 
+    def pointer_entries(self, x: float, y: float) -> list[str]:
+        """The entries below the Mask submenu for a right-click at the view point ``(x, y)``, in menu order (empty: none apply)."""
+        on_pixel = self.on_mask_pixel(x, y)
+        if not (on_pixel or (self.tab_open() and self.has_mask())):
+            return []
+        delete = DELETE_FROM_HERE if self._editor.scope_here() == "persistent" else DELETE_THIS_FRAME
+        return [*([REMOVE_BLOB] if on_pixel else []), delete, CLEAR_MASK]
+
     def run(self, entry: str, x: float, y: float) -> None:
         """Do the menu entry `entry` (one of `MASK_ENTRIES`); ``(x, y)`` is where the right-click was (view coordinates)."""
         if entry == MASK_ADD:
@@ -89,6 +104,8 @@ class MaskMenuActions:
             self._editor.from_mask()
         elif entry == REMOVE_BLOB:
             self._remove_blob(x, y)
+        elif entry in (DELETE_THIS_FRAME, DELETE_FROM_HERE):
+            self._editor.delete_here()
         elif entry == CLEAR_MASK:
             self._clear_all()
 

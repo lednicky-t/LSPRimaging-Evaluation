@@ -34,7 +34,7 @@ from .combine_badge import CombineBadge
 from .context_menu import SubmenuFiller, show_tool_context_menu
 from .crop_tool import CropTool
 from .mask_menu_actions import (
-    CLEAR_MASK, MASK_ENTRIES, MASK_SUBMENU, REMOVE_BLOB, MaskMenuActions, mask_submenu_filler,
+    CLEAR_MASK, DELETE_FROM_HERE, DELETE_THIS_FRAME, MASK_ENTRIES, MASK_SUBMENU, REMOVE_BLOB, MaskMenuActions, mask_submenu_filler,
 )
 from .measure_line_tool import MeasureLineTool
 from .roi_context_menu import (
@@ -112,6 +112,8 @@ _TOOL_MENU_ICONS = {
     DESELECT_SELECTION: "deselect",
     MASK_SUBMENU: "mask",  # 2026-11-23: Mask > Add / Subtract / Convert to mask (`mask_menu_actions.py`)
     REMOVE_BLOB: "remove_blob",
+    DELETE_THIS_FRAME: "delete",
+    DELETE_FROM_HERE: "delete",
     CLEAR_MASK: "clear_mask",
 }
 """The selection tools' right-click entry: the ROIs inside or partly inside the area selection become selected."""
@@ -388,8 +390,10 @@ class CanvasInteraction:
             if self._in_view(scene_pos):
                 self._show_roi_menu(scene_pos)
             return
-        if button == Qt.MouseButton.RightButton and (self._point_in_selection(scene_pos) or self._on_mask_pixel(scene_pos)):
-            self._context_menu([], scene_pos)  # plain selection menu (Invert / Deselect, Mask > ..., and the mask-pixel entries)
+        if button == Qt.MouseButton.RightButton and (
+            self._point_in_selection(scene_pos) or self._on_mask_pixel(scene_pos) or self._on_mask_tab(scene_pos)
+        ):
+            self._context_menu([], scene_pos)  # plain selection menu (Invert / Deselect, Mask > ..., Delete / Clear mask); empty: none opens
             return
         if button != Qt.MouseButton.LeftButton:
             return  # not a select gesture
@@ -617,6 +621,10 @@ class CanvasInteraction:
         point = self._plot.vb.mapSceneToView(scene_pos)
         return self._mask_menu.on_mask_pixel(float(point.x()), float(point.y()))
 
+    def _on_mask_tab(self, scene_pos: object) -> bool:
+        """True for a point of the image while the Mask tab is open (its right-click menu is offered everywhere then)."""
+        return self._mask_menu is not None and self._mask_menu.tab_open() and self._in_view(scene_pos)
+
     def _point_in_selection(self, scene_pos: object) -> bool:
         """True when a selection exists and the scene point lies inside the
         *editable* region (inside the shape, or outside it once inverted)."""
@@ -643,22 +651,24 @@ class CanvasInteraction:
             entries.append((LOCK_TO_SELECTION, True))
         if inside:
             entries += [(INVERT_SELECTION, True), (DESELECT_SELECTION, True)]
-        # 2026-11-23: the selection's Mask submenu (while something is selected), then the entries about the mask pixel under the pointer.
+        # 2026-11-23: the selection's Mask submenu (while something is selected), then the entries about the mask (`pointer_entries`).
+        mask_entries: list[str] = []
         if self._mask_menu is not None and self._active_tool.active() in (None, ImageTool.SELECT_AREA):  # not in Crop / Rotate / Measure's menus
             has_selection, has_mask = self._area_selection.has_selection(), self._mask_menu.has_mask()
             if has_selection or has_mask:
                 entries.append((MASK_SUBMENU, True))
                 submenus = {**(submenus or {}), MASK_SUBMENU: mask_submenu_filler(has_selection=has_selection, has_mask=has_mask)}
-            if self._on_mask_pixel(scene_pos):
-                entries += [(REMOVE_BLOB, True), (CLEAR_MASK, True)]
-        entries += exit_entries
+            if self._in_view(scene_pos):
+                point = self._plot.vb.mapSceneToView(scene_pos)
+                mask_entries = self._mask_menu.pointer_entries(float(point.x()), float(point.y()))
+        entries += [(label, True) for label in mask_entries] + exit_entries
         if not entries:
             return None
         chosen = show_tool_context_menu(
             self._menu_parent,
             entries,
             icons={label: menu_icon(key) for label, key in _TOOL_MENU_ICONS.items() if any(label == entry[0] for entry in entries)},
-            separate_before={INVERT_SELECTION, REMOVE_BLOB, EXIT_TOOL},
+            separate_before={INVERT_SELECTION, EXIT_TOOL, *mask_entries[:1]},
             submenus=submenus,
         )
         if chosen == LOCK_TO_SELECTION and self._lock_to_selection is not None:

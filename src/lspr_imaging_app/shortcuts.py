@@ -191,7 +191,7 @@ BINDINGS: tuple[Binding, ...] = (
         gesture="Ctrl+click or Shift+click", scope=_VIEW,
     ),
     Binding(
-        "mouse.view.menu", "Mouse: image view", "Open the menu of the ROIs tab, or of the tool that is active",
+        "mouse.view.menu", "Mouse: image view", "Open the menu of the ROIs tab, of the Mask tab (delete the mask, convert it to a selection), or of the tool that is active",
         gesture="Right-click", scope=_VIEW,
     ),
     Binding(

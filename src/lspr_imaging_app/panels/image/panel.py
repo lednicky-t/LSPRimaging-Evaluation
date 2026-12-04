@@ -199,6 +199,7 @@ from .panel_constants import (
     BACKGROUND_TAB,
     CHROMATIC_TAB,
     EXPORT_TAB,
+    MASK_TAB,
     _PREVIEW_TOOLS,
     _REDRAW_COALESCE_MS,
 )
@@ -712,7 +713,10 @@ class ImagePanel(QWidget):
             combine_badge=self._selection_tools.combine_badge,
             lock_to_selection=self.selection_regions.lock_to_selection, unlock=self.selection_regions.unlock_selection,
             roi_creation=self._roi_creation,
-            mask_menu=MaskMenuActions(self._mask_tab.selection_editor, self._mask, self._tints.displayed_mask, self._on_tool_status, self),
+            mask_menu=MaskMenuActions(
+                self._mask_tab.selection_editor, self._mask, self._tints.displayed_mask, self._on_tool_status, self,
+                tab_open=lambda: self._tool_ribbon.current_category() == MASK_TAB,
+            ),
         )
         scene.sigMouseClicked.connect(self._on_scene_clicked)
         scene.sigMouseMoved.connect(self._on_scene_moved)

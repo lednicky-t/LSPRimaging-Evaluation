@@ -284,16 +284,23 @@ class MaskModule(QObject):
         the pixels later on its own thread. `MaskChange` is immutable, so it can be handed to another thread as it is."""
         if frame in self._individual_changes:
             return self._individual_changes[frame]
+        return self._persistent_in_effect(frame)
+
+    def _persistent_in_effect(self, frame: tuple[int, float], without: MaskChange | None = None) -> MaskChange | None:
+        """The persistent change that holds at `frame` (individual masks not looked at), `without` one of them."""
         cube, wavelength = int(frame[0]), float(frame[1])
         by_cube, cubes = self._persistent_by_cube()
         own = by_cube.get(cube)
         if own:
             here = self._position(cube, wavelength)
             for position, change in reversed(own):
-                if position <= here:
+                if position <= here and change is not without:
                     return change
-        earlier = bisect_left(cubes, cube) - 1
-        return by_cube[cubes[earlier]][-1][1] if earlier >= 0 else None
+        for earlier in range(bisect_left(cubes, cube) - 1, -1, -1):
+            for _position, change in reversed(by_cube[cubes[earlier]]):
+                if change is not without:
+                    return change
+        return None
 
     def mask_changes(self) -> tuple[MaskChange, ...]:
         """The whole timeline, persistent changes first then individual
@@ -476,6 +483,34 @@ class MaskModule(QObject):
                 found[self._key(change)] = change
         edits = [("persistent", key, change, None) for key, change in found.items()]
         self._row_command("Delete mask" if len(edits) == 1 else "Delete masks", edits)
+
+    @instrumented("MaskModule.delete_mask_here")
+    def delete_mask_here(self, frame: tuple[int, float], scope: str) -> None:
+        """Leave `frame` without a mask, as one undo step: ``"persistent"`` from this frame on (until the next persistent
+        change), ``"individual"`` this frame only. Where taking away the frame's own entries already leaves nothing, nothing
+        else is written (no empty entry, no mark on the rows); otherwise an empty mask is stored, so the earlier one stops here."""
+        if scope not in _SCOPES:
+            raise ValueError(f"scope must be one of {_SCOPES}, got {scope!r}")
+        frame = (int(frame[0]), float(frame[1]))
+        exception = self._individual_changes.get(frame)
+        starting = self.persistent_change_starting_at(frame) if scope == "persistent" else None
+        below = self._persistent_in_effect(frame, without=starting)  # what the frame would read without its own entries
+        edits: list[tuple[str, object, MaskChange | None, MaskChange | None]] = []
+        if below is None or not below.mask.any():
+            if starting is not None:
+                edits.append(("persistent", self._key(starting), starting, None))
+            if exception is not None:
+                edits.append(("individual", frame, exception, None))
+        else:
+            empty = MaskChange(frame=frame, scope=scope, mask=np.zeros(below.shape, dtype=bool))
+            if scope == "individual":
+                if exception != empty:
+                    edits.append(("individual", frame, exception, empty))
+            else:
+                edits.extend(self._persistent_edits(frame, empty))
+                if exception is not None:
+                    edits.append(("individual", frame, exception, None))
+        self._row_command("Delete mask", edits)
 
     @instrumented("MaskModule.delete_individual_masks")
     def delete_individual_masks(self, frames: Iterable[tuple[int, float]]) -> None:

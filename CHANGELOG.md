@@ -6,6 +6,10 @@ This project follows a simple release log so format and workflow changes stay vi
 
 Sessions are saved as schema **1.21**. Older sessions open unchanged (the same mask on every frame, no recalculation). The 0.5.0 build opens a 1.21 session with a warning, applies a mask that starts inside a cube from the start of that cube, and will not save over it.
 
+### Added
+
+- **Right-click anywhere on the image while the Mask tab is open**: Mask > Convert to selection, Delete mask (this frame only / from this frame on, as the Scope buttons show; Ctrl+Z undoes) and Clear whole mask.
+
 ### Changed
 
 - **A persistent mask starts at the frame you draw it on** (before: at the start of that cube), in recording order (image time stamps, otherwise ascending wavelength). A cube can hold several.

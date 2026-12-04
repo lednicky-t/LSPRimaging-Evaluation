@@ -50,3 +50,7 @@ Only the user's choice is remembered between launches, not what a frame happens 
 
 - With your choice on Individual, stepping onto a frame where a persistent mask (or ROI layout, including the first cube) starts shows Persistent, and an edit there is persistent. Stepping off returns to your choice.
 - An old whole-cube mask counts as starting at its cube's first recorded frame. The toggle converts it at that frame; the cube row's "Make it individual" goes to the frame it was drawn at.
+
+## 7. Right-click on the image (added later the same day)
+
+With the Mask tab open, a right-click anywhere on the image (not only on a mask pixel) offers Mask > Convert to selection, Delete mask and Clear whole mask; a frame without a mask and no selection has no menu. **Delete mask (this frame only / from this frame on)** follows the Scope buttons and leaves the frame empty (`MaskModule.delete_mask_here`, one undo step); where an earlier persistent mask would show through, an empty mask is stored to stop it. This differs from "Delete" on a slider row mark, which removes that entry and lets the earlier mask return. Code: `panels/image/mask_menu_actions.py` `pointer_entries`.
