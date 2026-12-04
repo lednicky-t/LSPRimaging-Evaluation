@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "lspr-imaging-evaluation"
 description = "LSPR imaging offline evaluation application."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dynamic = ["version"]
 # Version bounds follow the pinning policy in CLAUDE.md ("Dependency Pinning"):
 # floor = currently tested version, ceiling = next breaking-change boundary.
@@ -100,7 +100,7 @@ where = ["src"]
 version = {attr = "lspr_imaging_app.version.APP_VERSION"}
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 src = ["src"]
 
 [tool.ruff.lint]
