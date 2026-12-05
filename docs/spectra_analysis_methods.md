@@ -360,4 +360,4 @@ noise unchanged. Maths, formats, limits (temperature, lamp, camera, absorbance a
 - A response-shape value reads more nm than the template shift: expected when the change also has an amplitude part (section 8a: shift-equivalent nm). Its values moved although only another ROI
   of the group changed: expected (the weights are learned per group).
 - A peak position changed by a few tenths of a nm, or its width / height changed, after nothing else: the spectral correction mode (Spectra ribbon, first group): None = the commanded wavelengths; check the "i" text for what is in force and whether the table covers every wavelength.
-- Something looks systematically off (a noisy step, drift, outlier ROIs): the data-quality checks, `analysis/step_diagnostics.py` (and `image_motion.py` for image drift).
+- Something looks systematically off (a noisy step, drift, outlier ROIs): the data-quality checks, `analysis/step_diagnostics.py` (image motion has its own check: `analysis/motion_scan.py`, `motion_following_plan_2026-12-05.md`).

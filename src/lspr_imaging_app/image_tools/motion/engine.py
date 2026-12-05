@@ -41,6 +41,9 @@ POOR_MATCH = "poor match"  # the frame does not look like the reference at the b
 _COARSE_BINNING = 4
 _SMALLEST_TILE_PX = 32
 
+ALGORITHM_VERSION = 1
+"""Raise when a change can alter a measured shift: a saved result (`analysis/motion_store.py`) of another version is marked out of date."""
+
 
 @dataclass(frozen=True)
 class MotionParams:
@@ -112,6 +115,7 @@ class MotionRun:
     reference_cube: int
     tiles: tuple[Tile, ...]
     records: tuple[MotionRecord, ...]  # by wavelength, then cube
+    shape: tuple[int, int]  # (height, width) of the planes measured
 
 
 def _pad(params: MotionParams) -> int:
@@ -127,6 +131,7 @@ def select_tiles(planes: Sequence[np.ndarray], params: MotionParams = DEFAULTS) 
     if not planes:
         raise ValueError("No reference plane to choose patches on.")
     height, width = planes[0].shape[:2]
+    invalid = np.zeros((height, width), dtype=bool)  # pixels without a measurement (the corners a rotation creates are NaN)
     pad = _pad(params)
     across, down = params.grid
     size = min(int(params.tile_px), (width - 2 * pad) // across, (height - 2 * pad) // down)
@@ -136,6 +141,8 @@ def select_tiles(planes: Sequence[np.ndarray], params: MotionParams = DEFAULTS) 
     for plane in planes:
         if plane.shape[:2] != (height, width):
             raise ValueError("Every plane must have the same shape.")
+        invalid |= ~np.isfinite(plane)
+        plane = _filled(plane)
         detail = smooth(plane) - smooth(plane, 8.0)  # without the illumination slope, which has gradients but belongs to the camera
         level = float(np.median(np.abs(plane))) or 1.0  # as contrast, so a bright wavelength does not decide alone
         gy, gx = np.gradient(detail / level)
@@ -144,6 +151,9 @@ def select_tiles(planes: Sequence[np.ndarray], params: MotionParams = DEFAULTS) 
         yy = yy + cv2.boxFilter(gy * gy, cv2.CV_64F, box)
         xy = xy + cv2.boxFilter(gx * gy, cv2.CV_64F, box)
     weakest = (xx + yy) / 2.0 - np.sqrt(((xx - yy) / 2.0) ** 2 + xy**2)
+    if invalid.any():  # a patch and the margin around it must hold measured pixels only
+        reach = size + 2 * pad + 1
+        weakest[cv2.dilate(invalid.astype(np.uint8), np.ones((reach, reach), np.uint8)) > 0] = 0.0
 
     def starts(extent: int, cells: int) -> list[np.ndarray]:
         cell = (extent - 2 * pad) // cells
@@ -156,13 +166,29 @@ def select_tiles(planes: Sequence[np.ndarray], params: MotionParams = DEFAULTS) 
             score = weakest[np.ix_(ys + size // 2, xs + size // 2)]
             row, column = np.unravel_index(int(np.argmax(score)), score.shape)
             best.append((float(score[row, column]), Tile(int(xs[column]), int(ys[row]), size)))
-    typical = float(np.median([score for score, _tile in best]))
+    typical = float(np.median([score for score, _tile in best if score > 0.0] or [0.0]))
     return tuple(tile for score, tile in best if score > 0.02 * typical)
 
 
-def prepare_reference(plane: np.ndarray, tiles: Sequence[Tile], params: MotionParams = DEFAULTS) -> MotionReference:
+def _filled(plane: np.ndarray) -> np.ndarray:
+    """``plane`` with its unmeasured (NaN) pixels set to the median of the others, for the whole-plane steps (which a NaN would spread through)."""
+    finite = np.isfinite(plane)
+    if finite.all():
+        return plane
+    return np.where(finite, plane, np.median(plane[finite]) if finite.any() else 0.0)
+
+
+def region_box(tile: Tile, params: MotionParams = DEFAULTS, offset: tuple[int, int] = (0, 0)) -> tuple[int, int, int, int]:
+    """``(y0, y1, x0, x1)`` of the part of a plane `measure_frame` reads for ``tile`` looked for ``offset`` (x, y) from its own place."""
     pad = _pad(params)
-    prepared = tuple(prepare_tile(plane[t.y - pad : t.y + t.size + pad, t.x - pad : t.x + t.size + pad], params.margin_px) for t in tiles)
+    y0, x0 = tile.y - pad + int(offset[1]), tile.x - pad + int(offset[0])
+    side = tile.size + 2 * pad
+    return y0, y0 + side, x0, x0 + side
+
+
+def prepare_reference(plane: np.ndarray, tiles: Sequence[Tile], params: MotionParams = DEFAULTS) -> MotionReference:
+    boxes = [region_box(t, params) for t in tiles]
+    prepared = tuple(prepare_tile(plane[y0:y1, x0:x1], params.margin_px) for y0, y1, x0, x1 in boxes)
     return MotionReference((int(plane.shape[0]), int(plane.shape[1])), tuple(tiles), prepared, _binned(plane))
 
 
@@ -170,7 +196,7 @@ def _binned(plane: np.ndarray) -> np.ndarray:
     import cv2
 
     small = (plane.shape[1] // _COARSE_BINNING, plane.shape[0] // _COARSE_BINNING)
-    return cv2.resize(np.array(plane, dtype=np.float32), small, interpolation=cv2.INTER_AREA)
+    return cv2.resize(np.array(_filled(plane), dtype=np.float32), small, interpolation=cv2.INTER_AREA)
 
 
 def _coarse_shift(reference: MotionReference, plane: np.ndarray) -> tuple[int, int]:
@@ -187,7 +213,6 @@ def _coarse_shift(reference: MotionReference, plane: np.ndarray) -> tuple[int, i
 def _measure_from(reference: MotionReference, read_region: Callable[[int, int, int, int], np.ndarray], params: MotionParams,
                   offset: tuple[int, int], searched: bool) -> FrameMotion:
     """The motion with every patch looked for around ``offset`` (whole pixels)."""
-    pad = _pad(params)
     height, width = reference.shape
     n = len(reference.tiles)
     shifts = np.full((n, 2), np.nan)
@@ -196,14 +221,12 @@ def _measure_from(reference: MotionReference, read_region: Callable[[int, int, i
     looked = np.tile(np.asarray(offset, dtype=int), (n, 1))  # the whole-pixel place each patch was last looked for, from its own
 
     def look(i: int) -> None:
-        tile = reference.tiles[i]
-        y0, x0 = tile.y - pad + int(looked[i, 1]), tile.x - pad + int(looked[i, 0])
-        side = tile.size + 2 * pad
-        in_view[i] = y0 >= 0 and x0 >= 0 and y0 + side <= height and x0 + side <= width
+        y0, y1, x0, x1 = region_box(reference.tiles[i], params, (looked[i, 0], looked[i, 1]))
+        in_view[i] = y0 >= 0 and x0 >= 0 and y1 <= height and x1 <= width
         results[i], shifts[i] = None, np.nan
         if not in_view[i]:
             return  # moved out of the image
-        found = measure_tile(reference.prepared[i], read_region(y0, y0 + side, x0, x0 + side), params.margin_px)
+        found = measure_tile(reference.prepared[i], read_region(y0, y1, x0, x1), params.margin_px)
         if found.converged and found.correlation >= params.min_correlation:
             results[i] = found
             shifts[i] = (found.shift[0] + looked[i, 0], found.shift[1] + looked[i, 1])
@@ -322,16 +345,47 @@ def _spread_pick(values: Sequence, count: int) -> list:
     return [values[i] for i in sorted({int(round(k * (len(values) - 1) / (count - 1))) for k in range(count)})]
 
 
+def sample_wavelengths(wavelengths: Sequence[float], count: int = 5) -> list[float]:
+    """The reference-cube wavelengths the patches are chosen on, spread over those there are."""
+    return _spread_pick(sorted(float(w) for w in wavelengths), count)
+
+
+def choose_tiles(reference_cube: int, reference_wavelengths: Sequence[float], cubes: Sequence[int],
+                 load_plane: Callable[[int, float], np.ndarray], available: Callable[[int, float], bool],
+                 params: MotionParams = DEFAULTS, cancelled: Callable[[], bool] | None = None,
+                 ) -> tuple[tuple[Tile, ...], dict[float, np.ndarray]]:
+    """The patches of a run, and the reference planes loaded to choose them. ``reference_wavelengths``: every spectral wavelength of the reference
+    cube; ``cubes``: every cube that could be sampled; ``available(cube, wavelength)``: that frame exists. The choice does not depend on which
+    frames are then measured, so a quick and a full check of one dataset use the same patches."""
+    choosing = {w: np.asarray(load_plane(reference_cube, w)) for w in sample_wavelengths(reference_wavelengths)}
+    if not choosing:
+        raise ValueError(f"Cube {reference_cube} (the motion reference) has no spectral image.")
+    tiles = select_tiles(list(choosing.values()), params)
+    if len(tiles) < params.min_tiles:
+        raise ValueError("Too little structure in the reference image to follow motion.")
+    sampled = {w: choosing[w] for w in _spread_pick(sorted(choosing), 3)}
+    others = [c for c in sorted({int(c) for c in cubes} - {int(reference_cube)}) if all(available(c, w) for w in sampled)]
+    return screen_tiles(tiles, sampled, _spread_pick(others, 5), load_plane, params, cancelled), choosing
+
+
+def unmeasured(n_tiles: int) -> FrameMotion:
+    """The result of a frame that could not be compared with anything."""
+    return FrameMotion((np.nan, np.nan), np.nan, np.nan, n_tiles, 0, np.nan, np.nan, np.nan, False, np.full((n_tiles, 2), np.nan),
+                       np.zeros(n_tiles, bool), np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]), (NOT_MEASURED,))
+
+
 def measure_run(frames: Iterable[tuple[int, float]], load_plane: Callable[[int, float], np.ndarray], reference_cube: int,
                 params: MotionParams = DEFAULTS, *, progress: ProgressCallback | None = None,
                 cancelled: Callable[[], bool] | None = None) -> MotionRun:
-    """Every frame of ``frames`` (``(cube, wavelength)``, dark frames left out by the caller) against ``reference_cube`` at the same wavelength.
-    ``load_plane(cube, wavelength)`` returns a whole plane. Wavelengths the reference cube lacks are listed as not measured. Raises `Cancelled`."""
+    """Every frame of ``frames`` (``(cube, wavelength)``, dark frames left out by the caller) against ``reference_cube`` at the same wavelength,
+    one after the other (the app spreads them over processes: `analysis/motion_scan.py`, same numbers). ``load_plane(cube, wavelength)`` returns a
+    whole plane. Wavelengths the reference cube lacks are listed as not measured. Raises `Cancelled`."""
     started = time.perf_counter()
+    wanted = {(int(cube), float(wavelength)) for cube, wavelength in frames}
     by_wavelength: dict[float, list[int]] = {}
-    for cube, wavelength in frames:
-        by_wavelength.setdefault(float(wavelength), []).append(int(cube))
-    total = sum(len(cubes) for cubes in by_wavelength.values())
+    for cube, wavelength in wanted:
+        by_wavelength.setdefault(wavelength, []).append(cube)
+    total = len(wanted)
     if not total:
         raise ValueError("No frames to measure.")
     done = 0
@@ -346,22 +400,13 @@ def measure_run(frames: Iterable[tuple[int, float]], load_plane: Callable[[int, 
     referenced = sorted(w for w, cubes in by_wavelength.items() if reference_cube in cubes)
     if not referenced:
         raise ValueError(f"Cube {reference_cube} (the motion reference) is not among the frames.")
-    choosing = {w: np.asarray(load_plane(reference_cube, w)) for w in _spread_pick(referenced, 5)}
-    tiles = select_tiles(list(choosing.values()), params)
-    if len(tiles) < params.min_tiles:
-        raise ValueError("Too little structure in the reference image to follow motion.")
-    others = sorted({c for cubes in by_wavelength.values() for c in cubes} - {reference_cube})
-    sampled = {w: choosing[w] for w in _spread_pick(sorted(choosing), 3)}
-    tiles = screen_tiles(tiles, sampled, [c for c in _spread_pick(others, 5) if all(c in by_wavelength[w] for w in sampled)], load_plane,
-                         params, cancelled)
+    tiles, choosing = choose_tiles(reference_cube, referenced, [c for c, _w in wanted], load_plane, lambda c, w: (c, w) in wanted, params, cancelled)
     records: list[MotionRecord] = []
+    shape = next(iter(choosing.values())).shape[:2]
     for wavelength in sorted(by_wavelength):
         cubes = sorted(by_wavelength[wavelength])
         if wavelength not in referenced:
-            nothing = FrameMotion((np.nan, np.nan), np.nan, np.nan, len(tiles), 0, np.nan, np.nan, np.nan, False,
-                                  np.full((len(tiles), 2), np.nan), np.zeros(len(tiles), bool),
-                                  np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]), (NOT_MEASURED,))
-            records += [MotionRecord(cube, wavelength, nothing) for cube in cubes]
+            records += [MotionRecord(cube, wavelength, unmeasured(len(tiles))) for cube in cubes]
             done += len(cubes)
             continue
         plane = choosing.get(wavelength)
@@ -375,4 +420,4 @@ def measure_run(frames: Iterable[tuple[int, float]], load_plane: Callable[[int, 
     out = flag_run(records, params)
     log_event(logger, "motion.run", logging.INFO, frames=total, patches=len(tiles), flagged=sum(bool(r.motion.flags) for r in out),
               searched=sum(r.motion.searched for r in out), total_ms=round((time.perf_counter() - started) * 1e3))
-    return MotionRun(int(reference_cube), tiles, out)
+    return MotionRun(int(reference_cube), tiles, out, (int(shape[0]), int(shape[1])))

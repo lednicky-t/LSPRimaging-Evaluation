@@ -28,10 +28,10 @@ Layout (one ribbon row, captioned groups):
   file holds every wavelength of a cube.
 - **Worker processes:** the app keeps them ready between scans (``analysis/scan_pool.py``); there is no control any more (the Normal / Performance
   pick-up was retired 2026-12-04). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
-- **Motion** (2026-11-07): the image-motion check. How far the image moves between the cubes of each experiment step, read from one raw plane per cube at the wavelength of
-  the image on screen (since 2026-11-10 there is no wavelength box: the presenter reads the current wavelength when the button is pressed). A moving image shifts what the
-  sample and reference ROIs cover, so it adds noise or a trend. The button runs it in the background (while it runs the same button is a red Stop). The result is one
-  sentence on the status bar (``announce``); only when a step moves over the limits does a compact report window open (``check_report_window.py``).
+- **Motion** (2026-11-07; rebuilt 2026-12-05): the image-motion check, how far the image moves against one reference cube. A moving image shifts what the sample and
+  reference ROIs cover, so it adds noise or a trend. A click runs the quick check (the wavelength of the image on screen, every cube); the right-click menu has the quick
+  and the full check (every frame) and **Show motion results**. It runs in the background (while it runs the same button is a red Stop). The result is one sentence on the
+  status bar (``announce``); the motion window (``panels/motion_window.py``) opens by itself only when something moved over the limits.
 - **Signal map** (2026-11-10): every ROI coloured by its response; its own widget and docstring, ``signal_map_group.py``.
 - **Scan file:** opens the folder that holds the scan file the Spectra and Sensorgram panels are showing. Visible only while the file exists.
 - **Text:** what the last scan did ("scanned in ...", "up to date", why it could not start) is the "i" icon's text while this tab is open and the
@@ -53,6 +53,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QWidget
 
 from lspr_ui import get_active_theme, load_tabler_icon
 
+from ...analysis.motion_store import FULL, QUICK
 from ...analysis.live_state import AnalysisLiveModule
 from ...analysis.scan_pool import IDLE_WORKER_MB
 from ..live_toggle import LiveToggle
@@ -74,11 +75,15 @@ _STOP_TIP = "Stop the scan. Cubes that are already finished stay saved; Update c
 _FILE_TIP = "Open the folder of the scan file (analysis/scan.h5 of this session)."
 _MOTION_COLOR = "#38bdf8"
 _MOTION_TIP = (
-    "Motion: measure how far the image moves between the cubes of each experiment step (phase correlation of one raw plane per cube against the step's first cube), "
-    "at the wavelength of the image on screen. A moving image shifts what the sample and reference ROIs cover: jitter adds noise, a drift adds a trend. "
-    "Runs in the background; the status bar says the result, and a report opens only if a step moves over the limits."
+    "Motion: how far the image moves against the reference cube. A click runs the quick check (the wavelength of the image on screen, every cube). "
+    "Right-click: quick check, full check (every frame) and the results. A moving image shifts what the sample and reference ROIs cover. "
+    "Runs in the background; the status bar says the result, and the motion window opens when something is over the limits."
 )
 _MOTION_STOP_TIP = "Stop the motion measurement."
+
+MOTION_QUICK_TEXT = "Quick motion check: this wavelength, every cube"
+MOTION_FULL_TEXT = "Full motion check: every frame"
+MOTION_SHOW_TEXT = "Show motion results"
 
 UPDATE_TEXT = "Update: only what is out of date"
 COMPLETE_TEXT = "Complete scan: every cube again"
@@ -113,8 +118,9 @@ class AnalysisTab(QWidget):
     stop_requested = pyqtSignal()
     follow_range_toggled = pyqtSignal(bool)  # the menu tick "Follow the cube range" was changed by the user
     open_folder_requested = pyqtSignal()
-    motion_requested = pyqtSignal()
+    motion_requested = pyqtSignal(str)  # the depth of the check: "quick" or "full" (`analysis/motion_store.py`)
     motion_stop_requested = pyqtSignal()
+    motion_show_requested = pyqtSignal()
     status_message = pyqtSignal(str)  # a message to show on the status bar (see `set_status`)
     info_changed = pyqtSignal()  # the "i" text changed (the panel re-reads it while this tab is open)
 
@@ -138,6 +144,7 @@ class AnalysisTab(QWidget):
         self.run_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.folder_button = self._icon_button(_FILE_TIP)
         self.motion_button = self._icon_button()
+        self.motion_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
         live_group, _ = labeled_icon_group(self, self.live_toggle, "Live")
         run_group, self._run_caption = labeled_icon_group(self, self.run_button, "Update")
@@ -162,6 +169,7 @@ class AnalysisTab(QWidget):
         self.run_button.customContextMenuRequested.connect(self._show_menu)
         self.folder_button.clicked.connect(lambda _checked=False: self.open_folder_requested.emit())
         self.motion_button.clicked.connect(lambda _checked=False: self._motion_clicked())
+        self.motion_button.customContextMenuRequested.connect(self._show_motion_menu)
         self._refresh_icons()
 
     # -- driven by the owner -------------------------------------------------------------------------------------------------
@@ -317,8 +325,10 @@ class AnalysisTab(QWidget):
             "sliders (the wavelength range is not used). Folder icon (when a scan file exists): open its folder."
             f"{('<br>' + html.escape(self.scope_line()).replace(chr(10), '<br>')) if self.scope_line() else ''}"
             f"{('<br>' + html.escape(self._pool_line)) if self._pool_line else ''}"
-            "<br><br><b>Motion</b><br>Measure how far the image moves between the cubes of each experiment step, on the raw plane at the wavelength of the image on screen. "
-            "The status bar says the result; a report opens only if a step moves over the limits. While it runs the button is Stop."
+            "<br><br><b>Motion</b><br>How far the image moves against one reference cube, each frame compared at its own wavelength. Click: quick check (the "
+            "wavelength on screen, every cube). Right-click: also the full check (every frame) and the results. The motion window shows the shift per cube and "
+            "the events (jumps, a single frame out, blurred); a click there shows that frame. Results are saved in the session; nothing is corrected. "
+            "While it runs the button is Stop."
             "<br><br><b>Signal map</b><br>Colour every ROI by how much it changed: the shift S − B of an evaluation pair (default), S/N, or one step's mean, "
             "each ROI or by group, in a colour scheme and range of your choice (gear). The numbers are the Sensorgram's lines as drawn (the ROI / Groups table's step numbers). "
             "Refresh (amber) calculates missing or out-of-date numbers; legend and hover values have their own switches; export saves the figure or the values."
@@ -362,7 +372,27 @@ class AnalysisTab(QWidget):
         if self._motion_running:
             self.motion_stop_requested.emit()
         else:
-            self.motion_requested.emit()
+            self.motion_requested.emit(QUICK)
+
+    def motion_menu(self) -> QMenu:
+        """The Motion button's right-click menu. While a check runs only the results can be looked at (the button itself is the Stop). Made new for each
+        right-click; the caller deletes it."""
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        if not self._motion_running:
+            quick = give_icon(menu.addAction(MOTION_QUICK_TEXT), "motion_quick")
+            quick.triggered.connect(lambda _checked=False: self.motion_requested.emit(QUICK))
+            full = give_icon(menu.addAction(MOTION_FULL_TEXT), "motion_full")
+            full.triggered.connect(lambda _checked=False: self.motion_requested.emit(FULL))
+            menu.addSeparator()
+        show = give_icon(menu.addAction(MOTION_SHOW_TEXT), "motion_show")
+        show.triggered.connect(lambda _checked=False: self.motion_show_requested.emit())
+        return menu
+
+    def _show_motion_menu(self, pos: QPoint) -> None:
+        menu = self.motion_menu()
+        menu.exec(self.motion_button.mapToGlobal(pos))
+        menu.deleteLater()
 
     def _clicked(self) -> None:
         if self._running:  # while a scan runs the button is Stop

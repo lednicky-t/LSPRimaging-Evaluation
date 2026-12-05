@@ -1,14 +1,12 @@
-"""``MotionPresenter``: connects the image-motion module, the Analysis tab's "Motion" button and the report window (2026-11-07; reworked 2026-11-10).
+"""``MotionPresenter``: connects the image-motion module, the Analysis tab's "Motion" button and the motion window (2026-11-07; rebuilt 2026-12-05).
 
-The same arrangement as the Sensorgram's `checks_presenter.py`: the module (`selection/image_motion_module.py`) measures; the tab (`analysis_tab.py`) has the button; the window
-(`panels/check_report_window.py`, compact) shows a report. This object carries what one tells the others and owns the `PanelTask` that puts a long measurement in the status bar.
-The app builds one (`app_rewrite._wire_image_motion`).
+The module (`selection/image_motion_module.py`) measures; the tab (`analysis_tab.py`) has the button and its right-click menu; the window
+(`panels/motion_window.py`) shows a result and goes to its frames. This object carries what one tells the others and owns the `PanelTask` that puts
+a long measurement in the status bar. The app builds one (`app_rewrite._wire_image_motion`).
 
-**A click on Motion** starts the measurement in the background at the wavelength of the image on screen (`wavelength_now`, the Selection's current wavelength, read at the click;
-no box any more). Nothing opens. While it runs the button is a Stop and the status bar shows the progress.
-
-**The result** is one sentence on the status bar (`CheckReport.summary`). Only when a step moves over the limits does the compact report window open, with the steps that move and
-the table of numbers. A refusal (no dataset, no steps), a failure and a stop are also written on the status bar, never in a window.
+**A click on Motion** starts a quick check at the wavelength of the image on screen; the right-click menu has the quick and the full check and
+**Show motion results**. While it runs the button is a Stop. When it ends, one sentence goes to the status bar; the window opens on its own only when
+there is something over the limits, and otherwise stays as it is.
 """
 
 from __future__ import annotations
@@ -17,31 +15,38 @@ from collections.abc import Callable
 
 from PyQt6.QtCore import QObject
 
+from ...analysis.motion_store import QUICK
+from ...analysis.step_diagnostics import WARN
 from ...selection.image_motion_module import ImageMotionModule
-from ..check_report_window import CheckReportWindow
+from ...selection.module import SelectionModule
+from ..motion_window import MotionWindow
 from ..panel_task import PanelTask
 from .analysis_tab import AnalysisTab
 
 TASK_ID = "checks.motion"
-NOT_RUN_TEXT = (
-    "Not measured yet. The image motion is the shift of the image between the cubes of each experiment step, measured on one raw plane per cube. "
-    "Press Motion in the Analysis tab: it measures the plane of the image on screen."
-)
 
 
 class MotionPresenter(QObject):
     def __init__(
-        self, module: ImageMotionModule, tab: AnalysisTab, window: CheckReportWindow, wavelength_now: Callable[[], float], parent: QObject | None = None,
+        self, module: ImageMotionModule, tab: AnalysisTab, window: MotionWindow, selection: SelectionModule,
+        cubes: Callable[[], tuple[int, ...]], parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._module = module
         self._tab = tab
         self._window = window
-        self._wavelength_now = wavelength_now
+        self._selection = selection
+        self._cubes = cubes
         self.task = PanelTask(TASK_ID, "Image motion", self)
-        tab.motion_requested.connect(self._on_requested)
+        tab.motion_requested.connect(self._run)
         tab.motion_stop_requested.connect(module.cancel)
+        tab.motion_show_requested.connect(self.open)
+        window.run_requested.connect(self._run)
         window.cancel_requested.connect(module.cancel)
+        window.depth_chosen.connect(self._show_depth)
+        window.reference_chosen.connect(module.set_reference_cube)
+        window.frame_requested.connect(self._go_to)
+        selection.cube_changed.connect(window.set_current_cube)
         module.state_changed.connect(self.refresh)
         module.notice.connect(tab.announce)
         module.started.connect(self.task.begin)
@@ -51,12 +56,35 @@ class MotionPresenter(QObject):
         module.finished.connect(self._on_finished)
         self.refresh()
 
+    def window(self) -> MotionWindow:
+        return self._window
+
     def cancel(self) -> None:
         """Stop the measurement (the status bar's Cancel)."""
         self._module.cancel()
 
-    def _on_requested(self) -> None:
-        self._module.run(float(self._wavelength_now()))
+    def open(self) -> None:
+        """Show the window, with the session's saved result if nothing is in memory yet."""
+        if self._module.view() is None:
+            self._module.load_saved()
+        self._window.show()
+        self._window.raise_()
+        self._window.activateWindow()
+        self.refresh()
+
+    def _run(self, depth: str = QUICK) -> None:
+        self._module.run(depth, float(self._selection.current_wavelength()))
+
+    def _show_depth(self, depth: str) -> None:
+        self._module.show(depth)
+        self.refresh()  # a click on the button of the depth already shown must not leave it unchecked
+
+    def _go_to(self, cube: int, wavelength: object) -> None:
+        if cube not in self._cubes():
+            return
+        self._selection.set_cube(cube)
+        if wavelength is not None:
+            self._selection.set_wavelength(float(wavelength))
 
     def _on_finished(self, outcome: str, message: str) -> None:
         if outcome == "failed":
@@ -68,19 +96,17 @@ class MotionPresenter(QObject):
             if report is None:
                 return
             self._tab.announce(report.summary)
-            if report.warnings:  # something moves: the numbers are worth a window
-                self._open()
-
-    def _open(self) -> None:
-        self._window.show()
-        self._window.raise_()
-        self._window.activateWindow()
-        self.refresh()
+            if any(finding.level == WARN for finding in report.findings):  # something moves: worth a window
+                self.open()
 
     def refresh(self) -> None:
         self._tab.set_motion_running(self._module.is_running())
         if not self._window.isVisible():
             return
+        reference = self._module.reference_cube()
+        self._window.set_reference(None if reference is None else reference[0], "" if reference is None else reference[1], self._cubes())
         self._window.set_state(
-            report=self._module.report(), running=self._module.is_running(), stale=False, failure=self._module.failure(), empty_text=NOT_RUN_TEXT,
+            view=self._module.view(), running=self._module.is_running(), stale=self._module.stale_reason(), failure=self._module.failure(),
+            depths=self._module.depths(),
         )
+        self._window.set_current_cube(self._selection.current_cube())

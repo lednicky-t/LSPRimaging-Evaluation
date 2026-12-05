@@ -1,7 +1,8 @@
-"""What the data checks show the user (2026-11-07): one report shape for the Sensorgram's checks and the Image panel's motion check. Pure, no Qt.
+"""What the data checks show the user (2026-11-07): one report shape for the Sensorgram's checks and the Image panel's motion check (which builds its own
+in `motion_summary.py`). Pure, no Qt.
 
 A ``CheckReport`` is a title, a line saying what it was made from, the findings (`step_diagnostics.Finding`: ok / warn / info, a title, a sentence, the numbers behind it) and,
-optionally, a table of numbers per step. The report window (`panels/check_report_window.py`) only draws one; copying and saving it (text, CSV, JSON) are functions here, so they
+optionally, a table of numbers per step. The windows (`panels/check_report_window.py`, `panels/motion_window.py`) only draw one; copying and saving it (text, CSV, JSON) are functions here, so they
 are tested without a window. **Nothing here changes a result**: a report only describes what the checks found.
 
 Units: noise columns of the per-step table are shown in 1e-4 (absorbance or log10 intensity units), the metric noise in nm, motion in pixels.
@@ -13,12 +14,10 @@ import csv
 import io
 import json
 import math
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from .image_motion import DRIFT_LIMIT_PX, JITTER_LIMIT_PX, StepMotion
 from .step_diagnostics import INFO, OK, WARN, DiagnosticsReport, Finding, StepNumbers
 
 Cell = str | int | float
@@ -84,65 +83,6 @@ def diagnostics_report(report: DiagnosticsReport, subtitle: str) -> CheckReport:
     """The report of `step_diagnostics.run_diagnostics`."""
     table = None if report.steps is None else step_table(report.steps)
     return CheckReport("Data checks", subtitle, report.findings, table)
-
-
-# -- the Image panel's motion check -------------------------------------------------------------------------------------------------
-
-MOTION_WHY = "A sample ROI and its reference ROI sit at fixed pixels, so a moving image shifts what they cover: jitter adds noise, a drift adds a trend."
-
-
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
-
-
-def motion_summary(motions: Sequence[StepMotion], skipped: Sequence[str], wavelength_nm: float) -> str:
-    """The one sentence the status bar shows after a motion run: nothing over the limits (with the worst numbers), which steps move, or why nothing was measured."""
-    left_out = f" {_plural(len(skipped), 'step')} with fewer than 3 cubes not measured." if skipped and motions else ""
-    if not motions:
-        return f"Image motion not measured: {_plural(len(skipped), 'step')} with fewer than 3 cubes." if skipped else "Image motion: there are no experiment steps to measure."
-    moving = [m.label for m in motions if m.flagged]
-    if moving:
-        shown = ", ".join(moving[:3]) + (f" and {len(moving) - 3} more" if len(moving) > 3 else "")
-        return f"Image motion over the limits in {len(moving)} of {_plural(len(motions), 'step')} at {wavelength_nm:g} nm: {shown}. See the report.{left_out}"
-    worst_jitter = max(max(m.jitter_px) for m in motions)
-    worst_range = max(max(m.range_px) for m in motions)
-    return (
-        f"No image motion over the limits at {wavelength_nm:g} nm in {_plural(len(motions), 'step')}: jitter up to {worst_jitter:.3f} px (limit {JITTER_LIMIT_PX} px), "
-        f"drift up to {worst_range:.2f} px (limit {DRIFT_LIMIT_PX} px).{left_out}"
-    )
-
-
-def motion_report(motions: Sequence[StepMotion], skipped: Sequence[str], wavelength_nm: float, subtitle: str) -> CheckReport:
-    """Image motion per step. ``skipped``: labels of the steps that have too few cubes to measure."""
-    findings: list[Finding] = []
-    for m in motions:
-        if m.flagged:
-            findings.append(Finding(
-                "motion", WARN, f"{m.label}: the image moves", f"{'; '.join(m.flagged)}.",
-                {"step": m.label, "jitter_px": list(m.jitter_px), "range_px": list(m.range_px)},
-            ))
-    if findings:  # said once, not under every step
-        findings.append(Finding("motion", INFO, "Why it matters", MOTION_WHY))
-    if motions and not findings:
-        worst_jitter = max(max(m.jitter_px) for m in motions)
-        worst_range = max(max(m.range_px) for m in motions)
-        findings.append(Finding(
-            "motion", OK, "The image does not move noticeably in any step",
-            f"Largest cube-to-cube jitter {worst_jitter:.3f} px (limit {JITTER_LIMIT_PX} px), largest drift over a step {worst_range:.2f} px (limit {DRIFT_LIMIT_PX} px).",
-            {"jitter_px": worst_jitter, "range_px": worst_range},
-        ))
-    if skipped:
-        findings.append(Finding("motion", INFO, "Steps too short to measure", f"Fewer than 3 cubes: {', '.join(skipped)}.", {"steps": list(skipped)}))
-    if not motions and not skipped:
-        findings.append(Finding("motion", INFO, "No steps", "The motion is measured per experiment step: load or add the experimental plan first."))
-    rows = tuple(
-        (m.label, len(m.cube_indices), m.jitter_px[0], m.jitter_px[1], m.range_px[0], m.range_px[1], "; ".join(m.flagged) or "ok") for m in motions
-    )
-    table = ReportTable(
-        f"Image motion at {wavelength_nm:g} nm (against the first cube of each step)",
-        ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Range x (px)", "Range y (px)", "Result"), rows,
-    ) if motions else None
-    return CheckReport("Image motion", subtitle, tuple(findings), table, motion_summary(motions, skipped, wavelength_nm))
 
 
 # -- copying and saving ------------------------------------------------------------------------------------------------------------

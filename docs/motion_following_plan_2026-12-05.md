@@ -131,3 +131,48 @@ only 79 % of frames. Timings from planes already in memory; reading comes on top
 - No real recording with a disturbance, a bubble or defocus has been measured: the blur and match limits are set from synthetic frames only
   (the usual sharpness on the real frames ranged 0.93-1.02, limit 0.9).
 - Screening can only find camera-fixed patches if the sample frames show motion.
+
+## Phase 2: the check in the app
+
+The old check ("The check today" above: `analysis/image_motion.py`, `check_report.motion_report`, the report window's compact mode) was removed with it
+(maintainer, 2026-12-05).
+
+Files: `analysis/motion_scan.py` (which frames are read how, worker processes, task key `analysis.motion`), `analysis/motion_store.py` (`motion.h5`, see
+`format_versioning.md`), `analysis/motion_summary.py` (motion per cube, events, report), `selection/image_motion_module.py` (reference cube, runs, saved
+results), `panels/motion_window.py`, `panels/image/motion_presenter.py`, the Motion button's menu in `panels/image/analysis_tab.py`.
+
+- **Quick** = the wavelength on screen in every cube; **full** = every spectral frame. Both choose the same patches, so their numbers agree for shared frames.
+- **Reference cube**: the user's pick (not saved), else the cube of the chromatic fit, else of the manual reference frame, else the first.
+- **Events** (`motion_summary.py`): a change over 0.2 px between neighbouring cubes (jump; or "moved and came back" within 5 cubes), a frame over 0.2 px
+  from the rest of its cube, and runs of flagged cubes. 0.2 px is a reading of one run (drift 0.02 px per cube, frame scatter 0.013 px), not a measured
+  threshold. "How far apart" is the largest distance at the image corners, so rotation counts. With only two wavelengths a single moved frame also shifts
+  its cube's median.
+- **Per-step table**: same jitter / range limits as before. It uses the experiment plan as it is when the result is measured or read.
+- **Out of date**: other engine version, other rotate / flip / crop, or cubes added or missing. Not checked: images overwritten on disk.
+- **Reading**: OME-Zarr without a spatial transform: only the chunks under the patches (with one: whole planes). TIFF and raw: whole planes.
+- **Workers**: up to 384 frames in this process; above that `lspr_core.perf`, starting at the number of physical cores.
+
+### Real run (`Images_Tomas`, 4-core laptop, i7-10510U)
+
+| | frames | time |
+|---|---|---|
+| raw, quick | 32 | 2.0 s (1.2 s of it choosing patches) |
+| raw, full, one process | 512 | 14.3-14.7 s |
+| raw, full, automatic (4 workers) | 512 | 10.9-13.1 s |
+| OME-Zarr export, full, one process, chunk reads / whole planes | 512 | 20.0 s / 23.6 s |
+| OME-Zarr export, full, automatic | 512 | 14.6 s |
+| OME-Zarr export, quick | 32 | 2.8 s |
+
+Same numbers from worker processes and one process, and from chunk reads and whole planes. `motion.h5`: 119 KiB. Up to 0.68 px from cube 0, no events.
+Workers gain little at this size: starting four takes about 4 s, and a frame costs about 19 ms of measuring plus reading. Chunk reads save only about 15 % here.
+
+### Where the time goes, and the faster combining step (same day, after the table above)
+
+OME-Zarr export, one process, per frame: reading 10.7 ms whole plane, 3.7 ms needed chunks only (patches cover 15 % of the pixels, but 36 % of the 88 px
+chunks: a 128 px patch region straddles several); measuring about 24 ms either way. So chunk reads can only save a modest share of a run (files were in the
+OS cache; a first read from a slow disk was not measured).
+
+`rigid.py` worked out the 78 hypotheses of 12 patches one at a time in Python. Now all together as arrays: combining 4.5 -> 0.5 ms (raw), 7.0 -> 0.5 ms
+(OME-Zarr); full run in one process 12.0 -> 10.6 s raw, 15.7 -> 12.5 s OME-Zarr (median of 3; this laptop's times scatter by about 10 %, so the
+combining times are the reliable figure). **Every number of all 1024 frames (both inputs) is bit-identical**; `ALGORITHM_VERSION` unchanged. Test: the array
+form chooses the same patches as the plain loop on 300 random sets. Next lever if needed: the patch fits (`tile.py`, about 17 ms of a frame).

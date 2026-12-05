@@ -207,6 +207,9 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "restore_edit": "eraser",  # "Remove this cube's edit": forget one edit
     "settings": "settings",
     "scan_update": "refresh",  # Analysis > Update: only what is out of date (the refresh = "calculate what is missing" across the app)
+    "motion_quick": "arrows-move",  # Analysis > Motion: the quick check (the Motion button's own icon)
+    "motion_full": "stack-3",  # the full check ("all of them")
+    "motion_show": "chart-line",  # the motion window (a plot)
     "scan_complete": "stack-3",  # Analysis > Complete scan: every cube again (stack-3 = "all of them" across the app)
     "mask": "mask",  # make masks
     "mask_add": "square-rounded-plus",  # Mask > Add (the Mask tab's Selection group wears it too)

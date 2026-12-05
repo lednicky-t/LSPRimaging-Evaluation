@@ -118,6 +118,7 @@ from .panels.roi_table.column_plot_link import wire_column_plot
 from .panels.check_report_window import CheckReportWindow
 from .panels.image.analysis_tab import AnalysisTab
 from .panels.image.motion_presenter import MotionPresenter
+from .panels.motion_window import MotionWindow
 from .panels.sensorgram.checks_presenter import ChecksPresenter
 from .panels.sensorgram import SensorgramPanel
 from .panels.roi_table.panel import TASK_ID as ROI_TABLE_TASK_ID
@@ -956,7 +957,7 @@ def _build_modules() -> _Modules:
     sensorgram_axis = SensorgramAxis.of(scan_results, dataset, cube_display, analysis_settings)
     step_table =StepTableModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store, sensorgram_axis)
     data_checks = DataChecksModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store)
-    image_motion = ImageMotionModule(dataset, experiment_plan)
+    image_motion = ImageMotionModule(dataset, experiment_plan, geometry, chromatic, reference_frame, session_coordinator)
     if app is not None:
         app.aboutToQuit.connect(step_table.shutdown)
         app.aboutToQuit.connect(data_checks.shutdown)
@@ -1311,12 +1312,9 @@ def _wire_data_checks(window: QMainWindow, m: _Modules, sensorgram_panel: Sensor
 
 
 def _wire_image_motion(window: QMainWindow, m: _Modules, row: AnalysisTab, ui_state: UiStateStore) -> MotionPresenter:
-    """The Analysis tab's "Motion" button, its compact report window and the image-motion module (2026-11-07; 2026-11-10: no wavelength box, the plane of the image on screen
-    is measured; the window opens only when a step moves). Returns the presenter."""
-    report_window = CheckReportWindow(
-        "Image motion", size_key=MOTION_WINDOW_SIZE, numbers_key=MOTION_WINDOW_NUMBERS, ui_state=ui_state, compact=True, parent=window,
-    )
-    return MotionPresenter(m.image_motion, row, report_window, m.selection.current_wavelength, window)
+    """The Analysis tab's "Motion" button and its menu, the motion window and the image-motion module (2026-11-07; rebuilt 2026-12-05). Returns the presenter."""
+    motion_window = MotionWindow(size_key=MOTION_WINDOW_SIZE, table_key=MOTION_WINDOW_NUMBERS, ui_state=ui_state, parent=window)
+    return MotionPresenter(m.image_motion, row, motion_window, m.selection, m.dataset.spectral_cubes, window)
 
 
 def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStore) -> PlotExportButton:
