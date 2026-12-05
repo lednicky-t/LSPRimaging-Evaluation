@@ -25,6 +25,7 @@ Sessions are saved as schema **1.21**. Older sessions open unchanged (the same m
 - **Export > Skip excl.** did nothing. It now leaves the cubes and wavelengths marked Ignore out of the export (a shorter stack that keeps its own cube numbers). If you had switched it on before, your exports get shorter now.
 - A session of an exported dataset whose cube numbers do not start at 0 opened on a cube that is not there.
 - A Persistent edit on a frame with an individual mask was not visible there and carried the individual mask's pixels on to other frames.
+- **Image motion check** (Analysis tab) gave wrong numbers at common image sizes (for example 1440 x 1080): the first image of each step was faded towards its centre a little more with every cube, which raised the reported jitter. Run the check again where you rely on it. Scan results are not affected.
 
 ## 0.5.0 (2026-12-04): first version for testers
 

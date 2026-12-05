@@ -1,0 +1,378 @@
+"""Image motion of every frame against **the same wavelength of one reference cube** (the cube the ROIs and the chromatic correction were set on).
+
+Same wavelength: the chromatic offset and the wavelength's own contrast cancel, and every shift is absolute over the whole run, so a disturbance
+between two experiment steps is seen like any other. The result per frame is the matrix taking a reference-frame pixel coordinate to the frame's
+(shift + rotation, pixel centres at whole numbers, in the coordinates of the planes handed in), the form `ChromaticModule.affine_for` uses.
+
+1. `select_tiles`: about a dozen patches spread over the image, each where it has structure in both directions.
+2. `screen_tiles`: patches that disagree with the majority in a sample of frames are dropped (things that come and go, or stay with the camera while
+   the sample moves). Every frame also leaves out, on its own, the patches that disagree in it.
+3. `measure_frame`: each patch's shift (`tile`), then shift + rotation (`rigid`). Reads only the patches (``read_region``); the whole plane is read
+   only when too few patches are found where expected, to look for a large jump.
+4. `measure_run`: all frames, with flags.
+
+Focus cannot be corrected: it is only flagged, from the loss of fine detail (``sharpness``) against the reference.
+
+Pure computation (rule of `analysis`): planes come in through callbacks, nothing is written, no Qt. Frames are measured independently of each other
+(no start value carried from the frame before), so a run gives the same numbers in any order and with any number of workers.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from ...applog.events import log_event
+from ...progress import Cancelled, ProgressCallback
+from .rigid import fit_rigid
+from .tile import FILTER_PAD_PX, TileReference, TileShift, measure_tile, prepare_tile, smooth
+
+logger = logging.getLogger(__name__)
+
+NOT_MEASURED = "not measured"  # too few patches could be found at any shift
+DISAGREE = "patches disagree"  # something changed in part of the image
+BLURRED = "less sharp"  # focus, or movement during the exposure
+POOR_MATCH = "poor match"  # the frame does not look like the reference at the best shift
+
+_COARSE_BINNING = 4
+_SMALLEST_TILE_PX = 32
+
+
+@dataclass(frozen=True)
+class MotionParams:
+    tile_px: int = 96  # on real 1440 x 1080 frames 96 px did as well as 128 and 192 (record in the motion plan)
+    grid: tuple[int, int] = (4, 3)  # patches across, down
+    margin_px: int = 12  # how far a patch is followed without looking at the whole plane
+    tolerance_px: float = 0.15  # a patch this far from the fitted shift + rotation does not agree
+    min_tiles: int = 3  # fewer agreeing patches: the frame is not measured
+    min_correlation: float = 0.5  # a patch matching worse than this at its best shift is not used
+    agree_share: float = 0.6  # flagged when a smaller share of the patches still inside the image agrees
+    sharpness_limit: float = 0.9  # flagged below this share of the wavelength's usual sharpness (see `flag_run`)
+    correlation_limit: float = 0.9  # the same for the match
+
+
+DEFAULTS = MotionParams()
+
+
+@dataclass(frozen=True)
+class Tile:
+    x: int  # left column of the patch
+    y: int  # top row
+    size: int
+
+    @property
+    def centre(self) -> tuple[float, float]:
+        return self.x + (self.size - 1) / 2.0, self.y + (self.size - 1) / 2.0
+
+
+@dataclass(frozen=True)
+class MotionReference:
+    """The reference plane of one wavelength, prepared."""
+
+    shape: tuple[int, int]
+    tiles: tuple[Tile, ...]
+    prepared: tuple[TileReference, ...]
+    coarse: np.ndarray  # the whole plane, binned, for finding a large jump
+
+
+@dataclass(frozen=True)
+class FrameMotion:
+    shift: tuple[float, float]  # px at the image centre; NaN when not measured
+    angle_rad: float
+    scale: float  # diagnostic only
+    n_tiles: int
+    n_used: int  # patches agreeing with the fit
+    spread_px: float  # RMS distance of those from the fit
+    correlation: float  # their median match
+    sharpness: float  # their median `tile.relative_sharpness`; after `flag_run`: 1 = as sharp as usual at this wavelength
+    searched: bool  # the whole plane had to be searched
+    tile_shifts: np.ndarray  # [tile, (x, y)], NaN where a patch gave nothing
+    tile_used: np.ndarray  # bool per patch
+    matrix: np.ndarray  # 2x3 reference -> frame; identity when not measured
+    flags: tuple[str, ...] = ()
+
+    @property
+    def measured(self) -> bool:
+        return NOT_MEASURED not in self.flags
+
+
+@dataclass(frozen=True)
+class MotionRecord:
+    cube_index: int
+    wavelength_nm: float
+    motion: FrameMotion
+
+
+@dataclass(frozen=True)
+class MotionRun:
+    reference_cube: int
+    tiles: tuple[Tile, ...]
+    records: tuple[MotionRecord, ...]  # by wavelength, then cube
+
+
+def _pad(params: MotionParams) -> int:
+    return params.margin_px + FILTER_PAD_PX
+
+
+def select_tiles(planes: Sequence[np.ndarray], params: MotionParams = DEFAULTS) -> tuple[Tile, ...]:
+    """Patches for the run, chosen on `planes` (the reference cube at one or several wavelengths): in each cell of a grid over the image, the place
+    whose structure fixes a shift best in its weakest direction (smaller eigenvalue of the summed gradient matrix). Cells without structure
+    get none."""
+    import cv2
+
+    if not planes:
+        raise ValueError("No reference plane to choose patches on.")
+    height, width = planes[0].shape[:2]
+    pad = _pad(params)
+    across, down = params.grid
+    size = min(int(params.tile_px), (width - 2 * pad) // across, (height - 2 * pad) // down)
+    if size < _SMALLEST_TILE_PX:
+        raise ValueError(f"The image ({width} x {height} px) is too small for {across} x {down} patches.")
+    xx = yy = xy = 0.0
+    for plane in planes:
+        if plane.shape[:2] != (height, width):
+            raise ValueError("Every plane must have the same shape.")
+        detail = smooth(plane) - smooth(plane, 8.0)  # without the illumination slope, which has gradients but belongs to the camera
+        level = float(np.median(np.abs(plane))) or 1.0  # as contrast, so a bright wavelength does not decide alone
+        gy, gx = np.gradient(detail / level)
+        box = (size, size)
+        xx = xx + cv2.boxFilter(gx * gx, cv2.CV_64F, box)
+        yy = yy + cv2.boxFilter(gy * gy, cv2.CV_64F, box)
+        xy = xy + cv2.boxFilter(gx * gy, cv2.CV_64F, box)
+    weakest = (xx + yy) / 2.0 - np.sqrt(((xx - yy) / 2.0) ** 2 + xy**2)
+
+    def starts(extent: int, cells: int) -> list[np.ndarray]:
+        cell = (extent - 2 * pad) // cells
+        step = max(size // 8, 1)
+        return [np.unique(np.append(np.arange(pad + k * cell, pad + (k + 1) * cell - size + 1, step), pad + (k + 1) * cell - size)) for k in range(cells)]
+
+    best: list[tuple[float, Tile]] = []
+    for ys in starts(height, down):
+        for xs in starts(width, across):
+            score = weakest[np.ix_(ys + size // 2, xs + size // 2)]
+            row, column = np.unravel_index(int(np.argmax(score)), score.shape)
+            best.append((float(score[row, column]), Tile(int(xs[column]), int(ys[row]), size)))
+    typical = float(np.median([score for score, _tile in best]))
+    return tuple(tile for score, tile in best if score > 0.02 * typical)
+
+
+def prepare_reference(plane: np.ndarray, tiles: Sequence[Tile], params: MotionParams = DEFAULTS) -> MotionReference:
+    pad = _pad(params)
+    prepared = tuple(prepare_tile(plane[t.y - pad : t.y + t.size + pad, t.x - pad : t.x + t.size + pad], params.margin_px) for t in tiles)
+    return MotionReference((int(plane.shape[0]), int(plane.shape[1])), tuple(tiles), prepared, _binned(plane))
+
+
+def _binned(plane: np.ndarray) -> np.ndarray:
+    import cv2
+
+    small = (plane.shape[1] // _COARSE_BINNING, plane.shape[0] // _COARSE_BINNING)
+    return cv2.resize(np.array(plane, dtype=np.float32), small, interpolation=cv2.INTER_AREA)
+
+
+def _coarse_shift(reference: MotionReference, plane: np.ndarray) -> tuple[int, int]:
+    """The whole-pixel shift of the whole image, up to a fifth of its size: the middle of the reference searched for in the binned frame."""
+    import cv2
+
+    frame = _binned(plane)
+    my, mx = frame.shape[0] // 5, frame.shape[1] // 5
+    score = cv2.matchTemplate(frame, reference.coarse[my:-my, mx:-mx], cv2.TM_CCOEFF_NORMED)
+    best = cv2.minMaxLoc(score)[3]
+    return (best[0] - mx) * _COARSE_BINNING, (best[1] - my) * _COARSE_BINNING
+
+
+def _measure_from(reference: MotionReference, read_region: Callable[[int, int, int, int], np.ndarray], params: MotionParams,
+                  offset: tuple[int, int], searched: bool) -> FrameMotion:
+    """The motion with every patch looked for around ``offset`` (whole pixels)."""
+    pad = _pad(params)
+    height, width = reference.shape
+    n = len(reference.tiles)
+    shifts = np.full((n, 2), np.nan)
+    results: list[TileShift | None] = [None] * n
+    in_view = np.zeros(n, dtype=bool)
+    looked = np.tile(np.asarray(offset, dtype=int), (n, 1))  # the whole-pixel place each patch was last looked for, from its own
+
+    def look(i: int) -> None:
+        tile = reference.tiles[i]
+        y0, x0 = tile.y - pad + int(looked[i, 1]), tile.x - pad + int(looked[i, 0])
+        side = tile.size + 2 * pad
+        in_view[i] = y0 >= 0 and x0 >= 0 and y0 + side <= height and x0 + side <= width
+        results[i], shifts[i] = None, np.nan
+        if not in_view[i]:
+            return  # moved out of the image
+        found = measure_tile(reference.prepared[i], read_region(y0, y0 + side, x0, x0 + side), params.margin_px)
+        if found.converged and found.correlation >= params.min_correlation:
+            results[i] = found
+            shifts[i] = (found.shift[0] + looked[i, 0], found.shift[1] + looked[i, 1])
+
+    centres = np.array([t.centre for t in reference.tiles])
+    middle = ((width - 1) / 2.0, (height - 1) / 2.0)
+
+    def combine():
+        measured = np.flatnonzero(np.isfinite(shifts[:, 0]))
+        fit = fit_rigid(centres[measured], shifts[measured], middle, params.tolerance_px)
+        used = np.zeros(n, dtype=bool)
+        if fit is not None:
+            used[measured[fit.used]] = True
+        return fit, used
+
+    for i in range(n):
+        look(i)
+    fit, used = combine()
+    if fit is not None and used.sum() >= 2 and not used.all():
+        # A rotation or a jump moves patches by different amounts: look once more for the others where the agreeing ones say they should be.
+        expected = np.rint(centres @ fit.matrix[:, :2].T + fit.matrix[:, 2] - centres).astype(int)
+        again = [i for i in np.flatnonzero(~used) if np.abs(expected[i] - looked[i]).max() >= 2]
+        for i in again:
+            looked[i] = expected[i]
+            look(i)
+        if again:
+            fit, used = combine()
+    if fit is None or used.sum() < params.min_tiles:
+        return FrameMotion((np.nan, np.nan), np.nan, np.nan, n, int(used.sum()), np.nan, np.nan, np.nan, searched, shifts, used,
+                           np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]), (NOT_MEASURED,))
+    agreeing = [results[i] for i in np.flatnonzero(used)]
+    flags = (DISAGREE,) if used.sum() < params.agree_share * in_view.sum() else ()
+    return FrameMotion(
+        fit.shift, fit.angle_rad, fit.scale, n, int(used.sum()), fit.spread_px,
+        float(np.median([r.correlation for r in agreeing])), float(np.median([r.sharpness for r in agreeing])),
+        searched, shifts, used, fit.matrix, flags,
+    )
+
+
+def measure_frame(reference: MotionReference, read_region: Callable[[int, int, int, int], np.ndarray],
+                  params: MotionParams = DEFAULTS) -> FrameMotion:
+    """One frame against its wavelength's reference. ``read_region(y0, y1, x0, x1)`` returns that part of the frame (half-open, always inside the
+    image); it is asked for the whole plane only when the patches are not found near their own places."""
+    found = _measure_from(reference, read_region, params, (0, 0), False)
+    if found.measured and DISAGREE not in found.flags:
+        return found
+    height, width = reference.shape
+    plane = np.asarray(read_region(0, height, 0, width))
+    offset = _coarse_shift(reference, plane)
+    if max(abs(offset[0]), abs(offset[1])) < 2:  # no jump: what was found stands
+        return replace(found, searched=True)
+    again = _measure_from(reference, lambda y0, y1, x0, x1: plane[y0:y1, x0:x1], params, offset, True)
+    return again if again.n_used > found.n_used else replace(found, searched=True)
+
+
+def screen_tiles(tiles: Sequence[Tile], reference_planes: dict[float, np.ndarray], sample_cubes: Sequence[int],
+                 load_plane: Callable[[int, float], np.ndarray], params: MotionParams = DEFAULTS,
+                 cancelled: Callable[[], bool] | None = None) -> tuple[Tile, ...]:
+    """The patches that agree with the majority in at least half of the sample frames (``sample_cubes`` at the wavelengths of
+    ``reference_planes``). All are kept when fewer than twice ``min_tiles`` would remain, or nothing could be measured."""
+    references = {wavelength: prepare_reference(plane, tiles, params) for wavelength, plane in reference_planes.items()}
+    agreed = np.zeros(len(tiles))
+    frames = 0
+    for wavelength, reference in references.items():
+        for cube in sample_cubes:
+            if cancelled is not None and cancelled():
+                raise Cancelled()
+            plane = np.asarray(load_plane(int(cube), wavelength))
+            found = measure_frame(reference, lambda y0, y1, x0, x1, plane=plane: plane[y0:y1, x0:x1], params)
+            if found.measured:
+                agreed += found.tile_used
+                frames += 1
+    if not frames:
+        return tuple(tiles)
+    kept = tuple(tile for tile, count in zip(tiles, agreed) if count >= 0.5 * frames)
+    return kept if len(kept) >= 2 * params.min_tiles else tuple(tiles)
+
+
+def flag_run(records: Sequence[MotionRecord], params: MotionParams = DEFAULTS) -> tuple[MotionRecord, ...]:
+    """Judges each frame against what is usual at its wavelength (a weak wavelength matches less well in every cube, which is not a disturbance):
+    rescales ``sharpness`` so that the usual value is 1, and adds `BLURRED` / `POOR_MATCH` for a value below the fixed limit **and** more than
+    5 robust SD below the usual one. A wavelength with fewer than 5 measured frames has no "usual": it is left as it is."""
+    usual: dict[float, tuple[float, float, float]] = {}  # wavelength -> (usual sharpness, its limit after rescaling, limit of the match)
+    for wavelength in {r.wavelength_nm for r in records}:
+        group = [r.motion for r in records if r.wavelength_nm == wavelength and r.motion.measured]
+        if len(group) < 5:
+            continue
+
+        def below(values: np.ndarray, centre: float, fixed: float) -> float:
+            return min(fixed, centre - 5.0 * 1.4826 * float(np.median(np.abs(values - centre))))
+
+        sharp = np.array([m.sharpness for m in group])
+        centre = float(np.median(sharp)) or 1.0
+        match = np.array([m.correlation for m in group])
+        usual[wavelength] = (centre, below(sharp / centre, 1.0, params.sharpness_limit), below(match, float(np.median(match)), params.correlation_limit))
+    out = []
+    for record in records:
+        motion = record.motion
+        if motion.measured and record.wavelength_nm in usual:
+            centre, sharp_limit, match_limit = usual[record.wavelength_nm]
+            flags = [f for f in motion.flags if f not in (BLURRED, POOR_MATCH)]
+            relative = motion.sharpness / centre
+            if relative < sharp_limit:
+                flags.append(BLURRED)
+            if motion.correlation < match_limit:
+                flags.append(POOR_MATCH)
+            motion = replace(motion, sharpness=relative, flags=tuple(flags))
+        out.append(replace(record, motion=motion))
+    return tuple(out)
+
+
+def _spread_pick(values: Sequence, count: int) -> list:
+    """``count`` of ``values`` evenly spread, ends included."""
+    if len(values) <= count:
+        return list(values)
+    return [values[i] for i in sorted({int(round(k * (len(values) - 1) / (count - 1))) for k in range(count)})]
+
+
+def measure_run(frames: Iterable[tuple[int, float]], load_plane: Callable[[int, float], np.ndarray], reference_cube: int,
+                params: MotionParams = DEFAULTS, *, progress: ProgressCallback | None = None,
+                cancelled: Callable[[], bool] | None = None) -> MotionRun:
+    """Every frame of ``frames`` (``(cube, wavelength)``, dark frames left out by the caller) against ``reference_cube`` at the same wavelength.
+    ``load_plane(cube, wavelength)`` returns a whole plane. Wavelengths the reference cube lacks are listed as not measured. Raises `Cancelled`."""
+    started = time.perf_counter()
+    by_wavelength: dict[float, list[int]] = {}
+    for cube, wavelength in frames:
+        by_wavelength.setdefault(float(wavelength), []).append(int(cube))
+    total = sum(len(cubes) for cubes in by_wavelength.values())
+    if not total:
+        raise ValueError("No frames to measure.")
+    done = 0
+
+    def check(message: str) -> None:
+        if cancelled is not None and cancelled():
+            raise Cancelled()
+        if progress is not None:
+            progress(done / total, message)
+
+    check("choosing patches")
+    referenced = sorted(w for w, cubes in by_wavelength.items() if reference_cube in cubes)
+    if not referenced:
+        raise ValueError(f"Cube {reference_cube} (the motion reference) is not among the frames.")
+    choosing = {w: np.asarray(load_plane(reference_cube, w)) for w in _spread_pick(referenced, 5)}
+    tiles = select_tiles(list(choosing.values()), params)
+    if len(tiles) < params.min_tiles:
+        raise ValueError("Too little structure in the reference image to follow motion.")
+    others = sorted({c for cubes in by_wavelength.values() for c in cubes} - {reference_cube})
+    sampled = {w: choosing[w] for w in _spread_pick(sorted(choosing), 3)}
+    tiles = screen_tiles(tiles, sampled, [c for c in _spread_pick(others, 5) if all(c in by_wavelength[w] for w in sampled)], load_plane,
+                         params, cancelled)
+    records: list[MotionRecord] = []
+    for wavelength in sorted(by_wavelength):
+        cubes = sorted(by_wavelength[wavelength])
+        if wavelength not in referenced:
+            nothing = FrameMotion((np.nan, np.nan), np.nan, np.nan, len(tiles), 0, np.nan, np.nan, np.nan, False,
+                                  np.full((len(tiles), 2), np.nan), np.zeros(len(tiles), bool),
+                                  np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]), (NOT_MEASURED,))
+            records += [MotionRecord(cube, wavelength, nothing) for cube in cubes]
+            done += len(cubes)
+            continue
+        plane = choosing.get(wavelength)
+        reference = prepare_reference(plane if plane is not None else np.asarray(load_plane(reference_cube, wavelength)), tiles, params)
+        for cube in cubes:
+            check(f"measuring frame {done + 1} of {total}")
+            frame = np.asarray(load_plane(cube, wavelength))
+            found = measure_frame(reference, lambda y0, y1, x0, x1, frame=frame: frame[y0:y1, x0:x1], params)
+            records.append(MotionRecord(cube, wavelength, found))
+            done += 1
+    out = flag_run(records, params)
+    log_event(logger, "motion.run", logging.INFO, frames=total, patches=len(tiles), flagged=sum(bool(r.motion.flags) for r in out),
+              searched=sum(r.motion.searched for r in out), total_ms=round((time.perf_counter() - started) * 1e3))
+    return MotionRun(int(reference_cube), tiles, out)

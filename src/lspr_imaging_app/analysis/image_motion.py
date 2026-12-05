@@ -47,7 +47,9 @@ def _shift_against(first: np.ndarray, window: np.ndarray, frame: np.ndarray) -> 
     image = np.asarray(frame, dtype=np.float32)
     if image.shape != first.shape:
         raise ValueError("Every frame must have the same shape.")
-    (dx, dy), _response = cv2.phaseCorrelate(first, image, window)
+    # Copies, always: OpenCV (seen in 5.0.0) writes the window into the arrays it is given when their size needs no FFT padding (1440 x 1080 does not).
+    # `first` is reused for every cube, so it would fade towards the image centre, and a float32 `frame` would come back altered to the caller.
+    (dx, dy), _response = cv2.phaseCorrelate(first.copy(), image.copy(), window)
     return float(dx), float(dy)
 
 
