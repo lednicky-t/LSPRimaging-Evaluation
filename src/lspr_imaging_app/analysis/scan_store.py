@@ -33,8 +33,15 @@ wavelengths, 28 bytes per value slot), a one-ROI refresh writes in 1.3 s instead
 once by ``prepare`` (:meth:`ScanStore._convert_to_uncompressed`): copied into a new file, compared array for array, and only then swapped in.
 
 **When the file does not fit** (other ROI ids, wavelength axis, cube list or reduction methods; or an unknown schema) the old file is
-moved to ``scan.previous.h5`` (one backup slot) and a new one is made: every stored cell is stale then anyway (decision 2026-10-23), and
-nothing is deleted without a copy.
+moved to ``scan.previous.h5`` (one backup slot) and a new one is made; nothing is deleted without a copy.
+
+**Added, deleted or reordered ROIs keep their numbers (2026-12-04).** When only the ROI list differs, or the same ids now name other
+ROIs, ``prepare`` (given the current cell hashes) carries every cell whose stored hash proves it is still current into its ROI's new row
+(``scan_carry``), under the new hash. The other cells of the new file are "never computed".
+
+**A run limited to selected ROIs (2026-12-04)** also reads the ROIs the selected ones' edit put out of date (``scan_neighbours``) and
+leaves the other rows of a cube as they were, possibly out of date. Their hash says so;
+``state/layout_id`` and the acquisition times of such a cube describe the latest write only.
 """
 
 from __future__ import annotations
@@ -45,6 +52,7 @@ import os
 import queue
 import threading
 import time
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,6 +63,7 @@ import numpy as np
 from ..domain.roi_shapes import Circle, Rectangle
 from ..version import APP_NAME, APP_VERSION
 from .frame_reduce import RoiSet
+from .scan_carry import Carry, candidate_rows, find_carry
 from .scan_arrays import ScanArrays
 from .scan_fingerprint import recipe_digest, recipe_json, recipe_of, stamped_by_previous_formula
 from .scan_jobs import WAVELENGTH_KEY_DECIMALS, ScanPlan
@@ -230,30 +239,81 @@ def stale_cube_positions(stored: np.ndarray, current: np.ndarray) -> list[int]:
     return [int(p) for p in np.flatnonzero(stale_cell_matrix(stored, current).any(axis=1))]
 
 
+@dataclass(frozen=True, eq=False)
+class RoiStaleness:
+    """Which ROIs' cells are not current, cube by cube (2026-12-04: a display judges only the ROIs it shows). Plain data: it travels back
+    from the check process. ``roi_ids`` are the ROIs of the current setup; empty when the whole file cannot be compared."""
+
+    cube_indices: tuple[int, ...]  # the dataset cubes of the rows
+    roi_ids: tuple[int, ...]  # the ROIs of the columns
+    cells: np.ndarray  # bool [cube, roi]: the stored cell is not what the current inputs would give
+    every_cube: frozenset[int]  # the answer for a ROI that is not among the columns (deleted since, or nothing can be compared)
+
+    def cubes(self, roi_ids: Collection[int] | None = None) -> frozenset[int]:
+        """The cubes where any of ``roi_ids`` (None: any ROI of the setup) is out of date."""
+        if roi_ids is None:
+            if not self.roi_ids:
+                return self.every_cube
+            rows = self.cells.any(axis=1)
+        else:
+            wanted = {int(i) for i in roi_ids}
+            columns = [k for k, roi_id in enumerate(self.roi_ids) if roi_id in wanted]
+            if len(columns) < len(wanted):
+                return self.every_cube
+            rows = self.cells[:, columns].any(axis=1)
+        return frozenset(self.cube_indices[p] for p in np.flatnonzero(rows))
+
+
+def compare_staleness(stored: StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str, RoiStaleness]:
+    """:func:`stale_cube_indices` and the same answer ROI by ROI. When only the ROI list differs, every cube has something to scan (the file
+    must be made again), but a ROI whose stored cell under its number is what its current inputs give is current (same hash => same numbers;
+    its number and place in the list are part of the hash)."""
+    everything = frozenset(int(c) for c in plan.cube_indices)
+    nothing_to_compare = RoiStaleness((), (), np.zeros((0, 0), dtype=bool), everything)
+    if _wl_keys(plan.wavelength_axis_nm) != _wl_keys(stored.wavelength_nm):
+        reason = "the wavelengths changed"
+    elif tuple(plan.dataset_cubes) != stored.cube_indices:
+        reason = "the cubes changed"
+    else:
+        reason = ""
+    roi_ids = tuple(int(i) for i in plan.roi_ids)
+    same_rois = roi_ids == tuple(stored.roi_ids)
+    if reason:
+        return everything, reason if same_rois else "the ROIs changed (added, deleted or renumbered)", nothing_to_compare
+    rows = [stored.cube_indices.index(int(c)) for c in plan.cube_indices]
+    if same_rois:
+        stored_hashes = stored.cell_hash[rows]
+    else:
+        column = {int(roi_id): k for k, roi_id in enumerate(stored.roi_ids)}
+        stored_hashes = np.zeros(hashes.shape, dtype=np.uint64)  # a ROI the file does not know: never computed
+        for k, roi_id in enumerate(roi_ids):
+            if roi_id in column:
+                stored_hashes[:, k] = stored.cell_hash[rows, column[roi_id]]
+    stale = stale_cell_matrix(stored_hashes, hashes)
+    if same_rois and stale.any():
+        stale &= ~stamped_by_previous_formula(stored_hashes, hashes, plan)  # an old stamp on unchanged inputs is current
+    marks = RoiStaleness(tuple(int(c) for c in plan.cube_indices), roi_ids, stale, everything)
+    if not same_rois:
+        return everything, "the ROIs changed (added, deleted or renumbered)", marks
+    return marks.cubes(), "", marks
+
+
 def stale_cube_indices(stored: StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str]:
     """Which cubes of ``plan`` hold results that are not current, as dataset cube indices, and why when the whole file is affected.
 
     ``hashes`` is ``scan_fingerprint.cell_hashes(plan)``. If the file's axes (ROI ids, wavelengths, cubes) differ from the plan's, every cube
     of the plan is stale and the second value says which axis changed; otherwise it is empty and only cubes with a differing or missing cell
     are returned. Pure comparison, milliseconds."""
-    everything = frozenset(int(c) for c in plan.cube_indices)
-    if tuple(plan.roi_ids) != stored.roi_ids:
-        return everything, "the ROIs changed (added, deleted or renumbered)"
-    if _wl_keys(plan.wavelength_axis_nm) != _wl_keys(stored.wavelength_nm):
-        return everything, "the wavelengths changed"
-    if tuple(plan.dataset_cubes) != stored.cube_indices:
-        return everything, "the cubes changed"
-    rows = [stored.cube_indices.index(int(c)) for c in plan.cube_indices]
-    stored_hashes = stored.cell_hash[rows]
-    stale = stale_cell_matrix(stored_hashes, hashes)
-    if stale.any():
-        stale &= ~stamped_by_previous_formula(stored_hashes, hashes, plan)  # an old stamp on unchanged inputs is current
-    return frozenset(int(plan.cube_indices[p]) for p in np.flatnonzero(stale.any(axis=1))), ""
+    return compare_staleness(stored, plan, hashes)[:2]
 
 
 _ROWS_PER_COPY = 16
 _STATE_PATHS = ("state/cell_hash", "state/recipe_id", "state/layout_id")
 _METADATA_GROUPS = ("metadata/recipes", "metadata/roi_layouts")
+
+
+def _text(value) -> str:
+    return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
 
 def _array_paths(f: h5py.File) -> list[str]:
@@ -311,18 +371,27 @@ class ScanStore:
         self._cube_row: dict[int, int] = {}
         self._recipe_id = 0
         self._layout_ids: dict[str, int] = {}
+        self.replaced = False  # the last `prepare` moved an existing file to the backup and made a new one
+        self.carried_cells = 0  # cells that `prepare` took over into the new file
 
     # -- preparing a run -------------------------------------------------------------------------------------------------------
 
-    def prepare(self, plan: ScanPlan, *, dataset_label: str = "") -> np.ndarray:
+    def prepare(self, plan: ScanPlan, *, dataset_label: str = "", hashes: np.ndarray | None = None) -> np.ndarray:
         """Make the file ready for a run of ``plan`` and return the cell hashes it holds for the plan's cubes (``uint64 [cube, roi]``, 0 =
         never computed). Creates the file (or replaces an incompatible one, see the module docstring) and records the plan's recipe and ROI
-        layouts. Call on the task thread, never while another writer has the file open."""
+        layouts. Call on the task thread, never while another writer has the file open. ``hashes`` (``cell_hashes(plan)``): lets cells of
+        ROIs that were renumbered, or of a file with another ROI list, be carried over (`scan_carry`); without it nothing is carried."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.exists() and not self._compatible(plan):
-            backup = self.path.with_name(BACKUP_NAME)
-            os.replace(self.path, backup)
-            logger.warning("scan file does not fit this dataset or session any more; the old one is kept as %s", backup.name)
+        self.replaced, self.carried_cells = False, 0
+        if self.path.exists():
+            compatible = self._compatible(plan)
+            if hashes is not None:
+                self._carry_over(plan, dataset_label, hashes, only_if_rows_moved=compatible)
+            if not compatible and not self.replaced:
+                backup = self.path.with_name(BACKUP_NAME)
+                os.replace(self.path, backup)
+                self.replaced = True
+                logger.warning("scan file does not fit this dataset or session any more; the old one is kept as %s", backup.name)
         if not self.path.exists():
             self._create(plan, dataset_label)
         elif self._is_compressed():
@@ -351,17 +420,108 @@ class ScanStore:
     def _compatible(self, plan: ScanPlan) -> bool:
         try:
             with h5py.File(self.path, "r") as f:
-                _read_identity(f)
-                return (
-                    tuple(int(c) for c in f["axes/cube_index"][()]) == tuple(plan.dataset_cubes)
-                    and tuple(int(r) for r in f["axes/roi_id"][()]) == tuple(plan.roi_ids)
-                    and _wl_keys(f["axes/wavelength_nm"][()]) == _wl_keys(plan.wavelength_axis_nm)
-                    and set(f["processed/scan/value"]) == set(plan.settings.methods)
-                    and "n_masked" in f["processed/scan"]
-                )
+                return self._same_frames(f, plan) and tuple(int(r) for r in f["axes/roi_id"][()]) == tuple(plan.roi_ids)
         except (OSError, KeyError, ScanFileError) as exc:
             logger.warning("existing scan file cannot be used: %s", exc)
             return False
+
+    @staticmethod
+    def _same_frames(f: h5py.File, plan: ScanPlan) -> bool:
+        """Everything but the ROI list fits: schema, cubes, wavelengths, reduction methods."""
+        _read_identity(f)
+        return (
+            tuple(int(c) for c in f["axes/cube_index"][()]) == tuple(plan.dataset_cubes)
+            and _wl_keys(f["axes/wavelength_nm"][()]) == _wl_keys(plan.wavelength_axis_nm)
+            and set(f["processed/scan/value"]) == set(plan.settings.methods)
+            and "n_masked" in f["processed/scan"]
+        )
+
+    def history(self, plan: ScanPlan) -> tuple[np.ndarray, list[str]] | None:
+        """What the existing file holds before :meth:`prepare` touches it, as far as a scan of selected ROIs needs it (``scan_neighbours``):
+        ``bool [cube of plan, roi of plan]``, the cells that have numbers under their ROI number, and every ROI layout (JSON) it recorded.
+        None: no file, or one whose axes other than the ROI list do not fit."""
+        try:
+            with h5py.File(self.path, "r") as f:
+                if not self._same_frames(f, plan):
+                    return None
+                file_row = {int(c): i for i, c in enumerate(plan.dataset_cubes)}
+                stored = f["state/cell_hash"][()][[file_row[int(c)] for c in plan.cube_indices]]
+                column = {int(roi_id): k for k, roi_id in enumerate(f["axes/roi_id"][()])}
+                layouts = [_text(f["metadata/roi_layouts"][name][()]) for name in f["metadata/roi_layouts"]]
+        except (OSError, KeyError, ScanFileError) as exc:
+            if self.path.exists():
+                logger.warning("could not read what the scan file holds (%s)", exc)
+            return None
+        had = np.zeros((len(plan.jobs), len(plan.roi_ids)), dtype=bool)
+        for k, roi_id in enumerate(plan.roi_ids):
+            if int(roi_id) in column:
+                had[:, k] = stored[:, column[int(roi_id)]] != 0
+        return had, layouts
+
+    # -- the ROI list changed ----------------------------------------------------------------------------------------------------
+
+    def _carry_over(self, plan: ScanPlan, dataset_label: str, hashes: np.ndarray, *, only_if_rows_moved: bool) -> None:
+        """Replace the file by one on the plan's ROI axis holding every cell `scan_carry` can prove current, the old one kept as the backup.
+        ``only_if_rows_moved`` (the ROI ids are the same): act only when a cell is found under another ROI's row, i.e. the ids were
+        reassigned. Anything that goes wrong leaves the existing file untouched."""
+        tmp = self.path.with_name(self.path.name + ".carry.tmp")
+        try:
+            with h5py.File(self.path, "r") as old:
+                if not self._same_frames(old, plan):
+                    return
+                file_row = {int(c): i for i, c in enumerate(plan.dataset_cubes)}
+                rows = np.asarray([file_row[int(c)] for c in plan.cube_indices], dtype=np.intp)
+                old_ids = [int(r) for r in old["axes/roi_id"][()]]
+                old_hash = old["state/cell_hash"][()][rows]
+                if only_if_rows_moved and not ((old_hash != 0) & (old_hash != hashes)).any():
+                    return  # nothing differs: no ROI can sit in another row (the usual case, and it costs one comparison)
+                new_layouts = {job.rois.key: job.rois for job in plan.jobs}
+                new_texts = [(key, layout_json(rs)) for key, rs in new_layouts.items()]
+                old_texts = [_text(old["metadata/roi_layouts"][name][()]) for name in old["metadata/roi_layouts"]]
+                candidates = candidate_rows(plan, new_texts, old_ids, old_texts)
+                if only_if_rows_moved and all(not found or found[0] == k for k, found in enumerate(candidates)):
+                    return  # every ROI that has a stored shape has it in its own row
+                carry = find_carry(plan, hashes, old_ids, old_hash, candidates)
+                if not carry.cells or (only_if_rows_moved and not carry.rows_moved):
+                    return
+                self._write_skeleton(plan, dataset_label, tmp)
+                with h5py.File(tmp, "r+") as new:
+                    self._copy_carried(old, new, plan, rows, hashes, carry, new_texts)
+            backup = self.path.with_name(BACKUP_NAME)
+            os.replace(self.path, backup)
+            os.replace(tmp, self.path)
+        except (OSError, KeyError, ValueError, ScanFileError) as exc:
+            logger.warning("could not take over the unchanged results of the old scan file (%s)", exc, exc_info=True)
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return
+        self.replaced, self.carried_cells = True, carry.cells
+        logger.info("the ROI list changed: %d unchanged cells taken over; the old scan file is kept as %s", carry.cells, BACKUP_NAME)
+
+    def _copy_carried(self, old: h5py.File, new: h5py.File, plan: ScanPlan, rows: np.ndarray, hashes: np.ndarray, carry: Carry, new_texts) -> None:
+        """The carried cells of ``old`` into the empty file ``new``, one cube at a time; their hashes are the current ones."""
+        for group in _METADATA_GROUPS:
+            for name in old[group]:
+                old.copy(f"{group}/{name}", new[group], name=name)
+        layout_ids: dict[str, int] = {}
+        for key, text in new_texts:
+            found = self._find(new["metadata/roi_layouts"], "key", key)
+            layout_ids[key] = found if found is not None else self._add(new["metadata/roi_layouts"], text, "key", key)
+        paths = [path for path in _array_paths(old) if path != "axes/acquired_at_unix_ms"]
+        for p in np.flatnonzero(carry.carried.any(axis=1)):
+            row, here = int(rows[p]), np.flatnonzero(carry.carried[p])
+            source = carry.source_row[p, here]
+            for path in [*paths, "state/recipe_id"]:
+                values = new[path][row]
+                values[here] = old[path][row][source]
+                new[path][row] = values
+            stamps = new["state/cell_hash"][row]
+            stamps[here] = hashes[p, here]
+            new["state/cell_hash"][row] = stamps
+            new["axes/acquired_at_unix_ms"][row] = old["axes/acquired_at_unix_ms"][row]
+            new["state/layout_id"][row] = layout_ids[plan.jobs[p].rois.key]
 
     @staticmethod
     def _find(group: h5py.Group, attr: str, value: str) -> int | None:

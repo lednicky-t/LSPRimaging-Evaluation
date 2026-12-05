@@ -263,6 +263,7 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "<li>The button is <b>amber</b> while something is out of date and dim (<b>Up to date</b>) when every stored number is current.</li>"
         "<li>While a scan runs the button is <b>Stop</b>; the cubes that finished stay saved.</li>"
         "<li>Right-click it for <b>Complete scan</b>: every cube again, whatever is stored.</li>"
+        "<li>With ROIs selected, only those are scanned (plus linked reference ROIs and neighbours your edit affected).</li>"
         "<li>After you change ROIs, masks, background or chromatic correction, the old results are shown <b>dimmed</b>: they are out of date. "
         "Press Update.</li>"
         "</ul>",

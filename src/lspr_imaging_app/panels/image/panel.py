@@ -141,6 +141,7 @@ from .layers_build import build_layers
 from .selection_tools import SelectionTools
 from .canvas_build import build_canvas
 from .navigation_build import build_navigation_bar
+from .range_controls import add_range_actions, limit_slider
 from .ribbon_build import (
     build_chromatic_and_background_tabs,
     build_image_tools_tab,
@@ -960,6 +961,7 @@ class ImagePanel(QWidget):
             self._cube_slider.set_ticks(list(cubes), self._slider_marks.cube_slider_major_ticks(cubes))
             if cubes and self._current_cube() in cubes:
                 self._cube_slider.setValue(cubes.index(self._current_cube()))
+        limit_slider(self._cube_slider, cubes, self._selection.cube_range())
         self._roi_strip.set_axis_count(len(cubes))
         self._mask_rows.refresh_cube_row()
         self._slider_marks.forget_roi_states()  # another dataset: the ROI states are looked up again
@@ -990,6 +992,7 @@ class ImagePanel(QWidget):
             )
             if wavelengths and wavelength in wavelengths:
                 self._wavelength_slider.setValue(wavelengths.index(wavelength))
+        limit_slider(self._wavelength_slider, wavelengths, self._selection.wavelength_range())
         self._mask_rows.update_wavelength_row(wavelengths, wavelength)
 
     def _current_cube(self) -> int:
@@ -1868,6 +1871,7 @@ class ImagePanel(QWidget):
         holder = QWidgetAction(menu)
         holder.setDefaultWidget(tools)
         menu.addAction(holder)
+        add_range_actions(menu, self, slider)
         menu.exec(slider.mapToGlobal(pos))
 
     def _info_text(self, tool: ImageTool | None) -> str:

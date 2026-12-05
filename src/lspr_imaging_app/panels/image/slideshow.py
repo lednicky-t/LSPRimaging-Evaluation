@@ -275,13 +275,18 @@ class SlideshowController(QObject):
             cubes = tuple(self._state_cubes(mode)) if self._state_cubes is not None else ()
         else:
             cubes = self._dataset.spectral_cubes()
-        return cubes, _LazyWavelengths(self._dataset), (
-            int(self._selection.current_cube()), float(self._selection.current_wavelength())
-        )
+        current = (int(self._selection.current_cube()), float(self._selection.current_wavelength()))
+        bounds = self._selection.cube_range()
+        if bounds is not None:  # the current cube stays listed even outside the range: the next step is looked for from it
+            cubes = tuple(cube for cube in cubes if cube == current[0] or bounds[0] <= cube <= bounds[1])
+        return cubes, _LazyWavelengths(self._dataset), current
 
     def is_skipped(self, cube: int, wavelength: float) -> bool:
         """Whether the show leaves this frame out, by the Skip settings as they are now. The Cube and wavelength sliders ask the same
-        question when they are scrolled by hand (`slider_skip.py`, 2026-11-21), so one setting rules both."""
+        question when they are scrolled by hand (`slider_skip.py`, 2026-11-21), so one setting rules both. A frame outside the cube /
+        wavelength range is always left out."""
+        if not self._selection.frame_in_range(cube, wavelength):
+            return True
         if self._roles is None:
             return False
         role = self._roles.role_of(cube, wavelength)

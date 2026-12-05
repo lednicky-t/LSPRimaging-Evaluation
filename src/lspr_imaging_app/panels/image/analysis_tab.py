@@ -13,11 +13,19 @@ Layout (one ribbon row, captioned groups):
   - Left click: **Update** reads again only the cubes whose inputs changed since the last scan (``analysis/scan_fingerprint.py``); on a
     session with no scan that is every cube. The same numbers as a complete scan, less waiting.
   - Right click: a menu with **Update** and **Complete scan** (read every cube again for every ROI, whatever the file holds: for when the
-    raw files may have changed under the same names, which the out-of-date check cannot see). More scan settings (a scope) may join it later.
+    raw files may have changed under the same names, which the out-of-date check cannot see). The menu's third entry is the tick **Follow the cube range** (below).
   - Its face says what a click does and whether there is work to do: the refresh icon in amber with the caption "Update" while some cubes are
     out of date, there is no scan yet or it is not known; the same icon dim with the caption "Up to date" when every stored cell is current (a
     click then checks and says "up to date"). While a scan runs it is a red **Stop** (as the Export tab's), which stops it like the Cancel in
     the status bar's task indicator; cubes that were finished stay saved. No menu while a scan runs.
+- **Selected ROIs** (2026-12-04, maintainer request): with ROIs selected, Update and Complete scan cover those only (and the reference ROIs they
+  are linked to); with nothing selected, every ROI. The tooltip, the menu entries and the "i" text say which (``set_scope``). ROIs the
+  selected ones' edit put out of date are read with them (``analysis/scan_neighbours.py``). The button's amber / "Up to date" face answers
+  for what a click would read; the tooltip says how many more cubes are out of date for other ROIs only.
+- **Follow the cube range** (2026-12-04, maintainer request): a tick in the Update button's right-click menu, with the range icon; off by
+  default and remembered. On, with a cube range set above the sliders, Update and Complete scan read the cubes inside it only, and the
+  button's face answers for those cubes (the tooltip says how many outside are out of date). The wavelength range is **not** used: a scan
+  file holds every wavelength of a cube.
 - **Worker processes:** the app keeps them ready between scans (``analysis/scan_pool.py``); there is no control any more (the Normal / Performance
   pick-up was retired 2026-12-04). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
 - **Motion** (2026-11-07): the image-motion check. How far the image moves between the cubes of each experiment step, read from one raw plane per cube at the wavelength of
@@ -80,6 +88,13 @@ _COMPLETE_TIP = (
 )
 
 
+FOLLOW_TEXT = "Follow the cube range"
+_FOLLOW_TIP = (
+    "On: Update and Complete scan read only the cubes inside the Range set above the sliders. The wavelength range is not used: "
+    "a scan reads every wavelength of a cube."
+)
+
+
 def pool_state_text(state: str, workers: int) -> str:
     """One line about the worker processes kept ready between scans, for the "i" text."""
     if state == "starting":
@@ -96,6 +111,7 @@ def pool_state_text(state: str, workers: int) -> str:
 class AnalysisTab(QWidget):
     run_requested = pyqtSignal(bool)  # True = Update (only what is out of date), False = Complete scan (every cube)
     stop_requested = pyqtSignal()
+    follow_range_toggled = pyqtSignal(bool)  # the menu tick "Follow the cube range" was changed by the user
     open_folder_requested = pyqtSignal()
     motion_requested = pyqtSignal()
     motion_stop_requested = pyqtSignal()
@@ -108,6 +124,12 @@ class AnalysisTab(QWidget):
         self._motion_running = False
         self._out_of_date: int | None = None  # cubes out of date; None = not known (no scan, not checked yet, or a change since the check)
         self._pool_line = ""
+        self._selected = 0  # selected ROIs a scan would be limited to; 0 = every ROI
+        self._added_references = 0
+        self._follow_range = False
+        self._range_cubes: tuple[int, int] | None = None  # (first, last) cube of the range set above the sliders; None = no cube range
+        self._outside = 0  # cubes out of date outside the range a scan is limited to
+        self._others = 0  # cubes out of date only for ROIs outside the selection
         self._status = "No scan yet."
         self._icon_cache: dict[tuple[str, str], QIcon] = {}
 
@@ -152,16 +174,67 @@ class AnalysisTab(QWidget):
         self._running = bool(running)
         self._refresh_icons()
 
-    def set_out_of_date(self, cubes: int | None) -> None:
+    def set_out_of_date(self, cubes: int | None, outside: int = 0, others: int = 0) -> None:
         """How many cubes of the scan file are out of date: 0 = every stored cell is current ("Up to date"), None = not known (no scan file, the
-        check has not run, or something changed since it ran). Only the button's face and tooltip follow it; a click always runs Update."""
+        check has not run, or something changed since it ran). ``cubes`` are those a click would read; with a limit, ``outside`` counts the
+        selection's cubes outside the cube range and ``others`` the cubes out of date only for ROIs outside the selection. Only the button's face
+        and tooltip follow it; a click always runs Update."""
         cubes = None if cubes is None else max(int(cubes), 0)
-        if cubes != self._out_of_date:
-            self._out_of_date = cubes
+        if (cubes, outside, others) != (self._out_of_date, self._outside, self._others):
+            self._out_of_date, self._outside, self._others = cubes, max(int(outside), 0), max(int(others), 0)
             self._refresh_icons()
 
     def out_of_date(self) -> int | None:
         return self._out_of_date
+
+    def set_scope(self, selected: int, added_references: int = 0) -> None:
+        """What a click on Update would cover: ``selected`` ROIs (0 = every ROI), plus the linked references that come with them."""
+        scope = (max(int(selected), 0), max(int(added_references), 0))
+        if scope != (self._selected, self._added_references):
+            self._selected, self._added_references = scope
+            self._refresh_icons()
+            self.info_changed.emit()
+
+    def follows_range(self) -> bool:
+        return self._follow_range
+
+    def set_follow_range(self, follow: bool) -> None:
+        """Restore the menu tick (does not emit ``follow_range_toggled``)."""
+        if bool(follow) != self._follow_range:
+            self._follow_range = bool(follow)
+            self._refresh_icons()
+            self.info_changed.emit()
+
+    def set_range_cubes(self, bounds: tuple[float, float] | None) -> None:
+        """The cube range set above the sliders, ``(first, last)``; None = none. It only matters while the menu tick is on."""
+        bounds = None if bounds is None else (int(bounds[0]), int(bounds[1]))
+        if bounds != self._range_cubes:
+            self._range_cubes = bounds
+            self._refresh_icons()
+            self.info_changed.emit()
+
+    def _limit_cubes(self) -> tuple[int, int] | None:
+        """The cube range a click is limited to, or None."""
+        return self._range_cubes if self._follow_range else None
+
+    def scope_line(self) -> str:
+        """What a limited scope covers, a sentence per limit; empty when every ROI and cube is covered."""
+        lines = []
+        if self._selected:
+            what = f"{self._selected} selected ROI{'s' if self._selected != 1 else ''}"
+            if self._added_references:
+                what += f" and {self._added_references} linked reference ROI{'s' if self._added_references != 1 else ''}"
+            lines.append(f"Limited to {what}. Clear the ROI selection to cover all.")
+        if self._limit_cubes() is not None:
+            first, last = self._limit_cubes()
+            lines.append(f"Limited to cubes {first} to {last} (the Range; every wavelength is read). Right-click to stop following it.")
+        return "\n".join(lines)
+
+    def _scope_suffix(self) -> str:
+        parts = [f"{self._selected} selected ROI{'s' if self._selected != 1 else ''}"] if self._selected else []
+        if self._limit_cubes() is not None:
+            parts.append("cubes {}-{}".format(*self._limit_cubes()))
+        return f" ({', '.join(parts)})" if parts else ""
 
     def set_motion_running(self, running: bool) -> None:
         """The motion measurement is running (the button is the Stop meanwhile) or not."""
@@ -208,19 +281,30 @@ class AnalysisTab(QWidget):
         return self._running
 
     def context_menu(self) -> QMenu | None:
-        """The Update button's right-click menu: Update and Complete scan. None while a scan runs (nothing to choose then; the button is Stop).
+        """The Update button's right-click menu: Update, Complete scan and the tick "Follow the cube range". None while a scan runs (nothing to choose then; the button is Stop).
         Made new for each right-click; the caller deletes it (tests trigger its actions without showing it)."""
         if self._running:
             return None
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
-        update = give_icon(menu.addAction(UPDATE_TEXT), "scan_update")
+        update = give_icon(menu.addAction(UPDATE_TEXT + self._scope_suffix()), "scan_update")
         update.setToolTip(_UPDATE_TIP.split("\n")[0])
         update.triggered.connect(lambda _checked=False: self.run_requested.emit(True))
-        complete = give_icon(menu.addAction(COMPLETE_TEXT), "scan_complete")
+        complete = give_icon(menu.addAction(COMPLETE_TEXT + self._scope_suffix()), "scan_complete")
         complete.setToolTip(_COMPLETE_TIP)
         complete.triggered.connect(lambda _checked=False: self.run_requested.emit(False))
+        menu.addSeparator()
+        now = "no cube range set" if self._range_cubes is None else "cubes {}-{}".format(*self._range_cubes)
+        follow = give_icon(menu.addAction(f"{FOLLOW_TEXT} ({now})"), "range_follow_on" if self._follow_range else "range_follow")
+        follow.setCheckable(True)
+        follow.setChecked(self._follow_range)
+        follow.setToolTip(_FOLLOW_TIP)
+        follow.toggled.connect(self._on_follow_toggled)
         return menu
+
+    def _on_follow_toggled(self, checked: bool) -> None:
+        self.set_follow_range(checked)
+        self.follow_range_toggled.emit(self._follow_range)
 
     def info_html(self) -> str:
         """The "i" icon's text while this tab is open: what the tab does, then what the last scan did."""
@@ -228,7 +312,10 @@ class AnalysisTab(QWidget):
             "<b>Update</b><br>Click: read again only the cubes whose inputs changed and save the mean, spread and pixel counts of every ROI to "
             "this session's <i>analysis/scan.h5</i>; the Spectra and Sensorgram panels draw from it. Amber: something is out of date; dim "
             "(\"Up to date\"): every stored number is current. Right-click: <b>Complete scan</b> reads every cube again. While a scan runs the "
-            "button is Stop (finished cubes stay saved). Folder icon (when a scan file exists): open its folder."
+            "button is Stop (finished cubes stay saved). With ROIs selected, both cover the selected ROIs (with their linked references and "
+            "the ROIs their edit put out of date); with none selected, all. Right-click tick <b>Follow the cube range</b>: both read only the cubes of the Range set above the "
+            "sliders (the wavelength range is not used). Folder icon (when a scan file exists): open its folder."
+            f"{('<br>' + html.escape(self.scope_line()).replace(chr(10), '<br>')) if self.scope_line() else ''}"
             f"{('<br>' + html.escape(self._pool_line)) if self._pool_line else ''}"
             "<br><br><b>Motion</b><br>Measure how far the image moves between the cubes of each experiment step, on the raw plane at the wavelength of the image on screen. "
             "The status bar says the result; a report opens only if a step moves over the limits. While it runs the button is Stop."
@@ -293,9 +380,14 @@ class AnalysisTab(QWidget):
     def _state_line(self) -> str:
         if self._out_of_date is None:
             return ""
+        limited, selected = self._limit_cubes() is not None, self._selected > 0
+        of = (" for the selected ROIs" if selected else "") + (" in the range" if limited else "")
+        rest = f" {self._outside} cube{'s' if self._outside != 1 else ''} outside the range out of date." if limited and self._outside else ""
+        if selected and self._others:
+            rest += f" {self._others} more cube{'s' if self._others != 1 else ''} out of date for other ROIs only."
         if self._out_of_date == 0:
-            return "Up to date: every stored number is current."
-        return f"{self._out_of_date} cube{'s' if self._out_of_date != 1 else ''} out of date."
+            return (f"Up to date{of}." if of else "Up to date: every stored number is current.") + rest
+        return f"{self._out_of_date} cube{'s' if self._out_of_date != 1 else ''} out of date{of}." + rest
 
     def _refresh_icons(self, *_args: object) -> None:
         theme = get_active_theme()
@@ -307,7 +399,7 @@ class AnalysisTab(QWidget):
             current = self._out_of_date == 0
             self.run_button.setIcon(self._icon("refresh", theme.text_dim if current else _WORK_COLOR))
             self._run_caption.setText("Up to date" if current else "Update")
-            lines = [_UPDATE_TIP, self._state_line(), self._status]
+            lines = [_UPDATE_TIP, self.scope_line(), self._state_line(), self._status]
             self.run_button.setToolTip("\n\n".join(line for line in lines if line))
         self.folder_button.setIcon(self._icon("folder-open", theme.text_dim))
         if self._motion_running:

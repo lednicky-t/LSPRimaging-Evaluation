@@ -8,16 +8,22 @@ Sessions are saved as schema **1.21**. Older sessions open unchanged (the same m
 
 ### Added
 
+- **Range** (slider ribbon, between Dark background and Slideshow; also in the sliders' right-click menu): From - To for cubes and wavelengths. The sliders then show only that stretch and Play stays in it. The **Export** tab's new Range switch exports only that part (the dark frame is always kept; cube numbers stay). The scan reads everything unless **Follow the cube range** is ticked in the Update button's right-click menu: then Update and Complete scan read the cubes of the range only (always every wavelength); results of other cubes are kept.
+- **Update and Complete scan cover the selected ROIs** (with their linked reference ROIs, and the neighbouring ROIs your edit of them put out of date); with no ROI selected, all of them. The button's tooltip and menu say when a scan is limited.
 - **Right-click anywhere on the image while the Mask tab is open**: Mask > Convert to selection, Delete mask (this frame only / from this frame on, as the Scope buttons show; Ctrl+Z undoes) and Clear whole mask.
 
 ### Changed
 
+- **"Out of date" is shown per ROI.** Spectra dims and names only the affected ROIs, each Sensorgram line has its own grey diamonds, and the Update button answers for the selected ROIs (its tooltip says if others need scanning too).
+- **Adding, deleting or reordering ROIs keeps the results of the other ROIs** (before: everything was scanned again). Not possible when background removal leaves the ROIs out of its estimate: then every number depends on every ROI.
 - **A persistent mask starts at the frame you draw it on** (before: at the start of that cube), in recording order (image time stamps, otherwise ascending wavelength). A cube can hold several.
 - **The Scope buttons (Mask and ROIs) show what the frame / cube on screen has**; clicking the other button converts it (one undo step). Where there is nothing of its own, they show your choice for the next edit. Converting an individual mask to persistent replaces a persistent mask starting at that frame.
 - The wavelength Mask row also marks where persistent masks start; its right-click menu converts both ways.
 
 ### Fixed
 
+- **Export > Skip excl.** did nothing. It now leaves the cubes and wavelengths marked Ignore out of the export (a shorter stack that keeps its own cube numbers). If you had switched it on before, your exports get shorter now.
+- A session of an exported dataset whose cube numbers do not start at 0 opened on a cube that is not there.
 - A Persistent edit on a frame with an individual mask was not visible there and carried the individual mask's pixels on to other frames.
 
 ## 0.5.0 (2026-12-04): first version for testers

@@ -563,9 +563,10 @@ class StepTableModule(QObject):
             count += row is None or stamp is None or row.stamp != stamp
         return count
 
-    def scan_note(self) -> str:
-        """A sentence about the scan's own out-of-date cubes (empty when there are none): a recalculation cannot fix them, the scan has to be run again."""
-        stale, stored = self._scan.stale_cubes(), self._scan.stored()
+    def scan_note(self, roi_ids: Sequence[int] | None = None) -> str:
+        """A sentence about the scan's own out-of-date cubes for ``roi_ids`` (None: any ROI; empty when there are none): a recalculation cannot
+        fix them, the scan has to be run again."""
+        stale, stored = self._scan.stale_cubes(None if roi_ids is None else self._toolbox.sample_ids(roi_ids)), self._scan.stored()
         if not stale or stored is None:
             return ""
         return f"{len(stale)} of {len(stored.cube_indices)} cubes of the scan are out of date (grey diamonds on the Sensorgram); press Update (Analysis tab)."

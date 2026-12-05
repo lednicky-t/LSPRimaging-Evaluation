@@ -955,11 +955,13 @@ class SensorgramPanel(QWidget):
 
     # -- drawing ---------------------------------------------------------------------------------------------------------------------
 
-    def _stale_mask(self, stored: StoredScan) -> np.ndarray | None:
-        stale = self._scan.stale_cubes()
-        if not stale:
-            return None
-        return np.array([c in stale for c in stored.cube_indices], dtype=bool)
+    def _stale_masks(self, stored: StoredScan, series: list[Series]) -> tuple[list[np.ndarray] | None, np.ndarray | None]:
+        """The out-of-date cubes of each line (from the line's own ROIs), and of any line shown; (None, None) when every one is current."""
+        if not self._scan.stale_cubes():
+            return None, None
+        per_line = [np.isin(stored.cube_indices, list(self._scan.stale_cubes(s.member_ids))) for s in series]
+        union = np.logical_or.reduce(per_line) if per_line else np.zeros(len(stored.cube_indices), dtype=bool)
+        return (per_line, union) if union.any() else (None, None)
 
     def _stale_note(self, stale: np.ndarray | None) -> str:
         """The out-of-date state in words, for the View button's tool tip (the status row is hidden, so a switched-off mark must still say it)."""
@@ -967,7 +969,7 @@ class SensorgramPanel(QWidget):
             reason = self._scan.stale_reason()
             return f"{int(stale.sum())} of {len(stale)} cubes are out of date{': ' + reason if reason else ''}."
         if self._scan.stale_cubes() is not None:
-            return "every cube is up to date."
+            return "every cube of the lines shown is up to date."
         return "checking if the scan is up to date..." if self._scan.is_checking() else ""
 
     def _mask_marks(self, stored: StoredScan, series: list[Series]) -> dict[str, tuple[np.ndarray, np.ndarray]] | None:
@@ -984,7 +986,7 @@ class SensorgramPanel(QWidget):
         stages = StageTimer()  # one DEBUG record per draw (`sensorgram.draw`): 2026-11-25 the 5 s between the compute's end and the task's end was not visible in the log
         self._sync_order_step(redraw=False)  # before the lines are drawn: the legend rows are put in order as they are written
         self._view_controls.set_line_count(len(series))  # the Points toggle shows itself off while more lines are drawn than the Dot limit (it reports no change)
-        stale = self._stale_mask(job.stored)
+        stale_per_line, stale = self._stale_masks(job.stored, series)
         stages.mark("prepare")
         label, x_axis = self._x_axis()
         self._plot.set_snap_grid(x_axis)
@@ -1003,7 +1005,7 @@ class SensorgramPanel(QWidget):
         marks = self._mask_marks(job.stored, series)
         stages.mark("axes_and_marks")
         self._plot.show_series(  # the toggle hides the marks, never the points
-            series, stale if self._stale_toggle.isChecked() else None, marks,
+            series, stale_per_line if self._stale_toggle.isChecked() else None, marks,
             baseline_curves=drift_shown and not stats.baseline_enabled and self._plot.view().show_anchors,  # absolute traces: the dashed curve is what Subtract would take off (View tab: it can be hidden)
             # Hollow squares only for the Anchor points method, where they ARE the anchors (clicked, removable). The Range method's marked steps show
             # their anchor icon on the plan bar instead; a square in the middle of each step's trace was a second, confusing marker (maintainer, 2026-11-11).
@@ -1037,7 +1039,7 @@ class SensorgramPanel(QWidget):
             return None
         job, series = self._last
         label, _x = self._x_axis()
-        tables = {"sensorgram": sensorgram_table(series, label, job.stored.cube_indices, self._stale_mask(job.stored))}
+        tables = {"sensorgram": sensorgram_table(series, label, job.stored.cube_indices, self._stale_masks(job.stored, series)[1])}
         stats_item = self._plot.stats_item()
         steps = step_stats_table(stats_item.table()) if stats_item.is_shown() else None
         if steps is not None:

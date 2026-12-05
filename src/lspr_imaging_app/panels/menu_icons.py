@@ -53,6 +53,30 @@ def _sample_disc() -> QIcon:
     return spot_icon(True, ink, ink)  # the ROI tab's sample disc
 
 
+def _range_start() -> QIcon:
+    from .image.range_controls import range_icon
+
+    return range_icon(get_active_theme().text_primary, ends="start")
+
+
+def _range_end() -> QIcon:
+    from .image.range_controls import range_icon
+
+    return range_icon(get_active_theme().text_primary, ends="end")
+
+
+def _range_follow() -> QIcon:
+    from .image.range_controls import range_icon
+
+    return range_icon(get_active_theme().text_primary)
+
+
+def _range_follow_on() -> QIcon:
+    from .image.range_controls import _ACTIVE_COLOR, range_icon
+
+    return range_icon(_ACTIVE_COLOR)  # blue, as the Range buttons while they are on
+
+
 def _reference_ring() -> QIcon:
     from .image.roi_icons import ring_icon
 
@@ -194,6 +218,11 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "individual": "focus-2",  # ... that applies to this cube only (the scope toggles' icon)
     # going somewhere, and order
     "go_to": "current-location",  # "Go to this cube", "Go to reference"
+    "range_start": _range_start,  # the sliders' right-click menu: the range starts / ends here, everything again (`range_controls.py`)
+    "range_end": _range_end,
+    "range_all": "arrow-autofit-width",
+    "range_follow": _range_follow,  # Analysis > Update menu: the tick "Follow the cube range", off / on
+    "range_follow_on": _range_follow_on,
     "expand": "chevron-down",
     "collapse": "chevron-up",
     "hide_ribbon": "eye-off",  # the grip of a side ribbon (`panels/image/side_rails.py`): roll it up / down, dock it on the other side

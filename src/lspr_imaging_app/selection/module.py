@@ -37,9 +37,20 @@ selection, it is not undoable.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..diagnostics import instrumented
+from .frame_range import Bounds, in_bounds, ordered_bounds
+
+
+def keep_on_a_cube(selection: SelectionModule, cubes: Sequence[int]) -> None:
+    """Move the selection to the nearest of `cubes` when the dataset does not have the cube it names (a blank or carried session on an
+    exported part, whose cube numbers need not start at 0). No cubes (no dataset): left alone."""
+    current = selection.current_cube()
+    if cubes and current not in cubes:
+        selection.set_cube(min(cubes, key=lambda cube: abs(cube - current)))
 
 
 class SelectionModule(QObject):
@@ -51,6 +62,7 @@ class SelectionModule(QObject):
     roi_selection_changed = pyqtSignal(set)  # set[int]
     roi_selection_lock_changed = pyqtSignal(bool)  # the lock went on / off
     roi_selection_refused = pyqtSignal()  # a change of the selection was asked for while it is locked and was not made
+    range_changed = pyqtSignal()  # the cube or wavelength range was set or cleared (`frame_range.py`)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -58,6 +70,41 @@ class SelectionModule(QObject):
         self._wavelength = 0.0
         self._selected_roi_ids: set[int] = set()
         self._roi_selection_locked = False
+        self._cube_range: Bounds | None = None
+        self._wavelength_range: Bounds | None = None
+
+    # -- the range (2026-12-04): limits the sliders and Play; never moves the selection, so an explicit jump may leave it ----------
+
+    def cube_range(self) -> Bounds | None:
+        return self._cube_range
+
+    def wavelength_range(self) -> Bounds | None:
+        return self._wavelength_range
+
+    def frame_in_range(self, cube: int, wavelength: float) -> bool:
+        return in_bounds(cube, self._cube_range) and in_bounds(wavelength, self._wavelength_range)
+
+    @instrumented("SelectionModule.set_cube_range")
+    def set_cube_range(self, bounds: Bounds | None) -> None:
+        bounds = ordered_bounds(None if bounds is None else (int(bounds[0]), int(bounds[1])))
+        if bounds == self._cube_range:
+            return
+        self._cube_range = bounds
+        self.range_changed.emit()
+
+    @instrumented("SelectionModule.set_wavelength_range")
+    def set_wavelength_range(self, bounds: Bounds | None) -> None:
+        bounds = ordered_bounds(None if bounds is None else (float(bounds[0]), float(bounds[1])))
+        if bounds == self._wavelength_range:
+            return
+        self._wavelength_range = bounds
+        self.range_changed.emit()
+
+    def clear_ranges(self) -> None:
+        if self._cube_range is None and self._wavelength_range is None:
+            return
+        self._cube_range = self._wavelength_range = None
+        self.range_changed.emit()
 
     def current_cube(self) -> int:
         return self._cube_index

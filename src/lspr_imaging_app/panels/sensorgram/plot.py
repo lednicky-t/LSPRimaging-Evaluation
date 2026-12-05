@@ -514,12 +514,12 @@ class SensorgramPlot(QWidget):
     def show_series(
         self,
         series: Sequence[Series],
-        stale: np.ndarray | None = None,
+        stale: np.ndarray | list[np.ndarray] | None = None,
         mask_marks: Mapping[str, tuple[np.ndarray, np.ndarray]] | None = None,
         baseline_curves: bool = False,
         anchor_dots: str | None = None,
     ) -> None:
-        """``stale``: bool per point (same length as the series' x); those points get a hollow grey diamond on top (a shape and colour of their own, so they are never
+        """``stale``: bool per point (same length as the series' x), one array for every line or a list with one per line; those points get a hollow grey diamond on top (a shape and colour of their own, so they are never
         taken for a mask mark, and not in the line's colour): out-of-date results are still drawn. None draws none.
         ``mask_marks``: series key -> (persistent, individual), bool per point; a persistent mask gets a hollow triangle (like a play button),
         an individual one a hollow circle, both in the mask colour (None draws none).
@@ -637,7 +637,7 @@ class SensorgramPlot(QWidget):
                     fill.setZValue(_Z_BAND + dz)  # `setCurves` puts the fill just under its curves (z = -1): the band is stacked with its own line, behind every line (`restack` does the same)
                     fill.setBrush(pg.mkBrush(brush))
                     self._svg_parts += [SvgPart("Bands", s.label, fill), SvgPart("Bands", f"{s.label} (edges)", low), SvgPart("Bands", f"{s.label} (edges)", high)]
-            stale_here = stale[line_index] if isinstance(stale, list) else stale  # with breaks: one array per line (the points inside a break are gone)
+            stale_here = stale[line_index] if isinstance(stale, list) else stale  # a list: one array per line (its own ROIs; with breaks, its own points)
             if stale_here is not None and stale_here.any():
                 mask = np.asarray(stale_here, dtype=bool) & finite
                 if mask.any():
@@ -1220,7 +1220,7 @@ class SensorgramPlot(QWidget):
             anchors_by_x.append((x, keep_new, bm.forward(x[keep_new])))
             return anchors_by_x[-1][1:]
 
-        for s in series:
+        for line, s in enumerate(series):
             keep, drawn_x, cuts = x_work(s.x)
 
             pick = partial(_pick_kept, keep=keep, n=len(s.x))
@@ -1234,7 +1234,7 @@ class SensorgramPlot(QWidget):
                 )
             out.append(replace(s, **changes))
             cuts_out.append(cuts)
-            stale_out.append(None if stale is None else pick(np.asarray(stale)))
+            stale_out.append(None if stale is None else pick(np.asarray(stale[line] if isinstance(stale, list) else stale)))
             marks = None if mask_marks is None else mask_marks.get(s.key)
             if marks is not None:
                 marks_out[s.key] = (pick(np.asarray(marks[0])), pick(np.asarray(marks[1])))

@@ -10,7 +10,9 @@ What the display panels (Spectra now, Sensorgram later) read. It owns two facts 
   file arrives and when :meth:`request_pairing` is called (a link, an unlink, a role change, a restored session); a rebuild that has work to do
   (a link exists: ~0.1-0.2 s for a full scan) runs on a thread of its own, and the old view stays until the new one is ready. The arrays are
   shared, read-only. The raw file's own numbers are what the staleness check compares with (``_stored``).
-* ``stale_cubes()``: the dataset cubes whose stored cells are *not* current for the app as it is now, or None while that is not known. A
+* ``stale_cubes(roi_ids)``: the dataset cubes whose stored cells are *not* current for the app as it is now, or None while that is not known.
+  **Kept per ROI** (2026-12-04): a display asks about the ROIs it shows (a sample's linked references count with it), so one ROI that is out
+  of date does not mark the others; without ``roi_ids`` the answer is for any ROI. A
   check (``scan_fingerprint.cell_hashes`` of the current inputs against the hashes in the file) is started after a change that can alter
   a stored number (geometry, mask, chromatic, background, ROIs, frame roles; the owner calls :meth:`request_check` from those signals) and
   after a load. It is debounced, runs off the GUI thread (a snapshot of the app's inputs is taken on the GUI thread, ~0.1 s; decoding the
@@ -29,7 +31,7 @@ import logging
 import threading
 import time
 import copy
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -43,7 +45,7 @@ from .reference_pairing import PairedScan, pair_scan
 from .spectral_passband import Passbands, correction_axis
 from .scan_check_process import CheckProcess, StoredHashes, check_staleness
 from .scan_jobs import ScanSnapshot, ScanSource, take_snapshot
-from .scan_store import ScanFileError, StoredScan, read_scan
+from .scan_store import RoiStaleness, ScanFileError, StoredScan, read_scan
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +83,8 @@ class ScanResultsModule(QObject):
         self._pair_generation = 0  # bumped by every pairing request and every invalidate: a pairing from an older one is dropped
         self._publish_after_pairing = False  # a new file waits for its pairing before the panels and the check hear of it (kept across a pairing that is replaced)
         self._stale: frozenset[int] | None = None
+        self._stale_rois: RoiStaleness | None = None  # `_stale` ROI by ROI; meaningful only while `_stale` is not None
+        self._links: dict[int, tuple[int, ...]] = {}  # sample ROI -> its linked reference ROIs, as of the last pairing
         self._reason = ""
         self._message = ""
         self._loading = False
@@ -157,15 +161,27 @@ class ScanResultsModule(QObject):
     def path(self) -> Path | None:
         return self._path
 
-    def stale_cubes(self) -> frozenset[int] | None:
-        """Dataset cubes whose results are not current; None = not known (no file, loading, or the first check has not finished)."""
-        return self._stale
+    def stale_cubes(self, roi_ids: Collection[int] | None = None) -> frozenset[int] | None:
+        """Dataset cubes where the results of any of ``roi_ids`` (None: any ROI) are not current; None = not known (no file, loading, or the
+        first check has not finished)."""
+        if self._stale is None or roi_ids is None or self._stale_rois is None:
+            return self._stale
+        return self._stale_rois.cubes(self._with_references(roi_ids))
 
-    def is_cube_current(self, cube: int) -> bool | None:
-        """True / False when known, None when not."""
+    def is_cube_current(self, cube: int, roi_ids: Collection[int] | None = None) -> bool | None:
+        """True / False when known, None when not. ``roi_ids``: the ROIs asked about (None: any)."""
         if self._stored is None or self._stale is None:
             return None
-        return int(cube) not in self._stale
+        return int(cube) not in self.stale_cubes(roi_ids)
+
+    def stale_rois(self, cube: int, roi_ids: Collection[int]) -> tuple[int, ...]:
+        """Those of ``roi_ids`` whose results in ``cube`` are known to be out of date."""
+        return tuple(int(i) for i in roi_ids if self.is_cube_current(cube, (i,)) is False)
+
+    def _with_references(self, roi_ids: Collection[int]) -> set[int]:
+        """``roi_ids`` and the reference ROIs they are linked to: a sample's numbers are made from theirs."""
+        wanted = {int(i) for i in roi_ids}
+        return wanted.union(*(self._links.get(i, ()) for i in wanted))
 
     def stale_reason(self) -> str:
         """Why the whole file is stale ('the ROIs changed ...'), or '' when only some cubes are."""
@@ -355,6 +371,7 @@ class ScanResultsModule(QObject):
     def _pair(self) -> None:
         stored = self._stored
         rois = self._snapshot_rois()
+        self._links = {int(r.area_roi_id): tuple(int(i) for i in r.reference_roi_ids) for r in rois if r.reference_roi_ids and not is_reference(r)}
         self._pair_generation += 1
         generation = self._pair_generation
         if not any(is_reference(roi) or roi.reference_roi_ids for roi in rois):  # nothing to pair: the file's own object comes back, no copy, no thread
@@ -451,7 +468,7 @@ class ScanResultsModule(QObject):
             logger.exception("Checking the scan file failed")
             self._checked.emit(generation, None, f"Could not check the scan: {exc}")
             return
-        result = (outcome.stale, outcome.reason)
+        result = (outcome.stale, outcome.reason, outcome.rois)
         # plan_ms / hash_ms / compare_ms: the check's own parts (where it ran); ms: all of it as this thread saw it (with the trip to the process).
         # app_cpu_ms: what this thread itself computed (with a process: the packing). cpu_ms: the check's own computing, where it ran.
         log_event(logger, "analysis.scan_checked", logging.INFO, stale_cubes=len(result[0]), cubes=len(stored.cube_indices),
@@ -465,7 +482,7 @@ class ScanResultsModule(QObject):
             return
         self._checking = False
         if result is not None:
-            self._stale, self._reason = result
+            self._stale, self._reason, self._stale_rois = result
             self._message = ""
         else:
             self._stale, self._reason = None, ""

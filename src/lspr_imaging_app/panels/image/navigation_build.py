@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
 from lspr_ui import get_active_theme
 from .data_axis_slider import DataAxisSlider
 from .paint_census import PaintCensus
+from .range_controls import RangeLink
 from .play_repaint import PlayRepaint
 from .slider_marks import SliderMarks
 from .slider_skip import cube_index_filter, wavelength_index_filter
@@ -214,6 +215,7 @@ def build_navigation_bar(panel: ImagePanel) -> None:
     panel._wavelength_slider.edge_step_requested.connect(lambda direction: panel._slideshow.step(direction, MODE_ALL))
     panel._slider_ribbon.set_mask_rows(True)  # the default; `restore_ui_state` puts back what was saved
     panel._slider_ribbon.mask_rows_toggled.connect(panel._mask_rows.set_shown)
+    RangeLink(panel)  # the Range section: its menu, the two sliders' limits, cleared by another dataset (a child of the panel)
     panel._slider_ribbon.settings_changed.connect(panel._slideshow.set_settings)
     panel._slider_ribbon.settings_changed.connect(panel._apply_play_outline)
     panel._slider_ribbon.settings_changed.connect(panel._on_slideshow_speed_for_stats)  # after set_settings: new interval

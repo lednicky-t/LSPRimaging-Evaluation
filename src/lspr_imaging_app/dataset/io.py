@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import os
 
@@ -1048,6 +1048,8 @@ def export_ome_zarr_dataset(
     chunk_shape: tuple[int, int] | None = None,
     frame: tuple[int, int, int, int] | None = None,
     export_stats: ExportStats | None = None,
+    only_spectral_cubes: Sequence[int] | None = None,
+    only_wavelengths_nm: Sequence[float] | None = None,
 ) -> Path:
     """Export `dataset` to `destination` as OME-Zarr - see
     `_export_ome_zarr_dataset_to_path` for what actually writes it.
@@ -1067,7 +1069,8 @@ def export_ome_zarr_dataset(
 
     `adaptive_workers_enabled`: True lets `lspr_core.perf` tune the number of worker processes while the export runs; False runs
     at its starting count (every core but the reserved ones). The user's Preferences (automatic / a fixed count, cores kept free,
-    low priority) apply either way. `adaptive_batch_mb` is no longer used (the old tuner's window size) and is kept only so existing
+    low priority) apply either way. `only_spectral_cubes` / `only_wavelengths_nm` (None: all) export a part: a shorter stack that keeps
+    its own cube numbers and wavelengths; a value the dataset does not have is refused. `adaptive_batch_mb` is no longer used (the old tuner's window size) and is kept only so existing
     callers keep working. Neither changes the exported files.
     """
     normalized_destination = (
@@ -1090,6 +1093,8 @@ def export_ome_zarr_dataset(
         chunk_shape=chunk_shape,
         frame=frame,
         export_stats=export_stats,
+        only_spectral_cubes=only_spectral_cubes,
+        only_wavelengths_nm=only_wavelengths_nm,
     )
     if not normalized_destination.exists():
         return _export_ome_zarr_dataset_to_path(dataset, destination, **kwargs)
@@ -1151,6 +1156,8 @@ def _export_ome_zarr_dataset_to_path(
     chunk_shape: tuple[int, int] | None = None,
     frame: tuple[int, int, int, int] | None = None,
     export_stats: ExportStats | None = None,
+    only_spectral_cubes: Sequence[int] | None = None,
+    only_wavelengths_nm: Sequence[float] | None = None,
 ) -> Path:
     """Export `dataset` (a TIFF stack or another OME-Zarr dataset) as a new
     OME-Zarr v3 dataset at `destination`, using zarr's sharding codec (Zarr
@@ -1202,8 +1209,14 @@ def _export_ome_zarr_dataset_to_path(
     # in that same processed coordinate space, so it rides along with the same flag.
     apply_image_tools = preprocessing is not None and bool(getattr(preprocessing, "image_tools_enabled", False))
     source_height, source_width, target_dtype = probe_ome_zarr_export_shape(dataset, preprocessing)
-    spectral_cubes = dataset.spectral_cube_indices
-    wavelengths = dataset.wavelengths_nm
+    # A part of the dataset (2026-12-04, the cube / wavelength range): a shorter stack that keeps its own cube numbers and wavelengths.
+    spectral_cubes = _only(dataset.spectral_cube_indices, only_spectral_cubes, "cube")
+    wavelengths = _only(dataset.wavelengths_nm, only_wavelengths_nm, "wavelength")
+    if only_spectral_cubes is not None or only_wavelengths_nm is not None:
+        cube_set, wavelength_set = set(spectral_cubes), set(wavelengths)
+        records = [r for r in records if r.key.spectral_cube_index in cube_set and r.key.wavelength_nm in wavelength_set]
+        if not records:
+            raise ValueError("No images lie in the chosen cube and wavelength range.")
     record_map = dataset_record_map(dataset)
 
     frame_x0, frame_y0, width, height = (0, 0, source_width, source_height) if frame is None else (int(v) for v in frame)
@@ -1495,6 +1508,20 @@ def _export_ome_zarr_dataset_to_path(
 
     _export_experimental_data(dataset, destination)
     return destination
+
+
+def _only(values: Sequence, chosen: Sequence | None, what: str) -> list:
+    """`values` (a dataset axis) cut to `chosen` (None: all), in the axis's own order."""
+    if chosen is None:
+        return list(values)
+    wanted = set(chosen)
+    unknown = wanted - set(values)
+    if unknown:
+        raise ValueError(f"Not in the dataset: {what} {sorted(unknown)[:5]}")
+    kept = [value for value in values if value in wanted]
+    if not kept:
+        raise ValueError(f"The export has no {what} left.")
+    return kept
 
 
 def _export_pixel_size(

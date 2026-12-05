@@ -2,7 +2,7 @@
 (2026-10-13, maintainer request; also called the dataset preview ribbon).
 
 Left to right: the frame icon controls (`FrameToolsWidget`, inline: unit,
-Reference, Ignore, Dark background), Play-Pause, the mode menu (what the show steps through: cubes,
+Reference, Ignore, Dark background), the "Range" section (a menu with the cube and wavelength From - To, `range_controls.py`), Play-Pause, the mode menu (what the show steps through: cubes,
 wavelengths, ROI changes, Mask changes, scan pointers; the wheel at a slider's end steps through the same thing), the
 speed as text (1x ... 20x; both in `slideshow_ribbon_controls.py`), a settings pop-out for the rest of the slideshow
 (end, skip, faster, repeat), the "ROIs"
@@ -31,6 +31,7 @@ from ..ribbon_drawer import RibbonDrawer
 from .canvas_tools import _BUTTON_SIZE, _ICON_SIZE
 from .frame_tools import FrameToolsWidget, captioned_group
 from .mask_rows import MASK_COLOR
+from .range_controls import RangeButton
 from .slideshow import SlideshowSettings
 from .slideshow_ribbon_controls import SlideshowModeButton, SlideshowSpeedButton
 from .slider_colors import SliderColorControls
@@ -103,10 +104,14 @@ class SliderRibbon(QWidget):
         for button in (self.roi_row_button, self.roi_selected_button):
             button.clicked.connect(self._refresh_roi_icons)  # the icon colour shows the on / off state
 
+        self.range_button = RangeButton(self)
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         layout.addWidget(self.frame_tools)
+        self.frame_tools.add_separator(layout)
+        layout.addWidget(captioned_group(self, "Range", (self.range_button,)))
         self.frame_tools.add_separator(layout)
         layout.addWidget(captioned_group(self, "Slideshow", (self._play, self._mode_button, self._speed_button, self._settings_button)))
         self.frame_tools.add_separator(layout)
@@ -220,6 +225,7 @@ class SliderRibbon(QWidget):
         self._mode_button.refresh_theme()
         self._speed_button.refresh_theme()
         self.frame_tools.refresh_theme()
+        self.range_button.refresh_theme()
         self.slider_colors.refresh()
         self._settings_panel.set_settings(self._settings)
 

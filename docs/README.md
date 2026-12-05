@@ -11,6 +11,9 @@ Rules, structure, and the records every other doc builds on.
 - [`import_layering_2026-11-02.md`](import_layering_2026-11-02.md): LSPRi Evaluation: import layering (the floors packages may import from, how the 16 exceptions found at the start were all fixed, how to read a failure)
 - [`audit_before_testing_2026-12-04.md`](audit_before_testing_2026-12-04.md): LSPRi Evaluation: audit before handing the app to testers (release hygiene, science gaps, documentation inconsistencies, unfinished work) *(latest audit)*
 - [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md): the work list after 0.5.0, one item at a time, with status (item 4: one Update button, Normal mode retired)
+- [`scan_selection_and_carry_2026-12-04.md`](scan_selection_and_carry_2026-12-04.md): Update / Complete scan on the selected ROIs; results kept when ROIs are added, deleted or reordered
+- [`range_2026-12-04.md`](range_2026-12-04.md): cube / wavelength Range in the slider ribbon (limits sliders and Play); export and scan that can follow it; Export > Skip excl.
+- [`scope_picker_design_2026-12-04.md`](scope_picker_design_2026-12-04.md): cube / wavelength scope for the scan and the OME-Zarr export (design only)
 - [`release_readiness_audit_2026-12-01.md`](release_readiness_audit_2026-12-01.md): LSPRi Evaluation: release readiness audit for 0.4.0, the first stable release (clean-up after the position-tuning removal, release preparation, smoke test by eye)
 - [`maintenance_pass_2026-11-25.md`](maintenance_pass_2026-11-25.md): LSPRi Evaluation: maintenance pass (red CI from stale tests, newer-session guard, CLAUDE.md slimmed, size budgets)
 - [`maintainability_audit_2026-11-01.md`](maintainability_audit_2026-11-01.md): LSPRi Evaluation: maintainability audit after the cut-over (size, coupling, doc rot, lint, what to do first)

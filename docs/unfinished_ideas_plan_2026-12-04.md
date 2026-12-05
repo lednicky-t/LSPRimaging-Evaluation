@@ -7,21 +7,28 @@ order the maintainer picks. Update the status column when an item moves; keep th
 |---|------|--------|-------|
 | 1 | Results export (numbers out of the app as a file) | open | today only plot export (`lspri_plot_export` 0.1, provisional) |
 | 2 | Method comparison in the app (which fit method / metric is best on this data) | open | decided 2026-12-04: the method-dependent shift is accepted; the app shows the user an overview |
-| 3 | Editable step manager | open | |
 | 4 | Scope for a scan (cube range / ROI subset) and naming of the scan buttons | buttons **done** 2026-12-04; scope **later** | see below |
-| 4b | One scope picker shared by the scan and the OME-Zarr export (cubes, ROIs, ...) | open | maintainer 2026-12-04: build it once, for both; it joins the Update button's right-click menu |
+| 4b | One scope picker shared by the scan and the OME-Zarr export (cubes, wavelengths; no ROIs) | **Done** as the Range: sliders, Play, export; scan follows the cube range on request | `range_2026-12-04.md` |
 | 5 | Command line | open | |
 | 6 | Motion following (ROIs follow a moving image) | open | Motion check exists, it only measures |
-| 7 | Edge-based centring / Find* seed refinement | open | home: `panels/image/tuning_tab.py` (detached) |
-| 8 | ROI table rows for rectangle / polygon / freehand ROIs | open | |
-| 9 | Zarr chunk planner, phases 2-4 | open | |
 | 10 | HDF5 citation stamp | open | waits on the licensing / schema-bump decision |
 | 11 | Crash notes (PyQt6-sip on close, exit code 1, closed-plot GC abort) | open | stability before testers |
-| 12 | Leftover constants in `format_versions.py` | open | small |
+| 12 | Leftover constants in `format_versions.py` | **done** 2026-12-04 | the original app's three format versions and `version.SCHEMA_VERSION` removed (nothing read them); only `ACQUISITION_METADATA_VERSION` is left; no saved file changes |
 | S1 | Dark-current subtraction | design first | scientific discussion of exposure-time scaling; questions in `dark_frame_wavelength_zero_policy.md` |
 | S2 | End-to-end accuracy test | later | bulk-sensitivity run, first 60 cubes (baseline step, then signal step) |
 
 Done, removed from the list on 2026-12-04: pump-plan overlay; faster Gaussian-fit sensorgram.
+
+Removed from the list by the maintainer on 2026-12-04 (numbers of the other items are kept):
+
+- 3, editable step manager. Steps are already edited on the Sensorgram's plan bar and RIs in the Dataset Manager. What was left of the
+  idea: an RI per step and flow channel (not needed: all ROIs see the same solutions), a step table in the Dataset Manager (skipped),
+  a solution list across experiments (probably skipped).
+- 7, edge-based centring / Find* seed refinement.
+- 8, ROI table rows for rectangle / polygon / freehand ROIs.
+- 9, Zarr chunk planner phases 2-4: checked against the code and found essentially built (Find best and grid position; Auto rotate and
+  Auto crop as separate buttons instead of one Auto adjust; Session carry, `session_carry_export_2026-10-22.md`). Known limit left:
+  the ROI read boxes ignore per-cube ROI moves, which matters only for the lossy grid position (from reading the code, not tested).
 
 ## Item 4: scan buttons and scope
 

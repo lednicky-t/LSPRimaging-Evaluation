@@ -18,7 +18,7 @@ import base64
 import logging
 import sys
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,6 +46,7 @@ from .storage.session_index import session_dir_for
 from .analysis.scan_file_line import ScanFileLine
 from .analysis.scan_store import FILE_NAME as SCAN_FILE_NAME
 from .analysis.scan_pool import MODE_PERFORMANCE
+from .analysis.scan_scope import RoiScope, roi_scope
 from .analysis.scan_task import TASK_ID as ANALYSIS_SCAN_TASK_ID, ScanTask
 from .applog import LogSystem, RingBufferHandler, configure_logging, log_event
 from .launch_wiring import hide_windows_when_quitting, start_gui_stall_watchdog, wire_file_stats_after_startup
@@ -139,6 +140,8 @@ from .selection import (
     SelectionModule,
 )
 from .selection.frame_roles_module import FrameRolesModule
+from .selection.frame_range import in_bounds
+from .selection.module import keep_on_a_cube
 from .selection.reference_auto_task import TASK_ID as REFERENCE_TASK_ID, ReferenceAutoFind
 from .storage.app_settings import AppSettings, load_app_settings, save_app_settings
 from .storage.ui_state_keys import (
@@ -146,6 +149,7 @@ from .storage.ui_state_keys import (
     CHECKS_WINDOW_SIZE,
     MOTION_WINDOW_NUMBERS,
     MOTION_WINDOW_SIZE,
+    SCAN_FOLLOW_RANGE,
     SENSORGRAM_CHECKS_PAIR,
     PLOT_EXPORT_FIGURE_FORMAT,
     PLOT_EXPORT_FOLDER,
@@ -674,6 +678,7 @@ def _wire_session_coordinator(
     spectral: SpectralCorrectionModule | None = None,
     line_order: PlotLineOrderModule | None = None,
     plot_axes: PlotAxesModule | None = None,
+    dataset_cubes: Callable[[], Sequence[int]] | None = None,
 ) -> None:
     """Restore into every module whenever the *active session* changes -
     on a dataset load, an explicit session switch, or a new session's
@@ -712,6 +717,7 @@ def _wire_session_coordinator(
                 state or SessionState(), geometry, mask, chromatic, background,
                 roi_toolbox, selection, analysis_settings, frame_roles, mask_pointers, experiment_plan, spectral, line_order, plot_axes,
             )
+            keep_on_a_cube(selection, () if dataset_cubes is None else dataset_cubes())  # an exported part may not start at cube 0
 
     def restore(root: Path | None) -> None:
         # A load still running belongs to the session being left: stop it, and drop its result if it arrives anyway.
@@ -904,7 +910,7 @@ def _build_modules() -> _Modules:
     _wire_session_coordinator(
         session_coordinator, session_autosave,
         geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-        mask_pointers, session_load, experiment_plan, spectral, line_order, plot_axes,
+        mask_pointers, session_load, experiment_plan, spectral, line_order, plot_axes, dataset.spectral_cubes,
     )
     dataset.dataset_loaded.connect(lambda ds: session_coordinator.bind_dataset(ds.home))
 
@@ -1155,10 +1161,11 @@ def _apply_ri_settings(m: _Modules, file_actions: FileMenu, wavelength_nm: float
 def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, startup: StartupTracker | None = None) -> None:
     """The Image panel's Analysis tab (Update / Complete scan / Scan file) and the scan task: the tab only emits requests and shows text; this
     decides where the file goes, starts the task on the GUI thread and turns its outcome into the tab's status line, and tells the Update button
-    how many cubes are out of date (`ScanResultsModule.stale_cubes`).
+    how many cubes are out of date for the selected ROIs (`ScanResultsModule.stale_cubes(roi_ids)`).
     The worker processes kept ready between scans (Performance mode, the only one since 2026-12-04) are switched on by `main()` and started by
     `_wire_startup_calculation` once the application has finished starting up; a bare window (tests) keeps Normal, so no processes start there.
-    `ui_state` and `startup` are not read here any more (kept for the callers)."""
+    `ui_state` remembers the menu tick "Follow the cube range"; `startup` is not read here any more (kept for the callers)."""
+    row.set_follow_range(bool(read(ui_state, SCAN_FOLLOW_RANGE)))
     row.bind_live(m.analysis_live)  # not remembered: a pause is a working state, the app always starts live
     m.analysis_scan.pool_state_changed.connect(row.set_pool_state)  # a bound method of the tab: delivered on the GUI thread
 
@@ -1201,7 +1208,27 @@ def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, s
             row.set_status(str(exc), announce=True)
             return
         row.set_status("Starting...")
-        m.analysis_scan.start(source, store_path=path, only_stale=only_stale, dataset_label=m.dataset.dataset_home().name)
+        m.analysis_scan.start(
+            source, store_path=path, only_stale=only_stale, roi_ids=scope().roi_ids, compute_cubes=range_cubes(),
+            dataset_label=m.dataset.dataset_home().name,
+        )
+
+    def range_cubes() -> tuple[int, ...] | None:  # the cubes of the Range, while the scan follows it; None = every cube
+        bounds = m.selection.cube_range()
+        if not row.follows_range() or bounds is None:
+            return None
+        return tuple(c for c in m.dataset.spectral_cubes() if in_bounds(c, bounds))
+
+    def scope() -> RoiScope:  # the selected ROIs (with the references they are linked to), or every ROI
+        return roi_scope(m.selection.selected_roi_ids(), (r.area_roi_id for r in m.roi_toolbox.rois()), m.roi_toolbox.references_of)
+
+    def show_scope(*_args: object) -> None:
+        now = scope()
+        row.set_scope(now.selected, now.added_references)
+
+    for changed in (m.selection.roi_selection_changed, m.roi_toolbox.geometry_changed, m.roi_toolbox.roi_ids_renumbered, m.roi_toolbox.links_changed):
+        changed.connect(show_scope)
+    show_scope()
 
     def finished(_task_id: str, outcome: str, message: str) -> None:
         if outcome == "cancelled":
@@ -1215,14 +1242,27 @@ def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, s
     m.session_coordinator.active_session_changed.connect(lambda _root: results.set_scan_file(scan_file()))
     m.dataset.dataset_cleared.connect(lambda: results.set_scan_file(None))
     # The file changed under the results module: a scan finished (also a stopped or failed one: the finished cubes are saved).
-    m.analysis_scan.completed.connect(lambda summary: results.reload() if summary.cubes else results.request_check())
+    m.analysis_scan.completed.connect(lambda summary: results.reload() if summary.cubes or summary.file_rewritten else results.request_check())
     m.analysis_scan.cancelled.connect(results.reload)
     m.analysis_scan.failed.connect(lambda _message: results.reload())
     def show_out_of_date() -> None:
         """The Update button's face: amber "Update" while cubes are out of date or it is not known, dim "Up to date" when every cell is current.
         A check held back (paused, or no display on screen) answers for an older state: not known."""
-        stale = None if results.check_is_waiting() else results.stale_cubes()
-        row.set_out_of_date(None if stale is None else len(stale))
+        anyone = None if results.check_is_waiting() else results.stale_cubes()
+        if anyone is None:
+            row.set_out_of_date(None)
+            return
+        mine, inside = results.stale_cubes(scope().roi_ids), range_cubes()  # the face answers for what a click would read
+        here = mine if inside is None else mine.intersection(inside)
+        row.set_out_of_date(len(here), outside=len(mine) - len(here), others=len(anyone - mine))
+
+    def show_range(*_args: object) -> None:
+        row.set_range_cubes(m.selection.cube_range())
+        show_out_of_date()
+
+    def follow_changed(follow: bool) -> None:
+        ui_state.set(SCAN_FOLLOW_RANGE.key, follow)
+        show_out_of_date()
 
     def inputs_changed(*_args: object) -> None:
         results.request_check()
@@ -1231,6 +1271,11 @@ def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, s
 
     results.staleness_changed.connect(show_out_of_date)
     results.results_changed.connect(show_out_of_date)
+    m.selection.range_changed.connect(show_range)
+    for changed in (m.selection.roi_selection_changed, m.roi_toolbox.links_changed):  # the face is about the selected ROIs
+        changed.connect(show_out_of_date)
+    row.follow_range_toggled.connect(follow_changed)
+    show_range()
     # Anything that can change a stored number: look again at which cubes are out of date (debounced, off the GUI thread).
     # Formula / fit / metric settings are deliberately not here: they never make a stored cell stale.
     for changed in (

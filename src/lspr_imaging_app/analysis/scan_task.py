@@ -20,6 +20,11 @@ pixels read are still the whole frame, so the saving is the per-ROI work, until 
 (``scan_fingerprint``) and nothing else, unless background removal depends on the ROI positions. More than ``SUBSET_MAX_SHARE`` of a cube's ROIs
 stale: the whole cube is computed (the cells that were current come out identical and are rewritten), which keeps the layouts a worker holds small.
 
+**Selected ROIs** (2026-12-04, maintainer): ``roi_ids`` limits both kinds of run to those ROIs: only their rows are written, in every
+cube that needs it (Update) or in every cube (Complete scan). The other rows stay as they are in the file. A cube is still computed whole
+when more than ``SUBSET_MAX_SHARE`` of its ROIs are wanted; only the wanted rows are written then. A file whose ROI list changed keeps
+the cells that are still current (``scan_store`` / ``scan_carry``).
+
 **Progress** is split into stages weighted by measured time: preparing the plan (mask decoding, hashing) is ~2-3 s of a ~3 min run, so it gets the
 first 2 % of the bar. **Logging**: ``analysis.scan_prepared`` (plan build time), ``analysis.scan_start``, one DEBUG ``analysis.scan_cube`` per
 cube (busy seconds per stage), and ``analysis.scan_done`` / ``analysis.scan_current`` / ``analysis.scan_cancelled`` with wall time, frames per
@@ -34,7 +39,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -52,6 +57,7 @@ from .scan_arrays import ScanArrays, new_arrays, place
 from .scan_fingerprint import cell_hashes, stamped_by_previous_formula
 from .scan_pool import MODE_NORMAL, MODES, WarmPool, uses_warm_pool
 from .scan_jobs import ScanPlan, ScanSource, build_scan_plan, snapshot_source, subset_plan
+from .scan_neighbours import neighbours_to_rescan
 from .scan_store import ScanStore, ScanWriter, stale_cell_matrix
 
 TASK_ID = "analysis_scan"
@@ -99,6 +105,11 @@ class ScanSummary:
     crc_seconds: float = 0.0  # of which the CRC32C: KNOWN BOTTLENECK of scanning an OME-Zarr, see plane_reader.py
     warm_pool: bool = False  # the run used worker processes that were already running (performance mode)
     first_cube_seconds: float = 0.0  # from the start of the workers' job to the first finished cube: the cost of starting the workers
+    selected: int = 0  # ROIs this run was limited to; 0 = it covered every ROI
+    carried_cells: int = 0  # cells taken over from the previous file when the ROI list changed
+    file_rewritten: bool = False  # the previous file was moved to the backup and a new one made: readers must load it again
+    limited_cubes: int = 0  # cubes this run was limited to (the Range); 0 = it covered every cube
+    neighbours: int = 0  # ROIs outside the selection that the selected ones' edit had put out of date, read with them (`scan_neighbours`)
 
 
 @dataclass
@@ -247,14 +258,18 @@ class ScanTask(ThreadedTask):
         cubes: Sequence[int] | None = None,
         store_path: Path | None = None,
         only_stale: bool = True,
+        roi_ids: Collection[int] | None = None,
+        compute_cubes: Collection[int] | None = None,
         dataset_label: str = "",
         methods: tuple[str, ...] = ("mean",),
         exclusion_mode: str = DEFAULT_REFERENCE_EXCLUSION_MODE,
         trimmed_fraction: float = DEFAULT_TRIMMED_MEAN_FRACTION,
         processes: int | None = None,
     ) -> None:
-        """Begin a scan of ``cubes`` (default: all). Call on the GUI thread. ``store_path``: where ``scan.h5`` lives (None: keep the numbers in
-        memory only); ``only_stale``: skip cubes whose stored cells are current. ``processes=None`` (the app) lets ``lspr_core.perf`` choose;
+        """Begin a scan of ``cubes`` (default: all) and of ``roi_ids`` (default: every ROI). Call on the GUI thread. ``store_path``: where ``scan.h5`` lives (None: keep the numbers in
+        memory only); ``only_stale``: skip cubes whose stored cells are current. ``compute_cubes`` (default: all): read only these cubes while the
+        plan and the file still cover every cube - unlike ``cubes``, which makes the other cubes unknown to the file, so a changed ROI list
+        would lose their results. ``processes=None`` (the app) lets ``lspr_core.perf`` choose;
         a number runs exactly that many worker processes (tests: 1 = in the task thread)."""
         if self._running:
             raise RuntimeError("An analysis scan is already running.")
@@ -263,17 +278,24 @@ class ScanTask(ThreadedTask):
         except ValueError as exc:
             self.failed.emit(str(exc))
             return
+        wanted = None if roi_ids is None else frozenset(int(i) for i in roi_ids)
+        only_cubes = None if compute_cubes is None else frozenset(int(c) for c in compute_cubes)
         self._begin_run()
         self._last_used = time.monotonic()
         self._idle_closed = False  # the scan starts the workers itself if the idle close ended them (`WarmPool.acquire`)
         warm = self._warm if uses_warm_pool(self._mode) else None
         self._start_thread(
-            lambda: self._compute(snapshot, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm)
+            lambda: self._compute(
+                snapshot, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm, wanted, only_cubes,
+            )
         )
 
     # -- the task thread -----------------------------------------------------------------------------------------------------
 
-    def _compute(self, snapshot: ScanSource, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm=None) -> object:
+    def _compute(
+        self, snapshot: ScanSource, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm=None, wanted=None,
+        only_cubes=None,
+    ) -> object:
         started = time.perf_counter()
         self._emit_progress(0.0, "Preparing the frames")
         try:
@@ -286,21 +308,41 @@ class ScanTask(ThreadedTask):
                 hashes = cell_hashes(plan)
                 store = ScanStore(store_path) if store_path is not None else None
                 positions = list(range(len(plan.jobs)))
-                stale = None  # bool [cube, roi] of the stale cells; None = every cell is to be computed
+                stale = None  # bool [cube, roi] of the cells to compute; None = every cell
                 restamped = 0  # cells given a new stamp without being scanned (their inputs are unchanged, see below)
+                selected = _selected_rois(plan, wanted)  # bool [roi], or None = every ROI
+                inside = _cubes_inside(plan, only_cubes)  # bool [cube], or None = every cube
+                extra = None  # bool [cube, roi]: cells outside the selection read with it (`scan_neighbours`)
                 if store is not None:
-                    stored = store.prepare(plan, dataset_label=dataset_label)
-                    if only_stale:
-                        stale = stale_cell_matrix(stored, hashes)
-                        if stale.any():
+                    history = store.history(plan) if selected is not None else None  # before `prepare`, which may make the file anew
+                    stored = store.prepare(plan, dataset_label=dataset_label, hashes=hashes)
+                    outdated = None
+                    if only_stale or history is not None:
+                        outdated = stale_cell_matrix(stored, hashes)
+                        if outdated.any():
                             # Cells stamped with the previous hash formula (the whole ignore mask in every cell) whose inputs have not changed are
                             # current: give them the new stamp and leave their numbers alone (a cube with masks would otherwise be scanned again).
                             old_stamp = stamped_by_previous_formula(stored, hashes, plan)
                             if old_stamp.any():
                                 restamped = store.restamp(plan, old_stamp, hashes)
-                                stale &= ~old_stamp
-                        positions = [int(p) for p in np.flatnonzero(stale.any(axis=1))]
+                                outdated &= ~old_stamp
+                    if only_stale:
+                        stale = outdated
+                    if history is not None:
+                        extra = neighbours_to_rescan(plan, outdated, history[0], selected, history[1])
+                if selected is not None:
+                    mine = np.tile(selected, (len(plan.jobs), 1))
+                    if extra is not None:
+                        mine |= extra
+                    stale = mine if stale is None else stale & mine
+                if inside is not None:
+                    every_roi = np.ones((len(plan.jobs), len(plan.roi_ids)), dtype=bool)
+                    stale = (every_roi if stale is None else stale) & inside[:, None]
+                neighbours = 0 if extra is None else int((extra & stale).any(axis=0).sum())
+                if stale is not None:
+                    positions = [int(p) for p in np.flatnonzero(stale.any(axis=1))]
                 run_plan = None
+                write_rows = None  # per cube of the run, the only ROI rows to write (a run limited to selected ROIs)
                 if positions:
                     run_plan = build_scan_plan(
                         snapshot, cubes=[plan.cube_indices[p] for p in positions], methods=methods, exclusion_mode=exclusion_mode,
@@ -308,27 +350,38 @@ class ScanTask(ThreadedTask):
                     )
                     if stale is not None:
                         run_plan = _with_roi_subsets(run_plan, [stale[p] for p in positions])
+                    if selected is not None:
+                        write_rows = [tuple(int(i) for i in np.flatnonzero(stale[p])) for p in positions]
                 t.set(
                     cubes=len(plan.jobs), stale_cubes=len(positions), frames=plan.n_frames,
                     ignore_mask_mb=round((run_plan.ignore_mask_bytes if run_plan is not None else 0) / 1e6, 1),
                     stale_cells=int(stale.sum()) if stale is not None else len(plan.jobs) * len(plan.roi_ids), restamped_cells=restamped,
+                    selected_rois=0 if selected is None else int(selected.sum()), carried_cells=store.carried_cells if store is not None else 0,
+                    limited_cubes=0 if inside is None else int(inside.sum()), neighbour_rois=neighbours,
                 )
         except ValueError as exc:  # nothing to scan / inconsistent ROI ids: the user's setup, not a crash
             return _Refused(str(exc))
         settings = plan.settings
-        current = len(plan.jobs) - len(positions)
+        current = (len(plan.jobs) if inside is None else int(inside.sum())) - len(positions)  # a cube outside the range was not looked at
+        file_facts = {
+            "limited_cubes": 0 if inside is None else int(inside.sum()),
+            "neighbours": neighbours,
+            "selected": 0 if selected is None else int(selected.sum()),
+            "carried_cells": store.carried_cells if store is not None else 0,
+            "file_rewritten": bool(store is not None and store.replaced),
+        }
         if not positions:
             log_event(logger, "analysis.scan_current", logging.INFO, cubes=len(plan.jobs), seconds=round(time.perf_counter() - started, 1))
             run_plan = subset_plan(plan, [])
             summary = ScanSummary(
                 cubes=0, frames=0, rois=len(plan.roi_ids), wavelengths=len(plan.wavelength_axis_nm), seconds=time.perf_counter() - started,
                 frames_per_second=0.0, workers=0, mode="none", warnings=plan.warnings, cubes_current=current, store_path=store_path,
-                file_mb=_file_mb(store_path),
+                file_mb=_file_mb(store_path), **file_facts,
             )
             return _Outcome(run_plan, new_arrays(run_plan), summary)
 
         run_hashes = hashes[positions]  # the same hashes the resolved plan would give: its frames carry the same ignore keys
-        rois_scanned = _rois_scanned(run_plan)
+        rois_scanned = _rois_scanned(run_plan) if write_rows is None else len({i for rows in write_rows for i in rows})
         log_event(
             logger, "analysis.scan_start", logging.INFO, cubes=len(run_plan.jobs), cubes_current=current, frames=run_plan.n_frames,
             rois=len(plan.roi_ids), rois_scanned=rois_scanned, wavelengths=len(plan.wavelength_axis_nm), methods=",".join(settings.methods),
@@ -370,7 +423,8 @@ class ScanTask(ThreadedTask):
                 for stage, seconds in result.seconds.items():
                     busy[stage] = busy.get(stage, 0.0) + seconds
                 if writer is not None:
-                    writer.submit(result.cube_pos, result.roi_subset, run_hashes[result.cube_pos])
+                    rows = result.roi_subset if write_rows is None else write_rows[result.cube_pos]
+                    writer.submit(result.cube_pos, rows, run_hashes[result.cube_pos])
                 log_event(
                     logger, "analysis.scan_cube", logging.DEBUG, cube=run_plan.cube_indices[result.cube_pos], frames=len(run_plan.jobs[result.cube_pos].frames),
                     layout_s=round(result.seconds.get("layout", 0.0), 3), read_s=round(result.seconds.get("read", 0.0), 3),
@@ -408,7 +462,7 @@ class ScanTask(ThreadedTask):
             workers=report.workers if report is not None else (processes if processes and processes > 1 else 0),
             mode=report.mode if report is not None else "explicit", busy_seconds=busy, warnings=run_plan.warnings, cubes_current=current,
             store_path=store_path, file_mb=_file_mb(store_path), rois_scanned=rois_scanned, partial_frames=partial_frames,
-            index_seconds=index_seconds, crc_seconds=crc_seconds, warm_pool=warm is not None, first_cube_seconds=first_cube_seconds,
+            index_seconds=index_seconds, crc_seconds=crc_seconds, warm_pool=warm is not None, first_cube_seconds=first_cube_seconds, **file_facts,
         )
         fields = report.as_fields() if report is not None else {}
         log_event(
@@ -437,19 +491,65 @@ class ScanTask(ThreadedTask):
             self._on_result_callback(result.plan, result.arrays, result.summary)
         s = result.summary
         if s.cubes == 0:
-            return f"Scan is up to date: all {s.cubes_current} cubes are current in {s.store_path.name if s.store_path else 'the file'}", s
+            where = s.store_path.name if s.store_path else "the file"
+            if s.limited_cubes:
+                what = f"the {s.selected} selected ROIs in " if s.selected else ""
+                text = f"Scan is up to date for {what}the {s.limited_cubes} cubes of the range in {where}; the rest was not looked at"
+            elif s.selected:
+                text = f"Scan is up to date for the {s.selected} selected ROIs in all {s.cubes_current} cubes of {where}; the other ROIs were not looked at"
+            else:
+                text = f"Scan is up to date: all {s.cubes_current} cubes are current in {where}"
+            return text + _file_note(s), s
         how = f"{s.workers} workers ({s.mode})" if s.workers else "1 process"
         if s.warm_pool:
             how += f", performance mode: first cube after {s.first_cube_seconds:.1f} s"
-        rois = f"{s.rois}" if s.rois_scanned in (0, s.rois) else f"{s.rois_scanned} of {s.rois}"  # "1 of 160 ROIs": a Fast scan after one ROI moved
+        rois = f"{s.rois}" if s.rois_scanned in (0, s.rois) else f"{s.rois_scanned} of {s.rois}"  # "1 of 160 ROIs": an Update after one ROI moved
+        if s.selected:
+            also = f", plus {s.neighbours} other out-of-date ROI{'s' if s.neighbours != 1 else ''} the selection affects" if s.neighbours else ""
+            rois += f" (limited to {s.selected} selected{also})"
         text = f"{rois} ROIs x {s.cubes} cubes x {s.wavelengths} wavelengths scanned in {s.seconds:.0f} s ({s.frames_per_second:.0f} frames/s, {how})"
+        if s.limited_cubes:
+            text += f"; limited to the {s.limited_cubes} cubes of the range"
         if s.cubes_current:
             text += f"; {s.cubes_current} cubes were already current"
         if s.store_path is not None:
             text += f"; saved to {s.store_path.name} ({s.file_mb:.0f} MB)"
+        text += _file_note(s)
         if s.warnings:
             text += f"; warning: {s.warnings[0]}"
         return text, s
+
+
+def _selected_rois(plan: ScanPlan, wanted: frozenset[int] | None) -> np.ndarray | None:
+    """``bool [roi of plan]`` of the ROIs a run is limited to, or None when it covers every ROI. ``ValueError`` when none of them is in the plan."""
+    if wanted is None:
+        return None
+    selected = np.array([int(i) in wanted for i in plan.roi_ids], dtype=bool)
+    if not selected.any():
+        raise ValueError("None of the selected ROIs can be scanned.")
+    return None if selected.all() else selected
+
+
+def _cubes_inside(plan: ScanPlan, wanted: frozenset[int] | None) -> np.ndarray | None:
+    """``bool [cube of plan]`` of the cubes a run is limited to, or None when it covers every cube. ``ValueError`` when none of them is in the plan."""
+    if wanted is None:
+        return None
+    inside = np.array([int(c) in wanted for c in plan.cube_indices], dtype=bool)
+    if not inside.any():
+        raise ValueError("No cube in the range can be scanned.")
+    return None if inside.all() else inside
+
+
+def _file_note(s: ScanSummary) -> str:
+    """What happened to the previous scan file, when it was replaced."""
+    if not s.file_rewritten:
+        return ""
+    if s.carried_cells:
+        return "; unchanged results were taken over into a new scan file (the old one is scan.previous.h5)"
+    note = "; the previous scan file did not fit and is kept as scan.previous.h5"
+    rois_left = s.selected and s.selected + s.neighbours < s.rois
+    left = [what for limited, what in ((rois_left, "ROIs outside the selection"), (s.limited_cubes, "cubes outside the range")) if limited]
+    return note + (f": {' and '.join(left)} have no numbers until they are scanned" if left else "")
 
 
 def _with_roi_subsets(plan: ScanPlan, stale_rows: Sequence[np.ndarray]) -> ScanPlan:

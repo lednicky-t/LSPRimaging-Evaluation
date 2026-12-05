@@ -166,6 +166,7 @@ PERF_MANUAL_WORKERS = UiKey("perf/manual_workers", 0, int)
 PERF_RESERVED_CORES = UiKey("perf/reserved_cores", 1, int)
 PERF_LOW_PRIORITY = UiKey("perf/low_priority", True, bool)
 # "analysis/mode" (the Analysis tab's Normal / Performance pick-up) was retired 2026-12-04: the app always keeps its scan workers ready; a saved value is ignored.
+SCAN_FOLLOW_RANGE = UiKey("analysis/follow_range", False, bool)  # Analysis > Update menu: the scan reads only the cubes of the Range
 CUBE_DISPLAY_MODE = UiKey("app/cube_display_mode", "cube", str)  # "cube" (number) | "time" (start time of the first frame)
 MASK_SCOPE = UiKey("mask/scope", None, str)  # a `MaskScope` value
 # Image panel slider ribbon, slideshow settings (panels/image/slideshow.py)
@@ -260,7 +261,7 @@ ARRAY_FIND_KEYS = {  # ROIs tab, "Find*" pop-out (panels/image/array_find.py): t
 HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT,
     IMAGE_SCALE_BAR_COLOR, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
-    IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY,
+    IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY, SCAN_FOLLOW_RANGE,
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),
     *(key for keys_for_role in SELECTION_STYLE_KEYS.values() for key in keys_for_role.values()),
     CUBE_DISPLAY_MODE, MASK_SCOPE, ROI_SCOPE, ROI_ROW_VISIBLE, ROI_ROW_SELECTED_ONLY, MASK_ROWS_VISIBLE, EXPORT_SHARD,

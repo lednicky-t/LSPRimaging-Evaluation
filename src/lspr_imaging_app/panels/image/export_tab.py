@@ -5,8 +5,8 @@ Screen purpose: export the loaded dataset to OME-Zarr, choosing the chunk grid i
 
 Layout (one ribbon row):
 
-    [grid] [W] x [H] [style v]  |  [Shard v]  [zip]     [ban]       |  [export]
-          Chunk grid                   Shard        Compress  Skip excl.     Export
+    [grid] [W] x [H] [style v]  |  [Shard v]  [zip]     [ban]       [range]  |  [export]
+          Chunk grid                   Shard        Compress  Skip excl.  Range       Export
 
 - **Rotate/crop (2026-10-20; always on since 2026-10-21, the on/off icon was removed):** export the image as shown - rotated (Lanczos4),
   flipped and cropped (`GeometryModule` settings, passed as `preprocessing`) - in the source's bit depth. Pixels the
@@ -32,7 +32,12 @@ Layout (one ribbon row):
   boxes in the export's pixel space (`export_roi_layout.py`, `dataset.chunk_plan.align_grid`) whenever the size
   changes, or the ROIs/geometry/chromatic correction change (cheap integer arithmetic; the preview follows).
 - **Shard:** one wavelength frame or one whole cube per shard file.
-- **Compress / Skip excl.:** lz4 + bitshuffle on/off; leave out excluded images.
+- **Compress:** lz4 + bitshuffle on/off.
+- **Skip excl. (works since 2026-12-04; before, it did nothing):** on = leave out the cubes and wavelengths marked **Ignore** in the slider
+  ribbon (bad data points). Like the Range, the exported stack is shorter and keeps its own cube numbers and wavelengths: nothing is
+  written as an empty image. Off (default) = everything, the marks travelling with a carried session.
+- **Range (2026-12-04):** on = export only the cubes and wavelengths of the slider ribbon's Range (the dark wavelength is always kept);
+  the exported stack is shorter and keeps its own cube numbers and wavelengths. Off, or no range set = everything.
 - **Export:** asks for a folder, then exports on the module's worker. While it runs the button is Cancel;
   progress is on the status bar's task indicator (`DatasetModule.task_progress`).
 
@@ -64,9 +69,10 @@ from lspr_ui import get_active_theme, load_tabler_icon
 from ...dataset import DatasetModule
 from ...dataset import chunk_plan as cp
 from ...dataset.io import build_ome_zarr_export_folder_name, probe_ome_zarr_export_shape, sanitize_ome_zarr_export_name
-from ...dataset.model import ImageDataset
+from ...dataset.model import ImageDataset, is_dark_frame_wavelength
 from ...image_tools import GeometryModule
 from ...image_tools.geometry.transform import spatial_output_shape
+from ...selection.frame_range import export_axes
 from ...storage.session_carry import ExportTransform
 from ...storage.session_carry_task import SessionCarry
 from ...storage.ui_state_keys import EXPORT_SHARD, read
@@ -78,6 +84,7 @@ from .chunk_style_picker import ChunkStylePicker, style_icon
 from .export_roi_layout import ExportRoiLayout, gather_export_roi_layout
 from .general_group import ICON_SIZE, style_general_icon_button
 from .mark_colors import cube_color, wavelength_color
+from .range_controls import range_icon, range_text
 
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
@@ -164,6 +171,8 @@ class ExportTab(QWidget):
         status: Callable[[str], None] | None = None,
         session_carry: SessionCarry | None = None,
         lazy_estimates: bool = False,
+        selection: object | None = None,
+        frame_roles: object | None = None,
     ) -> None:
         super().__init__(parent)
         # The chunk estimates (counts, warnings, grid alignment) cost 0.3-0.8 s of the GUI thread for a big session (`affine_reach` over every
@@ -179,6 +188,8 @@ class ExportTab(QWidget):
         self._roi_toolbox = roi_toolbox
         self._chromatic = chromatic
         self._status = status
+        self._selection = selection  # holds the cube / wavelength range the export can follow
+        self._frame_roles = frame_roles  # the Ignore marks (Skip excl.) and which wavelength is the dark one (kept whatever the range)
         # Probed once per dataset load (_on_dataset_loaded) from one real plane.
         self._image_width: int | None = None
         self._image_height: int | None = None
@@ -237,11 +248,13 @@ class ExportTab(QWidget):
         self._compression_button.toggled.connect(self._refresh_estimates)
         self._compression_button.toggled.connect(self._refresh_icons)
 
-        self._skip_excluded_button = self._icon_button(
-            "Skip excluded images: leave the pixel data of excluded images / wavelengths / cubes out of the export.",
-            checkable=True,
-        )
-        self._skip_excluded_button.toggled.connect(self._refresh_icons)
+        self._skip_excluded_button = self._icon_button("", checkable=True)
+        self._skip_excluded_button.setEnabled(frame_roles is not None)
+        self._skip_excluded_button.toggled.connect(self._refresh_estimates)
+
+        self._range_button = self._icon_button("", checkable=True)
+        self._range_button.setEnabled(selection is not None)
+        self._range_button.toggled.connect(self._refresh_estimates)
 
         self._carry_button = self._icon_button(_CARRY_TIP, checkable=True)
         self._carry_button.setChecked(True)
@@ -264,6 +277,7 @@ class ExportTab(QWidget):
         shard_group, _ = labeled_icon_group(self, self._shard_button, "Shard")
         compression_group, _ = labeled_icon_group(self, self._compression_button, "Compress")
         skip_group, _ = labeled_icon_group(self, self._skip_excluded_button, "Skip excl.")
+        range_group, _ = labeled_icon_group(self, self._range_button, "Range")
         carry_group, _ = labeled_icon_group(self, self._carry_button, "Session")
         export_group, self._export_caption = labeled_icon_group(self, self._export_button, "Export")
 
@@ -272,7 +286,7 @@ class ExportTab(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         for index, group in enumerate(
-            (chunk_group, (shard_group, compression_group, skip_group), (carry_group, export_group))
+            (chunk_group, (shard_group, compression_group, skip_group, range_group), (carry_group, export_group))
         ):
             if index:
                 separator = ribbon_separator(self)
@@ -301,6 +315,10 @@ class ExportTab(QWidget):
         if chromatic is not None:
             chromatic.chromatic_model_changed.connect(self._on_chromatic_changed)
 
+        if selection is not None:
+            selection.range_changed.connect(self._schedule_refresh)
+        if frame_roles is not None:
+            frame_roles.roles_changed.connect(self._schedule_refresh)
         if ui_state is not None:
             self.bind_ui_state(ui_state)
         self._refresh_icons()
@@ -320,6 +338,7 @@ class ExportTab(QWidget):
         self._shard_button.mode_changed.connect(lambda key: store.set(EXPORT_SHARD.key, key))
         store.bind("export/compression", self._compression_button)
         store.bind("export/skip_excluded", self._skip_excluded_button)
+        store.bind("export/follow_range", self._range_button)
         store.bind("export/carry_session", self._carry_button)
 
     @property
@@ -368,7 +387,7 @@ class ExportTab(QWidget):
 
     def _buttons(self) -> tuple[QToolButton, ...]:
         return (self._chunk_grid_button, self._find_best_button, self._shard_button, self._compression_button,
-                self._skip_excluded_button, self._carry_button, self._export_button)
+                self._skip_excluded_button, self._range_button, self._carry_button, self._export_button)
 
     def _icon(self, name: str, color: str):
         key = (name, color)
@@ -412,6 +431,10 @@ class ExportTab(QWidget):
             self._icon("file-zip", _ACTIVE_COLOR if self._compression_button.isChecked() else dim))
         self._skip_excluded_button.setIcon(
             self._icon("ban", _SKIP_ON_COLOR if self._skip_excluded_button.isChecked() else dim))
+        self._skip_excluded_button.setToolTip(self._skip_tooltip())
+        following = self._range_button.isChecked()
+        self._range_button.setIcon(range_icon(_ACTIVE_COLOR if following else dim))
+        self._range_button.setToolTip(self._range_tooltip())
         self._carry_button.setIcon(
             self._icon("copy", _CARRY_ON_COLOR if self._carry_button.isChecked() else dim))
         if self._exporting:
@@ -592,9 +615,11 @@ class ExportTab(QWidget):
                 per_plane = frame.chunks_per_plane
                 self._layout_text = (f"Grid aligned to the ROIs: pads {-frame.origin_x} px left, {-frame.origin_y} px "
                                      f"top (stored {frame.width} x {frame.height} px, nothing lost).")
-            self._estimate_text = (
-                f"-> {per_plane} chunks/plane, {per_plane * self._image_count:,} chunks total ({self._image_count:,} images)"
-            )
+            images = self._image_count
+            if self._exported_part() is not None:
+                cubes, wavelengths = self.export_axes()
+                images = min(images, len(cubes) * len(wavelengths))
+            self._estimate_text = f"-> {per_plane} chunks/plane, {per_plane * images:,} chunks total ({images:,} images)"
         self._refresh_fields()
         self._refresh_icons()
         self._update_preview()
@@ -681,6 +706,62 @@ class ExportTab(QWidget):
 
     # -- export -----------------------------------------------------------------
 
+    def _followed_range(self) -> tuple | None:
+        """(cube bounds, wavelength bounds) the export follows; None = everything (switched off, or no range set)."""
+        if self._selection is None or not self._range_button.isChecked():
+            return None
+        bounds = (self._selection.cube_range(), self._selection.wavelength_range())
+        return None if bounds == (None, None) else bounds
+
+    def _skipped(self) -> tuple[tuple[int, ...], tuple[float, ...]]:
+        """(cubes, wavelengths) of the dataset that Skip excl. leaves out: the ones marked Ignore, while the switch is on."""
+        if self._frame_roles is None or not self._skip_excluded_button.isChecked():
+            return (), ()
+        cubes, wavelengths = set(self._dataset_module.spectral_cubes()), set(self._dataset_module.wavelengths())
+        return (tuple(c for c in self._frame_roles.ignored_cubes() if c in cubes),
+                tuple(w for w in self._frame_roles.ignored_wavelengths() if w in wavelengths))
+
+    def export_axes(self) -> tuple[list[int], list[float]]:
+        """The cubes and wavelengths the export writes as things stand (Range and Skip excl.)."""
+        cubes = list(self._dataset_module.spectral_cubes())
+        wavelengths = list(self._dataset_module.wavelengths())
+        bounds = self._followed_range()
+        skip_cubes, skip_wavelengths = self._skipped()
+        if bounds is None and not skip_cubes and not skip_wavelengths:
+            return cubes, wavelengths
+        dark = [w for w in wavelengths if is_dark_frame_wavelength(w)]
+        if self._frame_roles is not None and self._frame_roles.dark_wavelength() is not None:
+            dark.append(self._frame_roles.dark_wavelength())
+        return export_axes(
+            cubes, wavelengths, *(bounds or (None, None)), always=dark, skip_cubes=skip_cubes, skip_wavelengths=skip_wavelengths,
+        )
+
+    def _exported_part(self) -> dict | None:
+        """The export's arguments that cut it to a part of the dataset; None = every cube and wavelength."""
+        cubes, wavelengths = self.export_axes()
+        if cubes == list(self._dataset_module.spectral_cubes()) and wavelengths == list(self._dataset_module.wavelengths()):
+            return None
+        return {"only_spectral_cubes": cubes, "only_wavelengths_nm": wavelengths}
+
+    def _skip_tooltip(self) -> str:
+        head = "Skip excl.: leave out the cubes and wavelengths marked Ignore above the sliders (bad data). The cube numbers stay."
+        if self._frame_roles is None or not self._skip_excluded_button.isChecked():
+            return head + "\nOff: they are exported too."
+        cubes, wavelengths = self._skipped()
+        if not cubes and not wavelengths:
+            return head + "\nOn, but nothing in this dataset is marked Ignore."
+        return head + (f"\nOn: {len(cubes)} cube{'s' if len(cubes) != 1 else ''} and "
+                       f"{len(wavelengths)} wavelength{'s' if len(wavelengths) != 1 else ''} are left out.")
+
+    def _range_tooltip(self) -> str:
+        head = "Range: export only the cubes and wavelengths of the Range set above the sliders (the dark frame is always kept)."
+        if not self._range_button.isChecked():
+            return head + "\nOff: everything is exported."
+        if self._followed_range() is None:
+            return head + "\nOn, but no range is set: everything is exported."
+        cubes, wavelengths = self.export_axes()
+        return head + "\n" + range_text(cubes, wavelengths, list(self._dataset_module.spectral_cubes()), list(self._dataset_module.wavelengths()))
+
     def _on_export_clicked(self) -> None:
         if self._exporting:  # the button is Cancel while an export runs
             self._dataset_module.cancel_export()
@@ -694,6 +775,11 @@ class ExportTab(QWidget):
             return
         if not self._check_layout_for_drive(Path(parent_dir)):  # before the folder name: it says which layout the export uses
             return
+        cubes, wavelengths = self.export_axes()
+        if not cubes or not wavelengths:
+            self._report("Export: no images are left. Check the Range and the Ignore marks, or switch Range / Skip excl. off.")
+            return
+        part = self._exported_part() or {}
         destination = Path(parent_dir) / self._build_export_folder_name(home)
         layout, _roi_layout = self.current_layout()
         frame = self._current_frame()
@@ -706,9 +792,9 @@ class ExportTab(QWidget):
                 frame=(frame.origin_x, frame.origin_y, frame.width, frame.height) if frame is not None else None,
                 compression_enabled=self._compression_button.isChecked(),
                 shard_mode=self._shard_button.mode(),
-                skip_excluded=self._skip_excluded_button.isChecked(),
                 pixel_size_um=self._calibrated_pixel_size_um(),
                 preprocessing=self._geometry.settings() if self._applies_image_tools() else None,
+                **part,
             )
         except RuntimeError as exc:
             if carrying:
@@ -729,8 +815,8 @@ class ExportTab(QWidget):
         layout, _roi_layout = self.current_layout()
         pre = export_preflight.assess(
             parent_dir,
-            n_cubes=len(self._dataset_module.spectral_cubes()),
-            n_wavelengths=len(self._dataset_module.wavelengths()),
+            n_cubes=len(self.export_axes()[0]),
+            n_wavelengths=len(self.export_axes()[1]),
             height=int(height), width=int(width), itemsize=int(self._image_dtype.itemsize),
             chunk_h=layout.chunk_h, chunk_w=layout.chunk_w,
             shard_mode=self._shard_button.mode(), compressed=self._compression_button.isChecked(),
@@ -789,8 +875,8 @@ class ExportTab(QWidget):
             default_name,
             width=width,
             height=height,
-            spectral_cube_count=len(self._dataset_module.spectral_cubes()),
-            wavelength_count=len(self._dataset_module.wavelengths()),
+            spectral_cube_count=len(self.export_axes()[0]),
+            wavelength_count=len(self.export_axes()[1]),
             chunk_size_px=self._chunk_spin.value(),
             shard_mode=self._shard_button.mode(),
             compression_enabled=self._compression_button.isChecked(),

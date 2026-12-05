@@ -38,6 +38,7 @@ import json
 import logging
 import threading
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import asdict
 
 import numpy as np
@@ -173,7 +174,7 @@ class _MaskFootprints:
 _FOOTPRINTS = _MaskFootprints()
 
 
-def cell_hashes(plan: ScanPlan, *, local_masks: bool = True) -> np.ndarray:
+def cell_hashes(plan: ScanPlan, *, local_masks: bool = True, identities: Sequence[tuple[int, int]] | None = None) -> np.ndarray:
     """``uint64 [cube, roi]`` for the cubes of ``plan`` (0 is never returned: it means "never computed" in the file).
 
     **The mask part is local since 2026-10-28** (``local_masks=True``): a cell's numbers depend on an ignore mask only through the mask pixels the
@@ -183,7 +184,10 @@ def cell_hashes(plan: ScanPlan, *, local_masks: bool = True) -> np.ndarray:
     is also what the numbers are. Whole-mask hashing remains for the cases that cannot be local: background removal that cuts the masked pixels out
     of its estimate (`masks_are_global`), a plan that cannot make its masks (no ``mask_resolver``) and a frame whose mask cannot be made. (A free-form
     or rectangular ROI has a window like any other since phase 2.2, 2026-11-18.) ``local_masks=False`` gives the hashes as they were before (cubes without masks never changed): used to recognise cells stamped
-    with the previous formula, whose inputs are then known to be unchanged (`stamped_by_previous_formula`)."""
+    with the previous formula, whose inputs are then known to be unchanged (`stamped_by_previous_formula`).
+
+    ``identities``: ``(roi_id, position)`` to hash in place of each ROI's own (one pair per ROI of the plan). A hash made so equals the stored one
+    exactly when the cell stored under that other number / row was computed from the inputs this ROI has now (`scan_carry`)."""
     base = recipe_digest(recipe_of(plan.settings))
     local = bool(local_masks) and not masks_are_global(plan.settings)
     geometry_key = geometry_cache_key(plan.settings.geometry) if local else None
@@ -195,7 +199,9 @@ def cell_hashes(plan: ScanPlan, *, local_masks: bool = True) -> np.ndarray:
     global_layout = layout_is_global(plan.settings)
     # Per ROI layout (cubes share one unless there is a ROI timeline): the bytes that follow a cube's digest in every one of its cells. Built once,
     # not per cell: the same bytes as ``own + int64(roi_id) + int64(position)`` made cell by cell (50,000 cells took 0.25 s that way, 0.1 s now).
-    roi_bytes = [np.int64(roi_id).tobytes() + np.int64(r).tobytes() for r, roi_id in enumerate(plan.roi_ids)]
+    if identities is None:
+        identities = [(roi_id, r) for r, roi_id in enumerate(plan.roi_ids)]
+    roi_bytes = [np.int64(roi_id).tobytes() + np.int64(position).tobytes() for roi_id, position in identities]
     tails: dict[str, list[bytes]] = {}
     column_bytes: dict[int, bytes] = {}
     out = np.zeros((len(plan.jobs), len(plan.roi_ids)), dtype=np.uint64)

@@ -125,6 +125,8 @@ class AxisWindow(QObject):
         self._pan_start: tuple[float, float, float] | None = None  # (x, lo, span) when a pan drag began
         self._followed: float | None = None  # the tick `follow` was last told about (centred on when a hold ends)
         self._holders: set[object] = set()  # widgets with a mouse button down on this axis: the window stands still
+        self._limits: tuple[int, int] | None = None  # the range (`set_limits`): the axis shows these ticks only
+        self._outside: float | None = None  # a followed tick outside the limits: the axis reaches to it while it is there
 
     # -- state ------------------------------------------------------------------------------------
 
@@ -138,8 +140,49 @@ class AxisWindow(QObject):
         """The window, or the full axis when it was made for a different tick count."""
         return (self._lo, self._hi) if count == self._count else (0.0, max(count - 1.0, 0.0))
 
+    def limits(self) -> tuple[int, int] | None:
+        return self._limits
+
+    def extent(self) -> tuple[float, float]:
+        """The most the window can show: the whole axis, or the limits (widened to a value that was put outside them). A single tick
+        gets half a step of room on both sides, so it stands in the middle."""
+        full = max(self._count - 1.0, 0.0)
+        if self._limits is None:
+            return 0.0, full
+        lo, hi = float(self._limits[0]), float(self._limits[1])
+        if self._outside is not None:
+            lo, hi = min(lo, self._outside), max(hi, self._outside)
+        return (lo - 0.5, hi + 0.5) if hi <= lo else (lo, hi)
+
+    def set_limits(self, limits: tuple[int, int] | None) -> None:
+        """Show only the ticks `limits` = ``(first, last)`` (None: all of them). A change shows the whole new stretch."""
+        if limits is not None:
+            last = max(self._count - 1, 0)
+            limits = (min(max(int(limits[0]), 0), last), min(max(int(limits[1]), 0), last))
+        if limits == self._limits:
+            return
+        self._limits = limits
+        self._outside = self._outside_of(self._followed)
+        self._show_extent()
+
+    def _outside_of(self, index: float | None) -> float | None:
+        if self._limits is None or index is None or self._limits[0] <= index <= self._limits[1]:
+            return None
+        return float(index)
+
+    def _show_extent(self) -> None:
+        self._lo, self._hi = self.extent()
+        self.changed.emit()
+
+    def _reach_followed(self) -> None:
+        outside = self._outside_of(self._followed)
+        if outside != self._outside:
+            self._outside = outside
+            self._show_extent()
+
     def is_zoomed(self) -> bool:
-        return self._count >= 2 and (self._lo > 1e-9 or self._hi < self._count - 1.0 - 1e-9)
+        low, high = self.extent()
+        return self._count >= 2 and (self._lo > low + 1e-9 or self._hi < high - 1e-9)
 
     def set_count(self, count: int) -> None:
         """The axis has `count` ticks. A different count (another dataset) resets to the full axis."""
@@ -149,14 +192,16 @@ class AxisWindow(QObject):
             self._lo, self._hi = 0.0, max(count - 1.0, 0.0)
             self._pan_start = None
             self._followed = None
+            self._limits = self._outside = None  # the owner sets them again for the new ticks
             self.changed.emit()
 
     def _set_view(self, lo: float, hi: float) -> None:
-        full = max(self._count - 1.0, 0.0)
-        if full <= 0.0:
+        if self._count < 2:
             return
+        low, high = self.extent()
+        full = high - low
         span = min(max(hi - lo, min(self.MIN_VISIBLE_TICKS - 1.0, full)), full)
-        lo = min(max(lo, 0.0), full - span)
+        lo = min(max(lo, low), high - span)
         if abs(lo - self._lo) > 1e-9 or abs(lo + span - self._hi) > 1e-9:
             self._lo, self._hi = lo, lo + span
             self.changed.emit()
@@ -164,7 +209,7 @@ class AxisWindow(QObject):
     # -- changing it --------------------------------------------------------------------------------
 
     def reset(self) -> None:
-        self._set_view(0.0, max(self._count - 1.0, 0.0))
+        self._set_view(*self.extent())
 
     def zoom(self, factor: float, anchor_fraction: float = 0.5) -> None:
         """Zoom in by `factor` (> 1 in, < 1 out) keeping the tick under `anchor_fraction` (0 = left edge, 1 = right) put."""
@@ -193,6 +238,7 @@ class AxisWindow(QObject):
         self._followed = float(index)
         if self._holders or self._pan_start is not None:
             return
+        self._reach_followed()
         self.center_on(index)
 
     def hold(self, owner: object) -> None:
@@ -203,6 +249,7 @@ class AxisWindow(QObject):
         """`owner`'s mouse button went up (or the widget was hidden). When nobody holds the axis any more, centre on the value."""
         self._holders.discard(owner)
         if not self._holders and self._followed is not None and self._pan_start is None:
+            self._reach_followed()
             self.center_on(self._followed)
 
     def ensure_visible(self, index: float) -> None:
@@ -347,15 +394,24 @@ class DataAxisSlider(QSlider):
         row, "Go to reference"). The widget still knows nothing about cubes or wavelengths."""
         self._index_filter = index_filter
 
+    def _bounds(self) -> tuple[int, int]:
+        """The first and last value the slider's own gestures may reach: the range, if one is set (`AxisWindow.set_limits`)."""
+        limits = self._window.limits()
+        if limits is None:
+            return self.minimum(), self.maximum()
+        return self.minimum() + limits[0], min(self.minimum() + limits[1], self.maximum())
+
     def _filtered(self, requested: int, *, absolute: bool) -> int:
+        first, last = self._bounds()
+        requested = min(max(int(requested), first), last)
         if self._index_filter is None:
             return requested
-        return int(self._index_filter(int(requested), self.value(), self.minimum(), self.maximum(), absolute))
+        return int(self._index_filter(requested, self.value(), first, last, absolute))
 
     def _filter_user_action(self, _action: int) -> None:
         """The wheel, the arrow / page keys and Home / End reach here with the handle's new position already asked for (`sliderPosition`)
         and the value not yet changed: replace the position, and Qt goes on to set the value from it."""
-        if self._index_filter is None:
+        if self._index_filter is None and self._window.limits() is None:
             return
         asked = self.sliderPosition()
         allowed = self._filtered(asked, absolute=False)
@@ -366,10 +422,11 @@ class DataAxisSlider(QSlider):
         """Whether one step in ``direction`` cannot move the handle: it is at that end of the slider, or the filter leaves nothing
         allowed on the way. Turning the wheel on against such a step asks the owner to go on past it (`edge_step_requested`)."""
         value = self.value()
-        at_end = value >= self.maximum() if direction > 0 else value <= self.minimum()
+        first, last = self._bounds()
+        at_end = value >= last if direction > 0 else value <= first
         if at_end:
             return True
-        return self._index_filter is not None and self._filtered(value + direction, absolute=False) == value
+        return self._filtered(value + direction, absolute=False) == value
 
     # -- zoom ------------------------------------------------------------------------------------------
 

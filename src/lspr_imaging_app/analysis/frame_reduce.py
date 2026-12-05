@@ -175,6 +175,11 @@ def _update_with_free_shape(digest, roi: AreaRoi, default_border: Border) -> Non
             digest.update(b"|blob-rims")  # it did, so only such a ROI's hash changes (the `|reference` pattern); a one-blob map and every other ROI keep theirs
 
 
+def ring_reaches(rs: RoiSet) -> tuple[np.ndarray, np.ndarray]:
+    """Per ROI: how far from its centre its ring reads (a reference ROI: its own region), and whether it has such a region at all."""
+    return np.where(rs.is_ref, rs.sample_r, rs.ring_out_r), np.where(rs.is_ref, rs.sample_on, rs.ring_on)
+
+
 def ring_reach_matrix(rs: RoiSet, rows, margin_px: float = NEIGHBOUR_REACH_MARGIN_PX) -> np.ndarray:
     """``near[a, k]``: True when the sample disc of ROI ``k`` can touch the reference ring of ROI ``rows[a]`` (``exclude_all_sample_rois`` leaves
     those pixels out of that ring). The test is on the distance of the centres, in the ROIs' own (source) space where the discs are defined,
@@ -191,8 +196,7 @@ def ring_reach_matrix(rs: RoiSet, rows, margin_px: float = NEIGHBOUR_REACH_MARGI
     region's reach is the disc radius and it counts as a "ring" here; and its disc removes nothing from anyone, so it never counts as a
     sample disc that reaches. With no reference ROI every line below is the same as before."""
     idx = np.asarray(rows, dtype=np.intp)
-    ring_reach = np.where(rs.is_ref, rs.sample_r, rs.ring_out_r)[idx]
-    has_ring = np.where(rs.is_ref, rs.sample_on, rs.ring_on)[idx]
+    ring_reach, has_ring = (a[idx] for a in ring_reaches(rs))
     has_sample = rs.sample_on & ~rs.is_ref
     distance = np.hypot(rs.cx[idx][:, None] - rs.cx[None, :], rs.cy[idx][:, None] - rs.cy[None, :])
     return (distance <= ring_reach[:, None] + rs.sample_r[None, :] + float(margin_px)) & has_ring[:, None] & has_sample[None, :]

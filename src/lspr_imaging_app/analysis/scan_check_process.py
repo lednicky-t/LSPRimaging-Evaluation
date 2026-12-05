@@ -31,7 +31,7 @@ from .gil_yield import let_gui_run
 from .scan import PARENT_WATCH_SECONDS, _init_process, _parent_info, _ping_process
 from .scan_fingerprint import cell_hashes
 from .scan_jobs import ScanSnapshot, build_scan_plan
-from .scan_store import stale_cube_indices
+from .scan_store import RoiStaleness, compare_staleness
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +178,7 @@ class CheckOutcome:
     hash_ms: int
     compare_ms: int
     cpu_ms: int
+    rois: RoiStaleness  # the same answer ROI by ROI
 
 
 def check_staleness(snapshot: ScanSnapshot, stored: StoredHashes) -> CheckOutcome:
@@ -187,11 +188,11 @@ def check_staleness(snapshot: ScanSnapshot, stored: StoredHashes) -> CheckOutcom
     t_plan = time.perf_counter()
     hashes = cell_hashes(plan)
     t_hash = time.perf_counter()
-    stale, reason = stale_cube_indices(stored, plan, hashes)  # type: ignore[arg-type]  (StoredHashes has every field it reads)
+    stale, reason, rois = compare_staleness(stored, plan, hashes)  # type: ignore[arg-type]  (StoredHashes has every field it reads)
     t_end = time.perf_counter()
     return CheckOutcome(
         stale=stale, reason=reason, plan_ms=round((t_plan - started) * 1000), hash_ms=round((t_hash - t_plan) * 1000),
-        compare_ms=round((t_end - t_hash) * 1000), cpu_ms=round((time.thread_time() - cpu_started) * 1000),
+        compare_ms=round((t_end - t_hash) * 1000), cpu_ms=round((time.thread_time() - cpu_started) * 1000), rois=rois,
     )
 
 

@@ -10,7 +10,7 @@ slider. Nothing here starts an analysis (CLAUDE.md): the numbers come from ``ana
 the fitted curve (``MetricSettings``) and a diamond at the metric (maximum or centroid of the fit). Error bars (off by default) are the pixel
 spread inside the aperture divided by the square root of the pixel count (``analysis/spectrum_errors.py``: not the reproducibility between
 measurements). A wavelength with no valid pixel is left out and counted in the status line. Results that are out of date (the inputs changed
-since the scan: ``ScanResultsModule.stale_cubes``) are drawn dimmed with a note, never hidden, and never silently recomputed.
+since the scan: ``ScanResultsModule.stale_rois``, ROI by ROI) are drawn dimmed with a note, never hidden, and never silently recomputed.
 
 **The cursor.** A dashed line at the wavelength shown on the Image panel, with the Wavelength slider's circle on the x axis (``axis_cursor.py``).
 It follows ``SelectionModule.wavelength_changed`` without recomputing (the spectra do not depend on the wavelength), and dragging the circle
@@ -169,6 +169,12 @@ def _window_is_on(metric: MetricSettings) -> bool:
 def _window_choice(metric: MetricSettings) -> str:
     """The entry of the window menu for these settings: "off", or the mode."""
     return metric.window_mode if _window_is_on(metric) else "off"
+
+
+def _rois_text(roi_ids: tuple[int, ...]) -> str:
+    """"ROI 2", "ROIs 2, 5, 7" or, for a long list, "ROIs 2, 5, 7, 8, 9 and 12 more"."""
+    named = ", ".join(str(i) for i in roi_ids[:5]) + (f" and {len(roi_ids) - 5} more" if len(roi_ids) > 5 else "")
+    return f"ROI{'s' if len(roi_ids) != 1 else ''} {named}"
 
 
 @dataclass(frozen=True)
@@ -873,13 +879,16 @@ class SpectraPanel(QWidget):
         if self._last is None:
             return None
         job, spectra = self._last
-        current = self._scan.is_cube_current(job.request.cube)
+        outdated = self._scan.stale_rois(job.request.cube, job.request.roi_ids)
         table = spectra_table(spectra, [f"ROI {s.roi_id}" for s in spectra], HC_EV_NM)
-        if current is False:
-            table = replace(table, notes=(f"Cube {job.request.cube} is out of date (the inputs changed since the scan); press Update (Analysis tab).",))
+        if outdated:
+            table = replace(table, notes=(
+                f"Cube {job.request.cube}: {_rois_text(outdated)} out of date (the inputs changed since the scan); press Update (Analysis tab).",
+            ))
         info = {
             "cube": int(job.request.cube),
-            "out_of_date": current is False,
+            "out_of_date": bool(outdated),
+            "out_of_date_roi_ids": [int(r) for r in outdated],
             "roi_ids": [int(r) for r in job.request.roi_ids],
             "settings": {"formula": job.request.formula_key, "metric": asdict(job.request.metric)},
             "spectral_correction": self._shown_correction(),  # the x values are the commanded wavelengths or the bands' centres: the record says which
@@ -907,14 +916,14 @@ class SpectraPanel(QWidget):
         job, spectra = self._last
         colors = self._roi_colors(job.request.roi_ids)
         cube = job.request.cube
-        current = self._scan.is_cube_current(cube)
-        stale = current is False
+        current = self._scan.is_cube_current(cube, job.request.roi_ids)  # the ROIs shown, not the whole cube
+        outdated = self._scan.stale_rois(cube, job.request.roi_ids)
         self._plot.set_formula(job.request.formula_key)
         self._plot.set_display(
             points=self._show_points.isChecked(), point_size=self._point_size.value(), lines=self._show_lines.isChecked(), line_style=self._line_style.style()
         )
         self._plot.show_spectra(
-            [(f"ROI {s.roi_id}", colors[s.roi_id], s) for s in spectra], error_bars=self._error_box.isChecked(), dimmed=stale
+            [(f"ROI {s.roi_id}", colors[s.roi_id], s) for s in spectra], error_bars=self._error_box.isChecked(), dimmed=frozenset(outdated)
         )
         metric = job.request.metric
         manual_min, manual_max = metric.manual_bounds()  # a per-spectrum window is not drawn: the ends of each fitted curve show it
@@ -926,14 +935,15 @@ class SpectraPanel(QWidget):
         else:
             self._plot.set_fit_window(None)
         self._update_cursor()
-        self._status.setText(self._status_line(job, spectra, current))
+        self._status.setText(self._status_line(job, spectra, current, outdated))
 
-    def _status_line(self, job: _Job, spectra: list[RoiSpectrum], current: bool | None) -> str:
+    def _status_line(self, job: _Job, spectra: list[RoiSpectrum], current: bool | None, outdated: tuple[int, ...] = ()) -> str:
         cube = job.request.cube
         parts = [f"Cube {cube}: {len(spectra)} ROI{'s' if len(spectra) != 1 else ''}"]
         if current is False:
             reason = self._scan.stale_reason()
-            parts.append(f"OUT OF DATE ({reason}); press Update (Analysis tab)" if reason else "OUT OF DATE (the inputs changed since the scan); press Update (Analysis tab)")
+            which = f"{_rois_text(outdated)} " if outdated and len(outdated) < len(spectra) else ""  # all of them: no need to list
+            parts.append(f"{which}OUT OF DATE ({reason or 'the inputs changed since the scan'}); press Update (Analysis tab)")
         elif current is None and self._scan.is_checking():
             parts.append("checking if the scan is up to date...")
         missing = sum(1 for s in spectra if s.n_missing and s.values.size)

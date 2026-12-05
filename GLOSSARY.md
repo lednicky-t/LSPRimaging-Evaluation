@@ -67,7 +67,7 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
   wavelength, side) and stores them. Never runs by itself. **Update** (the Analysis tab's button) redoes only stale cells; **Complete
   scan** (its right-click menu) redoes every cell. Until 2026-12-04 the two were the "Fast scan" and "Scan" buttons.
 - **Cell**: one (ROI, cube) unit of the scan. **Stale** = its inputs changed since it was stored; shown as out of date,
-  never silently recomputed.
+  ROI by ROI (a display judges only the ROIs it shows), never silently recomputed.
 - **Side**: sample or reference, within one cell.
 - **Formula**: turns the mean sample intensity `Is` and mean reference intensity `Ir` into a spectrum: Absorbance
   `log10(Ir/Is)`, Sample/reference `Is/Ir`, Relative change `(Ir − Is)/Ir`.

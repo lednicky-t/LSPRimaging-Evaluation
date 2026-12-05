@@ -12,7 +12,7 @@ display only. Everything the panel hands over and gets back stays in nm (spectra
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 import numpy as np
 import pyqtgraph as pg
@@ -50,6 +50,14 @@ FIT_WIDTH = 2.0  # px, the fitted curve while few ROIs are drawn
 FIT_WIDE_MAX_ROIS = 10  # with more ROIs the fitted curves are 1 px antialiased: Qt paints only 1 px lines fast (2 px was ~10x slower for 160 ROIs, 2026-11-02)
 DEFAULT_POINT_SIZE = 6
 POINT_SIZE_RANGE = (2, 20)
+
+
+
+def _marker_pens(alphas: list[int]):
+    """The white outline of the metric markers, faint where the ROI's spectrum is dimmed; one pen when they are all alike (the usual case)."""
+    if len(set(alphas)) == 1:
+        return pg.mkPen(255, 255, 255, alphas[0])
+    return [pg.mkPen(255, 255, 255, alpha) for alpha in alphas]
 
 
 class _NoLeftPanViewBox(pg.ViewBox):
@@ -193,9 +201,10 @@ class SpectraPlot(QWidget):
         self._line_style = line_style if line_style in _PEN_STYLES else "solid"
 
     def show_spectra(
-        self, entries: Sequence[tuple[str, str, RoiSpectrum]], *, error_bars: bool, dimmed: bool
+        self, entries: Sequence[tuple[str, str, RoiSpectrum]], *, error_bars: bool, dimmed: Collection[int] = frozenset()
     ) -> None:
-        """``entries``: (legend name, colour hex, spectrum) per ROI. ``dimmed``: the results are out of date (drawn faint, still readable).
+        """``entries``: (legend name, colour hex, spectrum) per ROI. ``dimmed``: the ROI ids whose results are out of date (drawn faint, still
+        readable).
 
         The items are reused between redraws (`PlotItemPool`): creating and adding ~4 items per ROI took ~2 s on the GUI thread for 160 ROIs
         (2026-11-02, ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``)."""
@@ -205,14 +214,14 @@ class SpectraPlot(QWidget):
         pool.begin()
         if self._legend is not None:
             self._legend.clear()
-        alpha = _DIM_ALPHA if dimmed else 255
         fit_width = FIT_WIDTH if len(entries) <= FIT_WIDE_MAX_ROIS else 1.0
-        markers: list[tuple[float, float, object]] = []
+        markers: list[tuple[float, float, object, int]] = []
         if len(entries) <= MAX_LEGEND_ROIS and self._legend is None:
             self._legend = self._item.addLegend(offset=(8, 8))
         for name, color_hex, spectrum in entries:
             if spectrum.values.size == 0:
                 continue
+            alpha = _DIM_ALPHA if spectrum.roi_id in dimmed else 255
             color = QColor(color_hex)
             color.setAlpha(alpha)
             line = QColor(color)
@@ -244,12 +253,13 @@ class SpectraPlot(QWidget):
                 if legend_name is not None and not data_drawn:
                     self._legend.addItem(fit, legend_name)
             if spectrum.metric_wavelength_nm is not None and spectrum.metric_value is not None:
-                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, pg.mkBrush(color)))
+                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, pg.mkBrush(color), alpha))
         if markers:  # one item for every ROI's marker, on top (one item per ROI cost ~0.4 ms each in pyqtgraph's bookkeeping)
             marker = pool.take("marker", pg.ScatterPlotItem, z=1.0)
             self._svg_parts.append(SvgPart("Metric markers", "Markers", marker))
             marker.setData(
-                [m[0] for m in markers], [m[1] for m in markers], symbol="d", size=11, brush=[m[2] for m in markers], pen=pg.mkPen(255, 255, 255, alpha),
+                [m[0] for m in markers], [m[1] for m in markers], symbol="d", size=11, brush=[m[2] for m in markers],
+                pen=_marker_pens([m[3] for m in markers]),
             )
         pool.end()
         self._item.getViewBox().autoRange()

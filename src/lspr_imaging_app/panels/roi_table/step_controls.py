@@ -514,7 +514,7 @@ class StepColumnControls(QObject):
                 f"{missing} of the {total} rows on screen have no numbers or numbers that are out of date. Click to calculate the rows on screen. "
                 "A group's row needs all its ROIs; the ROIs of a collapsed group are not calculated."
             )
-        note = self._steps.scan_note()
+        note = self._steps.scan_note([*rois, *(i for g in groups for i in g.roi_ids)])  # about the rows on screen
         self.refresh_button.setToolTip(text + (f"\n\n{note}" if note else ""))
 
     # -- export ----------------------------------------------------------------------------------------------------------------
@@ -543,7 +543,7 @@ class StepColumnControls(QObject):
             (c.export_label or f"step {c.order} ({c.title})", c.value_word, c.unit, c.has_sd) for c in columns
         ]
         table = roi_step_table(described, rows, self._model.step_display())
-        note = self._steps.scan_note()
+        note = self._steps.scan_note([row.roi_id for _group, members in self._model.display_order() for row in members])
         if note:
             table = replace(table, notes=(*table.notes, note))
         return ExportData({"roi_table_steps": table}, {"display": self._model.step_display(), **self._steps.export_info()})
