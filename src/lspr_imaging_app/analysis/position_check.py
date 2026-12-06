@@ -1,6 +1,6 @@
-"""The motion check of a dataset: which frames are read how, and the fan-out over worker processes (2026-12-05). Pure (no Qt).
+"""The position check of a dataset: which frames are read how, and the fan-out over worker processes (2026-12-05). Pure (no Qt).
 
-The measurement is `image_tools/motion/engine.py`; this module only feeds it. Planes are the **processed** image (rotate / flip / crop applied, raw
+The measurement is `image_tools/position/engine.py`; this module only feeds it. Planes are the **processed** image (rotate / flip / crop applied, raw
 intensities, no background removal), the space ROIs and the chromatic correction live in. Of an OME-Zarr export with no spatial transform only the
 chunks under the patches are read (`plane_reader.read_plane_pixels`, the same pixels as a whole read); a frame whose patches have to be looked for
 elsewhere is then read whole. The numbers do not depend on how a frame was read, on the number of workers or on the order (pinned by tests).
@@ -22,13 +22,13 @@ from .. import plane_reader
 from ..applog.events import log_event  # the events module, not the package: `applog.setup` imports Qt (pure-science contract)
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.geometry.transform import apply_spatial_preprocessing, spatial_transform_is_identity
-from ..image_tools.motion import engine
+from ..image_tools.position import engine
 from ..parent_watch import parent_info, start_parent_watch
 from ..progress import Cancelled, ProgressCallback
 
 logger = logging.getLogger(__name__)
 
-TASK_KEY = "analysis.motion"
+TASK_KEY = "analysis.position"
 _WORKER_BYTES = 350_000_000  # an interpreter with numpy / cv2, the references of one wavelength and a plane or two
 _FRAMES_PER_TASK = 24
 IN_PROCESS_FRAMES = 384
@@ -39,7 +39,7 @@ _CHUNK_SHARE_LIMIT = 0.7  # patches covering more of a plane's chunks than this:
 
 
 @dataclass(frozen=True)
-class MotionRequest:
+class PositionCheckRequest:
     """What to measure. ``paths``: ``(cube, wavelength) -> record path`` of every **spectral** frame of the dataset (the dark frame left out);
     ``frames``: the ones to measure; ``reference_cube``: the cube every one of them is compared with, at its own wavelength."""
 
@@ -47,7 +47,7 @@ class MotionRequest:
     frames: tuple[tuple[int, float], ...]
     reference_cube: int
     geometry: GeometrySettings
-    params: engine.MotionParams = engine.DEFAULTS
+    params: engine.PositionParams = engine.DEFAULTS
     fast_tiff_decoder: bool = True
 
 
@@ -62,7 +62,7 @@ class _Task:
 class _Reader:
     """Processed planes of record paths, whole or only under the patches."""
 
-    def __init__(self, geometry: GeometrySettings, params: engine.MotionParams, fast_tiff_decoder: bool) -> None:
+    def __init__(self, geometry: GeometrySettings, params: engine.PositionParams, fast_tiff_decoder: bool) -> None:
         self.geometry, self.params = geometry, params
         self.identity = spatial_transform_is_identity(geometry)
         plane_reader.use_fast_tiff_decoder(fast_tiff_decoder)  # per thread
@@ -114,11 +114,11 @@ class _Reader:
 class _Worker:
     """One process's reader and the prepared reference of the wavelength it is on."""
 
-    def __init__(self, geometry: GeometrySettings, params: engine.MotionParams, fast_tiff_decoder: bool) -> None:
+    def __init__(self, geometry: GeometrySettings, params: engine.PositionParams, fast_tiff_decoder: bool) -> None:
         self.reader = _Reader(geometry, params, fast_tiff_decoder)
-        self._reference: tuple[tuple, engine.MotionReference] | None = None
+        self._reference: tuple[tuple, engine.PositionReference] | None = None
 
-    def measure(self, task: _Task) -> list[engine.MotionRecord]:
+    def measure(self, task: _Task) -> list[engine.PositionRecord]:
         key = (task.reference_path, task.tiles)
         if self._reference is None or self._reference[0] != key:
             self._reference = (key, engine.prepare_reference(self.reader.plane(task.reference_path), task.tiles, self.reader.params))
@@ -126,7 +126,7 @@ class _Worker:
         out = []
         for cube, path in task.frames:
             read = self.reader.regions(path, task.tiles, reference.shape)
-            out.append(engine.MotionRecord(cube, task.wavelength_nm, engine.measure_frame(reference, read, self.reader.params)))
+            out.append(engine.PositionRecord(cube, task.wavelength_nm, engine.measure_frame(reference, read, self.reader.params)))
         return out
 
 
@@ -142,11 +142,11 @@ def _init_process(low_priority: bool, parent: tuple[int, float] | None, settings
     _WORKER = _Worker(*settings)
 
 
-def _measure_in_process(task: _Task) -> list[engine.MotionRecord]:
+def _measure_in_process(task: _Task) -> list[engine.PositionRecord]:
     return _WORKER.measure(task)
 
 
-def _tasks(request: MotionRequest, tiles: tuple[engine.Tile, ...]) -> tuple[list[_Task], list[tuple[int, float]]]:
+def _tasks(request: PositionCheckRequest, tiles: tuple[engine.Tile, ...]) -> tuple[list[_Task], list[tuple[int, float]]]:
     """(the work, the frames whose wavelength the reference cube lacks)."""
     by_wavelength: dict[float, list[int]] = {}
     for cube, wavelength in set(request.frames):
@@ -165,8 +165,8 @@ def _tasks(request: MotionRequest, tiles: tuple[engine.Tile, ...]) -> tuple[list
     return tasks, without
 
 
-def run_motion(request: MotionRequest, *, processes: int | None = None, progress: ProgressCallback | None = None,
-               cancelled: Callable[[], bool] | None = None) -> engine.MotionRun:
+def run_position_check(request: PositionCheckRequest, *, processes: int | None = None, progress: ProgressCallback | None = None,
+               cancelled: Callable[[], bool] | None = None) -> engine.PositionRun:
     """Measure ``request.frames``. ``processes``: None = automatic (`lspr_core.perf`), 0 or 1 = in this process. Raises `Cancelled`,
     ValueError (nothing to measure, no usable reference) and whatever reading an image raises (a frame is never silently skipped)."""
     started = time.perf_counter()
@@ -191,9 +191,9 @@ def run_motion(request: MotionRequest, *, processes: int | None = None, progress
     shape = next(iter(planes.values())).shape[:2]
     planes.clear()
     tasks, without = _tasks(request, tiles)
-    records = [engine.MotionRecord(c, w, engine.unmeasured(len(tiles))) for c, w in without]
+    records = [engine.PositionRecord(c, w, engine.unmeasured(len(tiles))) for c, w in without]
 
-    def finished(batch: list[engine.MotionRecord]) -> None:
+    def finished(batch: list[engine.PositionRecord]) -> None:
         records.extend(batch)
         check(len(records) / total, f"frame {len(records)} of {total}")
 
@@ -206,10 +206,10 @@ def run_motion(request: MotionRequest, *, processes: int | None = None, progress
         _run_pool(tasks, settings, processes, finished)
     records.sort(key=lambda r: (r.wavelength_nm, r.cube_index))
     out = engine.flag_run(records, request.params)
-    log_event(logger, "motion.run", logging.INFO, frames=total, patches=len(tiles), pooled=pooled,
-              flagged=sum(bool(r.motion.flags) for r in out), searched=sum(r.motion.searched for r in out),
+    log_event(logger, "position.run", logging.INFO, frames=total, patches=len(tiles), pooled=pooled,
+              flagged=sum(bool(r.position.flags) for r in out), searched=sum(r.position.searched for r in out),
               total_ms=round((time.perf_counter() - started) * 1e3))
-    return engine.MotionRun(int(request.reference_cube), tiles, out, (int(shape[0]), int(shape[1])))
+    return engine.PositionRun(int(request.reference_cube), tiles, out, (int(shape[0]), int(shape[1])))
 
 
 def _run_pool(tasks: Iterable[_Task], settings: tuple, processes: int | None, finished: Callable[[list], None]) -> None:

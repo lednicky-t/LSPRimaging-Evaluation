@@ -22,7 +22,7 @@ timestamps (`plan/clock.py`); no finding states a slope per second, and the nois
 9. ``outliers``: ROIs whose noise or signal is far from the others (robust z), and groups that are noisier as a whole.
 10. ``shape``: what the change between baseline and signal is made of (shift, amplitude, width, rest).
 
-(7, image motion, reads the images and is a check of its own, on the Image panel: `motion_scan.py`.)
+(7, position check, reads the images and is a check of its own, on the Image panel: `position_check.py`.)
 """
 
 from __future__ import annotations

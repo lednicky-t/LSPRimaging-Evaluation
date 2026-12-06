@@ -1,5 +1,6 @@
-"""The Image panel's "Chromatic" ribbon tab (full name "Chromatic Corrections",
-shown in the tab's tooltip; 2026-10-04).
+"""The Image panel's "Corrections" ribbon tab (tooltip "Image corrections"; 2026-10-04 as "Chromatic", renamed 2026-12-06 when the position
+check joined it). Two corrections of the image share it: the **chromatic** one (by wavelength: this file's groups) and the **position** one (by time,
+cube: `position_group.py`, added at the end of the row by `add_group`; measure only, nothing is corrected yet).
 
 Screen purpose: find the chromatic-aberration correction automatically, see
 whether it worked, and switch it on or off.
@@ -427,7 +428,7 @@ class _SettingsPopover(QWidget):
 
 
 class ChromaticCorrectionTab(QWidget):
-    """Content of the "Chromatic Corrections" ribbon tab."""
+    """Content of the "Corrections" ribbon tab: the chromatic groups built here, other groups added with `add_group`."""
 
     show_landmarks_changed = pyqtSignal(bool)
     landmark_scope_changed = pyqtSignal(bool)  # True = all wavelengths, False = current wavelength only
@@ -466,6 +467,7 @@ class ChromaticCorrectionTab(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 0, 4, 0)
         layout.setSpacing(4)
+        self._row_layout = layout  # `add_group` puts a group before its closing stretch
 
         self._run_button = QToolButton(self)
         style_general_icon_button(self._run_button)
@@ -819,6 +821,15 @@ class ChromaticCorrectionTab(QWidget):
         color = theme.accent_red if error else theme.text_muted
         self._status.setStyleSheet(f"color: {color}; font-size: {_STATUS_FONT_PX}px;")
         self._status.set_full_text(text)
+
+    def add_group(self, group: QWidget) -> None:
+        """Put another captioned group (the position check's) at the end of the row, behind a divider of its own. The groups of this tab stay as they were."""
+        layout = self._row_layout
+        separator = ribbon_separator(self)
+        self._group_separators.append(separator)
+        stretch_at = layout.count() - 1  # the stretch that closes the row
+        layout.insertWidget(stretch_at, separator)
+        layout.insertWidget(stretch_at + 1, group, 0, Qt.AlignmentFlag.AlignTop)
 
     def refresh_theme(self, theme: GuiTheme) -> None:
         self._separator.setStyleSheet(f"color: {theme.control_border};")

@@ -1,18 +1,18 @@
-"""The "Per step" view of the image-motion window (2026-12-05, in place of the table per step): two plots over the same x axis as the shift plot.
+"""The "Per step" view of the position window (2026-12-05, in place of the table per step): two plots over the same x axis as the shift plot.
 
 Layout::
 
     Range    two bars per experiment step (x, y), a dashed line at the limit
     Jitter   the same, with its own limit
 
-Both carry the Sensorgram's plan bar, which names the steps (`motion_plan_bar.py`). Each plot has **one** limit line for x and y (maintainer,
+Both carry the Sensorgram's plan bar, which names the steps (`position_plan_bar.py`). Each plot has **one** limit line for x and y (maintainer,
 2026-12-06). The limits are set in pixels; in micrometers the line stands at the mean of the x and y calibration, while who is over a limit is still
 judged in pixels, axis by axis, as the report does. Where the two calibrations differ, a bar closer to the line than half that difference can
 therefore be marked on the other side of it; the tool tip says so.
 
 **Range**: largest minus smallest position inside the step. **Jitter**: the cube-to-cube shake, with steady drift largely removed. They are separate
 plots, not a value with an error bar: jitter is not the uncertainty of the range. A bar over its limit has a gold outline (the limits and who is over
-them are `analysis/motion_summary.py`'s, in pixels). Hovering a bar gives the numbers; a click is the window's (it goes to the cube there).
+them are `analysis/position_summary.py`'s, in pixels). Hovering a bar gives the numbers; a click is the window's (it goes to the cube there).
 Display only.
 """
 
@@ -28,9 +28,9 @@ from PyQt6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from lspr_ui import get_active_theme
 
-from ..analysis.motion_summary import DRIFT_LIMIT_PX, JITTER_LIMIT_PX, StepMotion
-from .motion_plan_bar import PlotStepBar, StepStrip
-from .motion_plot_units import X_COLOR, Y_COLOR, PlotUnits, style_axes
+from ..analysis.position_summary import DRIFT_LIMIT_PX, JITTER_LIMIT_PX, StepPosition
+from .position_plan_bar import PlotStepBar, StepStrip
+from .position_plot_units import LIMIT_LABEL_OPTS, X_COLOR, Y_COLOR, PlotUnits, style_axes
 
 NO_STEPS_TEXT = "No experiment step holds at least 3 measured cubes: nothing to show per step."
 RANGE, JITTER = "Range", "Jitter"
@@ -43,14 +43,14 @@ _GAP = 0.08  # of a step's width, left free at each side of its pair of bars
 _HEADROOM = 1.2  # above the highest bar or limit
 
 
-def _values(step: StepMotion, quantity: str) -> tuple[float, float]:
+def _values(step: StepPosition, quantity: str) -> tuple[float, float]:
     return step.range_px if quantity == RANGE else step.jitter_px
 
 
-class MotionStepView(QWidget):
+class PositionStepView(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._steps: tuple[StepMotion, ...] = ()
+        self._steps: tuple[StepPosition, ...] = ()
         self._tops: dict[str, float] = {}  # quantity -> the highest bar or limit plus headroom
         self._units = PlotUnits()
         self._extent: tuple[float, float] | None = None
@@ -85,7 +85,7 @@ class MotionStepView(QWidget):
             plot.getPlotItem().vb.sigResized.connect(self._range_y)  # the bar is never lower than a line of text: its share of the height follows
         self.refresh_theme()
 
-    def set_data(self, steps: Sequence[StepMotion], units: PlotUnits, cubes: np.ndarray) -> None:
+    def set_data(self, steps: Sequence[StepPosition], units: PlotUnits, cubes: np.ndarray) -> None:
         """Draw ``steps``; the x axis covers all the measured ``cubes``, as the shift plot does."""
         self._steps, self._units = tuple(steps), units
         known = units.x_of(cubes)
@@ -162,7 +162,7 @@ class MotionStepView(QWidget):
                 self.bars[quantity].append(item)
             value = limit * units.length_scale
             line = pg.InfiniteLine(pos=value, angle=0, movable=False, pen=pg.mkPen(theme.accent_gold, width=1.5, style=Qt.PenStyle.DashLine),
-                                   label=f"limit {value:.3g}", labelOpts={"position": 0.97, "color": theme.accent_gold})
+                                   label=f"limit {value:.3g} {units.length_unit}", labelOpts={**LIMIT_LABEL_OPTS, "color": theme.accent_gold})
             plot.addItem(line, ignoreBounds=True)
             self.limit_lines[quantity].append(line)
             top = max(top, value)
@@ -181,7 +181,7 @@ class MotionStepView(QWidget):
         for quantity, top in self._tops.items():
             self.plots[quantity].setYRange(*self.step_bars[quantity].y_range(0.0, top), padding=0)
 
-    def _tip(self, step: StepMotion, quantity: str) -> str:
+    def _tip(self, step: StepPosition, quantity: str) -> str:
         x, y = np.array(_values(step, quantity)) * np.array(self._units.xy_scale)
         cubes = f"cube {step.first_cube}" if step.first_cube == step.last_cube else f"cubes {step.first_cube}-{step.last_cube}"
         limit = _LIMITS[quantity]

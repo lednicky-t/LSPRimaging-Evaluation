@@ -1,11 +1,11 @@
-"""What the data checks show the user (2026-11-07): one report shape for the Sensorgram's checks and the Image panel's motion check (which builds its own
-in `motion_summary.py`). Pure, no Qt.
+"""What the data checks show the user (2026-11-07): one report shape for the Sensorgram's checks and the Image panel's position check (which builds its own
+in `position_summary.py`). Pure, no Qt.
 
 A ``CheckReport`` is a title, a line saying what it was made from, the findings (`step_diagnostics.Finding`: ok / warn / info, a title, a sentence, the numbers behind it) and,
-optionally, a table of numbers per step. The windows (`panels/check_report_window.py`, `panels/motion_window.py`) only draw one; copying and saving it (text, CSV, JSON) are functions here, so they
+optionally, a table of numbers per step. The windows (`panels/check_report_window.py`, `panels/position_window.py`) only draw one; copying and saving it (text, CSV, JSON) are functions here, so they
 are tested without a window. **Nothing here changes a result**: a report only describes what the checks found.
 
-Units: noise columns of the per-step table are shown in 1e-4 (absorbance or log10 intensity units), the metric noise in nm, motion in pixels.
+Units: noise columns of the per-step table are shown in 1e-4 (absorbance or log10 intensity units), the metric noise in nm, position in pixels.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class CheckReport:
     findings: tuple[Finding, ...]
     table: ReportTable | None = None
     summary: str = ""
-    """One sentence for the status bar (the motion check writes it; empty for the others). Not part of the copied / saved report."""
+    """One sentence for the status bar (the position check writes it; empty for the others). Not part of the copied / saved report."""
 
     @property
     def warnings(self) -> int:

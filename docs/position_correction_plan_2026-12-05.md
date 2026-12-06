@@ -1,4 +1,15 @@
-# Motion check and motion following: findings and plan (2026-12-05)
+# Position check and position correction (formerly "motion check" and "motion following"): findings and plan (2026-12-05)
+
+**Renamed 2026-12-06** (maintainer: nothing moves during a recording, the frame's *position* on the sensor changes): motion -> position everywhere (code,
+UI, `analysis/position.h5`, schema `lspri_position`). Older text below, and the dated docs, keep the old word. Same day, decisions:
+
+- The check lives in the **Corrections** tab (was "Chromatic") beside the chromatic correction: chromatic = change by wavelength, position = change by time (cube).
+  Both are lateral (x, y) warps of the frame; colour is not a third axis.
+- **One reference cube for both**: the reference frame's cube (the frame the chromatic Run already reads). The position check no longer looks at the cube a
+  correction was fitted on (it never used the correction; only the cube choice did); a result is out of date once the reference frame sits in another cube.
+  Phase 4 still needs the position and the chromatic reference to be the same frame; if they differ, that is for the correction step to say.
+- An old `analysis/motion.h5` is left alone and not read; the check is re-run (about 2 s quick).
+- The gate (phase 3) is next, on the LbL session.
 
 Work-list items 6 (motion following) with the motion check. Status: **phase 0 (bug fix) and phase 1 (engine) done**; phases 2-5 not built. The app does not use the engine yet.
 

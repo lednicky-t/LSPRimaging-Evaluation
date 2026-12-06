@@ -6,7 +6,7 @@
 
 (``gx, gy``: the reference's gradients). ``(u, v) / (1 + g)`` is how much the guess is off; subtract it and repeat. ``g`` and ``o`` absorb a change of
 brightness (a lamp change, or the plasmon shift changing a spot's contrast overall); ``px, py`` absorb an illumination slope, which is fixed to the
-camera and must not read as motion. Pixels that do not fit (something that appeared or disappeared) are left out of the solve.
+camera and must not read as position. Pixels that do not fit (something that appeared or disappeared) are left out of the solve.
 
 It only converges from a guess within about two pixels, so a patch that fails from its first guess is searched for with template matching first.
 Both patches are smoothed alike (Gaussian, `SMOOTH_SIGMA_PX`) to keep pixel noise out of the gradients. Shifts are in pixels, ``(x, y)``, positive when

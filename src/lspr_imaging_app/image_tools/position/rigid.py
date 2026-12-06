@@ -17,7 +17,7 @@ import numpy as np
 class RigidFit:
     shift: tuple[float, float]  # px at the image centre
     angle_rad: float  # positive: x turns towards y (clockwise on screen, where y points down)
-    scale: float  # magnification the same tiles would suggest; a diagnostic (focus), not part of the motion
+    scale: float  # magnification the same tiles would suggest; a diagnostic (focus), not part of the position
     used: np.ndarray  # bool per tile: agrees with the fit
     spread_px: float  # RMS distance of the used tiles from the fit
     matrix: np.ndarray  # 2x3, reference pixel coordinates -> frame pixel coordinates

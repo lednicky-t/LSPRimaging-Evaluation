@@ -171,6 +171,7 @@ from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST, add_curve
 from .auto_transforms import AutoCropReadiness, AutoTransforms
 from .display_range_controls import FULL_16BIT_RANGE
 from .analysis_tab import AnalysisTab
+from .position_group import PositionGroup
 from ...storage.ui_state_keys import (
     IMAGE_CURSOR_READOUT,
     IMAGE_GPU_DRAWING,
@@ -198,7 +199,7 @@ from .tool_ribbon import ROI_TAB
 from .panel_constants import (
     ANALYSIS_TAB,
     BACKGROUND_TAB,
-    CHROMATIC_TAB,
+    CORRECTIONS_TAB,
     EXPORT_TAB,
     MASK_TAB,
     _PREVIEW_TOOLS,
@@ -223,10 +224,11 @@ _TAB_INFO: dict[str, str] = {
         "Selection: add / subtract / replace the mask by the selection, or make the mask the selection (the selection tools are beside the image). "
         "Feature map: find the small features of the image and select them (Selection > Add puts them in the mask). Scan, Auto mask: mark and mask frames where something crossed the field. PNG: load/save the mask."
     ),
-    CHROMATIC_TAB: (
+    CORRECTIONS_TAB: (
         "Chromatic correction: Run finds landmarks on the reference frame and follows them through the "
         "wavelengths (gear: settings). Eye/stack: show landmarks for one or all wavelengths. "
-        "Wand: switch the correction on/off. Trash: clear landmarks and correction."
+        "Wand: switch the correction on/off. Trash: clear landmarks and correction. "
+        "Position: where each frame sits against the reference cube (click: quick check, right-click: full check and results); it only measures."
     ),
     BACKGROUND_TAB: BACKGROUND_INFO_HTML,
 }
@@ -557,6 +559,11 @@ class ImagePanel(QWidget):
         return self._edit_target
 
     @property
+    def position_group(self) -> PositionGroup:
+        """The position check's button group (in the Corrections tab); `app_rewrite._wire_position_check` wires it."""
+        return self._position_group
+
+    @property
     def analysis_tab(self) -> AnalysisTab:
         """The Analysis ribbon tab: Update (right-click: Complete scan) / Scan file (the app shell wires it to the scan task)."""
         return self._analysis_tab
@@ -729,7 +736,7 @@ class ImagePanel(QWidget):
 
     def _on_transforms_navigate(self, key: str) -> None:
         """A row of Auto crop's pick-up menu that lives in another ribbon tab: show that tab."""
-        self._tool_ribbon.set_category(ROI_TAB if key == "rois" else CHROMATIC_TAB)
+        self._tool_ribbon.set_category(ROI_TAB if key == "rois" else CORRECTIONS_TAB)
 
     def _on_auto_crop_readiness(self, readiness: AutoCropReadiness) -> None:
         self._transforms_section.set_auto_crop_state(
@@ -853,6 +860,7 @@ class ImagePanel(QWidget):
             self._background_tab.refresh_theme(get_active_theme())
         if hasattr(self, "_analysis_tab"):
             self._analysis_tab.refresh_theme()
+            self._position_group.refresh_theme()
         if hasattr(self, "_export_tab"):
             self._export_tab.refresh_theme()
         if hasattr(self, "_cursor_readout"):
@@ -1719,11 +1727,11 @@ class ImagePanel(QWidget):
         self._apply_roi_overlay_style()
 
     def _update_chromatic_tab_state(self, *_args: object) -> None:
-        """Green "Chromatic" tab while a fitted correction is switched on, so
+        """Green "Corrections" tab while a fitted correction is switched on, so
         it is visible even when another tab is open."""
         settings = self._chromatic.settings()
         applied = bool(settings.chromatic_correction_enabled) and self._chromatic.has_fitted_models
-        self._tool_ribbon.set_tab_applied(CHROMATIC_TAB, applied)
+        self._tool_ribbon.set_tab_applied(CORRECTIONS_TAB, applied)
 
     def _update_background_tab_state(self, *_args: object) -> None:
         """Green "Background" tab while background removal is applied."""

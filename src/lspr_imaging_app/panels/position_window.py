@@ -1,20 +1,22 @@
-"""The image-motion window (2026-12-05): shows when the image moved during a run, which frames are disturbed, and goes to them.
+"""The position window (2026-12-05; reworked 2026-12-06): where each frame sat during a run against the reference cube.
 
 Layout, top to bottom::
 
-    [quick] [full] / [stop]   status text (running / out of date / failed, else what the result was made from)   [Shift | Per step] [Quick | Full]
-    plot         Shift: x and y of every cube against the reference, flagged cubes marked. Per step: range and jitter (`motion_step_view.py`).
-                 Every plot carries the Sensorgram's plan bar, looking as set there (`motion_plan_bar.py`)
-    problems     what went wrong, where, how far (`motion_problems.py`)      <- a click shows that frame in the image
+    [run] / [stop]                                                                     [Per cube | Per step]
+    plot         Per cube: x and y of every cube against the reference, frames the correction cannot fix (blurred, poorly matched) marked, the drift
+                 limit as two dashed lines. Per step: range and jitter of each experiment step (`position_step_view.py`). Every plot carries the
+                 Sensorgram's plan bar, looking as set there (`position_plan_bar.py`)
     [Copy] [Save report...]                                                                              [Close]
 
-States: *no result* (an explanation), *running* (progress in the status line, the two check buttons become one Stop, the previous result stays),
-*current*, *out of date* (kept, with the reason), *failed* (the reason; the previous result stays). Clicking in the plot goes to the nearest cube.
+2026-12-06 (maintainer): one check (every frame; the quick check is retired), the views named Per cube / Per step (both show the position), no
+status lines between the buttons and the plot, no problems table (the offsets are to be corrected, so pointing at each event is not needed). The
+state (running with its progress, out of date with the reason, failed with the reason, no result yet) is in the **window title**; the result's
+summary is on the status bar (`position_presenter.py`) and in the report. Clicking in a plot goes to the nearest cube.
 
-The reference cube is not chosen here (maintainer, 2026-12-05): the module takes it from the app; the check buttons' tool tips and the status text say
-which. **Axes:** a double-click on the x axis label switches cube number / time, on a y axis label pixels / micrometers, both for the whole app
-(as on the Sensorgram); the problems table follows. The status sentences and the report (Copy, Save) stay in cube numbers and pixels.
-The window holds no state of the check: `image/motion_presenter.py` tells it what to show and hears its signals. Size and view are remembered.
+The reference cube is not chosen here: the module takes the reference frame's cube; the run button's tool tip says which. **Axes:** a double-click
+on the x axis label switches cube number / time, on a y axis label pixels / micrometers, both for the whole app (as on the Sensorgram). The report
+(Copy, Save) stays in cube numbers and pixels. The window holds no state of the check: `image/position_presenter.py` tells it what to show and
+hears its signals. Size and view are remembered.
 """
 
 from __future__ import annotations
@@ -32,7 +34,6 @@ from PyQt6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QStackedWidget,
     QToolButton,
@@ -43,13 +44,12 @@ from PyQt6.QtWidgets import (
 from lspr_ui import get_active_theme, load_tabler_icon
 
 from ..analysis.check_report import to_csv, to_json, to_text
-from ..analysis.motion_store import FULL, QUICK
-from ..selection.image_motion_module import MotionView
+from ..analysis.position_summary import DRIFT_LIMIT_PX
+from ..selection.position_check_module import PositionView
 from .icon_button_style import style_general_icon_button
-from .motion_plan_bar import PlotStepBar, StepStrip
-from .motion_plot_units import X_COLOR, Y_COLOR, PlotUnits, on_axis_label, style_axes
-from .motion_problems import MotionProblems
-from .motion_step_view import MotionStepView
+from .position_plan_bar import PlotStepBar, StepStrip
+from .position_plot_units import LIMIT_LABEL_OPTS, X_COLOR, Y_COLOR, PlotUnits, on_axis_label, style_axes
+from .position_step_view import PositionStepView
 from .ribbon_icon_size import ICON_SIZE
 from .sensorgram.group_menu import segment_stylesheet, segmented_buttons
 from .ui_state import UiStateStore
@@ -58,22 +58,17 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_SIZE = (760, 640)
 MIN_SIZE = (520, 420)
-QUICK_TIP = "Quick check: measure one wavelength (the one of the image on screen) in every cube: drift and jumps between cubes."
-FULL_TIP = "Full check: measure every wavelength of every cube: also finds a single frame disturbed in the middle of a cube. Takes much longer."
-STOP_TIP = "Stop the motion measurement."
-EMPTY_TEXT = "No motion result yet. Quick check reads one wavelength of every cube; Full check reads every frame."
-REFERENCE_TIP = (
-    "Every frame is compared with the same wavelength of cube {cube} ({why}). The app picks it: the cube of the chromatic correction, "
-    "else of the stored reference frame, else the first cube."
-)
-_RUN_COLOR, _STOP_COLOR = "#38bdf8", "#ef4444"  # as the Analysis tab's Motion button
-_DEPTH_LABELS = {QUICK: "Quick", FULL: "Full"}
-_DEPTH_TIPS = {QUICK: "Show the result of the quick check.", FULL: "Show the result of the full check."}
-VIEW_SHIFT, VIEW_STEPS = "shift", "steps"
-_VIEW_LABELS = {VIEW_SHIFT: "Shift", VIEW_STEPS: "Per step"}
+RUN_TIP = "Run the position check: measure every frame against the same wavelength of the reference cube."
+STOP_TIP = "Stop the position check."
+TITLE = "Position check"
+EMPTY_TEXT = "no result yet"
+REFERENCE_TIP = "Every frame is compared with the same wavelength of cube {cube} ({why}): the reference frame's cube, else the first cube."
+_RUN_COLOR, _STOP_COLOR = "#38bdf8", "#ef4444"  # as the Corrections tab's Position button
+VIEW_SHIFT, VIEW_STEPS = "shift", "steps"  # stored values of the remembered view; shown as "Per cube" / "Per step"
+_VIEW_LABELS = {VIEW_SHIFT: "Per cube", VIEW_STEPS: "Per step"}
 _VIEW_TIPS = {
-    VIEW_SHIFT: "Shift of every cube against the reference.",
-    VIEW_STEPS: "Range and jitter of the position inside each experiment step, with their limits.",
+    VIEW_SHIFT: "The position of every cube against the reference cube (x and y), with the drift limit.",
+    VIEW_STEPS: "The position condensed per experiment step: its range and its jitter, with their limits.",
 }
 
 PathChooser = Callable[[QWidget, str], "Path | None"]
@@ -86,10 +81,9 @@ def _ask_save_path(parent: QWidget, default_name: str) -> Path | None:
     return Path(chosen) if chosen else None
 
 
-class MotionWindow(QDialog):
-    run_requested = pyqtSignal(str)  # QUICK or FULL
+class PositionWindow(QDialog):
+    run_requested = pyqtSignal()
     cancel_requested = pyqtSignal()
-    depth_chosen = pyqtSignal(str)
     x_unit_toggle_requested = pyqtSignal()  # a double-click on the x axis label
     y_unit_toggle_requested = pyqtSignal()  # a double-click on the y axis label
     frame_requested = pyqtSignal(int, object)  # cube, wavelength (None: keep the one on screen)
@@ -98,31 +92,28 @@ class MotionWindow(QDialog):
     def __init__(self, *, size_key: str, view_key: str, ui_state: UiStateStore | None = None, choose_path: PathChooser = _ask_save_path,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Image motion")
+        self.setWindowTitle(TITLE)
         self.setModal(False)
         self._store, self._size_key, self._view_key = ui_state, size_key, view_key
         self._choose_path = choose_path
-        self._view: MotionView | None = None
+        self._view: PositionView | None = None
         self._running = False
         self._stale = ""
         self._failure: str | None = None
         self._progress = ""
+        self._note = ""  # a one-off message (a saved report, a save that failed) shown in the title until the next change
+        self._status = ""
         self._reference_line = ""
         self._units = PlotUnits()
         self._strip = StepStrip()
         self._made_room: tuple[float, ...] = ()  # the shift plot's y range as `_make_room` set it (another one: the user's zoom)
         self._cube_on_screen: int | None = None
 
-        self.quick_button, self.full_button, self.stop_button = QToolButton(self), QToolButton(self), QToolButton(self)
-        self.quick_button.setToolTip(QUICK_TIP)
-        self.full_button.setToolTip(FULL_TIP)
+        self.run_button, self.stop_button = QToolButton(self), QToolButton(self)
+        self.run_button.setToolTip(RUN_TIP)
         self.stop_button.setToolTip(STOP_TIP)
         self.stop_button.hide()
-        depth_row, _depth_group, depth_buttons = segmented_buttons(self, (QUICK, FULL), _DEPTH_LABELS, _DEPTH_TIPS, "motion_depth")
-        self.show_quick, self.show_full = depth_buttons[QUICK], depth_buttons[FULL]
-        view_row, _view_group, self.view_buttons = segmented_buttons(self, (VIEW_SHIFT, VIEW_STEPS), _VIEW_LABELS, _VIEW_TIPS, "motion_view")
-        self.status_label = QLabel("", self)
-        self.status_label.setWordWrap(True)
+        view_row, _view_group, self.view_buttons = segmented_buttons(self, (VIEW_SHIFT, VIEW_STEPS), _VIEW_LABELS, _VIEW_TIPS, "position_view")
 
         self.plot = pg.PlotWidget(self)
         self._apply_axis_labels()
@@ -135,15 +126,21 @@ class MotionWindow(QDialog):
         self.cursor = pg.InfiniteLine(angle=90, movable=False)
         self.cursor.hide()
         self.plot.addItem(self.cursor, ignoreBounds=True)
+        # The drift limit on both sides of the reference cube (the shift is 0 there): one line pair for x and y, at the mean of the two calibrations in
+        # micrometers, as the Per step plots' limit lines. The verdict itself is made in pixels, on how far the image corners moved (`position_summary`).
+        self.limit_lines = [pg.InfiniteLine(angle=0, movable=False, label="", labelOpts=dict(LIMIT_LABEL_OPTS)) for _ in range(2)]
+        for line in self.limit_lines:
+            line.hide()
+            self.plot.addItem(line, ignoreBounds=True)  # a line is no data: the next curve is what keeps the limits inside the plot's own range
+        self.limit_span = self.plot.plot([], [], pen=pg.mkPen((0, 0, 0, 0)))  # invisible: only its two points count when the plot ranges itself
         self.step_bar = PlotStepBar(self.plot)
         self.plot.getPlotItem().vb.sigResized.connect(self._make_room)
         self.plot.getPlotItem().autoBtn.clicked.connect(self._make_room)  # pyqtgraph's "A" ranges to the data alone
 
-        self.step_view = MotionStepView(self)
+        self.step_view = PositionStepView(self)
         self.plot_stack = QStackedWidget(self)
         self.plot_stack.addWidget(self.plot)
         self.plot_stack.addWidget(self.step_view)
-        self.problems = MotionProblems(self)
         self.copy_button = QPushButton("Copy", self)
         self.copy_button.setToolTip("Copy the report (findings and the numbers per step) to the clipboard as text.")
         self.save_button = QPushButton("Save report…", self)
@@ -151,12 +148,10 @@ class MotionWindow(QDialog):
 
         top = QHBoxLayout()
         top.setSpacing(4)
-        for button in (self.quick_button, self.full_button, self.stop_button):
+        for button in (self.run_button, self.stop_button):
             top.addWidget(button)
-        top.addWidget(self.status_label, 1)
+        top.addStretch(1)
         top.addWidget(view_row)
-        top.addSpacing(8)
-        top.addWidget(depth_row)
         for button in (self.copy_button, self.save_button, self.close_button):
             button.setAutoDefault(False)
         bottom = QHBoxLayout()
@@ -168,19 +163,14 @@ class MotionWindow(QDialog):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(4)
         layout.addLayout(top)
-        layout.addWidget(self.plot_stack, 3)
-        layout.addWidget(self.problems, 1)
+        layout.addWidget(self.plot_stack, 1)
         layout.addLayout(bottom)
 
         self._copied_timer = QTimer(self)
         self._copied_timer.setSingleShot(True)
         self._copied_timer.timeout.connect(lambda: self.copy_button.setText("Copy"))
-        self.quick_button.clicked.connect(lambda _checked=False: self.run_requested.emit(QUICK))
-        self.full_button.clicked.connect(lambda _checked=False: self.run_requested.emit(FULL))
+        self.run_button.clicked.connect(lambda _checked=False: self.run_requested.emit())
         self.stop_button.clicked.connect(lambda _checked=False: self.cancel_requested.emit())
-        self.show_quick.clicked.connect(lambda _checked=False: self.depth_chosen.emit(QUICK))
-        self.show_full.clicked.connect(lambda _checked=False: self.depth_chosen.emit(FULL))
-        self.problems.frame_requested.connect(self.frame_requested)
         self.plot.scene().sigMouseClicked.connect(self._on_plot_clicked)
         for step_plot in self.step_view.plots.values():
             step_plot.scene().sigMouseClicked.connect(lambda click, plot=step_plot: self._on_plot_clicked(click, plot))
@@ -194,15 +184,14 @@ class MotionWindow(QDialog):
         saved_view = self._store.get(self._view_key) if self._store is not None else None
         self._apply_view(saved_view if saved_view in (VIEW_SHIFT, VIEW_STEPS) else VIEW_SHIFT)  # restoring is not a change to save
         self.refresh_theme()
-        self.set_state(view=None, running=False, stale="", failure=None, depths=())
+        self.set_state(view=None, running=False, stale="", failure=None)
 
     # -- what to show ---------------------------------------------------------------------------------------------------------
 
     def set_reference(self, cube: int | None, why: str) -> None:
         """The cube the next check compares with, and why that one (None: no dataset)."""
         self._reference_line = "" if cube is None else REFERENCE_TIP.format(cube=cube, why=why)
-        for button, tip in ((self.quick_button, QUICK_TIP), (self.full_button, FULL_TIP)):
-            button.setToolTip(f"{tip}\n\n{self._reference_line}" if self._reference_line else tip)
+        self.run_button.setToolTip(f"{RUN_TIP}\n\n{self._reference_line}" if self._reference_line else RUN_TIP)
         self._render_status()
 
     def set_units(self, units: PlotUnits) -> None:
@@ -228,7 +217,7 @@ class MotionWindow(QDialog):
         self._make_room()
 
     def show_view(self, view: str) -> None:
-        """The shift of every cube, or range and jitter per step; remembered."""
+        """The position of every cube (Per cube), or range and jitter per step (Per step); remembered."""
         self._apply_view(view)
         if self._store is not None:
             self._store.set(self._view_key, view)
@@ -237,19 +226,16 @@ class MotionWindow(QDialog):
         self.view_buttons[view].setChecked(True)
         self.plot_stack.setCurrentWidget(self.step_view if view == VIEW_STEPS else self.plot)
 
-    def set_state(self, *, view: MotionView | None, running: bool, stale: str, failure: str | None, depths: tuple[str, ...]) -> None:
-        """Show ``view`` (None: no result). ``stale``: why it no longer fits (empty: it does). ``depths``: the checks there is a result of."""
+    def set_state(self, *, view: PositionView | None, running: bool, stale: str, failure: str | None) -> None:
+        """Show ``view`` (None: no result). ``stale``: why it no longer fits (empty: it does)."""
         changed = view is not self._view
         new_data = changed and (view is None or self._view is None or view.series is not self._view.series)  # not only another grouping into steps
         self._view, self._running, self._stale, self._failure = view, running, stale, failure
         if not running:
             self._progress = ""
-        self.quick_button.setVisible(not running)
-        self.full_button.setVisible(not running)
+        self._note = ""
+        self.run_button.setVisible(not running)
         self.stop_button.setVisible(running)
-        for button, depth in ((self.show_quick, QUICK), (self.show_full, FULL)):
-            button.setVisible(len(depths) > 1)
-            button.setChecked(view is not None and view.result.depth == depth)
         self.copy_button.setEnabled(view is not None)
         self.save_button.setEnabled(view is not None)
         if changed:
@@ -267,23 +253,22 @@ class MotionWindow(QDialog):
         self._cube_on_screen = int(cube)
         self._place_cursor()
 
-    def view(self) -> MotionView | None:
+    def view(self) -> PositionView | None:
         return self._view
 
     def status_text(self) -> str:
-        return self.status_label.text()
+        """The state the title shows after "Position check" (empty for a current result)."""
+        return self._status
 
     # -- drawing --------------------------------------------------------------------------------------------------------------
 
     def refresh_theme(self) -> None:
         theme = get_active_theme()
         for button, icon, colour in (
-            (self.quick_button, "arrows-move", _RUN_COLOR), (self.full_button, "stack-3", _RUN_COLOR), (self.stop_button, "player-stop", _STOP_COLOR),
+            (self.run_button, "player-play", _RUN_COLOR), (self.stop_button, "player-stop", _STOP_COLOR),
         ):
             style_general_icon_button(button)
             button.setIcon(load_tabler_icon(icon, color=colour, size=ICON_SIZE * 2, stroke_width=2.1))
-        for button in (self.show_quick, self.show_full):
-            button.setStyleSheet(segment_stylesheet())
         for button in self.view_buttons.values():
             button.setStyleSheet(segment_stylesheet())
         style_axes(self.plot)
@@ -295,7 +280,7 @@ class MotionWindow(QDialog):
 
     def _apply_axis_labels(self) -> None:
         self.plot.setLabel("bottom", self._units.x_label)
-        self.plot.setLabel("left", f"Shift ({self._units.length_unit})")
+        self.plot.setLabel("left", f"Position x, y ({self._units.length_unit})")
 
     def _place_cursor(self) -> None:
         x = np.nan if self._cube_on_screen is None else float(self._units.x_of(np.array([self._cube_on_screen]))[0])
@@ -317,15 +302,34 @@ class MotionWindow(QDialog):
             shift = series.shift_px * np.array(self._units.xy_scale)
             self.curve_x.setData(at_x, shift[:, 0], connect="finite")
             self.curve_y.setData(at_x, shift[:, 1], connect="finite")
-            concerned = {c for e in view.events for c in range(e.first_cube, e.last_cube + 1)}
-            marked = np.array([bool(f) or int(c) in concerned for c, f in zip(series.cubes, series.flagged)], dtype=bool)
-            marked &= np.isfinite(at_x)
+            marked = np.array([bool(f) for f in series.flagged], dtype=bool) & np.isfinite(at_x)  # what a shift correction cannot fix
             at_y = np.where(np.isfinite(shift[:, 1]), shift[:, 1], 0.0)  # a cube that could not be measured: on the zero line
             self.marks.setData(at_x[marked], at_y[marked], brush=pg.mkBrush(get_active_theme().accent_gold))
+        self._draw_limit_lines()
         self._draw_step_bar()
         self.step_view.set_data(() if view is None else view.steps, self._units, np.empty(0) if view is None else view.series.cubes)
-        self.problems.set_view(view, self._units)
         self._place_cursor()
+
+    def _limit(self) -> float:
+        """The drift limit in the unit of the plot."""
+        return DRIFT_LIMIT_PX * self._units.length_scale
+
+    def _draw_limit_lines(self) -> None:
+        theme = get_active_theme()
+        value = self._limit()
+        for line, sign in zip(self.limit_lines, (1.0, -1.0)):
+            line.setPen(pg.mkPen(theme.accent_gold, width=1.5, style=Qt.PenStyle.DashLine))
+            line.setPos(sign * value)
+            line.label.setColor(theme.accent_gold)
+            line.label.setText(f"drift limit {sign * value:+.3g} {self._units.length_unit}")  # unit always: the axis may be in µm
+            line.setVisible(self._view is not None)
+        x = self.curve_x.xData
+        x = np.empty(0) if x is None else np.asarray(x, dtype=float)
+        x = x[np.isfinite(x)]
+        if self._view is None or not x.size:
+            self.limit_span.setData([], [])
+        else:
+            self.limit_span.setData([x[0], x[0]], [-value, value])
 
     def _draw_step_bar(self) -> None:
         """The plan bar of the shift plot; without a result there is no plot to put it on."""
@@ -352,26 +356,29 @@ class MotionWindow(QDialog):
                 self._made_room = ()
                 view_box.enableAutoRange(axis=pg.ViewBox.YAxis)
             return
-        low, high = float(values.min()), float(values.max())
+        limit = self._limit()
+        low, high = min(float(values.min()), -limit), max(float(values.max()), limit)  # the limit lines stay in view
         pad = 0.04 * (high - low) or 0.5
         view_box.setYRange(*self.step_bar.y_range(low - pad, high + pad), padding=0)
         self._made_room = tuple(view_box.viewRange()[1])
 
     def _render_status(self) -> None:
-        theme = get_active_theme()
+        """The state goes into the window title (no status lines in the window, maintainer 2026-12-06)."""
         view = self._view
         if self._running:
-            text, colour = self._progress or "Running…", theme.accent_blue
+            status = self._progress or "running…"
         elif self._failure is not None:
-            text, colour = f"The motion check failed: {self._failure}", theme.accent_red
+            status = f"failed: {self._failure}"
         elif view is None:
-            text, colour = f"{EMPTY_TEXT}\n{self._reference_line}".rstrip(), theme.text_dim
+            status = EMPTY_TEXT
         elif self._stale:
-            text, colour = f"Out of date: {self._stale}. Run the check again.", theme.accent_gold
+            status = f"out of date ({self._stale}), run it again"
         else:
-            text, colour = f"{view.report.summary}\n{view.report.subtitle}", theme.text_dim
-        self.status_label.setText(text)
-        self.status_label.setStyleSheet(f"color: {colour};")
+            status = ""
+        if self._note:
+            status = f"{status}; {self._note}" if status else self._note
+        self._status = status
+        self.setWindowTitle(f"{TITLE} - {status}" if status else TITLE)
 
     # -- going to a frame -------------------------------------------------------------------------------------------------------
 
@@ -413,13 +420,14 @@ class MotionWindow(QDialog):
         if self._view is None:
             return
         report = self._view.report
-        path = self._choose_path(self, "image_motion.json")
+        path = self._choose_path(self, "position_check.json")
         if path is None:
             return
         suffix = path.suffix.lower()
         text = to_csv(report) if suffix == ".csv" else to_text(report) if suffix == ".txt" else to_json(report)
         if suffix == ".csv" and not text:
-            self.status_label.setText("There is no table per step to save as CSV: choose .json or .txt.")
+            self._note = "no table per step to save as CSV: choose .json or .txt"
+            self._render_status()
             return
         self.save_button.setEnabled(False)
 
@@ -431,11 +439,12 @@ class MotionWindow(QDialog):
                 logger.warning("Could not save the report to %s: %s", path, exc)
                 self._saved.emit(str(path), str(exc))
 
-        threading.Thread(target=write, name="motion-report-save", daemon=True).start()  # a file write never blocks the window
+        threading.Thread(target=write, name="position-report-save", daemon=True).start()  # a file write never blocks the window
 
     def _on_saved(self, path: str, error: str) -> None:
         self.save_button.setEnabled(self._view is not None)
-        self.status_label.setText(f"Could not save the report: {error}" if error else f"Saved {path}")
+        self._note = f"could not save the report: {error}" if error else f"saved {path}"
+        self._render_status()
 
     # -- remembered state -----------------------------------------------------------------------------------------------------------
 

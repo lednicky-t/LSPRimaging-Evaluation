@@ -43,8 +43,8 @@ The text that stood here described `analysis/engine.py`, removed in the 2026-10-
   out-of-date check), so a dark frame never reaches `scan.h5`, and therefore never reaches `formula_spectrum` / the fits
   (`query.py`), which have no filter of their own.
 - Image-side tools that loop over a cube's wavelengths skip it with `is_dark_frame_wavelength`: Chromatic Run
-  (`panels/image/chromatic_tab.py`), Find\* and Auto rotate (`array_find.py`, `auto_transforms.py`), the motion check
-  (`selection/image_motion_module.py`) and the reference-frame scoring (`selection/reference_scoring.py`).
+  (`panels/image/chromatic_tab.py`), Find\* and Auto rotate (`array_find.py`, `auto_transforms.py`), the position check
+  (`selection/position_check_module.py`) and the reference-frame scoring (`selection/reference_scoring.py`).
 
 ## Where the dark frame stays *included*, on purpose
 

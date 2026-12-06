@@ -1,14 +1,16 @@
-"""``ImageMotionModule``: the image-motion check of the Image panel's Analysis tab as a module (2026-11-07; rebuilt 2026-12-05 on the motion engine).
+"""``PositionCheckModule``: the position check of the Image panel's Analysis tab as a module (2026-11-07; rebuilt 2026-12-05 on the position engine).
 
-How far the image moves in each frame, against the **same wavelength of one reference cube** (`image_tools/motion/engine.py`). A sample ROI and its
-reference ROI sit at fixed pixels, so a moving image adds noise or a trend to their numbers. Two depths: **quick** reads one wavelength of every cube
-(drift and jumps between cubes); **full** reads every frame (also a single frame disturbed in the middle of a cube).
+How far the image moves in each frame, against the **same wavelength of one reference cube** (`image_tools/position/engine.py`). A sample ROI and its
+reference ROI sit at fixed pixels, so a moving image adds noise or a trend to their numbers. It reads every frame (the
+**full** check; the quick check of one wavelength per cube was retired on 2026-12-06, maintainer: the offsets are to be corrected, so every frame is
+needed). A quick result an older file holds is left in the file and not shown.
 
-**Run on request**, off the GUI thread (`analysis/motion_scan.py`, worker processes). The result is saved in the session, ``analysis/motion.h5``
-(`analysis/motion_store.py`), and read back when the session is opened or the result is asked for. It changes no number: nothing uses it to correct yet.
+**Run on request**, off the GUI thread (`analysis/position_check.py`, worker processes). The result is saved in the session, ``analysis/position.h5``
+(`analysis/position_store.py`), and read back when the session is opened or the result is asked for. It changes no number: nothing uses it to correct yet.
 
-The reference cube comes from the app (no choice of its own since 2026-12-05): the cube the chromatic correction was fitted on, else the cube of the
-stored reference frame, else the first cube. A result records the cube it used.
+The reference cube comes from the app (no choice of its own since 2026-12-05): the cube of the reference frame (the frame the chromatic correction's Run
+uses too, one reference for both corrections since 2026-12-06), else the first cube. A result records the cube it used, and is out of date when the
+reference frame has moved to another cube since.
 """
 
 from __future__ import annotations
@@ -22,18 +24,17 @@ from typing import TYPE_CHECKING
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ..analysis.check_report import CheckReport
-from ..analysis.motion_scan import MotionRequest, run_motion
-from ..analysis.motion_store import DEPTHS, FILE_NAME, FULL, QUICK, MotionFileError, MotionResult, geometry_key, new_result, read_results, save_result
-from ..analysis.motion_summary import CubeMotion, MotionEvent, StepMotion, build_report, cube_motion, find_events, step_motion
+from ..analysis.position_check import PositionCheckRequest, run_position_check
+from ..analysis.position_store import FILE_NAME, FULL, PositionFileError, PositionResult, geometry_key, new_result, read_results, save_result
+from ..analysis.position_summary import CubePosition, PositionEvent, StepPosition, build_report, cube_position, find_events, step_position
 from ..dataset.model import is_dark_frame_wavelength
-from ..image_tools.motion import engine
+from ..image_tools.position import engine
 from ..progress import Cancelled
 from ..storage.session_index import session_dir_for
 from .background_run import BackgroundRun
 
 if TYPE_CHECKING:  # only used in annotations
     from ..dataset.module import DatasetModule
-    from ..image_tools.chromatic import ChromaticModule
     from ..image_tools.geometry.module import GeometryModule
     from ..storage.session_coordinator import SessionCoordinator
     from .experiment_plan_module import ExperimentPlanModule
@@ -45,19 +46,19 @@ Steps = tuple[tuple[str, tuple[int, ...]], ...]  # (step label, the cubes wholly
 
 
 @dataclass(frozen=True)
-class MotionView:
+class PositionView:
     """Everything a window shows of one result, worked out off the GUI thread."""
 
-    result: MotionResult
-    series: CubeMotion
-    events: tuple[MotionEvent, ...]
+    result: PositionResult
+    series: CubePosition
+    events: tuple[PositionEvent, ...]
     report: CheckReport
-    steps: tuple[StepMotion, ...] = ()
+    steps: tuple[StepPosition, ...] = ()
 
 
 @dataclass(frozen=True)
 class _Outcome:
-    views: dict[str, MotionView]
+    views: dict[str, PositionView]
     depth: str | None  # the depth to show; None: cancelled
     save_error: str = ""  # the measurement is there, writing it into the session failed
 
@@ -65,18 +66,12 @@ class _Outcome:
 REGROUP_DELAY_MS = 200  # after the last change of the experiment steps
 
 
-def nearest_wavelength(wavelengths: tuple[float, ...], wanted: float) -> float | None:
-    """The spectral wavelength (the dark frame is not one) closest to ``wanted``, or None when there is none."""
-    spectral = [float(w) for w in wavelengths if not is_dark_frame_wavelength(w)]
-    return min(spectral, key=lambda w: abs(w - wanted)) if spectral else None
+def _view(result: PositionResult, steps: Steps) -> PositionView:
+    series = cube_position(result)
+    return PositionView(result, series, tuple(find_events(result, series)), build_report(result, steps), step_position(series, steps))
 
 
-def _view(result: MotionResult, steps: Steps) -> MotionView:
-    series = cube_motion(result)
-    return MotionView(result, series, tuple(find_events(result, series)), build_report(result, steps), step_motion(series, steps))
-
-
-class ImageMotionModule(QObject):
+class PositionCheckModule(QObject):
     state_changed = pyqtSignal()
     """A run began or ended, a result was read or dropped, or what the reference cube follows from changed: re-read."""
     notice = pyqtSignal(str)
@@ -87,25 +82,24 @@ class ImageMotionModule(QObject):
     """("completed" | "failed" | "cancelled", message). Reading a saved result does not emit it."""
 
     def __init__(
-        self, dataset: DatasetModule, experiment_plan: ExperimentPlanModule, geometry: GeometryModule, chromatic: ChromaticModule,
+        self, dataset: DatasetModule, experiment_plan: ExperimentPlanModule, geometry: GeometryModule,
         reference_frame: ReferenceFrameModule, session_coordinator: SessionCoordinator, parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._dataset = dataset
         self._plan = experiment_plan
         self._geometry = geometry
-        self._chromatic = chromatic
         self._reference_frame = reference_frame
         self._sessions = session_coordinator
-        self._views: dict[str, MotionView] = {}
+        self._views: dict[str, PositionView] = {}
         self._shown: str | None = None
         self._failure: str | None = None
         self._epoch = self._run_epoch = 0  # `clear` moves the epoch on: a run of an earlier one is not shown, even if it had just finished
         self.processes: int | None = None  # None = automatic (`lspr_core.perf`); tests set 1
-        self._run = BackgroundRun("image-motion", self)
+        self._run = BackgroundRun("position", self)
         self._run.done.connect(self._on_done)
         self._run.progress.connect(self.progress)
-        self._reader = BackgroundRun("image-motion-read", self)
+        self._reader = BackgroundRun("position-read", self)
         self._reader.done.connect(self._on_read)
         self._load_later = QTimer(self)  # reading after a session change waits until every module has restored it (the plan's steps go into the report)
         self._load_later.setSingleShot(True)
@@ -117,27 +111,18 @@ class ImageMotionModule(QObject):
         experiment_plan.steps_changed.connect(lambda _reason: self._regroup_later.start())
         dataset.dataset_cleared.connect(self.clear)
         session_coordinator.active_session_changed.connect(self._on_session_changed)
-        for changed in (geometry.geometry_changed, chromatic.chromatic_model_changed, reference_frame.reference_frame_changed):
+        for changed in (geometry.geometry_changed, reference_frame.reference_frame_changed):
             changed.connect(lambda *_args: self.state_changed.emit())  # out of date, or another reference cube from now on
 
     # -- what there is ----------------------------------------------------------------------------------------------------------
 
-    def view(self) -> MotionView | None:
+    def view(self) -> PositionView | None:
         """The result being shown."""
         return self._views.get(self._shown) if self._shown is not None else None
 
     def report(self) -> CheckReport | None:
         view = self.view()
         return None if view is None else view.report
-
-    def depths(self) -> tuple[str, ...]:
-        """The depths there is a result of."""
-        return tuple(d for d in DEPTHS if d in self._views)
-
-    def show(self, depth: str) -> None:
-        if depth in self._views and depth != self._shown:
-            self._shown = depth
-            self.state_changed.emit()
 
     def stale_reason(self) -> str:
         """Why the shown result no longer describes the images as they are now; empty when it does."""
@@ -146,11 +131,14 @@ class ImageMotionModule(QObject):
             return ""
         result = view.result
         if result.algorithm_version != engine.ALGORITHM_VERSION:
-            return "it was measured by another version of the motion check"
+            return "it was measured by another version of the position check"
         if result.geometry != geometry_key(self._geometry.settings()):
             return "rotate, flip or crop has changed since"
         cubes = set(self._dataset.spectral_cubes())
         measured = {int(c) for c in view.series.cubes}
+        current = self.reference_cube()
+        if current is not None and current[0] != result.run.reference_cube:
+            return f"the reference frame is now in cube {current[0]} (it was measured against cube {result.run.reference_cube})"
         if not measured <= cubes or result.run.reference_cube not in cubes:
             return "it holds cubes this dataset does not have"
         if len(cubes - measured) > 0:
@@ -179,7 +167,7 @@ class ImageMotionModule(QObject):
             return
         steps = self._steps(tuple(int(c) for c in self._dataset.spectral_cubes()))
         self._views = {
-            depth: replace(view, report=build_report(view.result, steps), steps=step_motion(view.series, steps)) for depth, view in self._views.items()
+            depth: replace(view, report=build_report(view.result, steps), steps=step_position(view.series, steps)) for depth, view in self._views.items()
         }
         self.state_changed.emit()
 
@@ -190,44 +178,34 @@ class ImageMotionModule(QObject):
         cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
         if not cubes:
             return None
-        if self._chromatic.has_fitted_models:
-            fitted = int(self._chromatic.settings().reference_spectral_cube_index)  # the settings hold it; a fitted model does not
-            if fitted in cubes:
-                return fitted, "the cube of the chromatic correction"
-        frame = self._reference_frame.manual_frame()
+        frame = self._reference_frame.manual_frame()  # the one reference: the chromatic correction's Run reads the same frame
         if frame is not None and frame[0] in cubes:
             return int(frame[0]), "the cube of the reference frame"
         return cubes[0], "the first cube"
 
     # -- running ----------------------------------------------------------------------------------------------------------------
 
-    def run(self, depth: str, wavelength_nm: float) -> bool:
-        """Start a quick (at the wavelength nearest ``wavelength_nm``) or full check, off the GUI thread. True if started; False, with a `notice`, if not."""
+    def run(self) -> bool:
+        """Start the check of every frame, off the GUI thread. True if started; False, with a `notice`, if not."""
         cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
         reference = self.reference_cube()
         if reference is None:
-            self.notice.emit("Open a dataset first: the motion is measured on its images.")
+            self.notice.emit("Open a dataset first: the position is measured on its images.")
             return False
         if len(cubes) < 2:
-            self.notice.emit("The motion is measured between cubes: this dataset has only one.")
+            self.notice.emit("The position is measured between cubes: this dataset has only one.")
             return False
         paths = {key: str(record.path) for key, record in self._dataset.record_map().items() if not is_dark_frame_wavelength(key[1])}
-        in_reference = tuple(sorted(w for cube, w in paths if cube == reference[0]))
-        wanted = nearest_wavelength(in_reference, wavelength_nm)
-        if wanted is None:
-            self.notice.emit(f"Cube {reference[0]}, the motion reference, has no spectral image.")
+        if not any(cube == reference[0] for cube, _w in paths):
+            self.notice.emit(f"Cube {reference[0]}, the position reference, has no spectral image.")
             return False
-        if depth == QUICK:
-            frames = tuple((cube, wanted) for cube in cubes if (cube, wanted) in paths)
-            what = f"quick check at {wanted:g} nm"
-        else:
-            depth, frames, what = FULL, tuple(sorted(paths)), "full check"
-        request = MotionRequest(paths, frames, reference[0], self._geometry.settings())
+        depth, frames, what = FULL, tuple(sorted(paths)), "every frame"
+        request = PositionCheckRequest(paths, frames, reference[0], self._geometry.settings())
         self._failure = None
         self._reader.cancel()
         self._run_epoch = self._epoch
         self._run.start(self._work(depth, request, self.file_path(), self._steps(cubes), self._dataset.dataset_home()))
-        self.started.emit(f"image motion, {what}")
+        self.started.emit(f"position check, {what}")
         self.state_changed.emit()
         return True
 
@@ -245,13 +223,13 @@ class ImageMotionModule(QObject):
         )
 
     def _work(
-        self, depth: str, request: MotionRequest, path: Path | None, steps: Steps, home: Path | None,
+        self, depth: str, request: PositionCheckRequest, path: Path | None, steps: Steps, home: Path | None,
     ) -> Callable[[Callable[[], bool], Callable[[float, str], None]], _Outcome]:
         processes, views = self.processes, dict(self._views)
 
         def work(cancelled: Callable[[], bool], report: Callable[[float, str], None]) -> _Outcome:
             try:
-                run = run_motion(request, processes=processes, progress=report, cancelled=cancelled)
+                run = run_position_check(request, processes=processes, progress=report, cancelled=cancelled)
             except Cancelled:
                 return _Outcome({}, None)
             result = new_result(depth, run, request.geometry, request.params)
@@ -262,8 +240,8 @@ class ImageMotionModule(QObject):
                     for other, stored in read_results(path).items():  # the other depth may not have been read from the session yet
                         if other != depth:
                             views[other] = _view(stored, steps)
-                except (OSError, MotionFileError) as exc:
-                    logger.warning("Could not save the motion result to %s: %s", path, exc)
+                except (OSError, PositionFileError) as exc:
+                    logger.warning("Could not save the position result to %s: %s", path, exc)
                     save_error = str(exc)
             views[depth] = _view(result, steps)
             return _Outcome(views, depth, save_error)
@@ -284,7 +262,7 @@ class ImageMotionModule(QObject):
             self._views, self._shown, self._failure = outcome.views, outcome.depth, None
             self.finished.emit("completed", self._views[outcome.depth].report.summary)
             if outcome.save_error:  # after `finished`, so that this is what stays on the status bar
-                self.notice.emit(f"The motion result is shown but could not be saved in the session: {outcome.save_error}")
+                self.notice.emit(f"The position result is shown but could not be saved in the session: {outcome.save_error}")
         self.state_changed.emit()
 
     # -- the saved result -------------------------------------------------------------------------------------------------------
@@ -298,7 +276,7 @@ class ImageMotionModule(QObject):
 
         def work(_cancelled, _report):
             results = read_results(path)
-            return {depth: _view(result, steps) for depth, result in results.items()}
+            return {FULL: _view(results[FULL], steps)} if FULL in results else {}  # a retired quick result stays in the file, unshown
 
         self._reader.start(work)
 
@@ -306,8 +284,8 @@ class ImageMotionModule(QObject):
         if not self._reader.is_current(token) or self.is_running():
             return
         if isinstance(error, BaseException):
-            self._failure = str(error) if isinstance(error, MotionFileError) else f"{type(error).__name__}: {error}"
-            self.notice.emit(f"The saved motion result could not be read: {self._failure}")
+            self._failure = str(error) if isinstance(error, PositionFileError) else f"{type(error).__name__}: {error}"
+            self.notice.emit(f"The saved position result could not be read: {self._failure}")
         elif isinstance(views, dict) and views:
             self._views, self._failure = views, None
             latest = max(views, key=lambda d: views[d].result.created_at_utc)

@@ -340,7 +340,7 @@ class StepOverlays(QObject):
         return None if found is None else found.ri
 
     def bars_on(self, cubes: Sequence[int], x: Sequence[float]) -> tuple[tuple[PlanBarStep, ...], PlanBarSettings]:
-        """The plan bar as set here, on another plot's x axis (the image-motion window, 2026-12-06): `x` is where each of `cubes` stands on it, in the
+        """The plan bar as set here, on another plot's x axis (the position window, 2026-12-06): `x` is where each of `cubes` stands on it, in the
         app's current cube / time unit. Same texts, colours, hover text and settings as on the Sensorgram; without the data levels of the Data text mode
         (`section_levels_per_step`: the other plot knows its own data). No steps, or no timing: no bars. Nothing needs to be drawn here for it."""
         settings = self.plan_controls.settings()

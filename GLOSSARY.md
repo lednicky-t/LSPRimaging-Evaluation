@@ -27,6 +27,11 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
   sits half a pixel further. Always say which one a position is.
 - **Chromatic correction (CC)**: geometric (spatial) correction that makes the frames of all wavelengths line up, because the
   image shifts and scales slightly with wavelength. Built from **landmarks**: features found at every wavelength.
+- **Position check / position correction**: where each frame sits on the sensor against a reference cube, as a shift and a small
+  rotation. Changes with **time** (cube), caused by the mechanics (settling, thermal creep, a bump), where CC changes with
+  wavelength. Reported as **drift** (slow trend), **jitter** (cube-to-cube noise) and **jump** (sudden step). The check only
+  measures (`position.h5`); the correction (not built, plan: `docs/position_correction_plan_2026-12-05.md`) would apply the
+  measured shifts. Formerly "motion" (nothing moves during a recording).
 - **Spectral correction**: corrects the spectral information of the measured wavelengths based on the illumination spectra
   (the illumination is not monochromatic). Not CC: it never moves a pixel.
 - **Background removal**: dividing each frame by a smooth estimate of its uneven illumination. Not dark-frame subtraction,
@@ -103,7 +108,7 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
 
 | Word | Meanings |
 |---|---|
-| reference | reference ROI; reference frame (frame role); reference cube / wavelength (chromatic correction); reference spectrum (template shift); reference implementation (code the scan is checked against) |
+| reference | reference ROI; reference frame (frame role); reference cube (the reference frame's cube: the chromatic correction and the position check measure against the same one) / reference wavelength (chromatic correction); reference spectrum (template shift); reference implementation (code the scan is checked against) |
 | baseline | baseline step; drift baseline; absorbance baseline of a spectrum |
 | scan | analysis scan (Update / Complete scan); transient scan; spot-size scan |
 | step | plan step; analysis stage; wavelength step (e.g. 10 nm) |

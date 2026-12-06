@@ -1,7 +1,7 @@
-"""What a motion result says: the motion of each cube, the events worth looking at, and the report of the numbers (2026-12-05). Pure (no Qt).
+"""What a position result says: the position of each cube, the events worth looking at, and the report of the numbers (2026-12-05). Pure (no Qt).
 
-"How far apart" two motions are is the largest distance between where they send the four corners of the image, so a rotation counts for what it
-does there. The motion of a cube is the median over its measured wavelengths.
+"How far apart" two positions are is the largest distance between where they send the four corners of the image, so a rotation counts for what it
+does there. The position of a cube is the median over its measured wavelengths.
 """
 
 from __future__ import annotations
@@ -11,15 +11,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..image_tools.motion import engine
-from ..image_tools.motion.rigid import rigid_matrix
+from ..image_tools.position import engine
+from ..image_tools.position.rigid import rigid_matrix
 from .check_report import CheckReport, Finding, ReportTable
-from .motion_store import FULL, MotionResult
+from .position_store import FULL, PositionResult
 from .step_diagnostics import INFO, OK, WARN
 
-JITTER_LIMIT_PX = 0.1  # per experiment step: cube-to-cube motion SD above this is flagged
-DRIFT_LIMIT_PX = 0.2  # motion above this (from the reference cube; over a step) is flagged
-"""Jitter and drift limits, set 2026-12-06 from `docs/motion_limits_sensitivity_2026-12-06.md` (bulk run, chromatic correction applied): a
+JITTER_LIMIT_PX = 0.1  # per experiment step: cube-to-cube position SD above this is flagged
+DRIFT_LIMIT_PX = 0.2  # position above this (from the reference cube; over a step) is flagged
+"""Jitter and drift limits, set 2026-12-06 from `docs/position_limits_sensitivity_2026-12-06.md` (bulk run, chromatic correction applied): a
 0.2 px shift changes the peak position by ~18 pm, about 1/3-1/2 of its noise (35-57 pm); 0.1 px by ~8 pm. Good to a factor of about 1.5.
 Without a chromatic correction the same run is ~6x more sensitive (0.1 px = 48 pm), so such recordings deserve a stricter eye."""
 JUMP_PX = 0.2
@@ -31,8 +31,8 @@ JUMP, BACK, FRAME = "jump", "moved and came back", "single frame"
 
 
 @dataclass(frozen=True)
-class CubeMotion:
-    """The motion of every cube of a result, ascending. NaN where no wavelength of a cube could be measured."""
+class CubePosition:
+    """The position of every cube of a result, ascending. NaN where no wavelength of a cube could be measured."""
 
     cubes: np.ndarray  # int
     shift_px: np.ndarray  # [cube, (x, y)] at the image centre
@@ -41,7 +41,7 @@ class CubeMotion:
 
 
 @dataclass(frozen=True)
-class MotionEvent:
+class PositionEvent:
     kind: str  # JUMP, BACK, FRAME or one of the engine's flags
     first_cube: int
     last_cube: int
@@ -66,10 +66,10 @@ def _matrix(shift: np.ndarray, angle: float, shape: tuple[int, int]) -> np.ndarr
     return rigid_matrix((shift[0], shift[1]), angle, ((shape[1] - 1) / 2.0, (shape[0] - 1) / 2.0))
 
 
-def cube_motion(result: MotionResult) -> CubeMotion:
-    by_cube: dict[int, list[engine.FrameMotion]] = {}
+def cube_position(result: PositionResult) -> CubePosition:
+    by_cube: dict[int, list[engine.FramePosition]] = {}
     for record in result.run.records:
-        by_cube.setdefault(record.cube_index, []).append(record.motion)
+        by_cube.setdefault(record.cube_index, []).append(record.position)
     cubes = np.array(sorted(by_cube), dtype=int)
     shift = np.full((cubes.size, 2), np.nan)
     angle = np.full(cubes.size, np.nan)
@@ -78,11 +78,11 @@ def cube_motion(result: MotionResult) -> CubeMotion:
         if measured:
             shift[i] = np.median([m.shift for m in measured], axis=0)
             angle[i] = float(np.median([m.angle_rad for m in measured]))
-    return CubeMotion(cubes, shift, angle, np.array([any(m.flags for m in by_cube[c]) for c in cubes], dtype=bool))
+    return CubePosition(cubes, shift, angle, np.array([any(m.flags for m in by_cube[c]) for c in cubes], dtype=bool))
 
 
 @dataclass(frozen=True)
-class StepMotion:
+class StepPosition:
     """How the image moved inside one experiment step, pixels, (x, y)."""
 
     label: str
@@ -97,13 +97,13 @@ def _cube_text(first: int, last: int) -> str:
     return f"cube {first}" if first == last else f"cubes {first}-{last}"
 
 
-def find_events(result: MotionResult, series: CubeMotion | None = None) -> list[MotionEvent]:
+def find_events(result: PositionResult, series: CubePosition | None = None) -> list[PositionEvent]:
     """Jumps, displacements that come back, single frames out of line with their cube, and runs of flagged cubes, in cube order."""
-    series = series or cube_motion(result)
+    series = series or cube_position(result)
     shape = result.run.shape
     known = np.flatnonzero(np.isfinite(series.shift_px[:, 0]))
     matrices = {int(i): _matrix(series.shift_px[i], series.angle_rad[i], shape) for i in known}
-    events: list[MotionEvent] = []
+    events: list[PositionEvent] = []
     k = 1
     while k < known.size:
         before, here = int(known[k - 1]), int(known[k])
@@ -117,22 +117,22 @@ def find_events(result: MotionResult, series: CubeMotion | None = None) -> list[
             away = [int(known[j]) for j in range(k, back)]
             size = max(apart_px(matrices[before], matrices[i], shape) for i in away)
             first, last = int(series.cubes[away[0]]), int(series.cubes[away[-1]])
-            events.append(MotionEvent(BACK, first, last, None, 0, size, f"{_cube_text(first, last)}: moved by {size:.2f} px and came back"))
+            events.append(PositionEvent(BACK, first, last, None, 0, size, f"{_cube_text(first, last)}: moved by {size:.2f} px and came back"))
             k = back + 1
         else:
             cube = int(series.cubes[here])
-            events.append(MotionEvent(JUMP, cube, cube, None, 0, step, f"cube {cube}: jumped by {step:.2f} px from cube {int(series.cubes[before])}"))
+            events.append(PositionEvent(JUMP, cube, cube, None, 0, step, f"cube {cube}: jumped by {step:.2f} px from cube {int(series.cubes[before])}"))
             k += 1
     index = {int(c): i for i, c in enumerate(series.cubes)}
     flagged: dict[str, dict[int, list[float]]] = {}
     for record in result.run.records:
-        motion, i = record.motion, index[record.cube_index]
-        for flag in motion.flags:
+        position, i = record.position, index[record.cube_index]
+        for flag in position.flags:
             flagged.setdefault(flag, {}).setdefault(record.cube_index, []).append(record.wavelength_nm)
-        if motion.measured and i in matrices:
-            off = apart_px(matrices[i], motion.matrix, shape)
+        if position.measured and i in matrices:
+            off = apart_px(matrices[i], position.matrix, shape)
             if off > JUMP_PX:
-                events.append(MotionEvent(FRAME, record.cube_index, record.cube_index, record.wavelength_nm, 1, off,
+                events.append(PositionEvent(FRAME, record.cube_index, record.cube_index, record.wavelength_nm, 1, off,
                                           f"cube {record.cube_index}, {record.wavelength_nm:g} nm: this frame is {off:.2f} px from the rest of its cube"))
     for flag, cubes in flagged.items():
         ordered = sorted(cubes)
@@ -144,11 +144,11 @@ def find_events(result: MotionResult, series: CubeMotion | None = None) -> list[
             start = end
             waves = sorted({w for c in run for w in cubes[c]})
             which = f"{waves[0]:g} nm" if len(waves) == 1 else f"{len(waves)} wavelengths"
-            events.append(MotionEvent(flag, run[0], run[-1], waves[0], len(waves), float("nan"), f"{_cube_text(run[0], run[-1])}: {flag} ({which})"))
+            events.append(PositionEvent(flag, run[0], run[-1], waves[0], len(waves), float("nan"), f"{_cube_text(run[0], run[-1])}: {flag} ({which})"))
     return sorted(events, key=lambda e: (e.first_cube, e.kind, e.wavelength_nm or 0.0))
 
 
-def largest_displacement(result: MotionResult, series: CubeMotion) -> tuple[float, int | None]:
+def largest_displacement(result: PositionResult, series: CubePosition) -> tuple[float, int | None]:
     """(the furthest any cube is from the reference, px; the first cube further than `DRIFT_LIMIT_PX`, or None)."""
     still = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     furthest, first = 0.0, None
@@ -160,7 +160,7 @@ def largest_displacement(result: MotionResult, series: CubeMotion) -> tuple[floa
     return furthest, first
 
 
-def step_motion(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) -> tuple[StepMotion, ...]:
+def step_position(series: CubePosition, steps: Sequence[tuple[str, Sequence[int]]]) -> tuple[StepPosition, ...]:
     """Jitter and range of every step with at least 3 measured cubes. ``steps``: ``(label, cubes wholly inside it)``."""
     index = {int(c): i for i, c in enumerate(series.cubes)}
     out = []
@@ -171,13 +171,13 @@ def step_motion(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) 
         shift = np.array([series.shift_px[index[c]] for c in measured], dtype=float)
         jitter = np.diff(shift, axis=0).std(axis=0, ddof=1) / np.sqrt(2.0)
         span = np.ptp(shift, axis=0)
-        out.append(StepMotion(label, min(measured), max(measured), len(measured), (float(jitter[0]), float(jitter[1])), (float(span[0]), float(span[1]))))
+        out.append(StepPosition(label, min(measured), max(measured), len(measured), (float(jitter[0]), float(jitter[1])), (float(span[0]), float(span[1]))))
     return tuple(out)
 
 
-def _step_table(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) -> ReportTable | None:
+def _step_table(series: CubePosition, steps: Sequence[tuple[str, Sequence[int]]]) -> ReportTable | None:
     rows = []
-    for step in step_motion(series, steps):
+    for step in step_position(series, steps):
         over = []
         if max(step.jitter_px) > JITTER_LIMIT_PX:
             over.append("jitter")
@@ -186,13 +186,13 @@ def _step_table(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) 
         rows.append((step.label, step.cubes, *step.jitter_px, *step.range_px, " and ".join(over) or "ok"))
     if not rows:
         return None
-    return ReportTable("Motion per experiment step", ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Range x (px)", "Range y (px)", "Over limit"),
+    return ReportTable("Position per experiment step", ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Range x (px)", "Range y (px)", "Over limit"),
                        tuple(rows))
 
 
-def build_report(result: MotionResult, steps: Sequence[tuple[str, Sequence[int]]] = ()) -> CheckReport:
+def build_report(result: PositionResult, steps: Sequence[tuple[str, Sequence[int]]] = ()) -> CheckReport:
     """The findings in sentences, and the per-step numbers when there are steps. ``steps``: ``(label, cubes wholly inside it)``."""
-    series = cube_motion(result)
+    series = cube_position(result)
     events = find_events(result, series)
     furthest, first = largest_displacement(result, series)
     frames = len(result.run.records)
@@ -200,25 +200,25 @@ def build_report(result: MotionResult, steps: Sequence[tuple[str, Sequence[int]]
     what = "every wavelength" if result.depth == FULL else f"{wavelengths[0]:g} nm" if wavelengths else "no wavelength"
     findings: list[Finding] = []
     if first is None:
-        findings.append(Finding("motion", OK, "No drift over the limit", f"No cube is further than {furthest:.2f} px from cube "
+        findings.append(Finding("position", OK, "No drift over the limit", f"No cube is further than {furthest:.2f} px from cube "
                                 f"{result.run.reference_cube} (limit {DRIFT_LIMIT_PX} px).", {"furthest_px": furthest}))
     else:
-        findings.append(Finding("motion", WARN, "The image has moved",
+        findings.append(Finding("position", WARN, "The image has moved",
                                 f"Up to {furthest:.2f} px from cube {result.run.reference_cube}; first over {DRIFT_LIMIT_PX} px in cube {first}.",
                                 {"furthest_px": furthest, "first_cube": first}))
     for event in events:
-        findings.append(Finding("motion", WARN, event.kind.capitalize(), event.text,
+        findings.append(Finding("position", WARN, event.kind.capitalize(), event.text,
                                 {"first_cube": event.first_cube, "last_cube": event.last_cube, "size_px": event.size_px}))
     if not events:
-        findings.append(Finding("motion", OK, "No jumps and no disturbed frames", f"No change over {JUMP_PX} px between neighbouring cubes and no flagged frame.", {}))
-    unmeasured = sum(not r.motion.measured for r in result.run.records)
+        findings.append(Finding("position", OK, "No jumps and no disturbed frames", f"No change over {JUMP_PX} px between neighbouring cubes and no flagged frame.", {}))
+    unmeasured = sum(not r.position.measured for r in result.run.records)
     if unmeasured:
-        findings.append(Finding("motion", INFO, "Frames not measured", f"{unmeasured} of {frames} frames.", {"frames": unmeasured}))
+        findings.append(Finding("position", INFO, "Frames not measured", f"{unmeasured} of {frames} frames.", {"frames": unmeasured}))
     subtitle = (f"{'Full' if result.depth == FULL else 'Quick'} check: {frames} frames ({what}) against cube {result.run.reference_cube}, "
                 f"{len(result.run.tiles)} patches. Measured {result.created_at_utc.replace('T', ' ')[:16]} UTC.")
     if first is None and not events:
-        summary = f"No image motion over the limits ({what}): at most {furthest:.2f} px from cube {result.run.reference_cube}."
+        summary = f"Position check: nothing over the limits ({what}); at most {furthest:.2f} px from cube {result.run.reference_cube}."
     else:
         count = f", {len(events)} event{'s' if len(events) != 1 else ''}" if events else ""
-        summary = f"Image motion ({what}): up to {furthest:.2f} px from cube {result.run.reference_cube}{count}. See the motion window."
-    return CheckReport("Image motion", subtitle, tuple(findings), _step_table(series, steps), summary)
+        summary = f"Position check ({what}): up to {furthest:.2f} px from cube {result.run.reference_cube}{count}. See the position window."
+    return CheckReport("Position check", subtitle, tuple(findings), _step_table(series, steps), summary)

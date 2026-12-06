@@ -1,4 +1,4 @@
-"""The Sensorgram's plan bar on the plots of the image-motion window (2026-12-06): which solution ran when, looking as it does on the Sensorgram.
+"""The Sensorgram's plan bar on the plots of the position window (2026-12-06): which solution ran when, looking as it does on the Sensorgram.
 
 `StepStrip` is what the Sensorgram hands over (`SensorgramPanel.plan_bar_on`: its steps on this window's x axis, and its display settings, so shown /
 hidden, top / bottom, height, opacity, text and RI follow it). `PlotStepBar` draws one copy in one plot with the Sensorgram's own item, **locked**:

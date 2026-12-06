@@ -1,8 +1,8 @@
-"""The motion result file ``analysis/motion.h5`` of a session (schema ``lspri_motion`` 1.0, 2026-12-05). No Qt. Layout: `docs/format_versioning.md`.
+"""The position result file ``analysis/position.h5`` of a session (schema ``lspri_position`` 1.0, 2026-12-05). No Qt. Layout: `docs/format_versioning.md`.
 
 It holds the last **quick** check and the last **full** check side by side (groups ``quick`` and ``full``), so a quick look never throws away a long
 full run. Saving one rewrites the file through a temporary one and keeps the other. It is a derived result: nothing reads it to change a number yet,
-and raw data is never touched. A file this version cannot read is set aside as ``motion.previous.h5``, never overwritten.
+and raw data is never touched. A file this version cannot read is set aside as ``position.previous.h5``, never overwritten.
 """
 
 from __future__ import annotations
@@ -19,31 +19,31 @@ import numpy as np
 
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.geometry.transform import spatial_transform_is_identity
-from ..image_tools.motion import engine
+from ..image_tools.position import engine
 from ..version import APP_NAME, APP_VERSION
 
 logger = logging.getLogger(__name__)
 
-FILE_NAME = "motion.h5"
-BACKUP_NAME = "motion.previous.h5"
-SCHEMA_NAME = "lspri_motion"
+FILE_NAME = "position.h5"
+BACKUP_NAME = "position.previous.h5"
+SCHEMA_NAME = "lspri_position"
 SCHEMA_VERSION = "1.0"
 SCHEMA_MAJOR, SCHEMA_MINOR = 1, 0
-FORMAT_NAME = "lspri_motion_hdf5"
+FORMAT_NAME = "lspri_position_hdf5"
 FORMAT_VERSION = 1
 QUICK, FULL = "quick", "full"
 DEPTHS = (QUICK, FULL)
 FLAG_BITS = (engine.NOT_MEASURED, engine.DISAGREE, engine.BLURRED, engine.POOR_MATCH)  # bit k of ``flags``; only ever append
 
 
-class MotionFileError(Exception):
-    """The file is not a motion file this version can read."""
+class PositionFileError(Exception):
+    """The file is not a position file this version can read."""
 
 
 @dataclass(frozen=True)
-class MotionResult:
+class PositionResult:
     depth: str  # QUICK or FULL
-    run: engine.MotionRun
+    run: engine.PositionRun
     geometry: str  # `geometry_key` of the settings the planes were measured with
     created_at_utc: str
     algorithm_version: int = engine.ALGORITHM_VERSION
@@ -62,12 +62,12 @@ def geometry_key(settings: GeometrySettings) -> str:
     }, sort_keys=True)
 
 
-def new_result(depth: str, run: engine.MotionRun, geometry: GeometrySettings, params: engine.MotionParams = engine.DEFAULTS) -> MotionResult:
+def new_result(depth: str, run: engine.PositionRun, geometry: GeometrySettings, params: engine.PositionParams = engine.DEFAULTS) -> PositionResult:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    return MotionResult(depth, run, geometry_key(geometry), now, engine.ALGORITHM_VERSION, json.dumps(asdict(params), sort_keys=True))
+    return PositionResult(depth, run, geometry_key(geometry), now, engine.ALGORITHM_VERSION, json.dumps(asdict(params), sort_keys=True))
 
 
-def _write_group(group: h5py.Group, result: MotionResult) -> None:
+def _write_group(group: h5py.Group, result: PositionResult) -> None:
     run = result.run
     records = run.records
     n, t = len(records), len(run.tiles)
@@ -77,68 +77,68 @@ def _write_group(group: h5py.Group, result: MotionResult) -> None:
         "flag_names": json.dumps(list(FLAG_BITS)),
     })
     group.create_dataset("tiles", data=np.array([(tile.x, tile.y, tile.size) for tile in run.tiles], dtype=np.int32).reshape(t, 3))
-    motions = [r.motion for r in records]
+    positions = [r.position for r in records]
 
     def column(name: str, values, dtype, shape: tuple) -> None:
         group.create_dataset(name, data=np.array(values, dtype=dtype).reshape(shape), compression="gzip", compression_opts=1, shuffle=True)
 
     column("cube_index", [r.cube_index for r in records], np.int32, (n,))
     column("wavelength_nm", [r.wavelength_nm for r in records], np.float64, (n,))
-    column("shift_px", [m.shift for m in motions], np.float64, (n, 2))
-    column("angle_rad", [m.angle_rad for m in motions], np.float64, (n,))
-    column("matrix", [m.matrix for m in motions], np.float64, (n, 2, 3))
-    column("scale", [m.scale for m in motions], np.float64, (n,))
-    column("spread_px", [m.spread_px for m in motions], np.float64, (n,))
-    column("correlation", [m.correlation for m in motions], np.float64, (n,))
-    column("sharpness", [m.sharpness for m in motions], np.float64, (n,))
-    column("n_used", [m.n_used for m in motions], np.int16, (n,))
-    column("searched", [m.searched for m in motions], np.uint8, (n,))
-    column("flags", [sum(1 << FLAG_BITS.index(f) for f in m.flags) for m in motions], np.uint8, (n,))
-    column("tile_shift_px", [m.tile_shifts for m in motions], np.float32, (n, t, 2))
-    column("tile_used", [m.tile_used for m in motions], np.uint8, (n, t))
+    column("shift_px", [m.shift for m in positions], np.float64, (n, 2))
+    column("angle_rad", [m.angle_rad for m in positions], np.float64, (n,))
+    column("matrix", [m.matrix for m in positions], np.float64, (n, 2, 3))
+    column("scale", [m.scale for m in positions], np.float64, (n,))
+    column("spread_px", [m.spread_px for m in positions], np.float64, (n,))
+    column("correlation", [m.correlation for m in positions], np.float64, (n,))
+    column("sharpness", [m.sharpness for m in positions], np.float64, (n,))
+    column("n_used", [m.n_used for m in positions], np.int16, (n,))
+    column("searched", [m.searched for m in positions], np.uint8, (n,))
+    column("flags", [sum(1 << FLAG_BITS.index(f) for f in m.flags) for m in positions], np.uint8, (n,))
+    column("tile_shift_px", [m.tile_shifts for m in positions], np.float32, (n, t, 2))
+    column("tile_used", [m.tile_used for m in positions], np.uint8, (n, t))
 
 
-def _read_group(group: h5py.Group, depth: str) -> MotionResult:
+def _read_group(group: h5py.Group, depth: str) -> PositionResult:
     tiles = tuple(engine.Tile(int(x), int(y), int(size)) for x, y, size in group["tiles"][()])
     names = json.loads(group.attrs["flag_names"])
     data = {name: group[name][()] for name in group if name != "tiles"}
     records = []
     for i in range(len(data["cube_index"])):
         flags = tuple(names[k] for k in range(len(names)) if int(data["flags"][i]) >> k & 1)
-        motion = engine.FrameMotion(
+        position = engine.FramePosition(
             (float(data["shift_px"][i, 0]), float(data["shift_px"][i, 1])), float(data["angle_rad"][i]), float(data["scale"][i]), len(tiles),
             int(data["n_used"][i]), float(data["spread_px"][i]), float(data["correlation"][i]), float(data["sharpness"][i]),
             bool(data["searched"][i]), np.asarray(data["tile_shift_px"][i], dtype=np.float64), np.asarray(data["tile_used"][i], dtype=bool),
             np.asarray(data["matrix"][i], dtype=np.float64), flags,
         )
-        records.append(engine.MotionRecord(int(data["cube_index"][i]), float(data["wavelength_nm"][i]), motion))
-    run = engine.MotionRun(int(group.attrs["reference_cube"]), tiles, tuple(records),
+        records.append(engine.PositionRecord(int(data["cube_index"][i]), float(data["wavelength_nm"][i]), position))
+    run = engine.PositionRun(int(group.attrs["reference_cube"]), tiles, tuple(records),
                            (int(group.attrs["image_height"]), int(group.attrs["image_width"])))
-    return MotionResult(depth, run, str(group.attrs["geometry"]), str(group.attrs["created_at_utc"]), int(group.attrs["algorithm_version"]),
+    return PositionResult(depth, run, str(group.attrs["geometry"]), str(group.attrs["created_at_utc"]), int(group.attrs["algorithm_version"]),
                         str(group.attrs["params"]))
 
 
-def read_results(path: Path) -> dict[str, MotionResult]:
-    """``depth -> result`` of every check the file holds; empty when there is no file. Raises `MotionFileError`."""
+def read_results(path: Path) -> dict[str, PositionResult]:
+    """``depth -> result`` of every check the file holds; empty when there is no file. Raises `PositionFileError`."""
     path = Path(path)
     if not path.exists():
         return {}
     try:
         with h5py.File(path, "r") as f:
             if f.attrs.get("schema_name") != SCHEMA_NAME or int(f.attrs.get("schema_major", -1)) != SCHEMA_MAJOR:
-                raise MotionFileError(f"{path.name} is not a motion file this version reads ({SCHEMA_NAME} {SCHEMA_MAJOR}.x)")
+                raise PositionFileError(f"{path.name} is not a position file this version reads ({SCHEMA_NAME} {SCHEMA_MAJOR}.x)")
             return {depth: _read_group(f[depth], depth) for depth in DEPTHS if depth in f}
     except (OSError, KeyError, ValueError) as exc:
-        raise MotionFileError(f"cannot read {path}: {exc}") from exc
+        raise PositionFileError(f"cannot read {path}: {exc}") from exc
 
 
-def save_result(path: Path, result: MotionResult, *, dataset_label: str = "") -> None:
+def save_result(path: Path, result: PositionResult, *, dataset_label: str = "") -> None:
     """Store ``result`` as the file's check of its depth, keeping the other depth. Atomic: the old file stays until the new one is complete."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         results = read_results(path)
-    except MotionFileError as exc:
+    except PositionFileError as exc:
         backup = path.with_name(BACKUP_NAME)
         logger.warning("%s; the file is kept as %s", exc, backup.name)
         os.replace(path, backup)
@@ -150,7 +150,7 @@ def save_result(path: Path, result: MotionResult, *, dataset_label: str = "") ->
         f.attrs.update({
             "schema_name": SCHEMA_NAME, "schema_version": SCHEMA_VERSION, "schema_major": SCHEMA_MAJOR, "schema_minor": SCHEMA_MINOR,
             "format_name": FORMAT_NAME, "format_version": FORMAT_VERSION, "app_name": APP_NAME, "app_version": APP_VERSION,
-            "created_by": f"{APP_NAME} motion check", "created_at_utc": now, "started_at_utc": result.created_at_utc, "dataset": dataset_label,
+            "created_by": f"{APP_NAME} position check", "created_at_utc": now, "started_at_utc": result.created_at_utc, "dataset": dataset_label,
         })
         for depth, stored in results.items():
             _write_group(f.create_group(depth), stored)

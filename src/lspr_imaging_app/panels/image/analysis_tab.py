@@ -6,8 +6,8 @@ Screen purpose: start and stop the scan (step 1 of the analysis: mean / STD / pi
 
 Layout (one ribbon row, captioned groups):
 
-    [live]  |  [refresh / stop]  |  [move]  |  [map gear refresh legend hover export]  |  [folder]
-     Live        Update             Motion                 Signal map                       Scan file
+    [live]  |  [refresh / stop]  |  [map gear refresh legend hover export]  |  [folder]
+     Live        Update                 Signal map                       Scan file
 
 - **Update** (one button since 2026-12-04, maintainer request; before, two buttons "Scan" and "Fast scan" and a Mode pick-up):
   - Left click: **Update** reads again only the cubes whose inputs changed since the last scan (``analysis/scan_fingerprint.py``); on a
@@ -28,10 +28,7 @@ Layout (one ribbon row, captioned groups):
   file holds every wavelength of a cube.
 - **Worker processes:** the app keeps them ready between scans (``analysis/scan_pool.py``); there is no control any more (the Normal / Performance
   pick-up was retired 2026-12-04). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
-- **Motion** (2026-11-07; rebuilt 2026-12-05): the image-motion check, how far the image moves against one reference cube. A moving image shifts what the sample and
-  reference ROIs cover, so it adds noise or a trend. A click runs the quick check (the wavelength of the image on screen, every cube); the right-click menu has the quick
-  and the full check (every frame) and **Show motion results**. It runs in the background (while it runs the same button is a red Stop). The result is one sentence on the
-  status bar (``announce``); the motion window (``panels/motion_window.py``) opens by itself only when something moved over the limits.
+- **Position check** (2026-11-07; rebuilt 2026-12-05) moved to the Corrections tab on 2026-12-06: it is a correction by time, beside the chromatic one (``position_group.py``).
 - **Signal map** (2026-11-10): every ROI coloured by its response; its own widget and docstring, ``signal_map_group.py``.
 - **Scan file:** opens the folder that holds the scan file the Spectra and Sensorgram panels are showing. Visible only while the file exists.
 - **Text:** what the last scan did ("scanned in ...", "up to date", why it could not start) is the "i" icon's text while this tab is open and the
@@ -53,7 +50,6 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QWidget
 
 from lspr_ui import get_active_theme, load_tabler_icon
 
-from ...analysis.motion_store import FULL, QUICK
 from ...analysis.live_state import AnalysisLiveModule
 from ...analysis.scan_pool import IDLE_WORKER_MB
 from ..live_toggle import LiveToggle
@@ -73,18 +69,6 @@ _UPDATE_TIP = (
 )
 _STOP_TIP = "Stop the scan. Cubes that are already finished stay saved; Update continues."
 _FILE_TIP = "Open the folder of the scan file (analysis/scan.h5 of this session)."
-_MOTION_COLOR = "#38bdf8"
-_MOTION_TIP = (
-    "Motion: how far the image moves against the reference cube. A click runs the quick check (the wavelength of the image on screen, every cube). "
-    "Right-click: quick check, full check (every frame) and the results. A moving image shifts what the sample and reference ROIs cover. "
-    "Runs in the background; the status bar says the result, and the motion window opens when something is over the limits."
-)
-_MOTION_STOP_TIP = "Stop the motion measurement."
-
-MOTION_QUICK_TEXT = "Quick motion check: this wavelength, every cube"
-MOTION_FULL_TEXT = "Full motion check: every frame"
-MOTION_SHOW_TEXT = "Show motion results"
-
 UPDATE_TEXT = "Update: only what is out of date"
 COMPLETE_TEXT = "Complete scan: every cube again"
 _COMPLETE_TIP = (
@@ -118,16 +102,12 @@ class AnalysisTab(QWidget):
     stop_requested = pyqtSignal()
     follow_range_toggled = pyqtSignal(bool)  # the menu tick "Follow the cube range" was changed by the user
     open_folder_requested = pyqtSignal()
-    motion_requested = pyqtSignal(str)  # the depth of the check: "quick" or "full" (`analysis/motion_store.py`)
-    motion_stop_requested = pyqtSignal()
-    motion_show_requested = pyqtSignal()
     status_message = pyqtSignal(str)  # a message to show on the status bar (see `set_status`)
     info_changed = pyqtSignal()  # the "i" text changed (the panel re-reads it while this tab is open)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._running = False
-        self._motion_running = False
         self._out_of_date: int | None = None  # cubes out of date; None = not known (no scan, not checked yet, or a change since the check)
         self._pool_line = ""
         self._selected = 0  # selected ROIs a scan would be limited to; 0 = every ROI
@@ -143,12 +123,9 @@ class AnalysisTab(QWidget):
         self.run_button = self._icon_button()
         self.run_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.folder_button = self._icon_button(_FILE_TIP)
-        self.motion_button = self._icon_button()
-        self.motion_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
         live_group, _ = labeled_icon_group(self, self.live_toggle, "Live")
         run_group, self._run_caption = labeled_icon_group(self, self.run_button, "Update")
-        motion_group, self._motion_caption = labeled_icon_group(self, self.motion_button, "Motion")
         self.signal_map = SignalMapGroup(self)  # ROIs coloured by their response (2026-11-10, `signal_map_group.py`); wired by `app_rewrite._wire_signal_map`
         self._folder_group, _ = labeled_icon_group(self, self.folder_button, "Scan file")
         self._folder_group.setVisible(False)  # until the owner says the file exists
@@ -157,7 +134,7 @@ class AnalysisTab(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        for index, group in enumerate((live_group, run_group, motion_group, self.signal_map, self._folder_group)):
+        for index, group in enumerate((live_group, run_group, self.signal_map, self._folder_group)):
             if index:
                 separator = ribbon_separator(self)
                 self._separators.append(separator)
@@ -168,8 +145,6 @@ class AnalysisTab(QWidget):
         self.run_button.clicked.connect(lambda _checked=False: self._clicked())
         self.run_button.customContextMenuRequested.connect(self._show_menu)
         self.folder_button.clicked.connect(lambda _checked=False: self.open_folder_requested.emit())
-        self.motion_button.clicked.connect(lambda _checked=False: self._motion_clicked())
-        self.motion_button.customContextMenuRequested.connect(self._show_motion_menu)
         self._refresh_icons()
 
     # -- driven by the owner -------------------------------------------------------------------------------------------------
@@ -244,19 +219,6 @@ class AnalysisTab(QWidget):
             parts.append("cubes {}-{}".format(*self._limit_cubes()))
         return f" ({', '.join(parts)})" if parts else ""
 
-    def set_motion_running(self, running: bool) -> None:
-        """The motion measurement is running (the button is the Stop meanwhile) or not."""
-        self._motion_running = bool(running)
-        self._refresh_icons()
-
-    def is_motion_running(self) -> bool:
-        return self._motion_running
-
-    def announce(self, text: str) -> None:
-        """Say ``text`` on the status bar without touching the scan's own status (the "i" text and the Update tooltip): the motion check's result."""
-        if text:
-            self.status_message.emit(text)
-
     def set_pool_state(self, state: str, workers: int = 0) -> None:
         """What the worker processes kept ready between scans are doing (from the scan task): a line of the "i" text; a failure is announced."""
         self._pool_line = pool_state_text(state, workers)
@@ -325,10 +287,6 @@ class AnalysisTab(QWidget):
             "sliders (the wavelength range is not used). Folder icon (when a scan file exists): open its folder."
             f"{('<br>' + html.escape(self.scope_line()).replace(chr(10), '<br>')) if self.scope_line() else ''}"
             f"{('<br>' + html.escape(self._pool_line)) if self._pool_line else ''}"
-            "<br><br><b>Motion</b><br>How far the image moves against one reference cube, each frame compared at its own wavelength. Click: quick check (the "
-            "wavelength on screen, every cube). Right-click: also the full check (every frame) and the results. The motion window shows the shift per cube, "
-            "range and jitter per experiment step and the problems found (jumps, a single frame out, blurred); a click on one shows that frame. Results are saved in the session; nothing is corrected. "
-            "While it runs the button is Stop."
             "<br><br><b>Signal map</b><br>Colour every ROI by how much it changed: the shift S − B of an evaluation pair (default), S/N, or one step's mean, "
             "each ROI or by group, in a colour scheme and range of your choice (gear). The numbers are the Sensorgram's lines as drawn (the ROI / Groups table's step numbers). "
             "Refresh (amber) calculates missing or out-of-date numbers; legend and hover values have their own switches; export saves the figure or the values."
@@ -338,7 +296,7 @@ class AnalysisTab(QWidget):
 
     def refresh_theme(self) -> None:
         self.live_toggle.refresh_theme()
-        for button in (self.run_button, self.folder_button, self.motion_button):
+        for button in (self.run_button, self.folder_button):
             style_general_icon_button(button)
         self.signal_map.refresh_theme()
         self._icon_cache.clear()
@@ -367,32 +325,6 @@ class AnalysisTab(QWidget):
         # The separator before the folder group goes with it.
         if self._separators:
             self._separators[-1].setVisible(self._folder_group.isVisibleTo(self))
-
-    def _motion_clicked(self) -> None:
-        if self._motion_running:
-            self.motion_stop_requested.emit()
-        else:
-            self.motion_requested.emit(QUICK)
-
-    def motion_menu(self) -> QMenu:
-        """The Motion button's right-click menu. While a check runs only the results can be looked at (the button itself is the Stop). Made new for each
-        right-click; the caller deletes it."""
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        if not self._motion_running:
-            quick = give_icon(menu.addAction(MOTION_QUICK_TEXT), "motion_quick")
-            quick.triggered.connect(lambda _checked=False: self.motion_requested.emit(QUICK))
-            full = give_icon(menu.addAction(MOTION_FULL_TEXT), "motion_full")
-            full.triggered.connect(lambda _checked=False: self.motion_requested.emit(FULL))
-            menu.addSeparator()
-        show = give_icon(menu.addAction(MOTION_SHOW_TEXT), "motion_show")
-        show.triggered.connect(lambda _checked=False: self.motion_show_requested.emit())
-        return menu
-
-    def _show_motion_menu(self, pos: QPoint) -> None:
-        menu = self.motion_menu()
-        menu.exec(self.motion_button.mapToGlobal(pos))
-        menu.deleteLater()
 
     def _clicked(self) -> None:
         if self._running:  # while a scan runs the button is Stop
@@ -432,12 +364,4 @@ class AnalysisTab(QWidget):
             lines = [_UPDATE_TIP, self.scope_line(), self._state_line(), self._status]
             self.run_button.setToolTip("\n\n".join(line for line in lines if line))
         self.folder_button.setIcon(self._icon("folder-open", theme.text_dim))
-        if self._motion_running:
-            self.motion_button.setIcon(self._icon("player-stop", _STOP_COLOR))
-            self.motion_button.setToolTip(_MOTION_STOP_TIP)
-            self._motion_caption.setText("Stop")
-        else:
-            self.motion_button.setIcon(self._icon("arrows-move", _MOTION_COLOR))
-            self.motion_button.setToolTip(_MOTION_TIP)
-            self._motion_caption.setText("Motion")
         self._sync_separators()

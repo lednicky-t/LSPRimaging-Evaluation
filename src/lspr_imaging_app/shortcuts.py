@@ -331,8 +331,8 @@ BINDINGS: tuple[Binding, ...] = (
         scope="Guides panel (Sensorgram, LbL, S_bulk)",
     ),
     Binding(
-        "mouse.motion.axes", "Mouse: Image motion", "Switch the axis unit for the whole app: x cube number / time, y pixels / micrometers",
-        gesture="Double-click on the axis label", scope="Image motion window",
+        "mouse.position.axes", "Mouse: Position check", "Switch the axis unit for the whole app: x cube number / time, y pixels / micrometers",
+        gesture="Double-click on the axis label", scope="Position window",
     ),
 )
 

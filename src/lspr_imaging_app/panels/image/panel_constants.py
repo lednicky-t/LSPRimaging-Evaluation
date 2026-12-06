@@ -25,7 +25,7 @@ def _slider_axis_title_style(color: str) -> str:
 
 
 MASK_TAB = "Mask"  # ribbon tab label; the edit preview (the pixels the picked tool would change) is drawn only while it is open
-CHROMATIC_TAB = "Chromatic"  # ribbon tab label (full name "Chromatic Corrections" is its tooltip)
+CORRECTIONS_TAB = "Corrections"  # ribbon tab label (tooltip "Image corrections"): the chromatic correction (by wavelength) and the position check (by time); was "Chromatic" until 2026-12-06
 BACKGROUND_TAB = "Background"  # ribbon tab label; green while background removal is applied
 ANALYSIS_TAB = "Analysis"  # the scan (moved here from the Workflow panel 2026-10-24); its "i" text is live (`info_html`)
 EXPORT_TAB = "Export"  # OME-Zarr export (moved here from the Workflow panel 2026-10-20); its "i" text is live (`info_html`)

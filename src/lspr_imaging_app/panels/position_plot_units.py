@@ -1,6 +1,6 @@
-"""What the image-motion window's plots share (2026-12-05): the units of their axes, the x / y colours and the hit test of an axis label.
+"""What the position window's plots share (2026-12-05): the units of their axes, the x / y colours and the hit test of an axis label.
 
-A motion result is always cube numbers and pixels. `PlotUnits` only says how the window shows them: the app's own Cube / Time and px / µm choices.
+A position result is always cube numbers and pixels. `PlotUnits` only says how the window shows them: the app's own Cube / Time and px / µm choices.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from lspr_ui import get_active_theme
 X_COLOR, Y_COLOR = "#38bdf8", "#f472b6"
 X_AXIS_TIP = "Double-click the label to switch between cube number and time (for the whole app)."
 Y_AXIS_TIP = "Double-click the label to switch between pixels and micrometers (for the whole app)."
+LIMIT_LABEL_OPTS = {"position": 0.98, "anchors": [(1, 1), (1, 1)]}  # a limit line's label: right-aligned just above it, ends inside the plot (2026-12-06)
 _LABEL_HIT_MARGIN = 4.0  # pixels around an axis label that still count as a double-click on it
 
 
@@ -66,7 +67,7 @@ class PlotUnits:
 
 
 def style_axes(plot: pg.PlotWidget) -> None:
-    """The look and the tool tips of a motion plot's two axes, in the active theme."""
+    """The look and the tool tips of a position plot's two axes, in the active theme."""
     theme = get_active_theme()
     plot.setBackground(theme.toolbar_bg)
     for name, tip in (("left", Y_AXIS_TIP), ("bottom", X_AXIS_TIP)):

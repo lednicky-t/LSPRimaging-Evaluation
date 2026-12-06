@@ -38,7 +38,7 @@ from .analysis.scan_check_process import CheckProcess
 from .analysis.scan_results import ScanResultsModule
 from .selection.sensorgram_axis import SensorgramAxis
 from .selection.data_checks_module import DataChecksModule
-from .selection.image_motion_module import ImageMotionModule
+from .selection.position_check_module import PositionCheckModule
 from .selection.signal_map_module import SignalMapModule
 from .selection.step_table_module import StepTableModule
 from .analysis.trace_store import TraceStore
@@ -117,8 +117,9 @@ from .panels.roi_table import RoiTablePanel
 from .panels.roi_table.column_plot_link import wire_column_plot
 from .panels.check_report_window import CheckReportWindow
 from .panels.image.analysis_tab import AnalysisTab
-from .panels.image.motion_presenter import MotionPresenter
-from .panels.motion_window import MotionWindow
+from .panels.image.position_group import PositionGroup
+from .panels.image.position_presenter import PositionPresenter
+from .panels.position_window import PositionWindow
 from .panels.sensorgram.checks_presenter import ChecksPresenter
 from .panels.sensorgram import SensorgramPanel
 from .panels.roi_table.panel import TASK_ID as ROI_TABLE_TASK_ID
@@ -148,8 +149,8 @@ from .storage.app_settings import AppSettings, load_app_settings, save_app_setti
 from .storage.ui_state_keys import (
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
-    MOTION_WINDOW_SIZE,
-    MOTION_WINDOW_VIEW,
+    POSITION_WINDOW_SIZE,
+    POSITION_WINDOW_VIEW,
     SCAN_FOLLOW_RANGE,
     SENSORGRAM_CHECKS_PAIR,
     PLOT_EXPORT_FIGURE_FORMAT,
@@ -824,7 +825,7 @@ class _Modules:
     sensorgram_axis: SensorgramAxis  # the Sensorgram's x axis and Subtract switch, shared with the same table
     step_table: StepTableModule  # the numbers of the ROI table's step columns
     data_checks: DataChecksModule  # the Sensorgram's data-quality checks (report, run, whether it is current)
-    image_motion: ImageMotionModule  # the Image panel's image-motion check
+    position_check: PositionCheckModule  # the Image panel's position check
     signal_map: SignalMapModule  # the Image panel's signal map (ROIs coloured by the step table's numbers)
     frame_cache: FrameTableCache | None = None  # the snapshot's per-frame tables, kept between snapshots (analysis/scan_jobs.py)
 
@@ -957,11 +958,11 @@ def _build_modules() -> _Modules:
     sensorgram_axis = SensorgramAxis.of(scan_results, dataset, cube_display, analysis_settings)
     step_table =StepTableModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store, sensorgram_axis)
     data_checks = DataChecksModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store)
-    image_motion = ImageMotionModule(dataset, experiment_plan, geometry, chromatic, reference_frame, session_coordinator)
+    position_check = PositionCheckModule(dataset, experiment_plan, geometry, reference_frame, session_coordinator)
     if app is not None:
         app.aboutToQuit.connect(step_table.shutdown)
         app.aboutToQuit.connect(data_checks.shutdown)
-        app.aboutToQuit.connect(image_motion.shutdown)
+        app.aboutToQuit.connect(position_check.shutdown)
     # What may change the snapshot's per-frame tables (FrameTableCache): the dataset or session replaced, frame roles / reference, chromatic models, masks.
     frame_cache = FrameTableCache()
     frame_cache.invalidate_on(
@@ -984,7 +985,7 @@ def _build_modules() -> _Modules:
         line_order=line_order,
         plot_axes=plot_axes,
         cube_display=cube_display,
-        trace_store=trace_store, sensorgram_axis=sensorgram_axis, step_table=step_table, data_checks=data_checks, image_motion=image_motion,
+        trace_store=trace_store, sensorgram_axis=sensorgram_axis, step_table=step_table, data_checks=data_checks, position_check=position_check,
         signal_map=SignalMapModule(step_table, roi_toolbox, experiment_plan),
         frame_cache=frame_cache,
     )
@@ -1311,11 +1312,11 @@ def _wire_data_checks(window: QMainWindow, m: _Modules, sensorgram_panel: Sensor
     return ChecksPresenter(m.data_checks, sensorgram_panel.checks_controls, report_window, window)
 
 
-def _wire_image_motion(window: QMainWindow, m: _Modules, row: AnalysisTab, ui_state: UiStateStore, sensorgram_panel: SensorgramPanel) -> MotionPresenter:
-    """The Analysis tab's "Motion" button and its menu, the motion window and the image-motion module (2026-11-07; rebuilt 2026-12-05). Returns the presenter."""
-    motion_window = MotionWindow(size_key=MOTION_WINDOW_SIZE, view_key=MOTION_WINDOW_VIEW, ui_state=ui_state, parent=window)
-    presenter = MotionPresenter(
-        m.image_motion, row, motion_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
+def _wire_position_check(window: QMainWindow, m: _Modules, row: PositionGroup, ui_state: UiStateStore, sensorgram_panel: SensorgramPanel) -> PositionPresenter:
+    """The Corrections tab's "Position" button and its menu, the position window and the position module (2026-11-07; rebuilt 2026-12-05). Returns the presenter."""
+    position_window = PositionWindow(size_key=POSITION_WINDOW_SIZE, view_key=POSITION_WINDOW_VIEW, ui_state=ui_state, parent=window)
+    presenter = PositionPresenter(
+        m.position_check, row, position_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
         m.experiment_plan, sensorgram_panel.plan_bar_on, window,
     )
     sensorgram_panel.plan_bar_settings_changed.connect(presenter.refresh)  # the window's plan bar looks as the Sensorgram's
@@ -1473,7 +1474,7 @@ def _build_status_bar(
     startup: StartupTracker,
     check_presenters: tuple = (),
 ) -> None:
-    """`check_presenters`: the data-checks and image-motion presenters (each has a `task` and a `cancel`), whose long runs join the task indicator like the rest."""
+    """`check_presenters`: the data-checks and position presenters (each has a `task` and a `cancel`), whose long runs join the task indicator like the rest."""
     status_bar = QStatusBar(window)
     window.setStatusBar(status_bar)
     # App-wide task indicator (spinner, progress, elapsed/ETA, Cancel). Every
@@ -2226,7 +2227,7 @@ def build_main_window(
     wire_file_stats_after_startup(m.dataset, startup, ui_state)
     check_presenters = (
         _wire_data_checks(window, m, sensorgram_panel, ui_state),
-        _wire_image_motion(window, m, image_panel.analysis_tab, ui_state, sensorgram_panel),
+        _wire_position_check(window, m, image_panel.position_group, ui_state, sensorgram_panel),
     )
     _build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
     _wire_analysis_scan(m, image_panel.analysis_tab, ui_state, startup)

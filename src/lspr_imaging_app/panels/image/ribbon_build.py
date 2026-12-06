@@ -38,12 +38,13 @@ from .side_rails import LEFT, RIGHT, SideRail, SideRails
 from .view_ribbon import ViewRibbon
 from .view_tab import ViewTab
 from .analysis_tab import AnalysisTab
+from .position_group import PositionGroup
 from .export_tab import ExportTab
 from .tool_ribbon import ROI_TAB, ImageToolRibbon
 from .panel_constants import (
     ANALYSIS_TAB,
     BACKGROUND_TAB,
-    CHROMATIC_TAB,
+    CORRECTIONS_TAB,
     EXPORT_TAB,
     MASK_TAB,
 )
@@ -180,7 +181,7 @@ def build_view_tab(panel: ImagePanel) -> None:
 
 def build_chromatic_and_background_tabs(panel: ImagePanel) -> None:
     """Moved out of `ImagePanel._build_chromatic_and_background_tabs` (2026-11-15). On the panel it
-    creates: `_analysis_tab`, `_background_tab`, `_chromatic_tab`, `_export_tab`
+    creates: `_analysis_tab`, `_background_tab`, `_chromatic_tab`, `_export_tab`, `_position_group`
     reads: `_background`, `_chromatic`, `_chromatic_auto`, `_dataset`, `_decorations`, `_frame_roles`, `_geometry`,
     `_initial_chromatic_values`, `_initial_chromatic_view`, `_roi_toolbox`, `_session_carry`, `_show_background`,
     `chromatic_settings_applied`
@@ -206,6 +207,9 @@ def build_chromatic_and_background_tabs(panel: ImagePanel) -> None:
         panel._background, show_background=panel._show_background, parent=panel
     )
     panel._background_tab.show_background_changed.connect(panel._on_show_background_changed)
+    panel._position_group = PositionGroup(panel)  # the position check's button, in the Corrections tab beside the chromatic groups
+    panel._position_group.status_message.connect(panel._on_tool_status)
+    panel._chromatic_tab.add_group(panel._position_group)
     panel._analysis_tab = AnalysisTab(panel)
     panel._analysis_tab.info_changed.connect(panel._on_analysis_info_changed)
     panel._analysis_tab.status_message.connect(panel._on_tool_status)
@@ -241,7 +245,7 @@ def build_top_bar(panel: ImagePanel, image_tools_content: QWidget, mask_content:
             ("Image tools", image_tools_content),
             (MASK_TAB, mask_content),
             (ROI_TAB, roi_content),
-            (CHROMATIC_TAB, panel._chromatic_tab),
+            (CORRECTIONS_TAB, panel._chromatic_tab),
             (BACKGROUND_TAB, panel._background_tab),
             (ANALYSIS_TAB, panel._analysis_tab),
             (EXPORT_TAB, panel._export_tab),
@@ -256,7 +260,7 @@ def build_top_bar(panel: ImagePanel, image_tools_content: QWidget, mask_content:
     panel._tool_ribbon.category_changed.connect(lambda _label: panel._show_current_tab())  # a tab scrolled half out of view comes into view
     panel._tool_ribbon.category_changed.connect(lambda _label: panel._refresh_tool_info(panel._active_tool.active()))
     # Short tab label, full name in the tooltip; the tab is green while the correction is applied.
-    panel._tool_ribbon.set_tab_tooltip(CHROMATIC_TAB, "Chromatic Corrections")
+    panel._tool_ribbon.set_tab_tooltip(CORRECTIONS_TAB, "Image corrections: chromatic (by wavelength) and position (by time)")
     # The ribbon rolls up on a double-click on the bar's empty space (`eventFilter`), leaving
     # a thin strip with a "..." handle, like the slider ribbon (2026-10-16). The "i" icon rolls
     # up with it (see below).
