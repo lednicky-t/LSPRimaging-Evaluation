@@ -4,8 +4,8 @@ The module (`selection/position_check_module.py`) measures; the group (`position
 (`panels/position_window.py`) shows a result and goes to its frames. This object carries what one tells the others and owns the `PanelTask` that puts
 a long measurement in the status bar. The app builds one (`app_rewrite._wire_position_check`).
 
-**A click on Position** starts a quick check at the wavelength of the image on screen; the right-click menu has the quick and the full check and
-**Show position results**. While it runs the button is a Stop. When it ends, one sentence goes to the status bar; the window opens on its own only when
+**A click on Position** (or the window's Run) starts a check at the group's density, one frame in every N; the right-click menu has the density, with
+the line under it worked out here (`density_info`: frames, time between measured frames, estimated run time), the Run and **Show position results**. While it runs the button is a Stop. When it ends, one sentence goes to the status bar; the window opens on its own only when
 there is something over the limits, and otherwise stays as it is. The window's axis units are the app's (Cube / Time, px / µm): this object reads them
 for the window and carries its double-clicks on an axis label back to them. The plan bar on the window's plots is the Sensorgram's (``plan_bar_on``),
 drawn again when its settings, the experiment steps or their refractive indices change.
@@ -34,6 +34,18 @@ from .position_group import PositionGroup
 TASK_ID = "checks.position"
 
 
+def _duration(seconds: float) -> str:
+    """A short human duration: "0.8 s", "42 s", "6 min", "1 h 20 min"."""
+    if seconds < 10:
+        return f"{seconds:.1f} s"
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    minutes = round(seconds / 60)
+    if minutes < 90:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60} min"
+
+
 class PositionPresenter(QObject):
     def __init__(
         self, module: PositionCheckModule, tab: PositionGroup, window: PositionWindow, selection: SelectionModule,
@@ -54,6 +66,7 @@ class PositionPresenter(QObject):
         tab.position_requested.connect(self._run)
         tab.position_stop_requested.connect(module.cancel)
         tab.position_show_requested.connect(self.open)
+        tab.set_density_info_source(self.density_info)
         window.run_requested.connect(self._run)
         window.cancel_requested.connect(module.cancel)
         window.x_unit_toggle_requested.connect(self._toggle_x_unit)
@@ -90,7 +103,22 @@ class PositionPresenter(QObject):
         self.refresh()
 
     def _run(self) -> None:
-        self._module.run()
+        self._module.run(self._tab.density())
+
+    def density_info(self, every: int) -> tuple[int, str]:
+        """(the largest N the dataset allows, one line on what one frame in every ``every`` measures) for the group's density pop-up."""
+        maximum = self._module.max_every()
+        sampling = self._module.sampling(every)
+        if sampling.total == 0:
+            return maximum, "Open a dataset to see what this measures."
+        parts = [f"{len(sampling.frames):,} of {sampling.total:,} frames"]
+        if sampling.gap_s is not None:
+            parts.append(f"one every {_duration(sampling.gap_s)}")
+        else:
+            parts.append("no frame times: the gap is not known")
+        parts.append(f"about {_duration(self._module.estimate_seconds(sampling))}")
+        held = " (the most this dataset allows: every cube keeps one)" if every > maximum else ""
+        return maximum, ", ".join(parts) + held
 
     def _go_to(self, cube: int, wavelength: object) -> None:
         if cube not in self._cubes():

@@ -51,6 +51,48 @@ class PositionCheckRequest:
     fast_tiff_decoder: bool = True
 
 
+DEFAULT_EVERY = 5  # measure one frame in five (maintainer, 2026-12-06): on the bulk run within 0.021 px of measuring all
+DEFAULT_SECONDS_PER_FRAME = 0.022  # wall time per measured frame before this machine has measured its own (bulk run, 4 workers, 2026-12-05)
+
+
+def recording_order(frames: Iterable[tuple[int, float]], times_ms: Mapping[tuple[int, float], int]) -> tuple[tuple[int, float], ...]:
+    """``frames`` in the order they were recorded: by acquisition time when every one has a time, else by cube, then wavelength."""
+    frames = tuple((int(c), float(w)) for c, w in frames)
+    if frames and all(f in times_ms for f in frames):
+        return tuple(sorted(frames, key=lambda f: (times_ms[f], f)))
+    return tuple(sorted(frames))
+
+
+def max_every(frames: Iterable[tuple[int, float]]) -> int:
+    """The largest density step that still measures every cube: the fewest frames any cube has (1 without frames)."""
+    per_cube: dict[int, int] = {}
+    for cube, _w in frames:
+        per_cube[int(cube)] = per_cube.get(int(cube), 0) + 1
+    return max(min(per_cube.values(), default=1), 1)
+
+
+@dataclass(frozen=True)
+class Sampling:
+    """Which frames a check at density ``every`` measures: one in every ``every`` of them **in recording order**, from the first. The gap between
+    two measured frames is then ``every`` frames everywhere, across the boundary between cubes too (2026-12-06, maintainer: skipped frames are
+    skipped time). Each frame is still compared with its own wavelength of the reference cube, so which wavelength is measured does not matter."""
+
+    every: int
+    frames: tuple[tuple[int, float], ...]  # the measured frames, in recording order
+    total: int  # spectral frames of the dataset
+    gap_s: float | None  # median time between two measured frames; None without frame times
+
+
+def sample_frames(ordered: tuple[tuple[int, float], ...], every: int, times_ms: Mapping[tuple[int, float], int]) -> Sampling:
+    """The frames of ``ordered`` (recording order, see `recording_order`) a check at density ``every`` measures."""
+    every = max(int(every), 1)
+    chosen = tuple(ordered[::every])
+    gap = None
+    if len(chosen) > 1 and all(f in times_ms for f in chosen):
+        gap = float(np.median(np.diff(np.array([times_ms[f] for f in chosen], dtype=np.float64)))) / 1000.0
+    return Sampling(every, chosen, len(ordered), gap)
+
+
 @dataclass(frozen=True)
 class _Task:
     wavelength_nm: float

@@ -153,3 +153,48 @@ numbers; E2 bit-identical to a fresh build; E3 error bound; an older session ope
 2. A rounding error is acceptable, with **a control for it** (the grid q as a setting); 0.05 px is probably good enough.
 3. Per frame / per cube / smoothed: no strong preference; A2 decides.
 4. ~25 min PC on LbL is too long (a whole analysis scan is ~1 h). **Find ways to make the position measurement faster** before the unified Run.
+
+## 9. First measurements: making the position check faster (2026-12-06, bulk run, not yet LbL)
+
+Scripts (scratch, not kept): cProfile of 10 cubes x 26 wavelengths in one process; agreement of the wavelengths of a cube on every 10th cube
+(32 cubes, 832 frames, 37.6 s in one process = **45 ms per frame**; 62 ms under cProfile).
+
+Where the time goes (cProfile, share of 16 s): patch fits `_fit` 46 % (only ~2 Gauss-Newton iterations per patch on average, so a warm start
+from the previous cube saves little); frame reads 20 %; robust spread (`np.median`) inside every fit iteration ~10 %; blurs (smoothing + sharpness)
+~7 %; the interpolation kernel built in Python (`_kernel`, `math.prod`) ~5 %. Code tuning: perhaps 20-30 % in all.
+
+Do the wavelengths of one cube sit at one position? (position against the same wavelength of the reference cube, so per-wavelength offsets cancel)
+
+| | x | y |
+|---|---|---|
+| SD over the 26 wavelengths of a cube, median / max (px) | 0.015 / 0.073 | 0.019 / 0.033 |
+| range of the cube median over the run (px) | 0.61 | 0.68 |
+| cube-to-cube change of the median, median (px) | 0.040 | 0.017 |
+| error of the median of k evenly spread wavelengths vs all 26, k = 3: median / max (px) | 0.005 / 0.013 | 0.011 / 0.030 |
+| k = 5 | 0.004 / 0.013 | 0.005 / 0.021 |
+| k = 9 | 0.003 / 0.013 | 0.003 / 0.016 |
+
+**Lever:** measure k = 5 wavelengths per cube and use their median for the whole cube: 26/5 = **5x fewer frames**, error at most 0.021 px
+(under the 0.025 px of q = 0.05). LbL estimate ~25 min -> ~5 min, ~4 min with code tuning. Cost: a single frame disturbed inside a cube
+is no longer seen (the full check found those), and one shift per cube is applied (answer 3: fine).
+
+**Rotation is not negligible here:** largest |angle| 1.4e-4 rad = 0.088 px at 640 px from the centre, above 0.05 px. Whether it is real or
+measurement scatter (per frame) is still to check (its median per cube, and over time). Until then, rotation stays in.
+
+To do: the same on LbL (every 10th cube); A1 (does PC help at all) before building anything.
+
+## 10. Density control, built (2026-12-06)
+
+The maintainer corrected the "k wavelengths per cube" idea of section 9: each frame takes its own time, so a skipped frame is **skipped time**.
+Built instead (maintainer approved the design):
+
+- **One frame in every N, in recording order** (frame times when every frame has one, else cube then wavelength), counted straight across cube
+  boundaries, so the measured frames are evenly spread in time and the chosen wavelength moves from cube to cube (staggered). N is held to the
+  fewest frames a cube has, so every cube keeps at least one. Default **N = 5**; 1 = every frame. Pure functions: `analysis/position_check.py`
+  `recording_order`, `sample_frames`, `max_every`; the module's `run(every)`, `sampling(every)`.
+- **Right-click on Position**: a spin box "Measure one frame in every [N]" and under it, before running, e.g. "14,300 of 71,700 frames, one every
+  3.2 s, about 5 min" (the gap is the median time between measured frames; "no frame times" when a dataset has none). The estimate is frames x
+  this machine's last measured seconds per frame (runs of 50+ frames only; 0.022 s before the first, from the bulk run with 4 workers). N and
+  the speed are remembered (`position/every`, `position/seconds_per_frame`). The window's Run uses the same N.
+- Nothing about N is written into `position.h5`: the frames measured are in the result. The shift of an unmeasured frame is to be **interpolated
+  in time** between its measured neighbours when the correction is applied (not built; part of phase 2).

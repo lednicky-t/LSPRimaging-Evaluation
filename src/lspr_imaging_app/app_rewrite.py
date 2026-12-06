@@ -149,6 +149,8 @@ from .storage.app_settings import AppSettings, load_app_settings, save_app_setti
 from .storage.ui_state_keys import (
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
+    POSITION_EVERY,
+    POSITION_SECONDS_PER_FRAME,
     POSITION_WINDOW_SIZE,
     POSITION_WINDOW_VIEW,
     SCAN_FOLLOW_RANGE,
@@ -1320,6 +1322,17 @@ def _wire_position_check(window: QMainWindow, m: _Modules, row: PositionGroup, u
         m.experiment_plan, sensorgram_panel.plan_bar_on, window,
     )
     sensorgram_panel.plan_bar_settings_changed.connect(presenter.refresh)  # the window's plan bar looks as the Sensorgram's
+    row.set_density(int(read(ui_state, POSITION_EVERY)))  # the density and this machine's speed are remembered across launches
+    row.density_changed.connect(lambda every: ui_state.set(POSITION_EVERY.key, every))
+    speed = read(ui_state, POSITION_SECONDS_PER_FRAME)
+    if isinstance(speed, float) and speed > 0:
+        m.position_check.seconds_per_frame = speed
+
+    def remember_speed(outcome: str, _message: str) -> None:
+        if outcome == "completed":
+            ui_state.set(POSITION_SECONDS_PER_FRAME.key, m.position_check.seconds_per_frame)
+
+    m.position_check.finished.connect(remember_speed)
     return presenter
 
 

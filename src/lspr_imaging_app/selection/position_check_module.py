@@ -1,9 +1,11 @@
 """``PositionCheckModule``: the position check of the Image panel's Analysis tab as a module (2026-11-07; rebuilt 2026-12-05 on the position engine).
 
 How far the image moves in each frame, against the **same wavelength of one reference cube** (`image_tools/position/engine.py`). A sample ROI and its
-reference ROI sit at fixed pixels, so a moving image adds noise or a trend to their numbers. It reads every frame (the
-**full** check; the quick check of one wavelength per cube was retired on 2026-12-06, maintainer: the offsets are to be corrected, so every frame is
-needed). A quick result an older file holds is left in the file and not shown.
+reference ROI sit at fixed pixels, so a moving image adds noise or a trend to their numbers. It reads one frame in every N **in recording order**
+(the density, `run(every)`, default 5; 1 = every frame; 2026-12-06, maintainer: a skipped frame is skipped time, so the measured frames are spread
+evenly in time across cube boundaries, and every cube keeps at least one). Frames between two measured ones are to be filled in time when the
+correction is applied (not built). The quick check of one wavelength per cube was retired on 2026-12-06; a quick result an older file holds is left in
+the file and not shown.
 
 **Run on request**, off the GUI thread (`analysis/position_check.py`, worker processes). The result is saved in the session, ``analysis/position.h5``
 (`analysis/position_store.py`), and read back when the session is opened or the result is asked for. It changes no number: nothing uses it to correct yet.
@@ -16,6 +18,7 @@ reference frame has moved to another cube since.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -24,7 +27,9 @@ from typing import TYPE_CHECKING
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ..analysis.check_report import CheckReport
-from ..analysis.position_check import PositionCheckRequest, run_position_check
+from ..analysis.position_check import (
+    DEFAULT_EVERY, DEFAULT_SECONDS_PER_FRAME, PositionCheckRequest, Sampling, max_every, recording_order, run_position_check, sample_frames,
+)
 from ..analysis.position_store import FILE_NAME, FULL, PositionFileError, PositionResult, geometry_key, new_result, read_results, save_result
 from ..analysis.position_summary import CubePosition, PositionEvent, StepPosition, build_report, cube_position, find_events, step_position
 from ..dataset.model import is_dark_frame_wavelength
@@ -61,6 +66,7 @@ class _Outcome:
     views: dict[str, PositionView]
     depth: str | None  # the depth to show; None: cancelled
     save_error: str = ""  # the measurement is there, writing it into the session failed
+    measured: tuple[int, float] = (0, 0.0)  # (frames measured, wall seconds): this machine's speed, for the next estimate
 
 
 REGROUP_DELAY_MS = 200  # after the last change of the experiment steps
@@ -96,6 +102,8 @@ class PositionCheckModule(QObject):
         self._failure: str | None = None
         self._epoch = self._run_epoch = 0  # `clear` moves the epoch on: a run of an earlier one is not shown, even if it had just finished
         self.processes: int | None = None  # None = automatic (`lspr_core.perf`); tests set 1
+        self.seconds_per_frame = DEFAULT_SECONDS_PER_FRAME  # wall time per measured frame of the last run here (the presenter remembers it)
+        self._order: tuple[object, tuple[tuple[int, float], ...], dict] | None = None  # (dataset key, frames in recording order, their times)
         self._run = BackgroundRun("position", self)
         self._run.done.connect(self._on_done)
         self._run.progress.connect(self.progress)
@@ -110,6 +118,7 @@ class PositionCheckModule(QObject):
         self._regroup_later.timeout.connect(self._regroup)
         experiment_plan.steps_changed.connect(lambda _reason: self._regroup_later.start())
         dataset.dataset_cleared.connect(self.clear)
+        dataset.dataset_loaded.connect(lambda *_args: self._forget_order())
         session_coordinator.active_session_changed.connect(self._on_session_changed)
         for changed in (geometry.geometry_changed, reference_frame.reference_frame_changed):
             changed.connect(lambda *_args: self.state_changed.emit())  # out of date, or another reference cube from now on
@@ -183,10 +192,44 @@ class PositionCheckModule(QObject):
             return int(frame[0]), "the cube of the reference frame"
         return cubes[0], "the first cube"
 
+    # -- the density: which frames are measured ----------------------------------------------------------------------------------
+
+    def _paths(self) -> dict[tuple[int, float], str]:
+        return {key: str(record.path) for key, record in self._dataset.record_map().items() if not is_dark_frame_wavelength(key[1])}
+
+    def _forget_order(self) -> None:
+        self._order = None
+
+    def _recording_order(self) -> tuple[tuple[tuple[int, float], ...], dict]:
+        """The dataset's spectral frames in recording order and their times (Unix ms; empty without acquisition timing). Worked out once per
+        dataset: the density pop-up asks at every step of its spin box."""
+        if not self._dataset.spectral_cubes():  # no dataset
+            return (), {}
+        records = self._dataset.record_map()
+        key = (self._dataset.dataset_home(), len(records))
+        if self._order is None or self._order[0] != key:
+            times = self._dataset.frame_times_unix_ms()
+            self._order = (key, recording_order(self._paths(), times), times)
+        return self._order[1], self._order[2]
+
+    def max_every(self) -> int:
+        """The sparsest density that still measures every cube (the fewest frames a cube has)."""
+        return max_every(self._recording_order()[0])
+
+    def sampling(self, every: int) -> Sampling:
+        """What a check at density ``every`` (one frame in every ``every``, in recording order) would measure; ``every`` is held to 1..`max_every`."""
+        ordered, times = self._recording_order()
+        return sample_frames(ordered, min(max(int(every), 1), max_every(ordered)), times)
+
+    def estimate_seconds(self, sampling: Sampling) -> float:
+        """About how long a check of ``sampling`` takes on this machine (the last run's speed; a measured default before the first)."""
+        return len(sampling.frames) * self.seconds_per_frame
+
     # -- running ----------------------------------------------------------------------------------------------------------------
 
-    def run(self) -> bool:
-        """Start the check of every frame, off the GUI thread. True if started; False, with a `notice`, if not."""
+    def run(self, every: int = DEFAULT_EVERY) -> bool:
+        """Start the check of one frame in every ``every`` (recording order; 1 = every frame), off the GUI thread. True if started; False, with a
+        `notice`, if not."""
         cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
         reference = self.reference_cube()
         if reference is None:
@@ -195,12 +238,13 @@ class PositionCheckModule(QObject):
         if len(cubes) < 2:
             self.notice.emit("The position is measured between cubes: this dataset has only one.")
             return False
-        paths = {key: str(record.path) for key, record in self._dataset.record_map().items() if not is_dark_frame_wavelength(key[1])}
+        paths = self._paths()
         if not any(cube == reference[0] for cube, _w in paths):
             self.notice.emit(f"Cube {reference[0]}, the position reference, has no spectral image.")
             return False
-        depth, frames, what = FULL, tuple(sorted(paths)), "every frame"
-        request = PositionCheckRequest(paths, frames, reference[0], self._geometry.settings())
+        sampling = self.sampling(every)
+        depth, what = FULL, ("every frame" if sampling.every == 1 else f"one frame in {sampling.every}")
+        request = PositionCheckRequest(paths, tuple(sorted(sampling.frames)), reference[0], self._geometry.settings())
         self._failure = None
         self._reader.cancel()
         self._run_epoch = self._epoch
@@ -228,10 +272,12 @@ class PositionCheckModule(QObject):
         processes, views = self.processes, dict(self._views)
 
         def work(cancelled: Callable[[], bool], report: Callable[[float, str], None]) -> _Outcome:
+            start = time.perf_counter()
             try:
                 run = run_position_check(request, processes=processes, progress=report, cancelled=cancelled)
             except Cancelled:
                 return _Outcome({}, None)
+            measured = (len(request.frames), time.perf_counter() - start)
             result = new_result(depth, run, request.geometry, request.params)
             save_error = ""
             if path is not None:
@@ -244,7 +290,7 @@ class PositionCheckModule(QObject):
                     logger.warning("Could not save the position result to %s: %s", path, exc)
                     save_error = str(exc)
             views[depth] = _view(result, steps)
-            return _Outcome(views, depth, save_error)
+            return _Outcome(views, depth, save_error, measured)
 
         return work
 
@@ -260,6 +306,9 @@ class PositionCheckModule(QObject):
             self.finished.emit("cancelled", "")
         else:
             self._views, self._shown, self._failure = outcome.views, outcome.depth, None
+            frames, seconds = outcome.measured
+            if frames >= 50:  # a tiny run is mostly start-up: it would make the estimate far too long
+                self.seconds_per_frame = seconds / frames
             self.finished.emit("completed", self._views[outcome.depth].report.summary)
             if outcome.save_error:  # after `finished`, so that this is what stays on the status bar
                 self.notice.emit(f"The position result is shown but could not be saved in the session: {outcome.save_error}")
