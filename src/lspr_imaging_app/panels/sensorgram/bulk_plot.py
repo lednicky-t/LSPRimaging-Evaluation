@@ -38,6 +38,7 @@ from ...analysis.export_tables import Table
 from ...analysis.step_table import BulkPoint, RowNumbers, bulk_values
 from ..plot_export_button import ExportData, PlotExportButton
 from ..ui_state import UiStateStore
+from ..window_trace import trace_window
 from ...selection.plot_axes_module import PlotAxesModule
 from ...selection.plot_line_order_module import PLOT_BULK, PlotLineOrderModule
 from .axis_apply import AxisStyler
@@ -119,6 +120,7 @@ class BulkPlotWindow(QWidget):
     def __init__(self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("Bulk sensitivity")
+        trace_window(self, "s_bulk")  # shown / hidden / closed in the app log
         self.resize(600, 440)
         # This window's own look: the menus are the shared definitions (`plot_look.py`), the values and the remembered keys are this window's.
         self.look = PlotLookControls(self, PlotLookKeys.with_prefix("sensorgram/bulk_plot_look"), WINDOW_LOOK_DEFAULTS, object_prefix="bulk_plot", joined=False)

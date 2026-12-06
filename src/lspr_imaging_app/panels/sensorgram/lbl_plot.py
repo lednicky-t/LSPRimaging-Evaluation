@@ -41,6 +41,7 @@ from ...analysis.export_tables import Table
 from ...analysis.lbl_series import LblPoint, lbl_points
 from ..plot_export_button import ExportData, PlotExportButton
 from ..ui_state import UiStateStore
+from ..window_trace import trace_window
 from .bulk_plot import MAX_LINES, BulkLine, _separator
 from .curve_smoothing import smooth_run
 from ..spectra.pick_menu import PickMenu
@@ -107,6 +108,7 @@ class LblPlotWindow(QWidget):
     def __init__(self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("LbL series")
+        trace_window(self, "lbl")  # shown / hidden / closed in the app log
         self.resize(640, 440)
         # This window's own look: the menus are the shared definitions (`plot_look.py`), the values and the remembered keys are this window's.
         self.look = PlotLookControls(self, PlotLookKeys.with_prefix("sensorgram/lbl_plot_look"), WINDOW_LOOK_DEFAULTS, object_prefix="lbl_plot", joined=True)
