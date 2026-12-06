@@ -30,6 +30,8 @@ from ..position_plan_bar import StepStrip
 from ..position_plot_units import PlotUnits
 from ..position_window import PositionWindow
 from ..panel_task import PanelTask
+from ...selection.position_effect_module import PositionEffectModule
+from .position_effect_presenter import PositionEffectPresenter
 from .position_group import PositionGroup
 
 TASK_ID = "checks.position"
@@ -52,7 +54,7 @@ class PositionPresenter(QObject):
         self, module: PositionCheckModule, tab: PositionGroup, window: PositionWindow, selection: SelectionModule,
         cubes: Callable[[], tuple[int, ...]], cube_seconds: Callable[[int], float | None], cube_display: CubeDisplayModule,
         geometry: GeometryModule, plan: ExperimentPlanModule, plan_bar_on: Callable, parent: QObject | None = None,
-        corrections: CorrectionsModule | None = None,
+        corrections: CorrectionsModule | None = None, effect: PositionEffectModule | None = None,
     ) -> None:
         super().__init__(parent)
         self._module = module
@@ -65,6 +67,10 @@ class PositionPresenter(QObject):
         self._geometry = geometry
         self._plan_bar_on = plan_bar_on  # (cubes, x of each) -> (bars, settings): `SensorgramPanel.plan_bar_on`
         self._corrections = corrections  # None: no position correction (tests that build the check alone)
+        # Estimate effect (right-click Position): its own task in the status bar; None in tests that build the check alone
+        self.effect = None if effect is None else PositionEffectPresenter(effect, tab, window.parentWidget(), self)
+        if effect is not None:
+            effect.finished.connect(lambda *_args: self._refresh_apply())
         self.task = PanelTask(TASK_ID, "Position check", self)
         tab.apply_toggled.connect(self._apply_toggled)
         if corrections is not None:
@@ -185,6 +191,7 @@ class PositionPresenter(QObject):
         table = self._corrections.position_table()
         stale = self._module.stale_reason() if self._module.view() is not None else ""
         available = self._module.view() is not None and not stale
+        self._tab.set_effect_available(available and self.effect is not None)
         if applied:
             tip = (f"Position correction applied (click to switch it off): one shift per cube, up to {table.largest_shift_px():.2f} px, "
                    f"{table.distinct_matrices()} different positions on a {table.q_px:g} px grid, measured {table.measured_at_utc or 'earlier'}.")
@@ -197,6 +204,9 @@ class PositionPresenter(QObject):
         else:
             tip = ("Position correction (off): click to move each cube's ROIs with its measured position. Switching it on marks the moved cubes "
                    "out of date (Update rescans them). Whether it helps your data: right-click Position, Estimate effect.")
+        report = None if self.effect is None else self.effect.report()
+        if report is not None and tip:
+            tip += f" Last estimate: {report.verdict()}"
         self._tab.set_apply_state(applied, available, tip)
 
     def refresh(self) -> None:

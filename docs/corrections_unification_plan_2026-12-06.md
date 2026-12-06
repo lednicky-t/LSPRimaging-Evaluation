@@ -305,5 +305,29 @@ Maintainer approved session schema 1.22 and `CorrectionsModule` as the one sourc
 - `analysis/scan.py`: the worker's read-plan cache is bounded (`READ_PLANS_KEPT` = 64).
 - Tests: `tests/unit/test_lspri_corrections_module.py` (15), `tests/integration/test_lspri_position_correction.py` (4); schema pins -> 1.22.
 
-Not yet: **part B, "Estimate effect"** (right-click Position); the q grid has no UI (0.05 px); B4 (staleness-check time with many distinct
-affines) and a real scan with the correction on (layouts per run, speed) to measure on LbL.
+Part A committed and pushed 2026-12-06 (eva d906e08, umbrella 2923e64).
+
+## 15. Part B built: Estimate effect (2026-12-06; uncommitted)
+
+The in-app A1: the user's hint for deciding whether to switch the correction on.
+
+- **Where**: Corrections tab, right-click Position -> **Estimate effect** (icon `scale`, vendored into `packages/lspr_ui`). Offered only when an
+  up-to-date check exists and no check is running; while it runs the entry is **Stop Estimate effect**, and the status bar shows it as a task with
+  Stop (`TASK_ID` "checks.position_effect").
+- **What it does** (`analysis/position_effect.py`, pure + runner; `selection/position_effect_module.py` runs it on a `threading.Thread`):
+  1. The table as the wand would apply it (`correction_table`, based on the CC cube) -> per-cube movement (shift + rotation at the image corner).
+  2. `choose_windows`: up to 3 non-overlapping stretches of 40 cubes where the movement changes most.
+  3. Scans those cubes twice into memory (never into the session's scan store): with the current transforms ("off") and with a temporary
+     `CorrectionsModule` with the table on ("on"); template cubes added when the metric is the template shift.
+  4. Fits the metric of every sample ROI (`RoiToolbox.sample_ids`) in the Sensorgram helper process (`TracePool.run`), with the user's formula
+     and metric settings; the response metric is refused (it needs a plan).
+  5. Per stretch: noise = SD of cube-to-cube differences / sqrt(2) (blind to slow trends), median over ROIs; ROIs better / worse (> 3 % change);
+     |drift| = last fifth minus first fifth. Verdict: worth switching on if noise drops > 3 % in every stretch, worse if it rises > 3 %, else optional.
+- **Report**: a non-modal window, one row per stretch (Cubes, Moved px, Noise off / on pm, Noise change, ROIs better / worse, |Drift| off / on pm)
+  and the verdict; the wand's tooltip adds "Last estimate: ...". Cleared with the dataset / session. Nothing is saved.
+- **Real data (LbL, A0 table, template metric, 160 sample ROIs)**: 158 s; windows 25-64 / 345-384 / 2572-2611 (0.30 / 0.25 / 0.25 px); noise
+  210 -> 211, 160 -> 160, 145 -> 146 pm (change -0.1 to +0.0 %); drift change -9 to +10 pm. Verdict "no clear effect, optional": agrees with A1.
+- Tests: `tests/unit/test_lspri_position_effect.py` (7), `tests/integration/test_lspri_position_correction.py` (+2 menu / report).
+
+Still open: the q grid has no UI (0.05 px); B4 (staleness-check time with many distinct affines) and a real scan with the correction on
+(layouts per run, speed) to measure on LbL; the wand makes 2 undo steps (switch + table) where one would do.

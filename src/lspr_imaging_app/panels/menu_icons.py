@@ -209,6 +209,8 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "scan_update": "refresh",  # Analysis > Update: only what is out of date (the refresh = "calculate what is missing" across the app)
     "position_run": "player-play",  # Corrections > Position: run the check (the Position button's own icon; "start this computation" as the chromatic Run)
     "position_show": "chart-line",  # the position window (a plot)
+    "position_effect": "scale",  # Position: Estimate effect (weighs the signals with and without the position correction)
+    "position_effect_stop": "player-stop",  # Position: stop the running Estimate effect (the Position button's own Stop icon)
     "scan_complete": "stack-3",  # Analysis > Complete scan: every cube again (stack-3 = "all of them" across the app)
     "mask": "mask",  # make masks
     "mask_add": "square-rounded-plus",  # Mask > Add (the Mask tab's Selection group wears it too)

@@ -49,6 +49,7 @@ from .analysis.scan_pool import MODE_PERFORMANCE
 from .analysis.scan_scope import RoiScope, roi_scope
 from .analysis.scan_task import TASK_ID as ANALYSIS_SCAN_TASK_ID, ScanTask
 from .applog import LogSystem, RingBufferHandler, configure_logging, log_event
+from .position_effect_wiring import build_position_effect
 from .launch_wiring import hide_windows_when_quitting, start_gui_stall_watchdog, wire_file_stats_after_startup
 from .panels.image_first import ImageFirst
 from .quit_timing import QuitClock
@@ -1333,7 +1334,7 @@ def _wire_position_check(window: QMainWindow, m: _Modules, row: PositionGroup, u
     position_window = PositionWindow(size_key=POSITION_WINDOW_SIZE, view_key=POSITION_WINDOW_VIEW, ui_state=ui_state, parent=window)
     presenter = PositionPresenter(
         m.position_check, row, position_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
-        m.experiment_plan, sensorgram_panel.plan_bar_on, window, corrections=m.corrections,
+        m.experiment_plan, sensorgram_panel.plan_bar_on, window, corrections=m.corrections, effect=build_position_effect(m, window),
     )
     sensorgram_panel.plan_bar_settings_changed.connect(presenter.refresh)  # the window's plan bar looks as the Sensorgram's
     row.set_density(int(read(ui_state, POSITION_EVERY)))  # the density and this machine's speed are remembered across launches
@@ -2252,10 +2253,9 @@ def build_main_window(
     startup = _build_startup_tracker(m, image_panel, spectra_panel, sensorgram_panel)
     _wire_startup_calculation(startup, roi_table_panel, m.analysis_scan.start_pool)
     wire_file_stats_after_startup(m.dataset, startup, ui_state)
-    check_presenters = (
-        _wire_data_checks(window, m, sensorgram_panel, ui_state),
-        _wire_position_check(window, m, image_panel.position_group, ui_state, sensorgram_panel),
-    )
+    data_checks = _wire_data_checks(window, m, sensorgram_panel, ui_state)
+    position = _wire_position_check(window, m, image_panel.position_group, ui_state, sensorgram_panel)
+    check_presenters = (data_checks, position, position.effect)  # Estimate effect is a task of its own (status bar, Stop)
     _build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
     _wire_analysis_scan(m, image_panel.analysis_tab, ui_state, startup)
     _wire_session_carry_prompt(window, m)

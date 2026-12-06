@@ -14,6 +14,8 @@ One captioned icon group, like the Chromatic groups beside it:
 
 - Click: run the check at the chosen **density**, one frame in every N in recording order (default 5; 1 = every frame; 2026-12-06). While it runs
   the button is a red **Stop**. The play icon is the app's "start this computation", as the chromatic Run beside it.
+- Right-click also offers **Estimate effect** once an up-to-date check exists (`panels/image/position_effect_presenter.py`): would the correction
+  help these data? While it runs the entry is its Stop.
 - Right-click: the density (a spin box, with what it measures: how many frames, the time between two measured frames when the frames have times, and
   about how long the run takes), **Run position check** and **Show position results** (the position window). While a check runs only the results.
   The text under the spin box comes from the owner (``set_density_info_source``): this group knows nothing of the dataset.
@@ -65,6 +67,12 @@ _APPLY_ON_TIP = "Position correction applied (click to switch it off)."
 
 POSITION_RUN_TEXT = "Run position check"
 POSITION_SHOW_TEXT = "Show position results"
+EFFECT_TEXT = "Estimate effect"
+EFFECT_STOP_TEXT = "Stop Estimate effect"
+_EFFECT_TIP = (
+    "Would the position correction help these data? Scans the stretches of cubes where it moves the image most, without and with it, fits them "
+    "with the session's metric and compares noise and drift per ROI (a few minutes; nothing is saved)."
+)
 
 INFO_HTML = (
     "<b>Position check</b><br>Where each frame sits against one reference cube (the reference frame's cube), each frame compared at its own wavelength. "
@@ -82,6 +90,8 @@ class PositionGroup(QWidget):
     status_message = pyqtSignal(str)  # a message to show on the status bar (see `announce`)
     density_changed = pyqtSignal(int)  # the user picked another N (one frame in every N)
     apply_toggled = pyqtSignal(bool)  # the user switched the position correction on / off
+    effect_requested = pyqtSignal()  # Estimate effect (the menu)
+    effect_stop_requested = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -89,6 +99,8 @@ class PositionGroup(QWidget):
         self._icon_cache: dict[tuple[str, str], QIcon] = {}
         self._every = DEFAULT_EVERY
         self._info_source: Callable[[int], tuple[int, str]] | None = None  # N -> (largest N allowed, what N measures)
+        self._effect_running = False
+        self._effect_available = False  # an up-to-date check exists (the owner says): only then can the effect be estimated
 
         self.position_button = QToolButton(self)
         style_general_icon_button(self.position_button)
@@ -136,6 +148,14 @@ class PositionGroup(QWidget):
         self.apply_button.setEnabled(bool(available) or bool(applied))
         self._apply_tip = tip or (_APPLY_ON_TIP if applied else _APPLY_UNAVAILABLE_TIP)
         self._refresh_icons()
+
+    def set_effect_running(self, running: bool) -> None:
+        """Estimate effect is running (its menu entry is then its Stop)."""
+        self._effect_running = bool(running)
+
+    def set_effect_available(self, available: bool) -> None:
+        """Whether Estimate effect can run now (an up-to-date check exists); the menu offers it only then."""
+        self._effect_available = bool(available)
 
     def _on_apply_toggled(self, checked: bool) -> None:
         self._refresh_icons()
@@ -192,6 +212,13 @@ class PositionGroup(QWidget):
             menu.addSeparator()
         show = give_icon(menu.addAction(POSITION_SHOW_TEXT), "position_show")
         show.triggered.connect(lambda _checked=False: self.position_show_requested.emit())
+        if self._effect_running:
+            stop = give_icon(menu.addAction(EFFECT_STOP_TEXT), "position_effect_stop")
+            stop.triggered.connect(lambda _checked=False: self.effect_stop_requested.emit())
+        elif self._effect_available and not self._position_running:
+            effect = give_icon(menu.addAction(EFFECT_TEXT), "position_effect")
+            effect.setToolTip(_EFFECT_TIP)
+            effect.triggered.connect(lambda _checked=False: self.effect_requested.emit())
         return menu
 
     def _density_editor(self, parent: QWidget) -> QWidget:
