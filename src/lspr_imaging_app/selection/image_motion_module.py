@@ -7,15 +7,15 @@ reference ROI sit at fixed pixels, so a moving image adds noise or a trend to th
 **Run on request**, off the GUI thread (`analysis/motion_scan.py`, worker processes). The result is saved in the session, ``analysis/motion.h5``
 (`analysis/motion_store.py`), and read back when the session is opened or the result is asked for. It changes no number: nothing uses it to correct yet.
 
-The reference cube is, unless the user picks another: the cube the chromatic correction was fitted on, else the cube of the stored reference frame,
-else the first cube.
+The reference cube comes from the app (no choice of its own since 2026-12-05): the cube the chromatic correction was fitted on, else the cube of the
+stored reference frame, else the first cube. A result records the cube it used.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,7 +24,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from ..analysis.check_report import CheckReport
 from ..analysis.motion_scan import MotionRequest, run_motion
 from ..analysis.motion_store import DEPTHS, FILE_NAME, FULL, QUICK, MotionFileError, MotionResult, geometry_key, new_result, read_results, save_result
-from ..analysis.motion_summary import CubeMotion, MotionEvent, build_report, cube_motion, find_events
+from ..analysis.motion_summary import CubeMotion, MotionEvent, StepMotion, build_report, cube_motion, find_events, step_motion
 from ..dataset.model import is_dark_frame_wavelength
 from ..image_tools.motion import engine
 from ..progress import Cancelled
@@ -52,6 +52,7 @@ class MotionView:
     series: CubeMotion
     events: tuple[MotionEvent, ...]
     report: CheckReport
+    steps: tuple[StepMotion, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,9 @@ class _Outcome:
     views: dict[str, MotionView]
     depth: str | None  # the depth to show; None: cancelled
     save_error: str = ""  # the measurement is there, writing it into the session failed
+
+
+REGROUP_DELAY_MS = 200  # after the last change of the experiment steps
 
 
 def nearest_wavelength(wavelengths: tuple[float, ...], wanted: float) -> float | None:
@@ -69,12 +73,12 @@ def nearest_wavelength(wavelengths: tuple[float, ...], wanted: float) -> float |
 
 def _view(result: MotionResult, steps: Steps) -> MotionView:
     series = cube_motion(result)
-    return MotionView(result, series, tuple(find_events(result, series)), build_report(result, steps))
+    return MotionView(result, series, tuple(find_events(result, series)), build_report(result, steps), step_motion(series, steps))
 
 
 class ImageMotionModule(QObject):
     state_changed = pyqtSignal()
-    """A run began or ended, a result was read or dropped, or the reference cube changed: re-read."""
+    """A run began or ended, a result was read or dropped, or what the reference cube follows from changed: re-read."""
     notice = pyqtSignal(str)
     """A plain sentence for the user: nothing can be measured, and why."""
     started = pyqtSignal(str)
@@ -96,7 +100,6 @@ class ImageMotionModule(QObject):
         self._views: dict[str, MotionView] = {}
         self._shown: str | None = None
         self._failure: str | None = None
-        self._chosen_cube: int | None = None
         self._epoch = self._run_epoch = 0  # `clear` moves the epoch on: a run of an earlier one is not shown, even if it had just finished
         self.processes: int | None = None  # None = automatic (`lspr_core.perf`); tests set 1
         self._run = BackgroundRun("image-motion", self)
@@ -107,9 +110,15 @@ class ImageMotionModule(QObject):
         self._load_later = QTimer(self)  # reading after a session change waits until every module has restored it (the plan's steps go into the report)
         self._load_later.setSingleShot(True)
         self._load_later.timeout.connect(self.load_saved)
+        self._regroup_later = QTimer(self)  # one drag of a step edge changes the plan at every mouse move
+        self._regroup_later.setSingleShot(True)
+        self._regroup_later.setInterval(REGROUP_DELAY_MS)
+        self._regroup_later.timeout.connect(self._regroup)
+        experiment_plan.steps_changed.connect(lambda _reason: self._regroup_later.start())
         dataset.dataset_cleared.connect(self.clear)
         session_coordinator.active_session_changed.connect(self._on_session_changed)
-        geometry.geometry_changed.connect(lambda *_args: self.state_changed.emit())
+        for changed in (geometry.geometry_changed, chromatic.chromatic_model_changed, reference_frame.reference_frame_changed):
+            changed.connect(lambda *_args: self.state_changed.emit())  # out of date, or another reference cube from now on
 
     # -- what there is ----------------------------------------------------------------------------------------------------------
 
@@ -160,6 +169,20 @@ class ImageMotionModule(QObject):
             return None
         return session_dir_for(home, session_id) / "analysis" / FILE_NAME
 
+    def _regroup(self) -> None:
+        """The experiment steps changed: group the measured cubes into them again (the report's table and the per-step numbers). Nothing is measured
+        again and nothing is saved: the shifts are the same."""
+        if self._run.is_running() or self._reader.is_running():
+            self._regroup_later.start()  # what they bring was grouped by the steps of before
+            return
+        if not self._views:
+            return
+        steps = self._steps(tuple(int(c) for c in self._dataset.spectral_cubes()))
+        self._views = {
+            depth: replace(view, report=build_report(view.result, steps), steps=step_motion(view.series, steps)) for depth, view in self._views.items()
+        }
+        self.state_changed.emit()
+
     # -- the reference cube -------------------------------------------------------------------------------------------------------
 
     def reference_cube(self) -> tuple[int, str] | None:
@@ -167,23 +190,14 @@ class ImageMotionModule(QObject):
         cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
         if not cubes:
             return None
-        if self._chosen_cube in cubes:
-            return self._chosen_cube, "your choice"
         if self._chromatic.has_fitted_models:
-            fitted = int(self._chromatic.model_table().distinct_models()[0].reference_spectral_cube_index)
+            fitted = int(self._chromatic.settings().reference_spectral_cube_index)  # the settings hold it; a fitted model does not
             if fitted in cubes:
                 return fitted, "the cube of the chromatic correction"
         frame = self._reference_frame.manual_frame()
         if frame is not None and frame[0] in cubes:
             return int(frame[0]), "the cube of the reference frame"
         return cubes[0], "the first cube"
-
-    def set_reference_cube(self, cube: int | None) -> None:
-        """Compare with ``cube`` from the next run on (None: back to the automatic choice). Not saved: a result records the cube it used."""
-        cube = None if cube is None else int(cube)
-        if cube != self._chosen_cube:
-            self._chosen_cube = cube
-            self.state_changed.emit()
 
     # -- running ----------------------------------------------------------------------------------------------------------------
 
@@ -309,7 +323,7 @@ class ImageMotionModule(QObject):
         self._epoch += 1
         self._run.cancel()
         self._reader.cancel()
-        self._views, self._shown, self._failure, self._chosen_cube = {}, None, None, None
+        self._views, self._shown, self._failure = {}, None, None
         self.state_changed.emit()
 
     def shutdown(self) -> None:

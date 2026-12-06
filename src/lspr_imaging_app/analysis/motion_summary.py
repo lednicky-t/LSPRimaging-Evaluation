@@ -78,6 +78,18 @@ def cube_motion(result: MotionResult) -> CubeMotion:
     return CubeMotion(cubes, shift, angle, np.array([any(m.flags for m in by_cube[c]) for c in cubes], dtype=bool))
 
 
+@dataclass(frozen=True)
+class StepMotion:
+    """How the image moved inside one experiment step, pixels, (x, y)."""
+
+    label: str
+    first_cube: int
+    last_cube: int
+    cubes: int  # how many of the step's cubes were measured
+    jitter_px: tuple[float, float]  # SD of the cube-to-cube differences / sqrt(2): the shake, steady drift largely removed
+    range_px: tuple[float, float]  # largest minus smallest position
+
+
 def _cube_text(first: int, last: int) -> str:
     return f"cube {first}" if first == last else f"cubes {first}-{last}"
 
@@ -145,22 +157,30 @@ def largest_displacement(result: MotionResult, series: CubeMotion) -> tuple[floa
     return furthest, first
 
 
-def _step_table(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) -> ReportTable | None:
+def step_motion(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) -> tuple[StepMotion, ...]:
+    """Jitter and range of every step with at least 3 measured cubes. ``steps``: ``(label, cubes wholly inside it)``."""
     index = {int(c): i for i, c in enumerate(series.cubes)}
-    rows = []
+    out = []
     for label, cubes in steps:
-        shift = np.array([series.shift_px[index[c]] for c in cubes if c in index], dtype=float).reshape(-1, 2)
-        shift = shift[np.isfinite(shift[:, 0])]
-        if len(shift) < 3:
+        measured = [int(c) for c in cubes if c in index and np.isfinite(series.shift_px[index[c], 0])]
+        if len(measured) < 3:
             continue
+        shift = np.array([series.shift_px[index[c]] for c in measured], dtype=float)
         jitter = np.diff(shift, axis=0).std(axis=0, ddof=1) / np.sqrt(2.0)
         span = np.ptp(shift, axis=0)
+        out.append(StepMotion(label, min(measured), max(measured), len(measured), (float(jitter[0]), float(jitter[1])), (float(span[0]), float(span[1]))))
+    return tuple(out)
+
+
+def _step_table(series: CubeMotion, steps: Sequence[tuple[str, Sequence[int]]]) -> ReportTable | None:
+    rows = []
+    for step in step_motion(series, steps):
         over = []
-        if jitter.max() > JITTER_LIMIT_PX:
+        if max(step.jitter_px) > JITTER_LIMIT_PX:
             over.append("jitter")
-        if span.max() > DRIFT_LIMIT_PX:
+        if max(step.range_px) > DRIFT_LIMIT_PX:
             over.append("drift")
-        rows.append((label, len(shift), float(jitter[0]), float(jitter[1]), float(span[0]), float(span[1]), " and ".join(over) or "ok"))
+        rows.append((step.label, step.cubes, *step.jitter_px, *step.range_px, " and ".join(over) or "ok"))
     if not rows:
         return None
     return ReportTable("Motion per experiment step", ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Range x (px)", "Range y (px)", "Over limit"),

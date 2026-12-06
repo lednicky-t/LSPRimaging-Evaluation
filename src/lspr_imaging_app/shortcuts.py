@@ -330,6 +330,10 @@ BINDINGS: tuple[Binding, ...] = (
         "mouse.guides.value", "Mouse: Sensorgram", "Guides panel: move a guide by one unit of its last shown decimal (Ctrl: ten units); up = higher", gesture="Wheel or Ctrl+wheel on a Value field",
         scope="Guides panel (Sensorgram, LbL, S_bulk)",
     ),
+    Binding(
+        "mouse.motion.axes", "Mouse: Image motion", "Switch the axis unit for the whole app: x cube number / time, y pixels / micrometers",
+        gesture="Double-click on the axis label", scope="Image motion window",
+    ),
 )
 
 _BY_ID: dict[str, Binding] = {binding.id: binding for binding in BINDINGS}

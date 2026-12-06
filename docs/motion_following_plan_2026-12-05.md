@@ -176,3 +176,20 @@ OS cache; a first read from a slow disk was not measured).
 (OME-Zarr); full run in one process 12.0 -> 10.6 s raw, 15.7 -> 12.5 s OME-Zarr (median of 3; this laptop's times scatter by about 10 %, so the
 combining times are the reliable figure). **Every number of all 1024 frames (both inputs) is bit-identical**; `ALGORITHM_VERSION` unchanged. Test: the array
 form chooses the same patches as the plain loop on 300 random sets. Next lever if needed: the patch fits (`tile.py`, about 17 ms of a frame).
+
+## Window changes after first use (2026-12-05)
+
+- Quick / full did nothing with a fitted chromatic correction: `reference_cube()` asked a fitted model for a field only the settings have. Fixed, with a test.
+- The reference cube choice was removed from the window (maintainer): chromatic correction's cube, else the stored reference frame's, else the first.
+- Axis double-clicks switch cube / time and px / um app-wide (`panels/motion_plot_units.py`).
+- The per-step table became the **Per step** view (`panels/motion_step_view.py`): range and jitter in separate plots, each with its limit line. Not drawn
+  as a value with jitter as its error bar: jitter is not the uncertainty of the range. The numbers are `motion_summary.step_motion`, the report's.
+- The events table became **Problems found** in plain words (`panels/motion_problems.py`).
+- Every plot of the window carries the Sensorgram's plan bar (`panels/motion_plan_bar.py`, 2026-12-06): built by the Sensorgram
+  (`SensorgramPanel.plan_bar_on`), so text, colours and the Steps menu's settings follow; locked (steps are edited on the Sensorgram). It replaced the step
+  names in the Per step view. In cube numbers a cube now covers N .. N+1 there, as on the bar.
+- One limit line per plot for x and y (maintainer, 2026-12-06; two unlabelled lines appeared in micrometers where the calibration differs per axis). In
+  micrometers it stands at the mean calibration; the verdicts stay in pixels per axis, so a bar within half the calibration difference of the line can be
+  marked on the other side of it (said in the tool tip).
+- An edited experiment step regroups the per-step numbers (200 ms after the last change); nothing is measured again or saved.
+- Open: the app does not make the chromatic reference cube and the stored reference frame agree; a motion correction (phase 4) needs one spatial reference.

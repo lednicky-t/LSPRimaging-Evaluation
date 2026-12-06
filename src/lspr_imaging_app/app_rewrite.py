@@ -148,8 +148,8 @@ from .storage.app_settings import AppSettings, load_app_settings, save_app_setti
 from .storage.ui_state_keys import (
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
-    MOTION_WINDOW_NUMBERS,
     MOTION_WINDOW_SIZE,
+    MOTION_WINDOW_VIEW,
     SCAN_FOLLOW_RANGE,
     SENSORGRAM_CHECKS_PAIR,
     PLOT_EXPORT_FIGURE_FORMAT,
@@ -1311,10 +1311,15 @@ def _wire_data_checks(window: QMainWindow, m: _Modules, sensorgram_panel: Sensor
     return ChecksPresenter(m.data_checks, sensorgram_panel.checks_controls, report_window, window)
 
 
-def _wire_image_motion(window: QMainWindow, m: _Modules, row: AnalysisTab, ui_state: UiStateStore) -> MotionPresenter:
+def _wire_image_motion(window: QMainWindow, m: _Modules, row: AnalysisTab, ui_state: UiStateStore, sensorgram_panel: SensorgramPanel) -> MotionPresenter:
     """The Analysis tab's "Motion" button and its menu, the motion window and the image-motion module (2026-11-07; rebuilt 2026-12-05). Returns the presenter."""
-    motion_window = MotionWindow(size_key=MOTION_WINDOW_SIZE, table_key=MOTION_WINDOW_NUMBERS, ui_state=ui_state, parent=window)
-    return MotionPresenter(m.image_motion, row, motion_window, m.selection, m.dataset.spectral_cubes, window)
+    motion_window = MotionWindow(size_key=MOTION_WINDOW_SIZE, view_key=MOTION_WINDOW_VIEW, ui_state=ui_state, parent=window)
+    presenter = MotionPresenter(
+        m.image_motion, row, motion_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
+        m.experiment_plan, sensorgram_panel.plan_bar_on, window,
+    )
+    sensorgram_panel.plan_bar_settings_changed.connect(presenter.refresh)  # the window's plan bar looks as the Sensorgram's
+    return presenter
 
 
 def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStore) -> PlotExportButton:
@@ -2221,7 +2226,7 @@ def build_main_window(
     wire_file_stats_after_startup(m.dataset, startup, ui_state)
     check_presenters = (
         _wire_data_checks(window, m, sensorgram_panel, ui_state),
-        _wire_image_motion(window, m, image_panel.analysis_tab, ui_state),
+        _wire_image_motion(window, m, image_panel.analysis_tab, ui_state, sensorgram_panel),
     )
     _build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
     _wire_analysis_scan(m, image_panel.analysis_tab, ui_state, startup)

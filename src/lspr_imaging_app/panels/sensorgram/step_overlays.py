@@ -35,7 +35,7 @@ from ...analysis.scan_trace import Series
 from ...analysis.settings_module import AnalysisSettingsModule
 from ...analysis.step_stats import StepMembership, membership_segments
 from ...dataset import DatasetModule
-from ...plan.bar_model import PlanBarStep, build_bar_steps
+from ...plan.bar_model import PlanBarSettings, PlanBarStep, build_bar_steps
 from ...plan.batch_edit import BatchSpec, status_text
 from ...plan.edits import EffectiveStep
 from ...plan.refractive_index import solution_of
@@ -339,6 +339,23 @@ class StepOverlays(QObject):
         found = self._plan.ri_of_step(step)
         return None if found is None else found.ri
 
+    def bars_on(self, cubes: Sequence[int], x: Sequence[float]) -> tuple[tuple[PlanBarStep, ...], PlanBarSettings]:
+        """The plan bar as set here, on another plot's x axis (the image-motion window, 2026-12-06): `x` is where each of `cubes` stands on it, in the
+        app's current cube / time unit. Same texts, colours, hover text and settings as on the Sensorgram; without the data levels of the Data text mode
+        (`section_levels_per_step`: the other plot knows its own data). No steps, or no timing: no bars. Nothing needs to be drawn here for it."""
+        settings = self.plan_controls.settings()
+        if self._plan is None or not self._plan.has_steps():
+            return (), settings
+        axis = self._plan.axis_map([int(c) for c in cubes], [float(v) for v in x])
+        return (() if axis is None else tuple(self._build_bars(self._plan.steps(), axis, (), settings))), settings
+
+    def _build_bars(self, steps, axis, lines, settings: PlanBarSettings) -> list[PlanBarStep]:
+        return build_bar_steps(
+            steps, axis, lines, text_mode=settings.text_mode, separators=settings.separators,
+            time_mode=self._cube_display.effective_mode() == MODE_TIME, ri_text=self._ri_text,
+            ri_value=self._ri_value, show_ri=settings.show_ri,
+        )
+
     def refresh(self) -> None:
         """Convert the experiment steps to the plot's x axis and hand them to the plot, or hand it none (no steps, no traces, no timing); then the table. Cheap: a few steps and
         the series already drawn; it does not compute anything."""
@@ -365,11 +382,7 @@ class StepOverlays(QObject):
             if s.band_low is not None and s.band_high is not None:
                 lines.extend(((s.x, s.band_low), (s.x, s.band_high)))
         stages.mark("lines")
-        bars = build_bar_steps(
-            steps, axis, lines, text_mode=settings.text_mode, separators=settings.separators,
-            time_mode=self._cube_display.effective_mode() == MODE_TIME, ri_text=self._ri_text,
-            ri_value=self._ri_value, show_ri=settings.show_ri,
-        )
+        bars = self._build_bars(steps, axis, lines, settings)
         stages.mark("build_bars")
         self._plot.set_plan(bars, settings)
         stages.mark("plot_set_plan")

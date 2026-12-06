@@ -590,6 +590,10 @@ class SensorgramPanel(QWidget):
         """The plan bar's display settings as set now (`plan.bar_model.PlanBarSettings`): the text mode and separators decide how a step's note is written in a title."""
         return self._steps.plan_controls.settings()
 
+    def plan_bar_on(self, cubes, x):
+        """(bars, settings): the plan bar as it looks here, on another plot's x axis (`StepOverlays.bars_on`)."""
+        return self._steps.bars_on(cubes, x)
+
     def refresh_theme(self) -> None:
         self._live_toggle.refresh_theme()
         self._ribbon.refresh_theme()
