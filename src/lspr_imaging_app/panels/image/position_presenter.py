@@ -20,6 +20,7 @@ import numpy as np
 from PyQt6.QtCore import QObject
 
 from ...analysis.step_diagnostics import WARN
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.geometry.module import GeometryModule
 from ...selection.cube_display_module import MODE_CUBE, MODE_TIME, CubeDisplayModule
 from ...selection.experiment_plan_module import ExperimentPlanModule
@@ -51,6 +52,7 @@ class PositionPresenter(QObject):
         self, module: PositionCheckModule, tab: PositionGroup, window: PositionWindow, selection: SelectionModule,
         cubes: Callable[[], tuple[int, ...]], cube_seconds: Callable[[int], float | None], cube_display: CubeDisplayModule,
         geometry: GeometryModule, plan: ExperimentPlanModule, plan_bar_on: Callable, parent: QObject | None = None,
+        corrections: CorrectionsModule | None = None,
     ) -> None:
         super().__init__(parent)
         self._module = module
@@ -62,7 +64,11 @@ class PositionPresenter(QObject):
         self._cube_display = cube_display
         self._geometry = geometry
         self._plan_bar_on = plan_bar_on  # (cubes, x of each) -> (bars, settings): `SensorgramPanel.plan_bar_on`
+        self._corrections = corrections  # None: no position correction (tests that build the check alone)
         self.task = PanelTask(TASK_ID, "Position check", self)
+        tab.apply_toggled.connect(self._apply_toggled)
+        if corrections is not None:
+            corrections.transform_changed.connect(lambda _reason: self._refresh_apply())
         tab.position_requested.connect(self._run)
         tab.position_stop_requested.connect(module.cancel)
         tab.position_show_requested.connect(self.open)
@@ -137,11 +143,65 @@ class PositionPresenter(QObject):
             if report is None:
                 return
             self._tab.announce(report.summary)
+            if self._corrections is not None and self._corrections.position_enabled():
+                self._apply_table(announce_failure=True)  # the correction follows the newest check (the moved cubes go out of date)
             if any(finding.level == WARN for finding in report.findings):  # something moves: worth a window
                 self.open()
 
+    # -- the position correction (the wand) -------------------------------------------------------------------------------------
+
+    def _base_cube(self) -> int | None:
+        """The cube the chromatic correction was fitted on (not moved by the position correction); None without a fitted chromatic correction."""
+        chromatic = self._corrections.chromatic()
+        return int(chromatic.settings().reference_spectral_cube_index) if chromatic.has_fitted_models else None
+
+    def _apply_table(self, announce_failure: bool) -> bool:
+        table, why = self._module.correction_table(self._base_cube())
+        if table is None:
+            if announce_failure:
+                self._tab.announce(f"Position correction: {why}")
+            return False
+        self._corrections.set_position_table(table)
+        return True
+
+    def _apply_toggled(self, on: bool) -> None:
+        if self._corrections is None:
+            return
+        if on and not self._apply_table(announce_failure=True):
+            self._refresh_apply()  # the wand goes back off
+            return
+        self._corrections.set_position_enabled(on)
+        if on:
+            table = self._corrections.position_table()
+            self._tab.announce(
+                f"Position correction on: up to {table.largest_shift_px():.2f} px. The moved cubes are out of date; Update rescans them."
+            )
+
+    def _refresh_apply(self) -> None:
+        if self._corrections is None:
+            self._tab.set_apply_state(False, False, "")
+            return
+        applied = self._corrections.position_active()
+        table = self._corrections.position_table()
+        stale = self._module.stale_reason() if self._module.view() is not None else ""
+        available = self._module.view() is not None and not stale
+        if applied:
+            tip = (f"Position correction applied (click to switch it off): one shift per cube, up to {table.largest_shift_px():.2f} px, "
+                   f"{table.distinct_matrices()} different positions on a {table.q_px:g} px grid, measured {table.measured_at_utc or 'earlier'}.")
+            if stale:
+                tip += f" The position check is out of date ({stale}): run it again; the applied correction is the one of the older check."
+        elif self._module.view() is None:
+            tip = ""
+        elif stale:
+            tip = f"Position correction (off). The position check is out of date ({stale}): run it again to apply the correction."
+        else:
+            tip = ("Position correction (off): click to move each cube's ROIs with its measured position. Switching it on marks the moved cubes "
+                   "out of date (Update rescans them). Whether it helps your data: right-click Position, Estimate effect.")
+        self._tab.set_apply_state(applied, available, tip)
+
     def refresh(self) -> None:
         self._tab.set_position_running(self._module.is_running())
+        self._refresh_apply()
         if not self._window.isVisible():
             return
         reference = self._module.reference_cube()

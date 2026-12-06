@@ -80,7 +80,7 @@ def build_mask_tab(panel: ImagePanel) -> QWidget:
     calls its methods: none
     """
     panel._mask_tab = MaskTab(
-        panel._mask, panel._geometry, panel._chromatic, panel._dataset,
+        panel._mask, panel._geometry, panel._transforms, panel._dataset,
         panel._mask_scope, panel._mask_tint, panel, panel,
         events=panel._mask_pointers, scan=panel._transient_scan, auto=panel._mask_auto, export=panel._mask_export,
         features=panel._feature_map, status=panel._on_tool_status, visible_cubes=panel._visible_cube_range,
@@ -111,14 +111,14 @@ def build_roi_tab(panel: ImagePanel) -> QWidget:
     panel._roi_tab.status.connect(panel._on_tool_status)
     # Array (manual array with a live preview on the canvas): the controller draws on the plot, the tab gives its button a place.
     panel._array = ArrayController(
-        plot=panel._plot, toolbox=panel._roi_toolbox, selection=panel._selection, chromatic=panel._chromatic, geometry=panel._geometry,
+        plot=panel._plot, toolbox=panel._roi_toolbox, selection=panel._selection, chromatic=panel._transforms, geometry=panel._geometry,
         current_frame=lambda: (panel._current_cube(), panel._current_wavelength()), host=panel, parent=panel,
     )
     panel._array.status.connect(panel._on_tool_status)
     # Find* (the array finder, next to Array): same place, its own pop-out; works on the reference-wavelength image of the cube on screen.
     panel._array_find = ArrayFindController(
         plot=panel._plot, toolbox=panel._roi_toolbox, selection=panel._selection, area_selection=panel._area_selection, image_shape=lambda: panel._last_image_shape,
-        chromatic=panel._chromatic, geometry=panel._geometry, background=panel._background, mask=panel._mask, task=panel._array_find_task,
+        chromatic=panel._transforms, geometry=panel._geometry, background=panel._background, mask=panel._mask, task=panel._array_find_task,
         current_frame=lambda: (panel._current_cube(), panel._current_wavelength()), resolve_reference=panel._resolve_reference_frame,
         load_plane=panel._dataset.load_plane, has_dataset=lambda: bool(panel._dataset.spectral_cubes()), host=panel, parent=panel,
     )
@@ -128,7 +128,7 @@ def build_roi_tab(panel: ImagePanel) -> QWidget:
     panel._reorder_preview = ArrayReorderPreview(
         plot=panel._plot, overlay=panel._roi_overlay, toolbox=panel._roi_toolbox, selection=panel._selection,
         view_centers=lambda: panel._roi_queries.view_centers(
-            (panel._current_cube(), panel._current_wavelength()), panel._chromatic.affine_for((panel._current_cube(), panel._current_wavelength()))
+            (panel._current_cube(), panel._current_wavelength()), panel._transforms.affine_for((panel._current_cube(), panel._current_wavelength()))
         ),
         button=panel._roi_tab.reorder_button, parent=panel,
     )

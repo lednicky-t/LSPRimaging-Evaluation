@@ -8,7 +8,8 @@ from collections.abc import Callable
 from PyQt6.QtCore import QObject
 
 from ...dataset import DatasetModule
-from ...image_tools import ChromaticModule, MaskModule, MaskScopeModule
+from ...image_tools import MaskModule, MaskScopeModule
+from ...image_tools.corrections.module import CorrectionsModule  # the transforms (chromatic + position correction)
 from ...image_tools.mask_scope import MaskScope
 from ...roi import RoiToolbox
 from ...roi.scope import SCOPE_INDIVIDUAL, SCOPE_PERSISTENT, RoiScopeModule
@@ -18,7 +19,7 @@ from ...selection import SelectionModule
 def bind_scope_toggles(panel) -> None:
     """Both bindings of an `ImagePanel`, living as long as it does."""
     status = panel.tool_status_changed.emit
-    MaskScopeBinding(panel._mask_scope, panel._mask, panel._chromatic, panel._dataset, panel._selection, status, panel)
+    MaskScopeBinding(panel._mask_scope, panel._mask, panel._transforms, panel._dataset, panel._selection, status, panel)
     RoiScopeBinding(panel._roi_scope, panel._roi_toolbox, panel._dataset, panel._selection, status, panel)
 
 
@@ -26,7 +27,7 @@ class MaskScopeBinding(QObject):
     """The Mask's: by frame. A frame has an individual mask of its own, or a persistent mask starts at it, or neither."""
 
     def __init__(
-        self, scope: MaskScopeModule, mask: MaskModule, chromatic: ChromaticModule, dataset: DatasetModule,
+        self, scope: MaskScopeModule, mask: MaskModule, chromatic: CorrectionsModule, dataset: DatasetModule,
         selection: SelectionModule, status: Callable[[str], None], parent: QObject,
     ) -> None:
         super().__init__(parent)

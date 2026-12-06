@@ -49,7 +49,7 @@ From real incidents (`docs/rewrite_feature_inventory_2026-09.md` §3).
 
 ## Modules
 
-- `dataset/` load, convert, metadata. `image_tools/{geometry,mask,chromatic,background}/` independent; only Chromatic's `affine_for()` / `warp_mask()` are called from outside.
+- `dataset/` load, convert, metadata. `image_tools/{geometry,mask,chromatic,background}/` independent. **Transforms come only from `image_tools/corrections/` `CorrectionsModule`** (`affine_for()` = ROIs: chromatic then the optional per-cube position correction; `affine_between()` / `warp_mask*()` = masks: chromatic plus whole pixels of position). Chromatic's own methods are for its tab, landmarks and fits (approved 2026-12-06).
 - `roi/`: the ROI Toolbox, one command API behind several front doors. `analysis/`: scan, display queries, workers, reduction, reference `tasks.compute_cell`; computes only on explicit Scan.
 - `selection/`: the one shared state (cube, wavelength, ROI); don't add more. `panels/`: display only, no domain state, gestures become commands.
 - No module touches another's internal state; use a documented method or signal.

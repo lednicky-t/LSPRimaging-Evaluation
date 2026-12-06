@@ -53,7 +53,7 @@ from ..dataset import DatasetModule
 from ..image_tools import preprocess as pp
 from ..image_tools.background.model import BackgroundSettings
 from ..image_tools.chromatic.affine import invert_affine_matrix
-from ..image_tools.chromatic.module import ChromaticModule
+from ..image_tools.corrections.module import CorrectionsModule
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.geometry.module import GeometryModule
 from ..image_tools.mask import feature_map as fm
@@ -206,7 +206,7 @@ class FeatureMapTask(ThreadedTask):
     def __init__(
         self,
         geometry: GeometryModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,  # the transforms (chromatic + position correction)
         dataset: DatasetModule,
         is_spectral: Callable[[int, float], bool] | None = None,
         parent: QObject | None = None,

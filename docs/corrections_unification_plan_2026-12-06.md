@@ -198,3 +198,112 @@ Built instead (maintainer approved the design):
   the speed are remembered (`position/every`, `position/seconds_per_frame`). The window's Run uses the same N.
 - Nothing about N is written into `position.h5`: the frames measured are in the result. The shift of an unmeasured frame is to be **interpolated
   in time** between its measured neighbours when the correction is applied (not built; part of phase 2).
+
+## 11. A0 on LbL: every frame (2026-12-06)
+
+Script `tools/corrections_bench/a0_position_full.py` (read-only; per-frame numbers to an .npz outside the session). LbL, session
+`2026-11-20_174644`, reference cube 0 (the reference frame's cube; the chromatic correction's cube is also 0), automatic workers (`lspr_core.perf`).
+
+**Speed.** 69,030 frames in **861 s (14.4 min) = 80 frames/s, 12.5 ms/frame**, all measured, 41 flagged (40 cubes). Better than the ~25 min
+estimate (OME-Zarr partial reads). At the default density N = 5: about 3 min.
+
+**Position over the run (per-cube median, 7.1 h).** y drifts from +0.09 px (cubes 0-149) to +0.37 px (cubes 750-1199), steps back to +0.26-0.30 px
+around cube 1200 and stays there; x stays within -0.07..+0.19 px (+0.05 -> +0.12 -> -0.01 -> +0.07). Cube-to-cube change is small (median
+0.004 px x, 0.008 px y; p95 0.013 / 0.023): the movement is slow drift, no jumps.
+
+**Wavelengths of one cube (measured against the same wavelength of cube 0).**
+
+| | x | y |
+|---|---|---|
+| SD over the 26 wavelengths of a cube, median / p95 / max (px) | 0.016 / 0.020 / 0.032 | 0.034 / 0.064 / 0.092 |
+| share of that variance that is a fixed offset per wavelength | 0.75 | 0.18 |
+| trend with time inside a cube (9 s), y | | median 0.0007 px/s (IQR -0.0013..0.0029) |
+
+- The scatter inside a cube is **measurement noise, not movement**: no trend in time within the cube, and in y almost all of it is random. A
+  per-frame PC would therefore add ~0.03 px (y) of random error to every frame; the median of a cube's 26 frames is good to about 0.03/sqrt(26)
+  ~ 0.006 px. **This favours one PC per cube (or smoothed) over per frame**: A1/A2 test it on the signal.
+- The fixed per-wavelength offset in x (75 % of its small scatter) is most likely the error of the **reference cube's own frame** at that
+  wavelength, carried into every cube measured against it. A per-cube median averages it out.
+
+**Rotation.** Per frame up to 3.5e-4 rad (0.22 px at the edge), but that is scatter: the per-cube median ranges -6.7e-5..+5.5e-5 rad (edge
+0.043 px), its SD over the run 1.4e-5 rad against an expected error of 0.9e-5 rad per cube, and a 25-cube running mean stays within 0.015 px
+at the edge (100 cubes: 0.013 px). The running mean follows time (r = 0.52), so a **slow real rotation of at most ~0.015 px at the edge**
+exists: just above the 0.01 px threshold of answer 1, well under q/2 = 0.025 px. Translation-only is defensible for a per-cube or smoothed PC;
+decide after A1 (rotation can be kept at no extra cost under E1/E3).
+
+Next: A1 on cubes 1-144 (step 1, no solution change), 300-449 (y drift) and 1200-1349 (the step back), CC only vs CC + PC per frame vs per cube.
+
+**Found while running A1 (B6 answered early):** with a per-frame matrix the scan warps the persistent ignore mask once **per frame** into a
+full-plane mask: 444 LbL cubes gave 11,544 distinct masks (12.1 GB) and a worker ran out of memory. Per-cube PC does not help (CC differs per
+wavelength, so cube x wavelength is still distinct). Today's CC-only scan holds 26. **The built feature must not warp masks per frame**: e.g.
+masks follow CC only plus a whole-pixel (or q-snapped) PC offset, or the mask lookup is cut to the ROI boxes before warping. A1 therefore warps
+the masks with CC only in all three variants.
+- **Second memory finding (A1, same day):** the scan worker's read-plan cache (`analysis/scan.py` `_read_plan`, `_read_plans`) has **no size
+  limit** and holds each layout (~9 MB for 160 ROIs) alive. Harmless at ~27 layouts per run; with one layout per frame (E1) a worker ran out of
+  memory. E1 needs that cache bounded (like `IGNORE_LOOKUPS_KEPT`); E2/E3 avoid it by sharing layouts. A1 scans with whole-plane reads.
+
+## 12. A1 on LbL: does PC help the signal? (2026-12-06)
+
+Scripts `tools/corrections_bench/a1_scan_variants.py` (scan, in memory, autosave suspended) and `a1_analyse.py`. LbL, 160 sample ROIs
+(own rim), the session's metric (template shift, centroid; template from cubes 1-10 of each variant's own scan, because the session's cubes
+0-9 were not scanned; spectral correction not applied). Three windows: step 1 (cubes 1-144, no solution change), 300-449 (y drift phase),
+1200-1349 (the step back). Variants: **cc** = as the session; **pc_frame** = CC + PC per frame (exact, E1); **pc_cube** = CC + the cube's median PC.
+Masks follow CC only in all three (section 11 findings). Whole-plane reads. Scan time for 11,544 frames: cc 174 s, pc_cube 242 s (+39 %),
+pc_frame 428 s (+146 %; 4 automatic workers, one layout per frame).
+
+| window | position range x / y (px) | variant | peak noise (pm) | \|drift\| peak (pm) | abs noise | \|drift\| abs |
+|---|---|---|---|---|---|---|
+| 1-144 (step 1) | 0.11 / 0.16 | cc | 181.9 | 78.9 | 2.16e-3 | 4.8e-4 |
+| | | pc_frame | 181.8 | 82.0 | 2.14e-3 | 5.3e-4 |
+| | | pc_cube | 181.8 | 80.5 | 2.15e-3 | 5.7e-4 |
+| 300-449 | 0.13 / 0.10 | cc | 159.6 | 3485 (real signal) | 1.71e-3 | 1.0e-2 |
+| | | pc_frame / pc_cube | 159.8 / 160.1 | 3498 / 3498 | 1.71e-3 | 1.0e-2 |
+| 1200-1349 | 0.07 / 0.16 | cc | 113.5 | 613 | 1.52e-3 | 1.3e-3 |
+| | | pc_frame / pc_cube | 113.0 / 113.4 | 594 / 594 | 1.51e-3 / 1.52e-3 | 1.4e-3 |
+
+- **Noise: no change.** Per-ROI ratio PC/CC median 1.000, 0.999, 0.998 (95 % interval of the median within 0.995-1.001); 0-4 of 160 ROIs
+  move by more than 3 % either way. Expected: the cube-to-cube position jitter is 0.004-0.013 px, far below the ~0.14-0.2 px where a shift
+  reaches a third of the noise (`position_limits_sensitivity_2026-12-06.md`).
+- **Drift: changes of 10-20 pm, either sign** (+10.7 / +9.4 pm in step 1, +19 pm in the drift window, -20 pm at the step back), against a
+  per-cube peak noise of 110-180 pm. That size matches the sensitivity study (0.16 px -> ~15 pm). PC does not lower the step-1 drift
+  (79 -> 80-82 pm). The absorbance drift is slightly larger with PC in step 1 and at the step back.
+- The CC-only peak position does correlate with the measured shift over time (regression 100-1800 pm per px), but that is **shared timing, not
+  cause**: removing the shift changed the drift by only 10-20 pm, not the 100-300 pm those coefficients would predict.
+- Per frame vs per cube: the same within 0.5 pm of noise and 1 pm of drift; per cube costs 39 % instead of 146 % scan time.
+
+**Verdict (proposed, maintainer to decide): no-go for applying PC to this recording.** It moved at most 0.45 px, slowly, and the
+correction changes the results by <= ~20 pm, about a tenth of the per-cube noise, with no consistent direction. The position check keeps its
+value as a monitor (it would show a recording that moves by 0.5 px or more, where the sensitivity study predicts a real effect). If PC is
+built later, the data say: one PC per cube (not per frame), translation plus at most a slow rotation, and masks/read plans must not be per frame.
+
+## 13. Maintainer decision after A1 (2026-12-06): build it as an option
+
+Build the position correction anyway, **optional**, with the user deciding from a measured hint. Answers:
+
+- **Hint: "Estimate effect" only** (no rule-of-thumb estimate): an in-app A1 on a few stretches of cubes where the position changes most, with and
+  without PC, reporting the noise and drift change per ROI in pm.
+- **Rotation: translation + rotation** (per-cube median). Snapped like the shift: angle grid q / (half image diagonal), so the edge moves by <= q/2.
+- **Masks: CC exactly + the PC rounded to whole pixels** (integer offset of the CC-warped mask, cached per offset).
+- **Scope: chromatic and position stay separate** (no unified Run; "we will have them separated in the end"). Section 5's single Run is dropped.
+- One PC per cube (median of the cube's measured frames; cubes without one interpolated in time), q-snapped (setting, default 0.05 px).
+
+## 14. Part A built (2026-12-06; uncommitted until the maintainer says)
+
+Maintainer approved session schema 1.22 and `CorrectionsModule` as the one source of transforms.
+
+- `image_tools/corrections/position_table.py` (pure): `PositionTable` (one snapped rigid shift per cube; `matrix`, `mask_offset`, JSON) and
+  `build_table` (per-cube medians -> every dataset cube: reference cube = identity, unmeasured cubes linear in time (cube start times; cube order
+  without), held beyond the ends, re-based on the chromatic correction's cube, shift snapped to q, angle to q / half diagonal).
+- `image_tools/corrections/module.py` `CorrectionsModule`: `affine_for` (ROIs: P(c) o C(l)), `mask_affine_for` / `affine_between(_memo)` /
+  `warp_mask(_between)` (masks: C(l) then whole-pixel offset), `transform_changed`, undoable switch and table, `state()` / `restore_block()`.
+- Wired: scan source (`analysis_scan_source`), staleness check trigger, frame-table cache, image panel (ROI drawing, queries, masks, array,
+  Find*, feature map, scope binding, mask tab), histogram. Chromatic tab, landmarks, auto transforms, export keep `ChromaticModule`.
+- Session 1.22: optional "position_correction" block (`storage/session.py`), captured / restored in `app_rewrite`; the session carry to an export
+  leaves it out (the exported pixels have other coordinates: the correction would have to be measured again).
+- Corrections tab, Position group: a wand (checkable) beside the Position button; `PositionCheckModule.correction_table` builds the table only
+  from an up-to-date result; a new check while on replaces the table (moved cubes out of date). Tooltip: largest shift, distinct positions, grid.
+- `analysis/scan.py`: the worker's read-plan cache is bounded (`READ_PLANS_KEPT` = 64).
+- Tests: `tests/unit/test_lspri_corrections_module.py` (15), `tests/integration/test_lspri_position_correction.py` (4); schema pins -> 1.22.
+
+Not yet: **part B, "Estimate effect"** (right-click Position); the q grid has no UI (0.05 px); B4 (staleness-check time with many distinct
+affines) and a real scan with the correction on (layouts per run, speed) to measure on LbL.

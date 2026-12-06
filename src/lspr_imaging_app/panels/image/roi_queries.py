@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from ...image_tools import ChromaticModule
+from ...image_tools.corrections.module import CorrectionsModule
 from ...roi import RoiToolbox
 from ...domain.roi_links import is_reference
 from ...domain.roi_shapes import NO_BORDER, Circle, MaskShape, Rectangle, effective_border, reach_radius, ring_diameters
@@ -42,7 +42,7 @@ class RoiQueries:
         self,
         selection: SelectionModule,
         roi_toolbox: RoiToolbox,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,  # the transforms (chromatic + position correction)
         *,
         current_cube: Callable[[], int],
         current_wavelength: Callable[[], float],

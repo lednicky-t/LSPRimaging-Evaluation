@@ -125,6 +125,10 @@ class CubeResult:
 IGNORE_LOOKUPS_KEPT = 64
 """How many (layout, ignore mask) lookups a worker keeps (~0.35 MB each for 336 k ROI pixels). A persistent mask needs one per wavelength, so
 this covers a whole run; frames that each have their own mask just miss and cost what they cost before the cache (2026-12-01)."""
+READ_PLANS_KEPT = 64
+"""How many chunk-read plans a worker keeps (one per ROI layout and plane grid; each entry also keeps its layout, ~9 MB for 160 ROIs, alive).
+Was unbounded: harmless at ~27 layouts per run, but with the position correction there is one layout per wavelength and distinct shift, and an
+unbounded cache ran a worker out of memory (2026-12-06, `docs/corrections_unification_plan_2026-12-06.md` section 11). Same numbers either way."""
 
 READ_AHEAD_FRAMES = 2
 """How many frames the reader thread may have read beyond the one being reduced (a frame of 160 ROIs is ~2-3 MB of pixels)."""
@@ -214,7 +218,7 @@ class _Worker:
         self._chunk_reads = bool(
             settings.partial_reads and not settings.background.flatten_background_enabled and spatial_transform_is_identity(settings.geometry)
         )
-        self._read_plans: dict[tuple, tuple[object, plane_reader.PartialReadPlan | None]] = {}
+        self._read_plans: OrderedDict[tuple, tuple[object, plane_reader.PartialReadPlan | None]] = OrderedDict()  # oldest first, READ_PLANS_KEPT
         # (id(layout), ignore_key) -> (layout, lookup), oldest first; the layout is kept so its id stays valid (as in _read_plans).
         self._ignore_lookups: OrderedDict[tuple[int, bytes], tuple[object, IgnoreLookup]] = OrderedDict()
         self.ignore_lookup_hits = self.ignore_lookup_misses = 0  # counted for the tests (not logged)
@@ -243,6 +247,10 @@ class _Worker:
         cached = self._read_plans.get(key)
         if cached is None:
             cached = self._read_plans[key] = (layout, plane_reader.partial_read_plan(grid, layout.needed_flat, PARTIAL_READ_MAX_SHARE))
+            while len(self._read_plans) > READ_PLANS_KEPT:
+                self._read_plans.popitem(last=False)
+        else:
+            self._read_plans.move_to_end(key)
         return cached[1]
 
     def processed_shape(self, raw: np.ndarray) -> tuple[int, int]:

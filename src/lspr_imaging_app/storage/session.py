@@ -133,7 +133,12 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.21"
+SESSION_SCHEMA_VERSION = "1.22"
+# 1.22 (2026-12-06): optional top-level "position_correction" block - the applied position correction (image_tools/corrections/): {"enabled": bool, "table": {"cubes",
+# "shift_x_px", "shift_y_px", "angle_rad" (one per cube, snapped), "shape", "reference_cube", "base_cube", "q_px", "engine_version", "measured_at_utc"} | null}
+# (`PositionTable.to_json`). Kept in the session because analysis/position.h5 is replaced by the next check while scan results depend on what was applied.
+# Written only when a table exists or the switch is on. Migration: none needed; an older file has no block = position correction off (as before). An older
+# build ignores the block (its scan then has no position correction) and refuses to save over the file (`refuse_to_overwrite_newer_session`).
 # 1.21 (2026-12-04): a persistent mask change applies from its frame on, in recording order (image_tools/mask/frame_order.py), and a cube may hold several; it is marked
 # "from_frame": true in "mask" -> "changes". An entry without the mark (every persistent change of a 1.20 or older file, and one carried over from it) applies from the
 # start of its cube as before, "wavelength_nm" being the frame it was drawn at: an older session resolves to the same mask on every frame, and saving it writes those
@@ -571,6 +576,7 @@ class SessionState:
     spectral_correction: dict | None = None  # the "spectral_correction" block as plain data (schema 1.13); None: no table
     plot_line_order: dict | None = None  # the "plot_line_order" block as plain data (schema 1.16): {plot: [names]}, first = in front; None: none set
     plot_axes: dict | None = None  # the "plot_axes" block as plain data (schema 1.17), see `PlotAxesModule.state`; None: none set
+    position_correction: dict | None = None  # the "position_correction" block as plain data (schema 1.22), see `CorrectionsModule.state`; None: off, no table
     mask_versions: dict[MaskChange, int] = field(default_factory=dict)
     """Only filled by `load_session`: which file version each mask change was read from, for
     `SessionWriter.seed`. Not part of the saved format, and empty in a state captured from the modules (it says
@@ -925,6 +931,7 @@ def prepare_session(state: SessionState, naming: FrameNamingScheme) -> PreparedS
         **({} if state.spectral_correction is None else {"spectral_correction": dict(state.spectral_correction)}),
         **({} if not state.plot_line_order else {"plot_line_order": {plot: list(names) for plot, names in state.plot_line_order.items()}}),
         **({} if not state.plot_axes else {"plot_axes": copy.deepcopy(state.plot_axes)}),
+        **({} if not state.position_correction else {"position_correction": copy.deepcopy(state.position_correction)}),
         "mask_pointers": None,  # filled in by `SessionWriter.write` from `PreparedSession.mask_pointers`
         "selection": {
             "cube_index": int(state.selected_cube),
@@ -1045,6 +1052,7 @@ def load_session(
         spectral_correction=_decode_spectral_block(payload.get("spectral_correction")),
         plot_line_order=_decode_line_order(payload.get("plot_line_order")),
         plot_axes=payload.get("plot_axes") if isinstance(payload.get("plot_axes"), dict) else None,  # the module reads it leniently and says what it left out
+        position_correction=payload.get("position_correction") if isinstance(payload.get("position_correction"), dict) else None,  # read leniently by the module
     )
 
 

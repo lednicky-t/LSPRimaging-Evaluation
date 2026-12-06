@@ -72,6 +72,7 @@ from .gui.windows_titlebar import apply_windows_titlebar_color
 from .image_tools.mask.frame_order import follow_dataset as follow_frame_order
 from .image_tools.mask_scope import MaskScope
 from .image_tools.chromatic_auto_task import TASK_ID as CHROMATIC_TASK_ID, ChromaticAutoDetect
+from .image_tools.corrections.module import CorrectionsModule
 from .image_tools.mask.mask_pointers import MaskPointersModule
 from .selection.experiment_plan_module import ExperimentPlanModule
 from .selection.plot_axes_module import PlotAxesModule
@@ -426,7 +427,7 @@ def analysis_scan_source(m: _Modules) -> ScanSource:
     ``m.analysis_scan.start(...)``, which snapshots it before the task thread starts."""
     return source_from_modules(
         dataset=m.dataset, frame_roles=m.frame_roles, roi_toolbox=m.roi_toolbox, geometry=m.geometry, background=m.background,
-        chromatic=m.chromatic, mask=m.mask, records=m.dataset.record_map(), frame_cache=m.frame_cache,
+        chromatic=m.corrections, mask=m.mask, records=m.dataset.record_map(), frame_cache=m.frame_cache,
     )
 
 
@@ -456,6 +457,7 @@ def capture_session(
     spectral: SpectralCorrectionModule | None = None,
     line_order: PlotLineOrderModule | None = None,
     plot_axes: PlotAxesModule | None = None,
+    corrections: CorrectionsModule | None = None,
 ) -> SessionState:
     """Read every module's current state into a plain, Qt-free
     :class:`SessionState` (2026-09-23).
@@ -495,6 +497,7 @@ def capture_session(
         **({} if spectral is None else {"spectral_correction": spectral.state()}),
         **({} if line_order is None else {"plot_line_order": line_order.state()}),
         **({} if plot_axes is None else {"plot_axes": plot_axes.state()}),
+        **({} if corrections is None else {"position_correction": corrections.state()}),
     )
 
 
@@ -513,6 +516,7 @@ def apply_session(
     spectral: SpectralCorrectionModule | None = None,
     line_order: PlotLineOrderModule | None = None,
     plot_axes: PlotAxesModule | None = None,
+    corrections: CorrectionsModule | None = None,
 ) -> None:
     """Push a loaded :class:`SessionState` into every module.
 
@@ -545,6 +549,8 @@ def apply_session(
         line_order.restore_state(state.plot_line_order)  # the plots' manual stacking order (schema 1.16); a blank session has none
     if plot_axes is not None:
         plot_axes.restore_state(state.plot_axes)  # the plots' tick spacing, display range and grid (schema 1.17); a blank session has none
+    if corrections is not None:
+        corrections.restore_block(state.position_correction)  # the applied position correction (schema 1.22); a blank session: off, no table
 
     selection.set_cube(state.selected_cube)
     selection.set_wavelength(state.selected_wavelength)
@@ -603,6 +609,7 @@ def _build_session_autosave(
     spectral: SpectralCorrectionModule | None = None,
     line_order: PlotLineOrderModule | None = None,
     plot_axes: PlotAxesModule | None = None,
+    corrections: CorrectionsModule | None = None,
 ) -> SessionAutosave:
     """Build the debounce, and wire every module's own change signal to
     ``schedule()`` it (2026-09-23).
@@ -627,7 +634,7 @@ def _build_session_autosave(
     autosave = SessionAutosave(
         capture=lambda: capture_session(
             geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-            mask_pointers, experiment_plan, spectral, line_order, plot_axes,
+            mask_pointers, experiment_plan, spectral, line_order, plot_axes, corrections,
         ),
         naming=_cached_frame_naming(dataset),
     )
@@ -659,6 +666,8 @@ def _build_session_autosave(
         signals.append(line_order.changed)  # the plots' manual stacking order is part of the session
     if plot_axes is not None:
         signals.append(plot_axes.changed)  # so are their axis options
+    if corrections is not None:
+        signals.append(corrections.transform_changed)  # the position correction's table and switch (the chromatic part is also in `chromatic_model_changed`)
     for signal in signals:
         signal.connect(autosave.schedule)
 
@@ -683,6 +692,7 @@ def _wire_session_coordinator(
     line_order: PlotLineOrderModule | None = None,
     plot_axes: PlotAxesModule | None = None,
     dataset_cubes: Callable[[], Sequence[int]] | None = None,
+    corrections: CorrectionsModule | None = None,
 ) -> None:
     """Restore into every module whenever the *active session* changes -
     on a dataset load, an explicit session switch, or a new session's
@@ -720,6 +730,7 @@ def _wire_session_coordinator(
             apply_session(
                 state or SessionState(), geometry, mask, chromatic, background,
                 roi_toolbox, selection, analysis_settings, frame_roles, mask_pointers, experiment_plan, spectral, line_order, plot_axes,
+                corrections,
             )
             keep_on_a_cube(selection, () if dataset_cubes is None else dataset_cubes())  # an exported part may not start at cube 0
 
@@ -798,6 +809,7 @@ class _Modules:
     mask: MaskModule
     mask_scope: MaskScopeModule
     chromatic: ChromaticModule
+    corrections: CorrectionsModule  # every frame's transform (chromatic + position); what everything outside the chromatic tab reads transforms from
     background: BackgroundModule
     roi_toolbox: RoiToolbox
     roi_geometry_sync: RoiGeometrySync
@@ -867,6 +879,7 @@ def _build_modules() -> _Modules:
     # "Mask" tab; see image_tools/mask_scope.py's docstring.
     mask_scope = MaskScopeModule()
     chromatic = ChromaticModule()
+    corrections = CorrectionsModule(chromatic)  # every frame's transform: chromatic + the optional position correction (the one surface for transforms)
     background = BackgroundModule()
     roi_toolbox = RoiToolbox()
     # Keeps existing ROI positions/masks aligned with the image whenever
@@ -908,13 +921,13 @@ def _build_modules() -> _Modules:
     # ImageDataset.home).
     session_autosave = _build_session_autosave(
         dataset, geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-        mask_pointers, experiment_plan, spectral, line_order, plot_axes,
+        mask_pointers, experiment_plan, spectral, line_order, plot_axes, corrections,
     )
     session_load = SessionLoadTask()
     _wire_session_coordinator(
         session_coordinator, session_autosave,
         geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-        mask_pointers, session_load, experiment_plan, spectral, line_order, plot_axes, dataset.spectral_cubes,
+        mask_pointers, session_load, experiment_plan, spectral, line_order, plot_axes, dataset.spectral_cubes, corrections,
     )
     dataset.dataset_loaded.connect(lambda ds: session_coordinator.bind_dataset(ds.home))
 
@@ -969,11 +982,11 @@ def _build_modules() -> _Modules:
     frame_cache = FrameTableCache()
     frame_cache.invalidate_on(
         dataset.dataset_loaded, dataset.dataset_cleared, session_coordinator.active_session_changed, frame_roles.roles_changed,
-        reference_frame.reference_frame_changed, chromatic.chromatic_model_changed, mask.mask_changed,
+        reference_frame.reference_frame_changed, corrections.transform_changed, mask.mask_changed,
     )
     modules = _Modules(
         dataset=dataset, geometry=geometry, active_tool=active_tool, mask=mask, mask_scope=mask_scope,
-        chromatic=chromatic, background=background, roi_toolbox=roi_toolbox,
+        chromatic=chromatic, corrections=corrections, background=background, roi_toolbox=roi_toolbox,
         roi_geometry_sync=roi_geometry_sync, selection=selection, reference_frame=reference_frame,
         highlight_range=highlight_range, area_selection=area_selection, analysis_settings=analysis_settings,
         session_coordinator=session_coordinator,
@@ -1063,6 +1076,7 @@ def _build_image_panel(m: _Modules, ui_state: UiStateStore, theme_obj) -> ImageP
         mask_scope=m.mask_scope,
         area_selection=m.area_selection,
         chromatic_auto=m.chromatic_auto,
+        corrections=m.corrections,
         mask_pointers=m.mask_pointers,
         transient_scan=m.transient_scan,
         session_carry=m.session_carry,
@@ -1124,7 +1138,7 @@ def _build_image_panel(m: _Modules, ui_state: UiStateStore, theme_obj) -> ImageP
 
 def _build_histogram_panel(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStore) -> HistogramPanel:
     histogram_panel = HistogramPanel(
-        image_panel, m.geometry, m.mask, m.chromatic, m.roi_toolbox, m.highlight_range,
+        image_panel, m.geometry, m.mask, m.corrections, m.roi_toolbox, m.highlight_range,
         initial_y_mode=read(ui_state, HISTOGRAM_Y_MODE),
         initial_log_y=read(ui_state, HISTOGRAM_LOG_Y),
         initial_bin_width=read(ui_state, HISTOGRAM_BIN_WIDTH),
@@ -1283,7 +1297,7 @@ def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, s
     # Anything that can change a stored number: look again at which cubes are out of date (debounced, off the GUI thread).
     # Formula / fit / metric settings are deliberately not here: they never make a stored cell stale.
     for changed in (
-        m.geometry.geometry_changed, m.mask.mask_changed, m.chromatic.chromatic_model_changed, m.background.background_model_changed,
+        m.geometry.geometry_changed, m.mask.mask_changed, m.corrections.transform_changed, m.background.background_model_changed,
         m.roi_toolbox.geometry_changed, m.roi_toolbox.roi_ids_renumbered, m.frame_roles.roles_changed,
     ):
         changed.connect(inputs_changed)
@@ -1319,7 +1333,7 @@ def _wire_position_check(window: QMainWindow, m: _Modules, row: PositionGroup, u
     position_window = PositionWindow(size_key=POSITION_WINDOW_SIZE, view_key=POSITION_WINDOW_VIEW, ui_state=ui_state, parent=window)
     presenter = PositionPresenter(
         m.position_check, row, position_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
-        m.experiment_plan, sensorgram_panel.plan_bar_on, window,
+        m.experiment_plan, sensorgram_panel.plan_bar_on, window, corrections=m.corrections,
     )
     sensorgram_panel.plan_bar_settings_changed.connect(presenter.refresh)  # the window's plan bar looks as the Sensorgram's
     row.set_density(int(read(ui_state, POSITION_EVERY)))  # the density and this machine's speed are remembered across launches

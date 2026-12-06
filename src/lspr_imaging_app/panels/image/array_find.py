@@ -32,7 +32,7 @@ from ...dataset.model import is_dark_frame_wavelength
 from ...domain.roi_shapes import Border, MaskShape, Shape, nominal_diameter
 from ...image_tools.background.module import BackgroundModule
 from ...image_tools.chromatic.affine import invert_affine_matrix
-from ...image_tools.chromatic.module import ChromaticModule
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.chromatic.warp import warp_boolean_mask_affine
 from ...image_tools.geometry.module import GeometryModule
 from ...image_tools.mask.module import MaskModule
@@ -87,7 +87,7 @@ class ArrayFindController(QObject):
         selection: SelectionModule,
         area_selection: AreaSelectionModule,
         image_shape: Callable[[], tuple[int, int] | None],
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,  # the transforms (chromatic + position correction)
         geometry: GeometryModule,
         background: BackgroundModule,
         mask: MaskModule,

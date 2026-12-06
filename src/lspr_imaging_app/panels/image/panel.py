@@ -122,6 +122,7 @@ from ...selection.cube_display_module import MODE_CUBE, MODE_TIME
 from ...selection.frame_roles_module import FrameRolesModule
 from ..subtitle_column import SubtitleColumn
 from ...image_tools.chromatic_auto_task import ChromaticAutoDetect
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.mask.mask_pointers import MaskPointersModule
 from ...image_tools.mask_auto_task import MaskAutoTask
 from ...image_tools.mask_export_task import MaskExportTask
@@ -312,6 +313,7 @@ class ImagePanel(QWidget):
         mask_scope: MaskScopeModule,
         area_selection: AreaSelectionModule | None = None,
         chromatic_auto: ChromaticAutoDetect | None = None,
+        corrections: CorrectionsModule | None = None,
         mask_pointers: MaskPointersModule | None = None,
         transient_scan: TransientScanTask | None = None,
         session_carry: SessionCarry | None = None,
@@ -352,7 +354,9 @@ class ImagePanel(QWidget):
         # Optional so a panel built without the app shell (tests) still works;
         # `app_rewrite.py` passes the one shared instance.
         self._area_selection = area_selection if area_selection is not None else AreaSelectionModule(self)
-        self._chromatic = chromatic
+        self._chromatic = chromatic  # its own tab, landmarks and fits
+        # Every transform the panel draws or edits by (chromatic + position correction); optional so tests build the panel alone.
+        self._transforms = corrections if corrections is not None else CorrectionsModule(chromatic, self)
         # Optional like `area_selection`: tests build the panel without the app shell.
         self._chromatic_auto = chromatic_auto if chromatic_auto is not None else ChromaticAutoDetect(chromatic, self)
         # The pointers of the Mask-tab scan and the task that makes them; optional like the ones above (tests build the panel alone).
@@ -362,7 +366,7 @@ class ImagePanel(QWidget):
         self._mask_export = MaskExportTask(self)  # Mask tab, PNG group: export every mask
         # Mask tab, Manual edit: Feature map (dark and ignored frames are left out of its mean through the frame roles)
         self._feature_map = FeatureMapTask(
-            geometry, chromatic, dataset, None if frame_roles is None else frame_roles.is_spectral, self
+            geometry, self._transforms, dataset, None if frame_roles is None else frame_roles.is_spectral, self
         )
         self._array_find_task = ArrayFindTask(self)  # ROIs tab, Array section, Find* (panels/image/array_find.py)
         # Persistent / Individual ROI edit scope, shared with the ROI table (optional so tests build the panel alone).
@@ -682,7 +686,7 @@ class ImagePanel(QWidget):
         self._roi_queries = RoiQueries(
             self._selection,
             self._roi_toolbox,
-            self._chromatic,
+            self._transforms,
             current_cube=self._current_cube,
             current_wavelength=self._current_wavelength,
             reference_visible=lambda: bool(self._roi_overlay.reference.visible),
@@ -774,7 +778,7 @@ class ImagePanel(QWidget):
         self._mask.cosmetic_changed.connect(self._schedule_redraw)
         self._background.background_model_changed.connect(self._schedule_redraw)
         self._chromatic.chromatic_model_changed.connect(self._decorations.invalidate_landmarks)
-        self._chromatic.chromatic_model_changed.connect(self._schedule_redraw)
+        self._transforms.transform_changed.connect(self._schedule_redraw)  # chromatic or position: the ROIs and masks sit elsewhere
         self._chromatic.chromatic_model_changed.connect(self._update_chromatic_tab_state)
         self._update_chromatic_tab_state()
         self._background.background_model_changed.connect(self._update_background_tab_state)
@@ -782,7 +786,7 @@ class ImagePanel(QWidget):
         # The Feature map describes the picture as it was (not the ROIs: moving ROIs keeps it): a new rotation / crop or chromatic
         # model drops it (O(1)). Background flattening does not touch it (the map takes the shading out itself).
         self._geometry.geometry_changed.connect(self._feature_map.forget_result)
-        self._chromatic.chromatic_model_changed.connect(self._feature_map.forget_result)
+        self._transforms.transform_changed.connect(self._feature_map.forget_result)
 
         # ROI/selection changes normally only move the overlay, never the pixels, so they take the overlay-only
         # redraw (`_schedule_roi_redraw`, 2026-10-21 - the optimization this comment used to defer "until there is
@@ -1192,7 +1196,7 @@ class ImagePanel(QWidget):
         if resolution is not None:
             authored_frame, authored_mask, _scope = resolution
             if authored_frame != frame:
-                warp_affine = self._chromatic.affine_between(authored_frame, frame)
+                warp_affine = self._transforms.affine_between(authored_frame, frame)
 
         geometry = self._geometry.settings()
         preview_active = self._active_tool.active() in _PREVIEW_TOOLS
@@ -1580,7 +1584,7 @@ class ImagePanel(QWidget):
             return
 
         frame = (self._current_cube(), self._current_wavelength())
-        affine = self._chromatic.affine_for(frame)
+        affine = self._transforms.affine_for(frame)
         self._array.on_frame()  # the Array preview (a no-op while its pop-out is closed)
         self._array_find.on_frame()  # the Find* preview (the same)
         # `only_if_changed` (the per-frame redraw, i.e. every wavelength step): ~40 ms of the GUI thread
@@ -1638,7 +1642,7 @@ class ImagePanel(QWidget):
         if self._active_tool.active() in _PREVIEW_TOOLS:
             return
         frame = (self._current_cube(), self._current_wavelength())
-        affine = self._chromatic.affine_for(frame)
+        affine = self._transforms.affine_for(frame)
         rois = self._roi_toolbox.rois_at(self._current_cube())
         if not rois:
             return

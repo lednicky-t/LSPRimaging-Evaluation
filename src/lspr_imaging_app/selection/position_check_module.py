@@ -3,12 +3,13 @@
 How far the image moves in each frame, against the **same wavelength of one reference cube** (`image_tools/position/engine.py`). A sample ROI and its
 reference ROI sit at fixed pixels, so a moving image adds noise or a trend to their numbers. It reads one frame in every N **in recording order**
 (the density, `run(every)`, default 5; 1 = every frame; 2026-12-06, maintainer: a skipped frame is skipped time, so the measured frames are spread
-evenly in time across cube boundaries, and every cube keeps at least one). Frames between two measured ones are to be filled in time when the
-correction is applied (not built). The quick check of one wavelength per cube was retired on 2026-12-06; a quick result an older file holds is left in
+evenly in time across cube boundaries, and every cube keeps at least one). The correction uses one shift per cube (the median of its measured
+frames); a cube without one is interpolated in time (`correction_table`). The quick check of one wavelength per cube was retired on 2026-12-06; a quick result an older file holds is left in
 the file and not shown.
 
 **Run on request**, off the GUI thread (`analysis/position_check.py`, worker processes). The result is saved in the session, ``analysis/position.h5``
-(`analysis/position_store.py`), and read back when the session is opened or the result is asked for. It changes no number: nothing uses it to correct yet.
+(`analysis/position_store.py`), and read back when the session is opened or the result is asked for. The result itself changes no number; the
+optional position correction is made from it (`correction_table`) and applied by `image_tools/corrections/` when the user switches it on (2026-12-06).
 
 The reference cube comes from the app (no choice of its own since 2026-12-05): the cube of the reference frame (the frame the chromatic correction's Run
 uses too, one reference for both corrections since 2026-12-06), else the first cube. A result records the cube it used, and is out of date when the
@@ -33,6 +34,7 @@ from ..analysis.position_check import (
 from ..analysis.position_store import FILE_NAME, FULL, PositionFileError, PositionResult, geometry_key, new_result, read_results, save_result
 from ..analysis.position_summary import CubePosition, PositionEvent, StepPosition, build_report, cube_position, find_events, step_position
 from ..dataset.model import is_dark_frame_wavelength
+from ..image_tools.corrections.position_table import DEFAULT_Q_PX, PositionTable, build_table
 from ..image_tools.position import engine
 from ..progress import Cancelled
 from ..storage.session_index import session_dir_for
@@ -153,6 +155,29 @@ class PositionCheckModule(QObject):
         if len(cubes - measured) > 0:
             return f"{len(cubes - measured)} cubes of the dataset are not in it"
         return ""
+
+    def correction_table(self, base_cube: int | None, q_px: float = DEFAULT_Q_PX) -> tuple[PositionTable | None, str]:
+        """The position correction made from the shown result (`image_tools/corrections/position_table.build_table`): one snapped shift per cube
+        of the dataset, unmeasured cubes interpolated in time. ``base_cube``: the chromatic correction's cube (None = the position reference).
+        Returns (table, "") or (None, why not) - no result, or an out-of-date one: never correct by a result that no longer fits the images."""
+        view = self.view()
+        if view is None:
+            return None, "Run the position check first: the correction is made from its result."
+        why = self.stale_reason()
+        if why:
+            return None, f"The position check is out of date ({why}): run it again before applying the correction."
+        cubes = tuple(int(c) for c in self._dataset.spectral_cubes())
+        times = {c: self._dataset.cube_start_seconds(c) for c in cubes}
+        series, run = view.series, view.result.run
+        try:
+            table = build_table(
+                series.cubes, series.shift_px, series.angle_rad, dataset_cubes=cubes, shape=run.shape, reference_cube=run.reference_cube,
+                base_cube=base_cube, q_px=q_px, cube_times_s=times if all(t is not None for t in times.values()) else None,
+                engine_version=view.result.algorithm_version, measured_at_utc=view.result.created_at_utc,
+            )
+        except ValueError as exc:
+            return None, str(exc)
+        return table, ""
 
     def failure(self) -> str | None:
         return self._failure

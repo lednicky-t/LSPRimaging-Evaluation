@@ -1,13 +1,16 @@
 """The "Position" group of the Image panel's Corrections tab (2026-12-06; the button was in the Analysis tab, named "Motion", until then).
 
 Screen purpose: start and stop the **position check** (where each frame sits on the sensor against the reference cube) and reach its window.
-The position check changes with time (cube); the chromatic correction beside it changes with wavelength. Nothing is corrected yet: the check only
-measures (plan: `docs/position_correction_plan_2026-12-05.md`).
+The position check changes with time (cube); the chromatic correction beside it changes with wavelength. The check measures; the **position
+correction** made from it is optional (2026-12-06, plan: `docs/corrections_unification_plan_2026-12-06.md` section 13).
 
 One captioned icon group, like the Chromatic groups beside it:
 
-    [play / stop]
-      Position
+    [play / stop] [wand]
+          Position
+
+- The wand (checkable) switches the position correction on and off, like the chromatic correction's wand: green while applied. Available once a
+  check result that fits the images is there; its tooltip says what is applied (from the owner, ``set_apply_state``).
 
 - Click: run the check at the chosen **density**, one frame in every N in recording order (default 5; 1 = every frame; 2026-12-06). While it runs
   the button is a red **Stop**. The play icon is the app's "start this computation", as the chromatic Run beside it.
@@ -44,7 +47,7 @@ _POSITION_COLOR = "#38bdf8"
 _POSITION_TIP = (
     "Position check: where each frame sits on the sensor against the reference cube. A click measures {density}; right-click: the density and the "
     "results. A shifted image moves what the sample and reference ROIs cover. Runs in the background; the status bar says the result, and the position "
-    "window opens when something is over the limits. Nothing is corrected yet."
+    "window opens when something is over the limits. The wand beside it applies the correction."
 )
 DENSITY_LABEL = "Measure one frame in every"
 _DENSITY_TIP = (
@@ -52,6 +55,13 @@ _DENSITY_TIP = (
     "cube keeps at least one). 1 = every frame. A skipped frame is time not looked at; a larger N is faster."
 )
 _POSITION_STOP_TIP = "Stop the position check."
+_APPLY_COLOR = "#22c55e"  # green while applied, as the chromatic correction's wand
+_OFF_COLOR = "#94a3b8"
+_APPLY_UNAVAILABLE_TIP = (
+    "Position correction (off). Run the position check first: the correction moves the ROIs with the measured position of each cube. Whether it helps "
+    "your data: right-click Position, Estimate effect."
+)
+_APPLY_ON_TIP = "Position correction applied (click to switch it off)."
 
 POSITION_RUN_TEXT = "Run position check"
 POSITION_SHOW_TEXT = "Show position results"
@@ -59,7 +69,9 @@ POSITION_SHOW_TEXT = "Show position results"
 INFO_HTML = (
     "<b>Position check</b><br>Where each frame sits against one reference cube (the reference frame's cube), each frame compared at its own wavelength. "
     "Click: measure one frame in every N (the density, right-click; 5 unless changed). Right-click: also the results. The position window shows the shift of every cube (Per cube) or range and jitter per "
-    "experiment step (Per step), with their limits. Results are saved in the session; nothing is corrected yet. While it runs the button is Stop."
+    "experiment step (Per step), with their limits. Results are saved in the session. While it runs the button is Stop.<br><br>"
+    "<b>Position correction</b> (the wand): optional. Each cube's ROIs (and, by whole pixels, its masks) follow that cube's measured position, one "
+    "shift per cube, rounded to a 0.05 px grid. Switching it on or off marks the moved cubes out of date; Update rescans them."
 )
 
 
@@ -69,6 +81,7 @@ class PositionGroup(QWidget):
     position_show_requested = pyqtSignal()
     status_message = pyqtSignal(str)  # a message to show on the status bar (see `announce`)
     density_changed = pyqtSignal(int)  # the user picked another N (one frame in every N)
+    apply_toggled = pyqtSignal(bool)  # the user switched the position correction on / off
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -81,7 +94,19 @@ class PositionGroup(QWidget):
         style_general_icon_button(self.position_button)
         self.position_button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         self.position_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        group, self._caption = labeled_icon_group(self, self.position_button, "Position")
+        self.apply_button = QToolButton(self)
+        style_general_icon_button(self.apply_button)
+        self.apply_button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.apply_button.setCheckable(True)
+        self.apply_button.setEnabled(False)
+        self._apply_tip = _APPLY_UNAVAILABLE_TIP
+        row = QWidget(self)
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(2)
+        row_layout.addWidget(self.position_button)
+        row_layout.addWidget(self.apply_button)
+        group, self._caption = labeled_icon_group(self, row, "Position")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -89,6 +114,7 @@ class PositionGroup(QWidget):
 
         self.position_button.clicked.connect(lambda _checked=False: self._clicked())
         self.position_button.customContextMenuRequested.connect(self._show_menu)
+        self.apply_button.toggled.connect(self._on_apply_toggled)
         self._refresh_icons()
 
     # -- driven by the owner -------------------------------------------------------------------------------------------------
@@ -100,6 +126,20 @@ class PositionGroup(QWidget):
 
     def is_position_running(self) -> bool:
         return self._position_running
+
+    def set_apply_state(self, applied: bool, available: bool, tip: str) -> None:
+        """Show the position correction as applied or not; ``available``: the wand may be pressed (a switched-on correction can always be switched
+        off). ``tip``: what is applied, or why it cannot be. Emits nothing."""
+        self.apply_button.blockSignals(True)
+        self.apply_button.setChecked(bool(applied))
+        self.apply_button.blockSignals(False)
+        self.apply_button.setEnabled(bool(available) or bool(applied))
+        self._apply_tip = tip or (_APPLY_ON_TIP if applied else _APPLY_UNAVAILABLE_TIP)
+        self._refresh_icons()
+
+    def _on_apply_toggled(self, checked: bool) -> None:
+        self._refresh_icons()
+        self.apply_toggled.emit(bool(checked))
 
     def density(self) -> int:
         """N: a click measures one frame in every N."""
@@ -200,6 +240,9 @@ class PositionGroup(QWidget):
         return icon
 
     def _refresh_icons(self) -> None:
+        applied = self.apply_button.isChecked()
+        self.apply_button.setIcon(self._icon("wand" if applied else "wand-off", _APPLY_COLOR if applied else _OFF_COLOR))
+        self.apply_button.setToolTip(self._apply_tip)
         if self._position_running:
             self.position_button.setIcon(self._icon("player-stop", _STOP_COLOR))
             self.position_button.setToolTip(_POSITION_STOP_TIP)

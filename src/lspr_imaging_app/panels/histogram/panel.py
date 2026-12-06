@@ -54,7 +54,8 @@ from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from ...analysis.worker import AnalysisWorker
 from ...applog.events import emit_timing, timed
-from ...image_tools import ChromaticModule, GeometryModule, MaskModule
+from ...image_tools import GeometryModule, MaskModule
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.preprocess import resolve_external_mask
 from ...roi import RoiToolbox
 from ...selection import HighlightRangeModule, SelectionModule
@@ -133,7 +134,7 @@ class HistogramPanel(QWidget):
         image_panel: ImagePanel,
         geometry: GeometryModule,
         mask: MaskModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,  # the transforms (chromatic + position correction)
         roi_toolbox: RoiToolbox,
         highlight_range: HighlightRangeModule,
         parent: QWidget | None = None,

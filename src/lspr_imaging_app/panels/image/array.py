@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import QFrame, QToolButton, QVBoxLayout, QWidget
 
 from lspr_ui import get_active_theme
 
-from ...image_tools.chromatic.module import ChromaticModule
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.geometry.module import GeometryModule
 from ...roi import RoiToolbox
 from ...roi.array_layout import ArraySpec, array_layout
@@ -67,7 +67,7 @@ class ArrayController(QObject):
         plot: pg.PlotItem,
         toolbox: RoiToolbox,
         selection: SelectionModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,  # the transforms (chromatic + position correction)
         geometry: GeometryModule,
         current_frame: Callable[[], tuple[int, float]],
         host: QWidget,
