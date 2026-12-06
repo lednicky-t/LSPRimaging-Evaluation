@@ -91,6 +91,18 @@ class StepPosition:
     cubes: int  # how many of the step's cubes were measured
     jitter_px: tuple[float, float]  # SD of the cube-to-cube differences / sqrt(2): the shake, steady drift largely removed
     range_px: tuple[float, float]  # largest minus smallest position
+    jitter_r_px: float = float("nan")  # the 2-D shake: sqrt(jitter x^2 + jitter y^2) (2026-12-06)
+    range_r_px: float = float("nan")  # the largest distance between two positions of the step, in the plane (not "largest r minus smallest r":
+    # an image moving around the reference can keep its distance r and still move far) (2026-12-06)
+
+
+def largest_distance(points: np.ndarray) -> float:
+    """The largest distance between two of ``points`` (n x 2). One row at a time: n x n numbers never exist at once (a long step holds
+    thousands of cubes)."""
+    points = np.asarray(points, dtype=float)
+    if len(points) < 2:
+        return 0.0
+    return float(max(np.hypot(*(points[i + 1:] - points[i]).T).max() for i in range(len(points) - 1)))
 
 
 def _cube_text(first: int, last: int) -> str:
@@ -171,7 +183,10 @@ def step_position(series: CubePosition, steps: Sequence[tuple[str, Sequence[int]
         shift = np.array([series.shift_px[index[c]] for c in measured], dtype=float)
         jitter = np.diff(shift, axis=0).std(axis=0, ddof=1) / np.sqrt(2.0)
         span = np.ptp(shift, axis=0)
-        out.append(StepPosition(label, min(measured), max(measured), len(measured), (float(jitter[0]), float(jitter[1])), (float(span[0]), float(span[1]))))
+        out.append(StepPosition(
+            label, min(measured), max(measured), len(measured), (float(jitter[0]), float(jitter[1])), (float(span[0]), float(span[1])),
+            float(np.hypot(jitter[0], jitter[1])), largest_distance(shift),
+        ))
     return tuple(out)
 
 
@@ -183,11 +198,11 @@ def _step_table(series: CubePosition, steps: Sequence[tuple[str, Sequence[int]]]
             over.append("jitter")
         if max(step.range_px) > DRIFT_LIMIT_PX:
             over.append("drift")
-        rows.append((step.label, step.cubes, *step.jitter_px, *step.range_px, " and ".join(over) or "ok"))
+        rows.append((step.label, step.cubes, *step.jitter_px, step.jitter_r_px, *step.range_px, step.range_r_px, " and ".join(over) or "ok"))
     if not rows:
         return None
-    return ReportTable("Position per experiment step", ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Range x (px)", "Range y (px)", "Over limit"),
-                       tuple(rows))
+    columns = ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Jitter r (px)", "Range x (px)", "Range y (px)", "Range r (px)", "Over limit")
+    return ReportTable("Position per experiment step", columns, tuple(rows))  # r: 2026-12-06; "Over limit" still judges x and y
 
 
 def build_report(result: PositionResult, steps: Sequence[tuple[str, Sequence[int]]] = ()) -> CheckReport:

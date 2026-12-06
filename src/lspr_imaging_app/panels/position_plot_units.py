@@ -15,6 +15,7 @@ from PyQt6.QtCore import QPointF
 from lspr_ui import get_active_theme
 
 X_COLOR, Y_COLOR = "#38bdf8", "#f472b6"
+R_COLOR = "#a3e635"  # the total shift r = sqrt(x^2 + y^2) (2026-12-06): neither x nor y, nor the gold of limits and marks
 X_AXIS_TIP = "Double-click the label to switch between cube number and time (for the whole app)."
 Y_AXIS_TIP = "Double-click the label to switch between pixels and micrometers (for the whole app)."
 LIMIT_LABEL_OPTS = {"position": 0.98, "anchors": [(1, 1), (1, 1)]}  # a limit line's label: right-aligned just above it, ends inside the plot (2026-12-06)

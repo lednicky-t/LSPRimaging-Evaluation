@@ -3,7 +3,7 @@
 Layout, top to bottom::
 
     [run] / [stop]                                                                     [Per cube | Per step]
-    plot         Per cube: x and y of every cube against the reference, frames the correction cannot fix (blurred, poorly matched) marked, the drift
+    plot         Per cube: x, y and the total shift r = sqrt(x^2 + y^2) of every cube against the reference, frames the correction cannot fix (blurred, poorly matched) marked, the drift
                  limit as two dashed lines. Per step: range and jitter of each experiment step (`position_step_view.py`). Every plot carries the
                  Sensorgram's plan bar, looking as set there (`position_plan_bar.py`)
     [Copy] [Save report...]                                                                              [Close]
@@ -48,7 +48,7 @@ from ..analysis.position_summary import DRIFT_LIMIT_PX
 from ..selection.position_check_module import PositionView
 from .icon_button_style import style_general_icon_button
 from .position_plan_bar import PlotStepBar, StepStrip
-from .position_plot_units import LIMIT_LABEL_OPTS, X_COLOR, Y_COLOR, PlotUnits, on_axis_label, style_axes
+from .position_plot_units import LIMIT_LABEL_OPTS, R_COLOR, X_COLOR, Y_COLOR, PlotUnits, on_axis_label, style_axes
 from .position_step_view import PositionStepView
 from .ribbon_icon_size import ICON_SIZE
 from .sensorgram.group_menu import segment_stylesheet, segmented_buttons
@@ -67,7 +67,7 @@ _RUN_COLOR, _STOP_COLOR = "#38bdf8", "#ef4444"  # as the Corrections tab's Posit
 VIEW_SHIFT, VIEW_STEPS = "shift", "steps"  # stored values of the remembered view; shown as "Per cube" / "Per step"
 _VIEW_LABELS = {VIEW_SHIFT: "Per cube", VIEW_STEPS: "Per step"}
 _VIEW_TIPS = {
-    VIEW_SHIFT: "The position of every cube against the reference cube (x and y), with the drift limit.",
+    VIEW_SHIFT: "The position of every cube against the reference cube (x, y and the total shift r = √(x² + y²)), with the drift limit.",
     VIEW_STEPS: "The position condensed per experiment step: its range and its jitter, with their limits.",
 }
 
@@ -121,6 +121,7 @@ class PositionWindow(QDialog):
         self.legend = self.plot.addLegend(offset=(10, 10))
         self.curve_x = self.plot.plot(name="x (right +)", pen=pg.mkPen(X_COLOR, width=0), connect="finite")
         self.curve_y = self.plot.plot(name="y (down +)", pen=pg.mkPen(Y_COLOR, width=0), connect="finite")
+        self.curve_r = self.plot.plot(name="r = √(x² + y²)", pen=pg.mkPen(R_COLOR, width=0), connect="finite")  # how far, whatever the direction
         self.marks = pg.ScatterPlotItem(size=8, symbol="o", pen=pg.mkPen(None))
         self.plot.addItem(self.marks)
         self.cursor = pg.InfiniteLine(angle=90, movable=False)
@@ -280,7 +281,7 @@ class PositionWindow(QDialog):
 
     def _apply_axis_labels(self) -> None:
         self.plot.setLabel("bottom", self._units.x_label)
-        self.plot.setLabel("left", f"Position x, y ({self._units.length_unit})")
+        self.plot.setLabel("left", f"Position x, y, r ({self._units.length_unit})")
 
     def _place_cursor(self) -> None:
         x = np.nan if self._cube_on_screen is None else float(self._units.x_of(np.array([self._cube_on_screen]))[0])
@@ -295,6 +296,7 @@ class PositionWindow(QDialog):
         if view is None:
             self.curve_x.setData([], [])
             self.curve_y.setData([], [])
+            self.curve_r.setData([], [])
             self.marks.setData([], [])
         else:
             series = view.series
@@ -302,6 +304,7 @@ class PositionWindow(QDialog):
             shift = series.shift_px * np.array(self._units.xy_scale)
             self.curve_x.setData(at_x, shift[:, 0], connect="finite")
             self.curve_y.setData(at_x, shift[:, 1], connect="finite")
+            self.curve_r.setData(at_x, np.hypot(shift[:, 0], shift[:, 1]), connect="finite")  # of the lengths shown (µm: each axis scaled first)
             marked = np.array([bool(f) for f in series.flagged], dtype=bool) & np.isfinite(at_x)  # what a shift correction cannot fix
             at_y = np.where(np.isfinite(shift[:, 1]), shift[:, 1], 0.0)  # a cube that could not be measured: on the zero line
             self.marks.setData(at_x[marked], at_y[marked], brush=pg.mkBrush(get_active_theme().accent_gold))

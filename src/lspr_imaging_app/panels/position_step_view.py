@@ -2,7 +2,7 @@
 
 Layout::
 
-    Range    two bars per experiment step (x, y), a dashed line at the limit
+    Range    three bars per experiment step (x, y, r), a dashed line at the limit
     Jitter   the same, with its own limit
 
 Both carry the Sensorgram's plan bar, which names the steps (`position_plan_bar.py`). Each plot has **one** limit line for x and y (maintainer,
@@ -10,7 +10,9 @@ Both carry the Sensorgram's plan bar, which names the steps (`position_plan_bar.
 judged in pixels, axis by axis, as the report does. Where the two calibrations differ, a bar closer to the line than half that difference can
 therefore be marked on the other side of it; the tool tip says so.
 
-**Range**: largest minus smallest position inside the step. **Jitter**: the cube-to-cube shake, with steady drift largely removed. They are separate
+**Range**: largest minus smallest position inside the step. **Jitter**: the cube-to-cube shake, with steady drift largely removed. The **r** bar
+(2026-12-06) is the same in the plane: range r = the largest distance between two positions of the step, jitter r = sqrt(jitter x^2 + jitter y^2)
+(`position_summary.StepPosition`). In micrometers r is scaled by the mean of the two calibrations (x and y are each scaled by their own). They are separate
 plots, not a value with an error bar: jitter is not the uncertainty of the range. A bar over its limit has a gold outline (the limits and who is over
 them are `analysis/position_summary.py`'s, in pixels). Hovering a bar gives the numbers; a click is the window's (it goes to the cube there).
 Display only.
@@ -30,21 +32,32 @@ from lspr_ui import get_active_theme
 
 from ..analysis.position_summary import DRIFT_LIMIT_PX, JITTER_LIMIT_PX, StepPosition
 from .position_plan_bar import PlotStepBar, StepStrip
-from .position_plot_units import LIMIT_LABEL_OPTS, X_COLOR, Y_COLOR, PlotUnits, style_axes
+from .position_plot_units import LIMIT_LABEL_OPTS, R_COLOR, X_COLOR, Y_COLOR, PlotUnits, style_axes
 
 NO_STEPS_TEXT = "No experiment step holds at least 3 measured cubes: nothing to show per step."
 RANGE, JITTER = "Range", "Jitter"
 _TIPS = {
-    RANGE: "Range: largest minus smallest position inside the step.",
-    JITTER: "Jitter: the shake from one cube to the next, with steady drift largely removed.",
+    RANGE: "Range: largest minus smallest position inside the step; r: the largest distance between two of its positions.",
+    JITTER: "Jitter: the shake from one cube to the next, with steady drift largely removed; r: sqrt(x² + y²).",
 }
 _LIMITS = {RANGE: DRIFT_LIMIT_PX, JITTER: JITTER_LIMIT_PX}
-_GAP = 0.08  # of a step's width, left free at each side of its pair of bars
+_GAP = 0.08  # of a step's width, left free at each side of its bars
+_COLOURS = (X_COLOR, Y_COLOR, R_COLOR)
 _HEADROOM = 1.2  # above the highest bar or limit
 
 
-def _values(step: StepPosition, quantity: str) -> tuple[float, float]:
-    return step.range_px if quantity == RANGE else step.jitter_px
+def _values(step: StepPosition, quantity: str) -> tuple[float, float, float]:
+    """(x, y, r) in pixels."""
+    if quantity == RANGE:
+        return (*step.range_px, step.range_r_px)
+    return (*step.jitter_px, step.jitter_r_px)
+
+
+def _shown(px: tuple[float, float, float], units: PlotUnits) -> np.ndarray:
+    """(x, y, r) in the plot's unit: x and y by their own calibration; r is a distance in no one direction, so the mean of the two (as the
+    limit line), except the jitter, whose r follows from x and y exactly."""
+    sx, sy = units.xy_scale
+    return np.array([px[0] * sx, px[1] * sy, px[2] * units.length_scale])
 
 
 class PositionStepView(QWidget):
@@ -77,8 +90,8 @@ class PositionStepView(QWidget):
             self.step_bars[quantity] = PlotStepBar(plot)
             self.cursors.append(cursor)
             layout.addWidget(plot, 1)
-        legend = self.plots[RANGE].addLegend(offset=(10, 4), colCount=2)
-        for name, colour in (("x", X_COLOR), ("y", Y_COLOR)):
+        legend = self.plots[RANGE].addLegend(offset=(10, 4), colCount=3)
+        for name, colour in zip(("x", "y", "r"), _COLOURS):
             legend.addItem(pg.PlotDataItem(pen=pg.mkPen(colour, width=6)), name)
         self.plots[JITTER].setXLink(self.plots[RANGE])
         for plot in self.plots.values():
@@ -136,7 +149,6 @@ class PositionStepView(QWidget):
         units, theme = self._units, get_active_theme()
         placed = [(step, units.span(step.first_cube, step.last_cube)) for step in self._steps]
         placed = [(step, span) for step, span in placed if span is not None]
-        scale = np.array(units.xy_scale)
         for quantity, plot in self.plots.items():
             plot.setLabel("left", f"{quantity} ({units.length_unit})")
             limit = _LIMITS[quantity]
@@ -145,18 +157,19 @@ class PositionStepView(QWidget):
             ys: list[float] = []
             for step, (x0, x1) in placed:
                 px = _values(step, quantity)
-                height = np.array(px) * scale
-                top = max(top, float(height.max()))
-                inset, middle = _GAP * (x1 - x0), (x0 + x1) / 2.0
-                xs += [(x0 + middle) / 2.0, (middle + x1) / 2.0]
-                ys += [float(height[0]), float(height[1])]
-                pens = [pg.mkPen(theme.accent_gold, width=2) if value > limit else pg.mkPen(colour, width=0) for value, colour in zip(px, (X_COLOR, Y_COLOR))]
+                height = _shown(px, units) if quantity == RANGE else self._jitter_shown(px, units)
+                top = max(top, float(np.nanmax(height)))
+                inset = _GAP * (x1 - x0)
+                edges = np.linspace(x0 + inset, x1 - inset, len(_COLOURS) + 1)
+                xs += [float(a + b) / 2.0 for a, b in zip(edges[:-1], edges[1:])]
+                ys += [float(h) for h in height]
+                pens = [pg.mkPen(theme.accent_gold, width=2) if value > limit else pg.mkPen(colour, width=0) for value, colour in zip(px, _COLOURS)]
                 brushes = []
-                for colour in (X_COLOR, Y_COLOR):
+                for colour in _COLOURS:
                     fill = QColor(colour)
                     fill.setAlpha(150)
                     brushes.append(pg.mkBrush(fill))
-                item = pg.BarGraphItem(x0=[x0 + inset, middle], x1=[middle, x1 - inset], height=height, pens=pens, brushes=brushes)
+                item = pg.BarGraphItem(x0=edges[:-1], x1=edges[1:], height=height, pens=pens, brushes=brushes)
                 item.setToolTip(self._tip(step, quantity))
                 plot.addItem(item)
                 self.bars[quantity].append(item)
@@ -177,12 +190,18 @@ class PositionStepView(QWidget):
             self.plots[RANGE].setXRange(min(lows), max(highs), padding=0.02)
         self._range_y()
 
+    @staticmethod
+    def _jitter_shown(px: tuple[float, float, float], units: PlotUnits) -> np.ndarray:
+        x, y, _r = _shown(px, units)
+        return np.array([x, y, float(np.hypot(x, y))])
+
     def _range_y(self, *_args: object) -> None:
         for quantity, top in self._tops.items():
             self.plots[quantity].setYRange(*self.step_bars[quantity].y_range(0.0, top), padding=0)
 
     def _tip(self, step: StepPosition, quantity: str) -> str:
-        x, y = np.array(_values(step, quantity)) * np.array(self._units.xy_scale)
+        px = _values(step, quantity)
+        x, y, r = _shown(px, self._units) if quantity == RANGE else self._jitter_shown(px, self._units)
         cubes = f"cube {step.first_cube}" if step.first_cube == step.last_cube else f"cubes {step.first_cube}-{step.last_cube}"
         limit = _LIMITS[quantity]
         sx, sy = self._units.xy_scale
@@ -192,5 +211,5 @@ class PositionStepView(QWidget):
             if f"{sx:.3g}" != f"{sy:.3g}":
                 told += (f": the mean of the x and y calibration ({sx:.3g} and {sy:.3g} µm per pixel). "
                          "The gold outline is judged in pixels, x and y each")
-        return (f"{step.label} ({cubes}, {step.cubes} measured)\n{quantity}: x {x:.3f}, y {y:.3f} {self._units.length_unit}\n"
+        return (f"{step.label} ({cubes}, {step.cubes} measured)\n{quantity}: x {x:.3f}, y {y:.3f}, r {r:.3f} {self._units.length_unit}\n"
                 f"{told}\n{_TIPS[quantity]}")
