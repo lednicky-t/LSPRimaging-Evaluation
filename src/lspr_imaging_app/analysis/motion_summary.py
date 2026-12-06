@@ -17,8 +17,11 @@ from .check_report import CheckReport, Finding, ReportTable
 from .motion_store import FULL, MotionResult
 from .step_diagnostics import INFO, OK, WARN
 
-JITTER_LIMIT_PX = 0.05  # per experiment step: cube-to-cube motion SD above this is flagged
-DRIFT_LIMIT_PX = 0.1  # motion above this (from the reference cube; over a step) is flagged
+JITTER_LIMIT_PX = 0.1  # per experiment step: cube-to-cube motion SD above this is flagged
+DRIFT_LIMIT_PX = 0.2  # motion above this (from the reference cube; over a step) is flagged
+"""Jitter and drift limits, set 2026-12-06 from `docs/motion_limits_sensitivity_2026-12-06.md` (bulk run, chromatic correction applied): a
+0.2 px shift changes the peak position by ~18 pm, about 1/3-1/2 of its noise (35-57 pm); 0.1 px by ~8 pm. Good to a factor of about 1.5.
+Without a chromatic correction the same run is ~6x more sensitive (0.1 px = 48 pm), so such recordings deserve a stricter eye."""
 JUMP_PX = 0.2
 """A change between neighbouring cubes, or of one frame against its cube, larger than this is an event. The drift of the 2026-12-05 test run was
 0.02 px per cube and its frames scattered by 0.013 px, so this is far above both; a reading of one run, not a measured threshold."""
