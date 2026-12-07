@@ -25,6 +25,7 @@ import itertools
 import os
 import threading
 import time
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
@@ -123,12 +124,19 @@ class CubeResult:
 
 
 IGNORE_LOOKUPS_KEPT = 64
-"""How many (layout, ignore mask) lookups a worker keeps (~0.35 MB each for 336 k ROI pixels). A persistent mask needs one per wavelength, so
-this covers a whole run; frames that each have their own mask just miss and cost what they cost before the cache (2026-12-01)."""
+"""How many (layout, ignore mask) lookups a worker keeps at most (~0.35 MB each for 336 k ROI pixels). A persistent mask needs one per wavelength, so
+this covers a whole run; frames that each have their own mask just miss and cost what they cost before the cache (2026-12-01). A lookup is also
+dropped as soon as its layout leaves the worker's `LayoutCache` (see `_Worker._watch`)."""
 READ_PLANS_KEPT = 64
-"""How many chunk-read plans a worker keeps (one per ROI layout and plane grid; each entry also keeps its layout, ~9 MB for 160 ROIs, alive).
-Was unbounded: harmless at ~27 layouts per run, but with the position correction there is one layout per wavelength and distinct shift, and an
-unbounded cache ran a worker out of memory (2026-12-06, `docs/corrections_unification_plan_2026-12-06.md` section 11). Same numbers either way."""
+"""How many chunk-read plans a worker keeps at most (one per ROI layout and plane grid). Was unbounded: harmless at ~27 layouts per run, but with
+the position correction there is one layout per wavelength and distinct shift, and an unbounded cache ran a worker out of memory (2026-12-06,
+`docs/corrections_unification_plan_2026-12-06.md` section 11). Same numbers either way.
+
+**A read plan or ignore lookup never keeps its layout alive** (2026-12-07): both used to hold their layout (~9 MB for 160 ROIs) so that the
+``id(layout)`` key stayed valid, which kept up to 64 + 64 layouts per worker alive beside the `LayoutCache`'s 40: with the position correction
+on (a new layout per wavelength and position) that was ~1 GB per worker, 5.9 -> 13.2 GB for an LbL scan (plan doc section 16). Now the entries
+of a layout are dropped when the layout itself is freed (it left the `LayoutCache` and no cube uses it), so the layouts alive are the cache's.
+Without the correction (26 layouts per run, all in the cache) nothing is dropped that was kept before."""
 
 READ_AHEAD_FRAMES = 2
 """How many frames the reader thread may have read beyond the one being reduced (a frame of 160 ROIs is ~2-3 MB of pixels)."""
@@ -203,6 +211,12 @@ class _FrameReads:
         self._done.clear()
 
 
+def _forget_layout(worker_ref: weakref.ref, key: int) -> None:
+    worker = worker_ref()
+    if worker is not None:
+        worker._forget(key)
+
+
 class _Worker:
     """One worker's settings and caches."""
 
@@ -218,10 +232,30 @@ class _Worker:
         self._chunk_reads = bool(
             settings.partial_reads and not settings.background.flatten_background_enabled and spatial_transform_is_identity(settings.geometry)
         )
-        self._read_plans: OrderedDict[tuple, tuple[object, plane_reader.PartialReadPlan | None]] = OrderedDict()  # oldest first, READ_PLANS_KEPT
-        # (id(layout), ignore_key) -> (layout, lookup), oldest first; the layout is kept so its id stays valid (as in _read_plans).
-        self._ignore_lookups: OrderedDict[tuple[int, bytes], tuple[object, IgnoreLookup]] = OrderedDict()
+        # (id(layout), grid) -> read plan, oldest first, READ_PLANS_KEPT; (id(layout), ignore_key) -> lookup, oldest first, IGNORE_LOOKUPS_KEPT.
+        # Keyed by the layout's id without keeping the layout: `_watch` drops a layout's entries when it is freed, before its id can be reused.
+        self._read_plans: OrderedDict[tuple, plane_reader.PartialReadPlan | None] = OrderedDict()
+        self._ignore_lookups: OrderedDict[tuple[int, bytes], IgnoreLookup] = OrderedDict()
+        self._watched: dict[int, weakref.finalize] = {}
         self.ignore_lookup_hits = self.ignore_lookup_misses = 0  # counted for the tests (not logged)
+
+    def _watch(self, layout) -> int:
+        """``id(layout)``, after making sure that the layout's read plans and lookups are dropped when it is freed (a weak reference: the
+        entries never keep it alive). The finalizer runs when CPython frees the layout, so no new object can have its id meanwhile."""
+        key = id(layout)
+        if key not in self._watched:
+            # The finalizer holds the worker only weakly: a strong reference would keep a dropped worker (and its LayoutCache, so the
+            # layouts, so the finalizers) alive for good (`_trim_process` frees the worker between scans).
+            done = weakref.finalize(layout, _forget_layout, weakref.ref(self), key)
+            done.atexit = False
+            self._watched[key] = done
+        return key
+
+    def _forget(self, key: int) -> None:
+        self._watched.pop(key, None)
+        for cache in (self._read_plans, self._ignore_lookups):
+            for k in [k for k in cache if k[0] == key]:
+                del cache[k]
 
     def mask_lookup(self, layout, frame: FrameJob) -> IgnoreLookup | None:
         """The ignore-mask lookup of ``frame`` on ``layout``, reused while the mask stays the same (a persistent mask: every cube at one
@@ -229,29 +263,28 @@ class _Worker:
         frames share a lookup only when their masks are the same pixels. None (the reduction asks the mask itself) without a key or a mask."""
         if frame.ignore is None or frame.ignore_key is None:
             return None
-        key = (id(layout), frame.ignore_key)
+        key = (self._watch(layout), frame.ignore_key)
         cached = self._ignore_lookups.get(key)
         if cached is not None:
             self._ignore_lookups.move_to_end(key)
             self.ignore_lookup_hits += 1
-            return cached[1]
+            return cached
         self.ignore_lookup_misses += 1
         lookup = ignore_lookup(layout, frame.ignore)
-        self._ignore_lookups[key] = (layout, lookup)
+        self._ignore_lookups[key] = lookup
         while len(self._ignore_lookups) > IGNORE_LOOKUPS_KEPT:
             self._ignore_lookups.popitem(last=False)
         return lookup
 
     def _read_plan(self, layout, grid: plane_reader.ZarrPlaneGrid) -> plane_reader.PartialReadPlan | None:
-        key = (id(layout), grid)
-        cached = self._read_plans.get(key)
-        if cached is None:
-            cached = self._read_plans[key] = (layout, plane_reader.partial_read_plan(grid, layout.needed_flat, PARTIAL_READ_MAX_SHARE))
-            while len(self._read_plans) > READ_PLANS_KEPT:
-                self._read_plans.popitem(last=False)
-        else:
+        key = (self._watch(layout), grid)
+        if key in self._read_plans:
             self._read_plans.move_to_end(key)
-        return cached[1]
+            return self._read_plans[key]
+        plan = self._read_plans[key] = plane_reader.partial_read_plan(grid, layout.needed_flat, PARTIAL_READ_MAX_SHARE)
+        while len(self._read_plans) > READ_PLANS_KEPT:
+            self._read_plans.popitem(last=False)
+        return plan
 
     def processed_shape(self, raw: np.ndarray) -> tuple[int, int]:
         key = raw.shape
@@ -361,6 +394,7 @@ class _Worker:
 _WORKER: _Worker | None = None  # the worker of this process (multiprocessing path)
 _WORKER_RUN: int | None = None  # the run `_WORKER` belongs to: a task of another run gets a fresh worker (caches never leak between scans)
 _SCAN_WORKER_BYTES = 600 * 1024 * 1024  # memory one scan worker process may need, for the automatic worker limit
+_SCAN_WORKER_BYTES_VARYING = 1300 * 1024 * 1024  # the same when the cubes need different layouts (position correction; measured 2026-12-07)
 # The parent watch (a worker ends itself when the application is gone) lives in parent_watch.py since 2026-12-01, shared with the Sensorgram
 # helper; these names stay for scan_pool.py and scan_check_process.py.
 _parent_info = parent_info
@@ -441,6 +475,30 @@ def next_task_cubes(seconds_per_cube: float | None, target_seconds: float, remai
     return int(max(1, min(size, max(fair, floor), remaining)))
 
 
+def layout_groups(jobs: Sequence[CubeJob]) -> list[list[CubeJob]]:
+    """The jobs in groups that need the same pixel layouts (see :func:`group_by_layouts`); one group per job for other kinds of job."""
+    if not all(isinstance(job, CubeJob) for job in jobs):
+        return [[job] for job in jobs]
+    groups: dict[tuple, list[CubeJob]] = {}
+    for job in jobs:
+        key = (job.rois.key, job.roi_subset, b"".join(np.ascontiguousarray(f.affine, dtype=np.float64).tobytes() for f in job.frames))
+        groups.setdefault(key, []).append(job)
+    return list(groups.values())
+
+
+def group_by_layouts(jobs: Sequence[CubeJob]) -> list[CubeJob]:
+    """``jobs`` with the cubes that need the same pixel layouts next to each other (2026-12-07): same ROIs, same ROI subset, same affine for every
+    frame. Groups keep the order of their first cube, cubes keep their order inside a group, so a run where every cube has the same layouts (no
+    position correction, the usual case) keeps its order exactly.
+
+    **Why.** Workers get a few neighbouring cubes at a time and build a layout (~0.1 s for 160 ROIs) the first time they meet it. With the
+    position correction on, each snapped position has its own 26 layouts, and the slowly drifting position flips between neighbouring grid
+    points from cube to cube, so a worker kept meeting "new" positions and rebuilt layouts: 475 s of layout work against 26 s without the
+    correction, for 300 LbL cubes. Grouped: 193 s, the scan 120 -> 75 s (plan doc section 16). The order is only when a cube is computed: each
+    result carries its ``cube_pos`` and its numbers do not depend on what ran before (the caches never change a result)."""
+    return [job for group in layout_groups(jobs) for job in group]
+
+
 def scan_cubes(
     jobs: Sequence[CubeJob],
     settings: ScanSettings,
@@ -461,7 +519,7 @@ def scan_cubes(
     ``processes``: None (the default) = automatic: ``lspr_core.perf`` picks the number of worker processes and tunes it while the
     scan runs (the pool is created once at the largest size; the number of tasks in flight is the tuned count). A number = exactly
     that many (<= 1 runs in this process: tests and debugging). The results are identical at any count. Workers get ``cubes_per_task`` neighbouring
-    cubes at a time: neighbours mostly share a ROI layout, so each worker builds a pixel layout once and keeps reusing it
+    cubes at a time, after :func:`group_by_layouts` has put the cubes that share their layouts next to each other: neighbours then share a ROI layout, so each worker builds a pixel layout once and keeps reusing it
     (handing out single cubes in any order made workers rebuild layouts). ``progress(fraction, message)`` is called
     once per finished cube; ``cancelled()`` is checked as often, and on True the remaining cubes are dropped and
     :class:`~..progress.Cancelled` is raised (cubes already yielded stay valid: each is complete). ``on_finished`` is called once after the
@@ -473,6 +531,11 @@ def scan_cubes(
     total = len(jobs)
     if total == 0:
         return
+    groups = layout_groups(jobs)
+    jobs = [job for group in groups for job in group]  # cubes that share their layouts run next to each other (`group_by_layouts`)
+    # A worker keeps up to a cache's worth of layouts, and with layouts that change between cubes (the position correction) also builds new
+    # ones while the old are still held: ~1.25 GB per worker against ~0.6 GB (LbL, 160 ROIs, plan doc section 16), so fewer workers fit.
+    worker_bytes = _SCAN_WORKER_BYTES if len(groups) <= 1 or not isinstance(jobs[0], CubeJob) else _SCAN_WORKER_BYTES_VARYING
     unit = getattr(jobs[0], "UNIT", "cube")  # what one finished job is called in the progress text
     if any(f.ignore_key is not None and f.ignore is None for job in jobs for f in job.frames):
         raise ValueError("a frame has an ignore-mask key but no mask: this plan was built to be checked (resolve_masks=False), not to be scanned")
@@ -493,7 +556,7 @@ def scan_cubes(
     # Per-process memory: the interpreter with numpy/cv2 and the three caches, plus a few float32 planes (a guess to bound the pool, not a
     # promise; checked in docs/performance_tuning.md).
     run = None if processes is not None else get_runtime().begin(
-        "analysis.scan", total_units=units, per_worker_bytes=_SCAN_WORKER_BYTES, max_useful=units,
+        "analysis.scan", total_units=units, per_worker_bytes=worker_bytes, max_useful=units,
     )
     pool_size = max(int(processes), 1) if run is None else run.maximum
     in_flight = (lambda: pool_size) if run is None else (lambda: run.workers)

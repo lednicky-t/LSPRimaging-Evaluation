@@ -376,3 +376,32 @@ offset is (0, 0)**: on this recording the masks do not move at all.
 **Proposals (not built):** (1) memory: bound the worker caches by the layouts one cube needs (~32) or by bytes; measure. (2) speed: hand
 each worker cubes that share a position (order the jobs by the table's position) so layouts are reused. (3) q control: offer a few steps only
 (e.g. 0.02 / 0.05 / 0.1), never exact or 0.01 (the check alone 26-52 s); default stays 0.05.
+
+## 17. The three proposals built (2026-12-07)
+
+**Memory** (`analysis/scan.py`): a worker's read plans and ignore lookups no longer keep their layout alive; a layout's entries are dropped when
+the layout is freed (`weakref.finalize`, holding the worker only weakly so a dropped worker is freed too). The layouts alive are the
+`LayoutCache`'s 40. One worker after 100 corrected cubes: caches 416 MB (layouts 302, plans 101, lookups 13; without the correction 270 MB).
+The automatic worker count now assumes 1.3 GB per worker when the cubes need different layouts (`_SCAN_WORKER_BYTES_VARYING`, measured
+~1.25 GB), 600 MB otherwise, so a machine with less memory starts fewer workers instead of running out.
+
+**Speed** (`scan.group_by_layouts`, called by `scan_cubes`): cubes that need the same layouts (same ROIs, subset and affines) are handed out next
+to each other, groups in order of first appearance, cubes in order inside a group; a run with one group keeps its order exactly. Layout work for
+300 cubes 475 -> 190 s.
+
+**Grid** (Position right-click > **Correction grid**: 0.02 / 0.05 (default) / 0.1 px; `ui_state` `position/grid_px`): the wand and Estimate effect
+build on it; changing it while the correction is on rebuilds the correction (undoable; the cubes whose rounded position changes go out of
+date). Exact and 0.01 are not offered (the out-of-date check alone 26-52 s after every edit).
+
+**Measured on LbL after the change (all numbers bit-identical to before: raw means and traces, full off / full on 0.05 / 0-449 at 0.02 and 0.1):**
+
+| run | before | after |
+|---|---|---|
+| full, off | 447 s, 5.9 GB | 401 s, 5.9 GB (same code path; run-to-run spread) |
+| full, on q 0.05 | 1,124 s (+152 %), 13.2 GB | **516 s (+29 %), 8.3 GB** |
+| 0-449, off | 84 s, 5.7 GB | 76 s, 5.7 GB |
+| 0-449, on q 0.02 | 319 s, 13.1 GB | 197 s, 8.0 GB |
+| 0-449, on q 0.05 | 185 s, 12.9 GB | 125 s, 8.0 GB |
+| 0-449, on q 0.1 | 116 s, 13.0 GB | 93 s, 8.0 GB |
+
+Not changed: the out-of-date check's time per grid (section 16) and the GUI-thread snapshot (read in slices).

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from PyQt6.QtWidgets import QApplication, QWidget
@@ -19,13 +20,13 @@ from .image_tools.corrections.module import CorrectionsModule
 from .selection.position_effect_module import PositionEffectModule
 
 
-def position_effect_request(m: Any) -> EffectRequest | str:
+def position_effect_request(m: Any, q_px: float) -> EffectRequest | str:
     """What "Estimate effect" compares, or why it cannot run. The correction is the one the wand would apply now
     (`PositionCheckModule.correction_table`); "off" is the chromatic correction alone, so the comparison is the same whether the position
-    correction is switched on at the moment or not."""
+    correction is switched on at the moment or not. ``q_px``: the correction grid (the Position group's)."""
     chromatic = m.chromatic
     base = int(chromatic.settings().reference_spectral_cube_index) if chromatic.has_fitted_models else None
-    table, why = m.position_check.correction_table(base)
+    table, why = m.position_check.correction_table(base, q_px)
     if table is None:
         return why
     windows = choose_windows(table.cubes, movement_px(table.shift_px, table.angle_rad, table.shape))
@@ -56,9 +57,9 @@ def position_effect_request(m: Any) -> EffectRequest | str:
     )
 
 
-def build_position_effect(m: Any, window: QWidget) -> PositionEffectModule:
+def build_position_effect(m: Any, window: QWidget, grid: Callable[[], float]) -> PositionEffectModule:
     """Two scans of a few stretches of cubes and the session's fits in the Sensorgram's helper process (no pool yet: fitted in the run's thread)."""
-    effect = PositionEffectModule(lambda: position_effect_request(m), lambda: None if m.trace_store.pool() is None else m.trace_store.pool().run, window)
+    effect = PositionEffectModule(lambda: position_effect_request(m, grid()), lambda: None if m.trace_store.pool() is None else m.trace_store.pool().run, window)
     app = QApplication.instance()
     if app is not None:
         app.aboutToQuit.connect(effect.shutdown)

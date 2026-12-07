@@ -14,6 +14,11 @@ One captioned icon group, like the Chromatic groups beside it:
 
 - Click: run the check at the chosen **density**, one frame in every N in recording order (default 5; 1 = every frame; 2026-12-06). While it runs
   the button is a red **Stop**. The play icon is the app's "start this computation", as the chromatic Run beside it.
+- Right-click: **Correction grid**, the step the correction's shifts are rounded to (0.02 / 0.05 / 0.1 px; 2026-12-07). Changing it while the
+  correction is on rebuilds the correction (the owner does). Measured on LbL (plan doc section 16): the grid does not change the noise; a finer
+  grid follows the measured shift more closely but makes more distinct positions, so the scan and the out-of-date check after every edit are
+  slower (against 0.05, 5 s check: 0.02 check ~14 s, scan 1.6x; 0.1 check ~3.6 s, scan 0.75x, single cubes up to ~0.36 nm off the exact
+  correction).
 - Right-click also offers **Estimate effect** once an up-to-date check exists (`panels/image/position_effect_presenter.py`): would the correction
   help these data? While it runs the entry is its Stop.
 - Right-click: the density (a spin box, with what it measures: how many frames, the time between two measured frames when the frames have times, and
@@ -67,6 +72,15 @@ _APPLY_ON_TIP = "Position correction applied (click to switch it off)."
 
 POSITION_RUN_TEXT = "Run position check"
 POSITION_SHOW_TEXT = "Show position results"
+GRID_TEXT = "Correction grid"
+GRID_STEPS_PX = (0.02, 0.05, 0.1)
+DEFAULT_GRID_PX = 0.05
+_GRID_LABELS = {0.02: "0.02 px (finer, slower)", 0.05: "0.05 px (default)", 0.1: "0.1 px (coarser, faster)"}
+_GRID_TIP = (
+    "The step the position correction's shifts are rounded to. It does not change the noise (measured); a finer grid follows the measured shift "
+    "more closely but gives more distinct positions, so scans and the out-of-date check after each edit are slower. Changing it while the "
+    "correction is on marks the cubes whose rounded position changes out of date."
+)
 EFFECT_TEXT = "Estimate effect"
 EFFECT_STOP_TEXT = "Stop Estimate effect"
 _EFFECT_TIP = (
@@ -79,7 +93,8 @@ INFO_HTML = (
     "Click: measure one frame in every N (the density, right-click; 5 unless changed). Right-click: also the results. The position window shows the shift of every cube (Per cube) or range and jitter per "
     "experiment step (Per step), with their limits. Results are saved in the session. While it runs the button is Stop.<br><br>"
     "<b>Position correction</b> (the wand): optional. Each cube's ROIs (and, by whole pixels, its masks) follow that cube's measured position, one "
-    "shift per cube, rounded to a 0.05 px grid. Switching it on or off marks the moved cubes out of date; Update rescans them."
+    "shift per cube, rounded to the correction grid (right-click: 0.02, 0.05 or 0.1 px). Switching it on or off marks the moved cubes out of "
+    "date; Update rescans them."
 )
 
 
@@ -92,6 +107,7 @@ class PositionGroup(QWidget):
     apply_toggled = pyqtSignal(bool)  # the user switched the position correction on / off
     effect_requested = pyqtSignal()  # Estimate effect (the menu)
     effect_stop_requested = pyqtSignal()
+    grid_changed = pyqtSignal(float)  # the user picked another correction grid (px)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -101,6 +117,7 @@ class PositionGroup(QWidget):
         self._info_source: Callable[[int], tuple[int, str]] | None = None  # N -> (largest N allowed, what N measures)
         self._effect_running = False
         self._effect_available = False  # an up-to-date check exists (the owner says): only then can the effect be estimated
+        self._grid = DEFAULT_GRID_PX
 
         self.position_button = QToolButton(self)
         style_general_icon_button(self.position_button)
@@ -170,6 +187,19 @@ class PositionGroup(QWidget):
         self._every = max(int(every), 1)
         self._refresh_icons()
 
+    def grid(self) -> float:
+        """The correction grid (px) the correction's shifts are rounded to."""
+        return self._grid
+
+    def set_grid(self, step_px: float) -> None:
+        """Show ``step_px`` as the grid (a saved choice being restored; the nearest offered step); emits nothing."""
+        self._grid = min(GRID_STEPS_PX, key=lambda q: abs(q - float(step_px)))
+
+    def _pick_grid(self, step_px: float) -> None:
+        if step_px != self._grid:
+            self._grid = step_px
+            self.grid_changed.emit(step_px)
+
     def set_density_info_source(self, source: Callable[[int], tuple[int, str]] | None) -> None:
         """``source(N)`` -> (the largest N the dataset allows, one line on what N measures); asked when the menu opens and at each spin box step."""
         self._info_source = source
@@ -209,6 +239,16 @@ class PositionGroup(QWidget):
             menu.addAction(density)
             run = give_icon(menu.addAction(POSITION_RUN_TEXT), "position_run")
             run.triggered.connect(lambda _checked=False: self.position_requested.emit())
+            grid = menu.addMenu(GRID_TEXT)
+            grid.setToolTipsVisible(True)
+            give_icon(grid.menuAction(), "position_grid")
+            grid.menuAction().setToolTip(_GRID_TIP)
+            for step in GRID_STEPS_PX:
+                choice = grid.addAction(_GRID_LABELS[step])
+                choice.setCheckable(True)
+                choice.setChecked(step == self._grid)
+                choice.setToolTip(_GRID_TIP)
+                choice.triggered.connect(lambda _checked=False, q=step: self._pick_grid(q))
             menu.addSeparator()
         show = give_icon(menu.addAction(POSITION_SHOW_TEXT), "position_show")
         show.triggered.connect(lambda _checked=False: self.position_show_requested.emit())

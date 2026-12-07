@@ -152,6 +152,7 @@ from .storage.ui_state_keys import (
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
     POSITION_EVERY,
+    POSITION_GRID,
     POSITION_SECONDS_PER_FRAME,
     POSITION_WINDOW_SIZE,
     POSITION_WINDOW_VIEW,
@@ -1334,11 +1335,13 @@ def _wire_position_check(window: QMainWindow, m: _Modules, row: PositionGroup, u
     position_window = PositionWindow(size_key=POSITION_WINDOW_SIZE, view_key=POSITION_WINDOW_VIEW, ui_state=ui_state, parent=window)
     presenter = PositionPresenter(
         m.position_check, row, position_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
-        m.experiment_plan, sensorgram_panel.plan_bar_on, window, corrections=m.corrections, effect=build_position_effect(m, window),
+        m.experiment_plan, sensorgram_panel.plan_bar_on, window, corrections=m.corrections, effect=build_position_effect(m, window, row.grid),
     )
     sensorgram_panel.plan_bar_settings_changed.connect(presenter.refresh)  # the window's plan bar looks as the Sensorgram's
     row.set_density(int(read(ui_state, POSITION_EVERY)))  # the density and this machine's speed are remembered across launches
     row.density_changed.connect(lambda every: ui_state.set(POSITION_EVERY.key, every))
+    row.set_grid(float(read(ui_state, POSITION_GRID)))  # the correction grid, remembered too (applied to the next table the wand builds)
+    row.grid_changed.connect(lambda step: ui_state.set(POSITION_GRID.key, step))
     speed = read(ui_state, POSITION_SECONDS_PER_FRAME)
     if isinstance(speed, float) and speed > 0:
         m.position_check.seconds_per_frame = speed

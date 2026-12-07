@@ -73,6 +73,7 @@ class PositionPresenter(QObject):
             effect.finished.connect(lambda *_args: self._refresh_apply())
         self.task = PanelTask(TASK_ID, "Position check", self)
         tab.apply_toggled.connect(self._apply_toggled)
+        tab.grid_changed.connect(self._grid_changed)
         if corrections is not None:
             corrections.transform_changed.connect(lambda _reason: self._refresh_apply())
         tab.position_requested.connect(self._run)
@@ -162,7 +163,7 @@ class PositionPresenter(QObject):
         return int(chromatic.settings().reference_spectral_cube_index) if chromatic.has_fitted_models else None
 
     def _apply_table(self, announce_failure: bool) -> bool:
-        table, why = self._module.correction_table(self._base_cube())
+        table, why = self._module.correction_table(self._base_cube(), self._tab.grid())
         if table is None:
             if announce_failure:
                 self._tab.announce(f"Position correction: {why}")
@@ -181,6 +182,17 @@ class PositionPresenter(QObject):
             table = self._corrections.position_table()
             self._tab.announce(
                 f"Position correction on: up to {table.largest_shift_px():.2f} px. The moved cubes are out of date; Update rescans them."
+            )
+
+    def _grid_changed(self, step_px: float) -> None:
+        """Another correction grid: an applied correction is rebuilt on it (undoable; the cubes whose rounded position changes go out of date)."""
+        if self._corrections is None or not self._corrections.position_active():
+            return
+        if self._apply_table(announce_failure=True):
+            table = self._corrections.position_table()
+            self._tab.announce(
+                f"Position correction on a {step_px:g} px grid: {table.distinct_matrices()} different positions. The cubes whose position changed are "
+                "out of date; Update rescans them."
             )
 
     def _refresh_apply(self) -> None:
