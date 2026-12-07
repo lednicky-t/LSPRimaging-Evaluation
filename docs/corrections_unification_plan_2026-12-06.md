@@ -331,3 +331,48 @@ The in-app A1: the user's hint for deciding whether to switch the correction on.
 
 Still open: the q grid has no UI (0.05 px); B4 (staleness-check time with many distinct affines) and a real scan with the correction on
 (layouts per run, speed) to measure on LbL; the wand makes 2 undo steps (switch + table) where one would do.
+
+## 16. Benchmark B on LbL: a real scan with the correction on, and the q grid (2026-12-07)
+
+Scripts `tools/corrections_bench/b_scan_with_correction.py` (one variant per process: the app's own scan source `analysis_scan_source`, table
+built as the wand builds it from the A0 result, the session's out-of-date check against its `scan.h5`, scan in memory, fits in `TracePool`) and
+`b_analyse.py`. LbL, 160 sample ROIs, template-shift metric, 8-core / 32 GB machine. Largest shift 0.43-0.45 px, so **every cube's mask
+offset is (0, 0)**: on this recording the masks do not move at all.
+
+**Correctness (all pass).**
+- App scan without PC = A1's `cc` (independent script, whole-plane reads): **bit-identical**, 3.7 M values.
+- App scan with PC unsnapped (q = 0) = A1's `pc_cube`: **bit-identical** (the table's re-basing and interpolation agree with A1's matrix code).
+- Out-of-date marks after switching on: exactly the cubes whose matrix is not the identity, for every q (e.g. 2,649 of 2,655 at q 0.05; 0 extra, 0 missing).
+
+**Full run, q 0.05, on vs off.**
+- Noise unchanged: 130.7 -> 130.4 pm over the run; per ROI ratio median 0.999 (0.964-1.016); in 66 stretches of 40 cubes 0.995-1.002, none beyond 3 %.
+- The correction moves the peak position **systematically with the shift**: the part shared by all ROIs correlates +0.98 with |shift|,
+  ~220 pm per px in y (per ROI 125-312 pm/px, IQR), ~80 pm/px in x; up to +88 pm at the largest shift; RMS on - off per ROI 60 pm (largest 229).
+  This is what the correction is supposed to do if the image moved, but these data cannot tell which trace is the truer one (A1: drift not lower).
+- **Cost: scan 447 s -> 1,124 s (+152 %, 155 -> 61 frames/s), peak memory 5.9 -> 13.2 GB.** Memory: each scan worker keeps up to 64 read plans
+  (`READ_PLANS_KEPT`) and 64 ignore lookups (`IGNORE_LOOKUPS_KEPT`), each holding a ~9 MB layout; off has 26 layouts per run, on fills both caches
+  (~1 GB per worker x 8). Speed: each worker builds layouts for 26 wavelengths x each new position it meets (`LayoutCache` 40 entries).
+- Out-of-date check (B4): snapshot 2.7 -> 5.1 s (GUI thread, but read in 15 ms slices by `FrameCacheWarmer`), plan + hash + compare in the check
+  process 2.8 -> 6.9 s (26 -> 1,222 distinct affines).
+
+**q sweep (cubes 0-449; off: 84 s, 140 frames/s, check 2.7 s, 5.7 GB, noise 168.0 pm).**
+
+| q (px) | positions | affines | check (s) | scan (s) | frames/s | GB | RMS vs q=0 (pm) | worst cube (pm) | noise ratio on/off | RMS vs off (pm) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 (exact) | 2,655 | 69,030 | 51.6 | 372 | 31 | 13.0 | 0 | 0 | 0.9991 | 50.0 |
+| 0.01 | 991 | 25,766 | 25.9 | 385 | 30 | 13.1 | 7.3 | 90 | 0.9991 | 51.4 |
+| 0.02 | 323 | 8,398 | 13.8 | 319 | 37 | 13.1 | 9.4 | 93 | 0.9994 | 50.3 |
+| 0.05 | 47 | 1,222 | 5.3 | 185 | 63 | 12.9 | 20.4 | 129 | 0.9994 | 43.1 |
+| 0.1 | 14 | 364 | 3.6 | 116 | 101 | 13.0 | 37.7 | 361 | 0.9995 | 39.0 |
+| 0.2 | 6 | 156 | 2.7 | 114 | 103 | 12.9 | 38.9 | 361 | 0.9999 | 34.7 |
+
+- **Noise does not depend on q** (0.999-1.000 for all). q changes only the systematic part (how exactly the trace follows the measured shift).
+- **The check time follows the number of distinct affines**: exact (q 0) costs 52 s per check, after every edit; q 0.01 26 s. Not usable.
+- q 0.01 is still 7 pm from exact (expected from rounding alone: < 1 pm): binary pixel membership makes a ROI's pixels change in steps as its edge
+  crosses pixel centres, so the trace follows the shift in steps of a few pm whatever q is.
+- q 0.05 keeps ~40 % of the 50 pm correction's size as error (20 pm), at 2.2x the off scan time; q 0.1 is nearly as fast as off but has 361 pm cubes.
+- Memory is ~13 GB for every q (the caches fill whatever the count): a cache bound, not q, decides it.
+
+**Proposals (not built):** (1) memory: bound the worker caches by the layouts one cube needs (~32) or by bytes; measure. (2) speed: hand
+each worker cubes that share a position (order the jobs by the table's position) so layouts are reused. (3) q control: offer a few steps only
+(e.g. 0.02 / 0.05 / 0.1), never exact or 0.01 (the check alone 26-52 s); default stays 0.05.
