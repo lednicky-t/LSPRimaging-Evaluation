@@ -34,6 +34,7 @@ create + switch only, per the maintainer's explicit scope decision
 (new sessions always start blank) - don't add a "duplicate" path without
 checking that decision again first. (One approved exception, 2026-10-22: `session_carry_task.py` creates a session in an
 *exported* dataset and fills it from the source session the user exported from; it reuses `create_session` and adds no clone path.)
+(Second approved exception, 2026-12-15: `session_package.py` imports a session package as a new session, `docs/packages_2026-12-15.md`.)
 
 **No importer for the stable app's pre-existing `analysis/roi_table.json`/
 `measurement_backup.h5`/`processing_profile.json`** (which stay exactly
@@ -174,8 +175,9 @@ def _unique_session_id(existing: tuple[SessionRecord, ...]) -> str:
     return f"{base}_{suffix}"
 
 
-def create_session(home: Path, label: str | None = None) -> SessionRecord:
-    """Create a new, blank session for `home` and make it the active one.
+def create_session(home: Path, label: str | None = None, *, activate: bool = True) -> SessionRecord:
+    """Create a new, blank session for `home` and make it the active one (`activate=False`: listed, but the active session stays;
+    a session import fills the folder first and switches only when it is complete, `storage/session_package.py`).
 
     "Blank" costs nothing to arrange here: nothing pre-populates the new
     session's folder, so `session.load_session` on it later returns `None`
@@ -189,7 +191,8 @@ def create_session(home: Path, label: str | None = None) -> SessionRecord:
         label=label,
         created_at_utc=datetime.now(timezone.utc).isoformat(),
     )
-    index = SessionIndex(sessions=index.sessions + (record,), active_session_id=record.session_id)
+    active = record.session_id if activate else index.active_session_id
+    index = SessionIndex(sessions=index.sessions + (record,), active_session_id=active)
     save_session_index(home, index)
     return record
 

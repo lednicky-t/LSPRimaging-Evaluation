@@ -72,6 +72,6 @@ From real incidents (`docs/rewrite_feature_inventory_2026-09.md` §3).
 
 - Re-adding the materiality / pixel-selection recompute optimization, or per-settings-version analysis files.
 - Putting ROI or group logic in a panel or view.
-- Making a new session copy a prior session (sessions start blank; only the export's Session carry is approved); session rename / duplicate / delete; importers for the old app's `roi_table.json`, `measurement_backup.h5`, `processing_profile.json`.
+- Making a new session copy a prior session (sessions start blank; approved: the export's Session carry and the session package import, `docs/packages_2026-12-15.md`); session rename / duplicate / delete; importers for the old app's `roi_table.json`, `measurement_backup.h5`, `processing_profile.json`.
 
 References: `docs/rewrite_feature_inventory_2026-09.md`, `docs/analysis_provenance_store_design_2026-09.md`, incidents `docs/qthreadpool_zarr_crash_investigation.md`, `docs/analysis_caching_architecture.md`.

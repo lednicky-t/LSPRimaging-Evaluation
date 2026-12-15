@@ -7,7 +7,8 @@
       Session                      >  New Session / (one radio entry per session: the checked one is active) / Recent Sessions > / Find Sessions...
       -----
       Import                       >  Experiment Plan / Metadata...  /  Refractive Indices... (2026-11-12)  /  Spectral Correction... (2026-11-20)
-      Export                       >  Acquisition Metadata (JSON)...
+                                      /  Session Package... (2026-12-15, `panels/package_actions.py`)
+      Export                       >  Acquisition Metadata (JSON)...  /  Session Package...  /  Dataset with Sessions... (2026-12-15)
       -----
       Dataset Manager...             Ctrl+I
       -----
@@ -102,6 +103,7 @@ class FileMenu(QObject):
         self._manager = manager
         self._plan = experiment_plan
         self._spectral = spectral
+        self.packages = None  # PackageActions (panels/package_actions.py): set by app_rewrite._wire_file_menu, into the Import / Export menus built here
 
         self.open_action = give_persistent_icon(menu.addAction("Open Dataset..."), "open_dataset")
         bind_action(self.open_action, "file.open_dataset")
@@ -127,7 +129,7 @@ class FileMenu(QObject):
         sessions.requested_session_missing.connect(self._on_session_missing)
         menu.addSeparator()
 
-        import_menu = give_persistent_icon(menu.addMenu("Import"), "import")
+        import_menu = self.import_menu = give_persistent_icon(menu.addMenu("Import"), "import")
         self.import_plan_action = give_persistent_icon(import_menu.addAction("Experiment Plan / Metadata..."), "import")
         self.import_plan_action.setToolTip(
             "A measuring-times CSV, metaData.txt, the pump-plan CSV, a native measurement file or a previously exported "
@@ -164,7 +166,7 @@ class FileMenu(QObject):
             spectral.import_finished.connect(self._on_spectral_imported)
             spectral.response_finished.connect(self._on_camera_response_imported)
             spectral.changed.connect(self._sync_enabled)
-        export_menu = give_persistent_icon(menu.addMenu("Export"), "export")
+        export_menu = self.export_menu = give_persistent_icon(menu.addMenu("Export"), "export")
         self.export_metadata_action = give_persistent_icon(export_menu.addAction("Acquisition Metadata (JSON)..."), "export")
         self.export_metadata_action.triggered.connect(self.export_metadata)
         menu.addSeparator()

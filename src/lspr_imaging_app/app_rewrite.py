@@ -134,6 +134,8 @@ from .startup_tracker import STARTUP_TASK_ID, StartupStep, StartupTracker
 from .panels.ui_state import UiStateStore
 from .panels.dataset_manager import DatasetManagerDialog
 from .panels.file_menu import FileMenu
+from .panels.package_actions import PackageActions
+from .dataset.package_task import TASK_ID as PACKAGE_TASK_ID
 from .roi import RoiToolbox
 from .roi_geometry_sync import RoiGeometrySync
 from .selection import (
@@ -1168,6 +1170,7 @@ def _wire_file_menu(file_menu: QMenu, window: QMainWindow, m: _Modules, ui_state
     )
     actions = FileMenu(file_menu, window, m.dataset, m.session_coordinator, manager, experiment_plan=m.experiment_plan, spectral=m.spectral, ui_state=ui_state)
     _apply_ri_settings(m, actions, float(read(ui_state, RI_WAVELENGTH_NM)), int(read(ui_state, RI_AGE_WARNING_DAYS)))
+    actions.packages = PackageActions(actions.export_menu, actions.import_menu, window, m.dataset, m.session_coordinator, flush=m.session_autosave.flush)
     return actions
 
 
@@ -1547,6 +1550,12 @@ def _build_status_bar(
     session_search.task_progress.connect(task_indicator.report)
     session_search.task_finished.connect(task_indicator.finish)
     QApplication.instance().aboutToQuit.connect(session_search.shutdown)
+    packages = file_actions.packages  # File -> Export / Import -> packages; refused while another task runs
+    packages.task.task_progress.connect(task_indicator.report)
+    packages.task.task_finished.connect(task_indicator.finish)
+    packages.set_busy_check(task_indicator.has_running)
+    packages.status_message.connect(status_bar.showMessage)
+    QApplication.instance().aboutToQuit.connect(packages.task.shutdown)
     roi_table_panel.task.task_progress.connect(task_indicator.report)  # the ROI table's step columns being calculated (fitting many ROIs)
     roi_table_panel.task.task_finished.connect(task_indicator.finish)
     spectra_panel.task.task_progress.connect(task_indicator.report)  # a Spectra recompute that lasts (metric, fit, formula)
@@ -1568,6 +1577,7 @@ def _build_status_bar(
         ZARR_EXPORT_TASK_ID: m.dataset.cancel_export,
         DATASET_LOAD_TASK_ID: m.dataset.cancel_load,  # ends at the load's next step
         SESSION_CARRY_TASK_ID: m.session_carry.cancel,
+        PACKAGE_TASK_ID: packages.task.cancel,
         CHROMATIC_TASK_ID: m.chromatic_auto.cancel,
         SCAN_TASK_ID: m.transient_scan.cancel,
         ANALYSIS_SCAN_TASK_ID: m.analysis_scan.cancel,

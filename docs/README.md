@@ -191,6 +191,7 @@ Saving, loading and exporting data; the zarr crash investigation.
 - [`session_autosave_blocking_analysis_2026-10-17.md`](session_autosave_blocking_analysis_2026-10-17.md): Session autosave freezes the GUI with hundreds of masks (analysis, 2026-10-17)
 - [`session_write_cost_2026-10-21.md`](session_write_cost_2026-10-21.md): The 11-second session write (2026-10-21)
 - [`session_load_off_gui_thread_2026-10-22.md`](session_load_off_gui_thread_2026-10-22.md): Session load off the GUI thread, and a faster session carry (2026-10-22)
+- [`packages_2026-12-15.md`](packages_2026-12-15.md): Session package, dataset package and session import (2026-12-15)
 - [`session_carry_export_2026-10-22.md`](session_carry_export_2026-10-22.md): Session carried along with the OME-Zarr export (2026-10-22)
 - [`export_speed_2026-10-22.md`](export_speed_2026-10-22.md): OME-Zarr export speed (2026-10-22)
 - [`zarr_chunk_planner_2026-10-19.md`](zarr_chunk_planner_2026-10-19.md): OME-Zarr chunk planner (2026-10-19)
