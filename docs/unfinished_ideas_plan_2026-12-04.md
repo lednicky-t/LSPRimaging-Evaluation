@@ -10,7 +10,7 @@ order the maintainer picks. Update the status column when an item moves; keep th
 | 4 | Scope for a scan (cube range / ROI subset) and naming of the scan buttons | buttons **done** 2026-12-04; scope **later** | see below |
 | 4b | One scope picker shared by the scan and the OME-Zarr export (cubes, wavelengths; no ROIs) | **Done** as the Range: sliders, Play, export; scan follows the cube range on request | `range_2026-12-04.md` |
 | 5 | Command line | open | |
-| 6 | Motion following (ROIs follow a moving image) | open | Motion check exists, it only measures |
+| 6 | Motion following (ROIs follow a moving image) | **done** 2026-12-06 | built as the optional position correction (Corrections tab; session schema 1.22; Estimate effect; Correction grid; eva d906e08 -> 8f5179a); `position_correction_plan_2026-12-05.md`, `corrections_unification_plan_2026-12-06.md` |
 | 10 | HDF5 citation stamp | open | waits on the licensing / schema-bump decision |
 | 11 | Crash notes (PyQt6-sip on close, exit code 1, closed-plot GC abort) | open | stability before testers |
 | 12 | Leftover constants in `format_versions.py` | **done** 2026-12-04 | the original app's three format versions and `version.SCHEMA_VERSION` removed (nothing read them); only `ACQUISITION_METADATA_VERSION` is left; no saved file changes |

@@ -5,15 +5,17 @@ cube: `position_group.py`, added at the end of the row by `add_group`; measure o
 Screen purpose: find the chromatic-aberration correction automatically, see
 whether it worked, and switch it on or off.
 
-Layout (one ribbon row, captioned icon groups like the Mask tab):
+Layout (one ribbon row; one captioned icon group since 2026-12-15, three groups Detect / View / Correction and a gear
+button before):
 
-    [Run] [gear]  |  [flag-point] [stack]  |  [wand] [trash]  |  status text
-     Detect            View                Correction            progress bar (only while running)
+    [flag-point] [stack] [play] [trash] [wand]
+                  Chromatic
 
-- **Run** finds landmarks on the reference frame and follows them through
+- **Run** (play) finds landmarks on the reference frame and follows them through
   the reference cube's wavelengths (`ChromaticAutoDetect`, off the GUI
   thread). While running it turns into **Cancel**.
-- **Gear** opens the settings popover: a Default / Detailed switch on top
+- **Right-click on Run** opens the settings popover (a gear button until 2026-12-15;
+  now as the Position group's right-click menu): a Default / Detailed switch on top
   (Default = 15 landmarks, every 3rd wavelength; Detailed = 32 landmarks,
   every wavelength), then the landmark count, the wavelength spread, the
   **Check stability across dataset** tick (2026-12-01: Run then also repeats the
@@ -24,14 +26,14 @@ Layout (one ribbon row, captioned icon groups like the Mask tab):
   one static correction is used. Editing a value by hand deselects both
   presets. The values are saved (app settings) when a run succeeds, i.e.
   when they were actually applied.
-- **View group:** show/hide the landmark overlay (point with a gold flag), and choose whether
+- **View toggles (first two icons):** show/hide the landmark overlay (point with a gold flag), and choose whether
   it shows the current wavelength only or every wavelength at once (stack).
   Each wavelength has its own colour (`wavelength_color.py`). With the
   correction switched on the landmarks are shown corrected, so each one's
   wavelengths converge to a single point (the check that the correction
   works); switched off they show the raw chromatic shift.
-- **Correction group (always visible, not in the popover):** switch the
-  correction on/off (wand), clear landmarks and correction (trash). While the
+- **Clear and wand (always visible, not in the popover):** clear landmarks and
+  correction (trash), switch the correction on/off (wand). While the
   correction is on, the panel turns this ribbon tab green
   (`ImageToolRibbon.set_tab_applied`).
 - **Status** states the last result in one line ("15/15 landmarks, fit
@@ -227,7 +229,7 @@ class _StatusLabel(QLabel):
 
 
 class _SettingsPopover(QWidget):
-    """Contents of the gear menu. Holds widget state only; `ChromaticCorrectionTab`
+    """Contents of the Run button's right-click menu. Holds widget state only; `ChromaticCorrectionTab`
     reads it through the accessors and owns every action."""
 
     changed = pyqtSignal()
@@ -469,36 +471,9 @@ class ChromaticCorrectionTab(QWidget):
         layout.setSpacing(4)
         self._row_layout = layout  # `add_group` puts a group before its closing stretch
 
-        self._run_button = QToolButton(self)
-        style_general_icon_button(self._run_button)
-        self._run_button.clicked.connect(self._on_run_clicked)
-
-        self._gear_button = QToolButton(self)
-        style_general_icon_button(self._gear_button)
-        self._gear_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._gear_button.setToolTip("Chromatic correction settings")
-        self._popover = _SettingsPopover(aspect_provider, self)
-        if initial_values is not None:
-            self._popover.set_values(initial_values)
-        menu = QMenu(self._gear_button)
-        action = QWidgetAction(menu)
-        action.setDefaultWidget(self._popover)
-        menu.addAction(action)
-        self._gear_button.setMenu(menu)
-        detect_row = QWidget(self)
-        detect_layout = QHBoxLayout(detect_row)
-        detect_layout.setContentsMargins(0, 0, 0, 0)
-        detect_layout.setSpacing(2)
-        detect_layout.addWidget(self._run_button)
-        detect_layout.addWidget(self._gear_button)
-        detect_group, self._detect_caption = labeled_icon_group(self, detect_row, "Detect")
-        # AlignTop (was AlignVCenter, 2026-10-18): the groups start at the row's top like those of every other
-        # tab, which is also where the dividers' lines are drawn (they span the icon row, not the caption).
-        layout.addWidget(detect_group, 0, Qt.AlignmentFlag.AlignTop)
-        self._group_separators = [ribbon_separator(self)]
-        layout.addWidget(self._group_separators[0])
-
-        # View group: what the overlay shows.
+        # One "Chromatic" group (2026-12-15; three groups Detect / View / Correction until then):
+        # the landmark view toggles, then Run, Clear and the correction's wand. The settings that were behind
+        # a gear button open on a right-click of Run, as the Position group's menu does.
         self._show_button = QToolButton(self)
         style_general_icon_button(self._show_button)
         self._show_button.setCheckable(True)
@@ -509,33 +484,41 @@ class ChromaticCorrectionTab(QWidget):
         self._scope_button.setCheckable(True)  # checked = every wavelength, unchecked = the current one
         self._scope_button.setChecked(bool(initial_all_wavelengths))
         self._scope_button.toggled.connect(self._on_scope_toggled)
-        view_row = QWidget(self)
-        view_layout = QHBoxLayout(view_row)
-        view_layout.setContentsMargins(0, 0, 0, 0)
-        view_layout.setSpacing(2)
-        view_layout.addWidget(self._show_button)
-        view_layout.addWidget(self._scope_button)
-        view_group, self._view_caption = labeled_icon_group(self, view_row, "View")
-        layout.addWidget(view_group, 0, Qt.AlignmentFlag.AlignTop)
-        self._group_separators.append(ribbon_separator(self))
-        layout.addWidget(self._group_separators[-1])
 
-        # Correction group: always visible (not in the popover).
+        self._run_button = QToolButton(self)
+        style_general_icon_button(self._run_button)
+        self._run_button.clicked.connect(self._on_run_clicked)
+        self._run_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._run_button.customContextMenuRequested.connect(self._show_settings_menu)
+        self._popover = _SettingsPopover(aspect_provider, self)
+        if initial_values is not None:
+            self._popover.set_values(initial_values)
+        # Kept for the tab's lifetime (not made new per right-click): the popover in it holds the values.
+        # Parent = the tab, not Run: Run is disabled until a dataset is loaded, and a disabled parent would disable the settings too.
+        self._settings_menu = QMenu(self)
+        action = QWidgetAction(self._settings_menu)
+        action.setDefaultWidget(self._popover)
+        self._settings_menu.addAction(action)
+
+        self._clear_button = QToolButton(self)
+        style_general_icon_button(self._clear_button)
+        self._clear_button.clicked.connect(self._on_clear)
         self._apply_button = QToolButton(self)
         style_general_icon_button(self._apply_button)
         self._apply_button.setCheckable(True)
         self._apply_button.toggled.connect(self._on_apply_toggled)
-        self._clear_button = QToolButton(self)
-        style_general_icon_button(self._clear_button)
-        self._clear_button.clicked.connect(self._on_clear)
-        correction_row = QWidget(self)
-        correction_layout = QHBoxLayout(correction_row)
-        correction_layout.setContentsMargins(0, 0, 0, 0)
-        correction_layout.setSpacing(2)
-        for button in (self._apply_button, self._clear_button):
-            correction_layout.addWidget(button)
-        correction_group, self._correction_caption = labeled_icon_group(self, correction_row, "Correction")
-        layout.addWidget(correction_group, 0, Qt.AlignmentFlag.AlignTop)
+
+        chromatic_row = QWidget(self)
+        chromatic_layout = QHBoxLayout(chromatic_row)
+        chromatic_layout.setContentsMargins(0, 0, 0, 0)
+        chromatic_layout.setSpacing(2)
+        for button in (self._show_button, self._scope_button, self._run_button, self._clear_button, self._apply_button):
+            chromatic_layout.addWidget(button)
+        chromatic_group, self._caption = labeled_icon_group(self, chromatic_row, "Chromatic")
+        # AlignTop (2026-10-18): the groups start at the row's top like those of every other tab, which is also
+        # where the dividers' lines are drawn (they span the icon row, not the caption).
+        layout.addWidget(chromatic_group, 0, Qt.AlignmentFlag.AlignTop)
+        self._group_separators: list[QFrame] = []  # `add_group` adds one before each added group
 
         self._separator = QFrame(self)
         self._separator.setFrameShape(QFrame.Shape.VLine)
@@ -569,6 +552,10 @@ class ChromaticCorrectionTab(QWidget):
 
     def popover(self) -> _SettingsPopover:
         return self._popover
+
+    def settings_menu(self) -> QMenu:
+        """The right-click menu of Run (holds the settings popover)."""
+        return self._settings_menu
 
     def run_button(self) -> QToolButton:
         return self._run_button
@@ -650,6 +637,10 @@ class ChromaticCorrectionTab(QWidget):
             check_cubes=check_cubes,
             spectral_cubes=spectral,
         )
+
+    def _show_settings_menu(self, pos) -> None:
+        self._refresh_spread_hint()
+        self._settings_menu.exec(self._run_button.mapToGlobal(pos))
 
     def _on_show_toggled(self, visible: bool) -> None:
         self._refresh_correction_buttons()
@@ -784,7 +775,11 @@ class ChromaticCorrectionTab(QWidget):
         self._refresh_correction_buttons()
         self._refresh_spread_hint()
         self._run_button.setEnabled(has_dataset)
-        name, tip = ("player-stop", "Cancel") if running else ("player-play", "Find landmarks and fit the chromatic correction")
+        name, tip = (
+            ("player-stop", "Cancel")
+            if running
+            else ("player-play", "Find landmarks and fit the chromatic correction. Right-click: settings")
+        )
         theme = get_active_theme()
         self._run_button.setIcon(
             load_tabler_icon(name, color=theme.accent_red if running else theme.accent_green, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
@@ -823,7 +818,7 @@ class ChromaticCorrectionTab(QWidget):
         self._status.set_full_text(text)
 
     def add_group(self, group: QWidget) -> None:
-        """Put another captioned group (the position check's) at the end of the row, behind a divider of its own. The groups of this tab stay as they were."""
+        """Put another captioned group (the position check's) at the end of the row, behind a divider of its own. The Chromatic group stays as it was."""
         layout = self._row_layout
         separator = ribbon_separator(self)
         self._group_separators.append(separator)
@@ -835,9 +830,6 @@ class ChromaticCorrectionTab(QWidget):
         self._separator.setStyleSheet(f"color: {theme.control_border};")
         for line in self._group_separators:
             line.setStyleSheet(f"color: {theme.control_border};")
-        self._detect_caption.setStyleSheet(group_label_style())
-        self._correction_caption.setStyleSheet(group_label_style())
-        self._view_caption.setStyleSheet(group_label_style())
-        self._gear_button.setIcon(load_tabler_icon("settings", color=theme.text_primary, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH))
+        self._caption.setStyleSheet(group_label_style())
         self._popover.refresh_theme(theme)
         self._refresh()
