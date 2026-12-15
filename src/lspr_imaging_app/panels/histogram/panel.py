@@ -78,26 +78,13 @@ _JOIN_SECONDS = 5.0
 
 
 @dataclass(frozen=True)
-class _CurveContext:
-    """What one redraw computed for the curves, so the ROI curves can be drawn
-    later when their masks arrive from the background."""
-
-    key: object
-    edges: np.ndarray
-    image: np.ndarray
-    total_pixels: int
-    reference_peak: float
-    selected_key: object = None
-    all_curve_peak: float = 0.0  # tallest bin of the drawn All-pixels curve, in the current Y units
-
-
-@dataclass(frozen=True)
 class _RedrawJob:
     """One redraw handed to the worker thread: everything it reads, captured on the GUI thread.
 
     The arrays are shared, not copied, because none of them is modified in place anywhere in the app: the frame
-    (a new array per rendered frame), the area-selection region (read-only, replaced when it changes) and the
-    ignore mask (the cached, read-only result of `resolve_external_mask`)."""
+    (a new array per rendered frame), the area-selection region (read-only, replaced when it changes), the
+    ignore mask (the cached, read-only result of `resolve_external_mask`) and the ROI masks (`RoiMaskProvider`'s
+    cached unions, never written after they are built)."""
 
     generation: int  # `HistogramPanel._generation` when it was made; a job from before a clear is dropped
     frame: tuple[int, float]  # (cube index, wavelength) the image belongs to
@@ -107,6 +94,9 @@ class _RedrawJob:
     edges: np.ndarray
     bin_width: float
     extra_regions: dict[str, np.ndarray] = field(default_factory=dict)  # "Everything" view: the selection / lock maps, counted besides the frame
+    # The ROI curves' masks by curve name (`_roi_masks_for`); `None` = no such ROIs, or still being built
+    # in the background (that curve draws empty; `_on_roi_masks_ready` asks for a redraw once they are there).
+    roi_masks: dict[str, np.ndarray | None] = field(default_factory=dict)
 
 
 class HistogramPanel(QWidget):
@@ -157,12 +147,13 @@ class HistogramPanel(QWidget):
         self._image: np.ndarray | None = None
         self._frame: tuple[int, float] | None = None
         # The ROI curves need the union of every ROI's masks: cached, and built in the
-        # background for many ROIs (roi_masks.py). `_curve_context` is what the redraw
-        # computed for the curves, kept so the ROI curves can be drawn later, when the masks arrive.
+        # background for many ROIs (roi_masks.py). The masks go to the worker with the frame; the
+        # worker counts them too (2026-12-16: they were counted here, on the GUI thread, up to ~12 ms per curve).
         self._roi_masks = RoiMaskProvider(self)
         # Same, for just the ROIs selected in the ROI table (their own cache: a different ROI subset).
         self._selected_masks = RoiMaskProvider(self)
-        self._curve_context: _CurveContext | None = None
+        # The last job drawn and its counts: a Y-mode change only rescales these, no new counting (2026-12-16).
+        self._last_drawn: tuple[_RedrawJob, compute.RedrawCounts] | None = None
         self._bin_width = float(initial_bin_width)
         self._y_mode = initial_y_mode if initial_y_mode in Y_MODES else "percent"
         self._log_y = bool(initial_log_y)
@@ -266,7 +257,7 @@ class HistogramPanel(QWidget):
         self._image_panel.cursor_value_changed.connect(self._plot.set_value_tick)
         self._roi_toolbox.geometry_changed.connect(self._on_roi_geometry_changed)
         self._roi_masks.ready.connect(self._on_roi_masks_ready)
-        self._selected_masks.ready.connect(self._on_selected_masks_ready)
+        self._selected_masks.ready.connect(self._on_roi_masks_ready)
         if self._selection is not None:
             self._selection.roi_selection_changed.connect(lambda _ids: self._schedule_redraw())
 
@@ -280,7 +271,7 @@ class HistogramPanel(QWidget):
     def _on_image_cleared(self) -> None:
         self._image = None
         self._frame = None
-        self._curve_context = None
+        self._last_drawn = None
         self._generation += 1  # a result still on its way belongs to the image that is gone
         self._queued_job = None
         self._plot.clear()
@@ -323,6 +314,7 @@ class HistogramPanel(QWidget):
             self._plot.clear()
             self._pending_y_refit = False
             self._queued_job = None
+            self._last_drawn = None
             return
 
         image = self._image
@@ -334,13 +326,14 @@ class HistogramPanel(QWidget):
         # "Show everything": the frame is not narrowed; the selection and the lock are counted as curves of their own instead.
         region = None if self._show_everything else self._selection_region(image.shape)
         extra_regions = self._extra_regions(image.shape) if self._show_everything else {}
-        self._ensure_highlight_range_seeded(lambda: image[np.isfinite(image)])
+        self._ensure_highlight_range_seeded(lambda: compute.finite_min_max(image))
         ignore_mask = self._resolve_ignore_mask()
         if ignore_mask is not None and ignore_mask.shape != image.shape:
             ignore_mask = None  # a real, if narrow, mismatch case - see _resolve_ignore_mask's caller contract
         job = _RedrawJob(
             self._generation, self._frame, image, region, ignore_mask,
             compute.histogram_edges(self._bin_width), self._bin_width, extra_regions,
+            self._roi_masks_for(self._frame, image.shape),
         )
         if self._worker.is_running():
             self._queued_job = job  # newest wins: started as soon as the running one has been delivered
@@ -355,7 +348,9 @@ class HistogramPanel(QWidget):
         def task() -> None:
             started = time.perf_counter()
             try:
-                counts = compute.redraw_counts(job.image, job.region, job.ignore_mask, job.edges, job.extra_regions)
+                counts = compute.redraw_counts(
+                    job.image, job.region, job.ignore_mask, job.edges, job.extra_regions, roi_masks=job.roi_masks
+                )
             except Exception:  # a failed redraw leaves the plot as it was
                 logger.exception("Histogram computation failed")
                 counts = None
@@ -389,7 +384,7 @@ class HistogramPanel(QWidget):
         self._worker.join(_JOIN_SECONDS)
 
     def _apply_counts(self, job: _RedrawJob, counts: "compute.RedrawCounts") -> None:
-        image, total_pixels, edges = counts.image, counts.total_pixels, job.edges
+        total_pixels, edges = counts.total_pixels, job.edges
         excluded_text = compute.excluded_pixel_text_from_counts(counts.in_domain, total_pixels)
         if job.region is not None:
             selection_text = f"Selection only: {counts.in_domain:,} px".replace(",", " ")
@@ -412,26 +407,21 @@ class HistogramPanel(QWidget):
         else:
             self._plot.set_ignore_mask(edges, self._scaled(counts.ignore_counts, total_pixels, reference_peak))
 
-        # ROI positions are authored in processed/cropped space and rasterize
-        # to exactly `image.shape` by construction (each mask is built at
-        # that shape - see `_resolve_roi_masks`), so this can never
-        # index-mismatch the way `ignore_mask` could. It can still be
-        # transiently *misaligned* with what's on screen while a preview
-        # tool (Crop/Rotate) shows the uncropped frame - the same "processed-
-        # space coordinates over an uncropped image" case `ImagePanel._draw_
-        # overlays` hides its own ROI overlay for. Left as a known, narrow,
-        # transient cosmetic gap for now rather than adding an
-        # `ActiveToolModule` dependency to suppress it exactly - revisit if
-        # it turns out to matter in practice.
-        key, roi_masks = self._request_roi_masks(job.frame, image.shape)
-        selected_key, selected_masks = self._request_selected_masks(job.frame, image.shape)
-        self._curve_context = _CurveContext(
-            key, edges, image, total_pixels, reference_peak, selected_key, compute.peak_count(all_curve)
-        )
-        if roi_masks is not None:  # `None`: still being built in the background; `_on_roi_masks_ready` draws them
-            self._apply_roi_curves(self._curve_context, roi_masks)
-        if selected_masks is not None:  # `None`: same, drawn by `_on_selected_masks_ready`
-            self._apply_selected_curves(self._curve_context, selected_masks)
+        # The ROI curves, counted by the worker with the rest (`_roi_masks_for`). A curve without counts (no such
+        # ROIs, or their masks still being built) draws empty, never the previous frame's curve. The selected-ROI
+        # curves are each drawn at their own scale: their tallest bin is set to the All-pixels curve's tallest bin
+        # (whatever the Y mode), because their raw counts are far lower than the whole frame's and would otherwise
+        # sit flat on the axis.
+        empty = np.zeros(edges.size - 1)
+        all_curve_peak = compute.peak_count(all_curve)
+        roi_counts = counts.roi_counts
+        for setter, name in ((self._plot.set_sample, "sample"), (self._plot.set_reference, "reference")):
+            curve_counts = roi_counts.get(name)
+            setter(edges, empty if curve_counts is None else self._scaled(curve_counts, total_pixels, reference_peak))
+        for setter, name in ((self._plot.set_selected_sample, "sel_sample"), (self._plot.set_selected_reference, "sel_reference")):
+            curve_counts = roi_counts.get(name)
+            setter(edges, empty if curve_counts is None else compute.scaled_to_peak(curve_counts, all_curve_peak))
+        self._last_drawn = (job, counts)
 
         if self._pending_y_refit and job.bin_width == self._bin_width:
             # A bin-size change just redrew the curves with a different
@@ -469,29 +459,6 @@ class HistogramPanel(QWidget):
             return None
         return self._image_panel.area_selection().canvas_mask(image_shape)
 
-    def _set_curve_from_mask(
-        self,
-        setter: Callable[[np.ndarray, np.ndarray], None],
-        mask: np.ndarray | None,
-        edges: np.ndarray,
-        image: np.ndarray,
-        total_pixels: int,
-        reference_peak: float,
-    ) -> None:
-        """Shared shape for the three *optional*-population curves (Ignore
-        mask, Sample ROI, Reference ROI - the All-pixels curve has no
-        "absent" case and is set directly in `_redraw`). `mask=None` means
-        the population doesn't apply this frame (no authored mask, no ROIs)
-        and draws as empty/zero, not "every pixel". Non-finite values are
-        dropped by `compute.population_counts` itself, not pre-filtered
-        here - no need to intersect with an `isfinite` mask before indexing
-        when that function already does it internally."""
-        if mask is None:
-            setter(edges, np.zeros(edges.size - 1))
-            return
-        counts = compute.population_counts(image[mask], edges)
-        setter(edges, self._scaled(counts, total_pixels, reference_peak))
-
     def _scaled(self, counts: np.ndarray, total_pixels: int, reference_peak: float) -> np.ndarray:
         if self._y_mode == "percent":
             return compute.as_percent(counts, total_pixels)
@@ -509,6 +476,22 @@ class HistogramPanel(QWidget):
         if authored_frame != self._frame:
             warp_affine = self._chromatic.affine_between(authored_frame, self._frame)
         return resolve_external_mask(authored_mask, self._geometry.settings(), warp_affine)
+
+    def _roi_masks_for(self, frame: tuple[int, float], image_shape: tuple[int, ...]) -> dict[str, np.ndarray | None]:
+        """The masks of the ROI curves for a job, by curve name: `None` where there are no such ROIs, or where the
+        union is still being built in the background (`_on_roi_masks_ready` then asks for a redraw).
+
+        ROI positions are authored in processed/cropped space and rasterize to exactly `image.shape` by construction
+        (each mask is built at that shape), so this can never index-mismatch the way `ignore_mask` could. It can still
+        be transiently *misaligned* with what's on screen while a preview tool (Crop/Rotate) shows the uncropped frame -
+        the same "processed-space coordinates over an uncropped image" case `ImagePanel._draw_overlays` hides its own
+        ROI overlay for. Left as a known, narrow, transient cosmetic gap rather than adding an `ActiveToolModule`
+        dependency to suppress it exactly - revisit if it turns out to matter in practice."""
+        _key, masks = self._request_roi_masks(frame, image_shape)
+        _selected_key, selected = self._request_selected_masks(frame, image_shape)
+        sample, reference = masks if masks is not None else (None, None)
+        selected_sample, selected_reference = selected if selected is not None else (None, None)
+        return {"sample": sample, "reference": reference, "sel_sample": selected_sample, "sel_reference": selected_reference}
 
     def _request_roi_masks(
         self, frame: tuple[int, float], image_shape: tuple[int, ...]
@@ -547,33 +530,6 @@ class HistogramPanel(QWidget):
             variant=frozenset(roi.area_roi_id for roi in rois),
         )
 
-    def _apply_selected_curves(
-        self, context: "_CurveContext", masks: tuple[np.ndarray | None, np.ndarray | None]
-    ) -> None:
-        """The selected ROIs' sample and reference pixels, each drawn at its own
-        scale: its tallest bin is set to the All-pixels curve's tallest bin
-        (whatever the Y mode), because their raw counts are far lower than the
-        whole frame's and would otherwise sit flat on the axis."""
-        sample_mask, reference_mask = masks
-        for setter, mask in (
-            (self._plot.set_selected_sample, sample_mask),
-            (self._plot.set_selected_reference, reference_mask),
-        ):
-            if mask is None:
-                setter(context.edges, np.zeros(context.edges.size - 1))
-                continue
-            counts = compute.population_counts(context.image[mask], context.edges)
-            setter(context.edges, compute.scaled_to_peak(counts, context.all_curve_peak))
-
-    def _on_selected_masks_ready(self, key: object) -> None:
-        if self._gate.defer():
-            return
-        context = self._curve_context
-        masks = self._selected_masks.cached(key)
-        if context is None or context.selected_key != key or masks is None:
-            return
-        self._apply_selected_curves(context, masks)
-
     def _on_roi_geometry_changed(self, _change: object) -> None:
         self._roi_masks.invalidate()
         self._selected_masks.invalidate()
@@ -584,24 +540,11 @@ class HistogramPanel(QWidget):
         # GUI thread, and it keeps one redraw path instead of two.
         self._schedule_redraw()
 
-    def _apply_roi_curves(
-        self, context: "_CurveContext", masks: tuple[np.ndarray | None, np.ndarray | None]
-    ) -> None:
-        sample_mask, reference_mask = masks
-        args = (context.edges, context.image, context.total_pixels, context.reference_peak)
-        self._set_curve_from_mask(self._plot.set_sample, sample_mask, *args)
-        self._set_curve_from_mask(self._plot.set_reference, reference_mask, *args)
-
-    def _on_roi_masks_ready(self, key: object) -> None:
-        """The background union for `key` finished: draw the two ROI curves
-        against what the last redraw computed, if that redraw is still current."""
-        if self._gate.defer():
-            return
-        context = self._curve_context
-        masks = self._roi_masks.cached(key)
-        if context is None or context.key != key or masks is None:
-            return
-        self._apply_roi_curves(context, masks)
+    def _on_roi_masks_ready(self, _key: object) -> None:
+        """A background union (all ROIs, or the selected ones) finished: redraw, so the worker counts the ROI curves
+        with the frame. The masks are cached now, so that redraw finds them at once. Only the most recently wanted
+        union announces itself (`RoiMaskProvider.ready`), so this does not loop."""
+        self._schedule_redraw()
 
     def closeEvent(self, event) -> None:
         self._roi_masks.stop()
@@ -616,21 +559,22 @@ class HistogramPanel(QWidget):
 
     # -- highlight range ----------------------------------------------------
 
-    def _ensure_highlight_range_seeded(self, finite_values: "Callable[[], np.ndarray]") -> None:
+    def _ensure_highlight_range_seeded(self, finite_range: "Callable[[], tuple[float, float] | None]") -> None:
         """Seeds the Highlight range to the current frame's own [min, max]
         the first time real data arrives, since the region is hidden (and
         therefore undraggable) until a range exists. Never overwrites an
         existing range; `HighlightRangeModule.clear_range` (wired to
         `dataset_cleared` in `app_rewrite.py`) resets it so the next dataset
-        gets its own fresh seed. `finite_values` is a function returning the
-        whole frame's finite pixels: called only when a seed is actually
-        needed (once per dataset), not on every redraw."""
+        gets its own fresh seed. `finite_range` is a function returning the
+        whole frame's finite (min, max), or `None` without finite pixels:
+        called only when a seed is actually needed (once per dataset), not on
+        every redraw."""
         if self._highlight_range.current_range() is not None:
             return
-        values = finite_values()
-        if values.size == 0:
+        bounds = finite_range()
+        if bounds is None:
             return
-        self._highlight_range.set_range(float(values.min()), float(values.max()))
+        self._highlight_range.set_range(*bounds)
 
     def _reset_highlight_range(self) -> None:
         """Icon-row button: the range goes back to the whole frame's own
@@ -638,10 +582,10 @@ class HistogramPanel(QWidget):
         ignored on purpose). One click on the GUI thread, like the seed."""
         if self._image is None:
             return
-        values = self._image[np.isfinite(self._image)]
-        if values.size == 0:
+        bounds = compute.finite_min_max(self._image)
+        if bounds is None:
             return
-        self._highlight_range.set_range(float(values.min()), float(values.max()))
+        self._highlight_range.set_range(*bounds)
 
     def _on_highlight_dragged(self, lo: float, hi: float) -> None:
         self._highlight_range.set_range(lo, hi)
@@ -714,13 +658,20 @@ class HistogramPanel(QWidget):
     def _apply_y_mode(self, mode: str) -> None:
         self._y_mode = mode
         self._update_y_label()
-        # The refit has to see the redrawn curves (the Y scale changes with the mode), and the numbers of a
-        # redraw come back from the worker a moment after `_redraw` returns: `_apply_counts` refits then.
+        # The refit has to see the redrawn curves (the Y scale changes with the mode): `_apply_counts` refits.
         self._pending_y_refit = True
-        self._redraw()
         if self._image is None:  # nothing will be drawn, so fit the empty axes now
             self._pending_y_refit = False
             self._plot.refit_y()
+            return
+        last = self._last_drawn
+        if last is not None and last[0].generation == self._generation and not self._gate.defer():
+            # Only the scaling changes, not the counts: draw the last counts again in the new units, at once
+            # (2026-12-16; it used to count the whole frame again). A redraw still on its way draws in the new mode too.
+            with timed(logger, "histogram.draw"):
+                self._apply_counts(*last)
+            return
+        self._redraw()  # nothing drawn yet (or hidden: the gate keeps one catch-up redraw)
 
     def _on_settings_scale_changed(self, index: int) -> None:
         self._log_y = index == 1

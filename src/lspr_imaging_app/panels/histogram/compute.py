@@ -7,6 +7,7 @@ GUI (CLAUDE.md: "Don't mix scientific code with GUI code").
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -72,7 +73,7 @@ class RedrawCounts:
 
     image: np.ndarray
     """The frame the curves are about: the input frame, with the pixels outside the area selection (if any)
-    set to NaN. The ROI curves (drawn later, on the GUI thread, once their masks exist) count from this."""
+    set to NaN. Every curve here was counted from it."""
     total_pixels: int
     """Pixels with a value (finite) in `image`."""
     in_domain: int
@@ -82,6 +83,9 @@ class RedrawCounts:
     """Counts of the Ignore-mask pixels, or None when there is no mask."""
     region_counts: dict[str, np.ndarray] = field(default_factory=dict)
     """Counts of the pixels inside each extra region asked for (the "Everything" view's selection and lock curves), by name."""
+    roi_counts: dict[str, np.ndarray | None] = field(default_factory=dict)
+    """Counts of the finite pixels inside each ROI mask asked for (sample, reference, and the same for the ROIs selected in the
+    ROI table), by name; `None` where the mask was `None` (no ROIs, or the masks are still being built)."""
 
 
 def redraw_counts(
@@ -90,13 +94,16 @@ def redraw_counts(
     ignore_mask: np.ndarray | None,
     edges: np.ndarray,
     extra_regions: dict[str, np.ndarray] | None = None,
+    roi_masks: dict[str, np.ndarray | None] | None = None,
 ) -> RedrawCounts:
     """The heavy numeric half of a Histogram redraw (~25 ms on a 1.2 MP frame, 17 of it the sort inside
     `np.histogram`), written so it can run on a worker thread: it only reads its arguments (the frame, the
     area-selection region and the ignore mask are never modified in place by the app) and returns new ones.
     Pixels outside `region` count as "no data", like NaN pixels; `ignore_mask` must have `image`'s shape.
     `extra_regions` ({name: boolean map of `image`'s shape}) are counted *besides* the whole-frame curve, not instead of
-    it: `region_counts[name]` holds the counts of the finite pixels inside that map (same bins, raw counts)."""
+    it: `region_counts[name]` holds the counts of the finite pixels inside that map (same bins, raw counts).
+    `roi_masks` the same, into `roi_counts` (the ROI curves; they were counted on the GUI thread until 2026-12-16, up to
+    ~12 ms per curve on a 1.2 MP frame: `docs/histogram_perf_audit_2026-12-16.md`)."""
     if region is not None:
         image = np.where(region, image, np.float32(np.nan))
     finite = np.isfinite(image)
@@ -105,10 +112,30 @@ def redraw_counts(
     all_counts = counts_of_finite(image[finite], edges)
     ignore_counts = None if ignore_mask is None else population_counts(image[ignore_mask], edges)
     region_counts = {name: counts_of_finite(image[finite & mask], edges) for name, mask in (extra_regions or {}).items()}
+    roi_counts = {
+        name: None if mask is None else counts_of_finite(image[finite & mask], edges) for name, mask in (roi_masks or {}).items()
+    }
     return RedrawCounts(
         image=image, total_pixels=total_pixels, in_domain=in_domain, all_counts=all_counts, ignore_counts=ignore_counts,
-        region_counts=region_counts,
+        region_counts=region_counts, roi_counts=roi_counts,
     )
+
+
+def finite_min_max(image: np.ndarray) -> tuple[float, float] | None:
+    """The smallest and largest finite pixel value of `image`, or `None` when it has none. `np.nanmin` / `np.nanmax`
+    skip NaN without the copy that `image[np.isfinite(image)]` makes (0.2 vs 5.5 ms on a 1.2 MP frame); an infinite
+    value (which those two would return) falls back to the copying form, so the answer is always the finite one."""
+    if image.size == 0:
+        return None
+    with np.errstate(invalid="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # "All-NaN slice encountered": handled just below
+        low, high = float(np.nanmin(image)), float(np.nanmax(image))
+    if np.isnan(low):
+        return None
+    if np.isinf(low) or np.isinf(high):
+        finite = image[np.isfinite(image)]
+        return (float(finite.min()), float(finite.max())) if finite.size else None
+    return low, high
 
 
 def excluded_pixel_text(image: np.ndarray) -> str | None:
