@@ -18,7 +18,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from ..progress import Cancelled
 from ..version import APP_NAME, APP_VERSION
@@ -53,9 +53,31 @@ class FileEntry:
 
     @classmethod
     def from_json(cls, raw: object) -> "FileEntry":
+        """One entry of a `package.json`, checked: a path that could lead outside the package, or a size that is not a whole number,
+        is refused with `PackageError` (the file list is read from disk and may be damaged or edited by hand)."""
         if not isinstance(raw, dict) or not isinstance(raw.get("path"), str):
             raise PackageError("The package's file list has an entry without a path.")
-        return cls(str(raw["path"]), int(raw.get("size_bytes", -1)), str(raw.get("sha256", "")), str(raw.get("role", "")))
+        path = check_inside_path(raw["path"])
+        try:
+            size = int(raw.get("size_bytes", -1))
+        except (TypeError, ValueError):
+            raise PackageError(f"The package's file list gives {path} a size that is not a number: {raw.get('size_bytes')!r}.") from None
+        return cls(path, size, str(raw.get("sha256", "")), str(raw.get("role", "")))
+
+
+def check_inside_path(path: str) -> str:
+    """`path` if it is a plain relative path that stays inside the package folder, else `PackageError`. Refused: an absolute path,
+    a drive (``C:``), ``..`` anywhere, an empty path and a ``:`` (a Windows alternate data stream). Both ``/`` and ``\\`` count as
+    separators (`PureWindowsPath`), so ``session\\..\\x`` is caught the same as ``session/../x``."""
+    parts = PureWindowsPath(path).parts
+    if (
+        not path.strip()
+        or PureWindowsPath(path).drive
+        or PureWindowsPath(path).root
+        or any(part in ("", ".", "..") or ":" in part for part in parts)
+    ):
+        raise PackageError(f"The package's file list holds a path that would lead outside the package: {path!r}. Nothing was imported.")
+    return path
 
 
 def is_skipped(path: Path) -> bool:
@@ -78,9 +100,16 @@ def walk_files(folder: Path) -> list[Path]:
     return sorted(found)
 
 
-def copy_with_hash(source: Path, target: Path, cancelled: Cancel | None = None, on_bytes: BytesDone | None = None) -> tuple[int, str]:
+def copy_with_hash(
+    source: Path, target: Path, cancelled: Cancel | None = None, on_bytes: BytesDone | None = None, *, recheck: bool = False,
+) -> tuple[int, str]:
     """Copy `source` to `target` (folders made), hashing the bytes as they pass; keeps the modification time. Returns (size, sha256).
-    Checks `cancelled` after every block, so a large file can be stopped. The copied size is compared with the source's."""
+    Checks `cancelled` after every block, so a large file can be stopped. The copied size is compared with the source's.
+
+    `recheck`: for a file the app itself may write while the copy runs (session files: a scan writing ``scan.h5``, the autosave).
+    The source is hashed once more after the copy and must give the same checksum, else `PackageError`: a file written to during
+    the copy would otherwise be packed half old, half new, with a checksum that matches those mixed bytes. Comparing the
+    modification time is not enough on Windows: it is not updated while the writer keeps the file open (`GetFileTime` docs)."""
     target.parent.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256()
     size = 0
@@ -100,7 +129,13 @@ def copy_with_hash(source: Path, target: Path, cancelled: Cancel | None = None, 
     expected = source.stat().st_size
     if size != expected:
         raise PackageError(f"{source} changed while it was copied ({size} bytes copied, {expected} bytes now).")
-    return size, digest.hexdigest()
+    copied = digest.hexdigest()
+    if recheck and hash_file(source, cancelled)[1] != copied:
+        raise PackageError(
+            f"{source} was written to while it was copied (a scan or an autosave), so the copy would mix old and new contents; "
+            "nothing was kept. Try again when no task is running."
+        )
+    return size, copied
 
 
 def hash_file(path: Path, cancelled: Cancel | None = None, on_bytes: BytesDone | None = None) -> tuple[int, str]:

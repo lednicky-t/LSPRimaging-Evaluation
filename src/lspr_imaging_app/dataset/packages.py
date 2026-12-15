@@ -218,12 +218,17 @@ def build_dataset_package(
         if needed > 0:
             say(min(done[0] / needed, 1.0), f"Copying the dataset: {done[0] / 1e9:.2f} of {needed / 1e9:.2f} GB")
 
+    # The files the app writes itself (sessions: scan, autosave; <home>/analysis) are copied first, while the autosave still holds off
+    # (`MAX_HOLD_S`), and re-checked after the copy (`copy_with_hash(recheck=True)`); the images and metadata files are only read.
+    written_by_app = (ROLE_SESSION, ROLE_APP_STATE)
+    order = sorted(files, key=lambda item: (item[1] not in written_by_app, item[0]))
     try:
         entries: list[FileEntry] = []
-        for path, role in files:
+        for path, role in order:
             relative = path.relative_to(base)
-            size, digest = copy_with_hash(path, partial / relative, cancelled, advance)
+            size, digest = copy_with_hash(path, partial / relative, cancelled, advance, recheck=role in written_by_app)
             entries.append(FileEntry(relative.as_posix(), size, digest, role))
+        entries.sort(key=lambda entry: entry.path)  # package.json lists the files by path, whatever order they were copied in
         open_relative = home.relative_to(base).as_posix() if home != base else "."
         write_manifest(
             partial, FORMAT_NAME, FORMAT_VERSION, entries,

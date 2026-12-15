@@ -158,7 +158,7 @@ def build_session_package(
         for source in session_files:
             relative = source.relative_to(session_dir)
             target = Path(SESSION_FOLDER) / relative
-            size, digest = copy_with_hash(source, partial / target, cancelled, advance)
+            size, digest = copy_with_hash(source, partial / target, cancelled, advance, recheck=True)  # a scan / autosave may write
             entries.append(FileEntry(target.as_posix(), size, digest, _role_of(relative)))
         for source, name in _unique_names(sources):
             target = Path(SOURCE_FILES_FOLDER) / name
@@ -197,9 +197,12 @@ def read_session_package(folder: Path) -> SessionPackage:
         raise PackageError(f"{folder}'s package.json has no file list.")
     session = payload.get("session") if isinstance(payload.get("session"), dict) else {}
     dataset = payload.get("dataset") if isinstance(payload.get("dataset"), dict) else {}
-    files = tuple(FileEntry.from_json(raw) for raw in raw_files)
+    files = tuple(FileEntry.from_json(raw) for raw in raw_files)  # refuses a path leading outside the package
     if not any(entry.role == ROLE_SESSION for entry in files):
         raise PackageError(f"{folder} holds no session files.")
+    misplaced = [entry.path for entry in files if entry.role in (ROLE_SESSION, ROLE_RESULT) and Path(entry.path).parts[0] != SESSION_FOLDER]
+    if misplaced:  # an import copies these into the new session folder, relative to session/
+        raise PackageError(f"{folder}'s package.json lists session files outside {SESSION_FOLDER}/: {misplaced[0]}")
     return SessionPackage(
         folder=Path(folder), session=session, dataset=dataset, files=files,
         app_version=str(payload.get("app_version", "?")), created_at_utc=str(payload.get("created_at_utc", "")),
