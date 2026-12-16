@@ -279,8 +279,8 @@ class ImagePanel(QWidget):
     # The viewport's pan / zoom as (x_min, x_max, y_min, y_max) in image pixels: `app_rewrite.py`'s other half of `initial_view_range`, written back to `AppSettings`
     # debounced like every display panel's redraw, but on its own slower timer (a settings write, not a redraw: `_view_range_persist_timer`).
     view_range_changed = pyqtSignal(float, float, float, float)
-    # Label of the ribbon tab now shown ("Image tools"/"Mask"/"Histogram"/"ROIs") -
-    # lets the Histogram plot honour the area selection only while its own tab is open.
+    # Label of the ribbon tab now shown ("Image tools", "Mask", "ROIs", "Corrections", ...): the app remembers it across launches.
+    # (The Histogram plot follows `view_controls_open_changed` instead, since the "Histogram"/"View" tab left the ribbon on 2026-11-22.)
     ribbon_category_changed = pyqtSignal(str)
     view_controls_open_changed = pyqtSignal(bool)  # the View ribbon was rolled down (True) or up (`side_rails.py`; the Histogram reads `view_controls_open`)
     # The Chromatic tab's popover values, after a run that used them succeeded (app settings persist them).

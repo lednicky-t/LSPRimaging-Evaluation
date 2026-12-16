@@ -1,4 +1,7 @@
-"""Image panel tool ribbon - "Histogram" tab display controls (2026-10-02): a
+"""Histogram highlight display controls (2026-10-02; built for the Image panel's
+"Histogram" ribbon tab, which became "View" on 2026-10-06 and left the ribbon on
+2026-11-22: the controls now sit in the View rail's Masks menu, and the Histogram
+range tool's pop-up carries a copy of the switch, `histogram_overlay_toggle.py`): a
 show/hide toggle, a color swatch, and a transparency slider for the
 intensity-range ("Highlight") selection drawn over the image, ported from
 the stable app's highlight-overlay controls (`gui/main_window.py`'s
@@ -6,8 +9,7 @@ the stable app's highlight-overlay controls (`gui/main_window.py`'s
 wired in `gui/overlay_manager.py`'s `_update_selected_intensity_overlay`).
 Same shape as `mask_overlay_controls.py`'s `MaskOverlayControls` - see that
 module's docstring for the general pattern this follows - but for the
-"Histogram" ribbon tab instead of "Mask" (that tab was a seeded placeholder
-until this).
+highlight tint instead of the mask tint.
 
 This is display-only cosmetic state, not part of `HighlightRangeModule`.
 `HighlightRangeModule` owns the selected intensity range itself (the

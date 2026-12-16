@@ -1,8 +1,8 @@
 """Pictograms for the tools of the selection toolbar beside the image that used to be Mask-tab tools (picked in the Mask tab's "Manual edit" picker,
 which was retired 2026-11-16; 2026-11-15: Histogram range, Threshold, Local contrast, Modify selection = the old
 Morphology, and the brush = the old Draw; the maintainer asked for "the previous icons"; `panels/image/selection_toolbar.py` draws a frame
-into their "on" picture when the tool is armed, `combine_mode_icons.framed_icon`). `histogram_selection_icon` is also the Histogram tab's highlight
-toggle. Each is meant to show *what the tool does* at a glance, not just label it.
+into their "on" picture when the tool is armed, `combine_mode_icons.framed_icon`). `histogram_selection_icon` is also the highlight
+show / hide toggle (View rail's Masks menu; the "Histogram" ribbon tab that first held it is gone). Each is meant to show *what the tool does* at a glance, not just label it.
 
 **Hand-painted with `QPainter` onto a `QPixmap`, the same technique
 `lspr_ui/icons.py`'s own bespoke composite icons already use**
@@ -28,7 +28,7 @@ thing they exist to communicate. Used identically in the picker's menu
 option is currently picked).
 
 **`histogram_selection_icon` is the one exception** - it doubles as the
-"Histogram" ribbon tab's own show/hide toggle icon
+highlight tint's own show/hide toggle icon (first in the "Histogram" ribbon tab, now the View rail's Masks menu)
 (`histogram_highlight_overlay_controls.py`, 2026-10-02 maintainer request:
 "change to this icon the icon in histogram widget, on is colored, off is
 all white/gray"), so it takes an `active` flag: the picker's menu/button

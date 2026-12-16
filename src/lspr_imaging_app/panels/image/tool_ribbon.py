@@ -3,9 +3,12 @@ canvas - a top row of category tabs and a bottom row that swaps to show
 the active category's tools, Office/Inkscape/Photoshop-style (maintainer's
 own reference points, 2026-09-30).
 
-Replaces the single-row bar `panel.py` used to embed directly: `panel.py`
-now builds one `ImageToolRibbon` with four seeded categories - "Image
-tools", "Mask", "Histogram", "ROIs" - and embeds that instead. "Mask" holds
+Replaces the single-row bar `panel.py` used to embed directly: `ribbon_build.py`
+builds one `ImageToolRibbon` and embeds that instead. Its tabs today (2026-12-16):
+"Image tools", "Mask", "ROIs", "Corrections", "Background", "Analysis",
+"Export". (It started with four - "Image tools", "Mask", "Histogram", "ROIs";
+"Histogram" was renamed "View" on 2026-10-06 and left the ribbon on
+2026-11-22 for the View rail beside the image, `side_rails.py`.) "Mask" holds
 `MaskOverlayControls` (show/hide + color + transparency for the mask-overlay
 tint) - it used to share "Image tools" with `TransformsSection`, separated
 by a vertical divider, until it got its own tab (2026-10-01, maintainer
@@ -21,15 +24,12 @@ uses, so the two rows stay in sync automatically - see
 `transforms_settings.py`'s module docstring for why this needed no new
 plumbing, just a second widget instance.
 
-**"Histogram" holds `HistogramHighlightOverlayControls`** (show/hide + color
-+ transparency for the histogram intensity-selection tint, 2026-10-02 -
-maintainer request, "add the toggle to show/hide histogram selection in
-image... similar to mask icons") - added the same way the "Mask" tab's
-overlay controls were, as its own single captioned group (`panel.py`'s
-`_labeled_icon_group`). It was a seeded placeholder ("we will fill as we go"
-- maintainer, 2026-09-30) until this. `_category_placeholder` below remains
-for any future category that still has nothing to show - none do today, all
-four tabs have real content. Subcategories (a third row, or per-category
+**History: the "Histogram" tab held `HistogramHighlightOverlayControls`**
+(show/hide + color + transparency for the histogram intensity-selection tint,
+2026-10-02). Those controls now live in the View rail's Masks menu (see
+`histogram_overlay_toggle.py`). `_category_placeholder` below remains
+for any future category that still has nothing to show - none do today, every
+tab has real content. Subcategories (a third row, or per-category
 sub-tabs within the bottom row) are not built - the maintainer's plan is to
 add them once a category actually has enough tools to need grouping within
 itself, not to guess at that structure now.
@@ -79,7 +79,7 @@ from ..ribbon_icon_size import CAPTIONED_GROUP_HEIGHT as _CAPTIONED_GROUP_ROW_HE
 from .transforms_settings import ROW_HEIGHT as _TRANSFORMS_ROW_HEIGHT
 from .canvas_tools import _BAR_MARGIN
 
-# The "Mask" and "Histogram" tabs' captioned icon groups (`ribbon_group.py`'s
+# The tabs' captioned icon groups (`ribbon_group.py`'s
 # `labeled_icon_group`, 2026-10-02) each carry a small caption under their
 # icons: icon row (the ribbon's one icon-button size) + 2px group spacing +
 # 12px for one line of 9px-font caption text (measured via
@@ -158,9 +158,10 @@ class ImageToolRibbon(QWidget):
     `_category_placeholder`). The first category starts active.
 
     `category_changed` (2026-10-03) announces the newly shown tab's label, so
-    a panel elsewhere can react to which ribbon section is in focus - the
-    Histogram plot only honours the area selection while "Histogram" is the
-    shown tab (maintainer's spec)."""
+    a panel elsewhere can react to which ribbon section is in focus (the app
+    remembers the open tab across launches). Until 2026-11-22 the Histogram plot
+    listened too: it honoured the area selection only while its tab was shown;
+    it now follows the View rail instead (`ImagePanel.view_controls_open`)."""
 
     category_changed = pyqtSignal(str)
 
