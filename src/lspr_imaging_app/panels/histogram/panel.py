@@ -49,7 +49,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
-from PyQt6.QtCore import QTimer, pyqtSignal
+from PyQt6.QtCore import QSignalBlocker, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from ...analysis.worker import AnalysisWorker
@@ -131,7 +131,7 @@ class HistogramPanel(QWidget):
     # value"), which needs a third state a percent/counts bool cannot hold.
     display_settings_changed = pyqtSignal(str, bool, int, float)
 
-    _counts_ready = pyqtSignal(object, object)  # (job, RedrawCounts or None); emitted from the worker thread
+    _counts_ready = pyqtSignal(object, object, int)  # (job, RedrawCounts or None, camera value step); from the worker thread
 
     _Y_LABELS = {"percent": "Pixels (%)", "counts": "Counts", "normalized": "Normalized"}
 
@@ -150,9 +150,14 @@ class HistogramPanel(QWidget):
         initial_bin_width: float = compute.DEFAULT_BIN_WIDTH,
         initial_line_width: float = DEFAULT_LINE_WIDTH,
         selection: SelectionModule | None = None,
+        value_step: Callable[[], int] | None = None,
     ) -> None:
+        """``value_step()``: the loaded dataset's camera value step (`DatasetModule.value_step`; 16 for 12-bit data). Asked on
+        the worker thread (it may read a plane once); the bin width is then kept to multiples of it (`compute.snap_bin_width`)."""
         super().__init__(parent)
         self._selection = selection
+        self._value_step_of_dataset: Callable[[], int] = value_step if value_step is not None else (lambda: 1)
+        self._value_step = 1  # the step the bins follow: the last one the worker reported
         self._image_panel = image_panel
         self._geometry = geometry
         self._mask = mask
@@ -375,6 +380,11 @@ class HistogramPanel(QWidget):
         self._worker.join(_JOIN_SECONDS)  # the previous task has already emitted and is just exiting
 
         def task() -> None:
+            try:
+                step = int(self._value_step_of_dataset())  # remembered by the dataset after the first time
+            except Exception:  # bins then simply follow the width as set
+                logger.exception("Camera value step could not be found")
+                step = 1
             started = time.perf_counter()
             try:
                 counts = compute.redraw_counts(
@@ -387,13 +397,22 @@ class HistogramPanel(QWidget):
                 logger, "histogram.compute", (time.perf_counter() - started) * 1000.0,
                 h=int(job.image.shape[0]), w=int(job.image.shape[1]), selection=job.region is not None,
             )
-            self._counts_ready.emit(job, counts)
+            self._counts_ready.emit(job, counts, step)
 
         self._worker.submit(task)
 
-    def _on_counts_ready(self, job: _RedrawJob, counts: "compute.RedrawCounts | None") -> None:
+    def _on_counts_ready(self, job: _RedrawJob, counts: "compute.RedrawCounts | None", step: int = 1) -> None:
         """GUI thread: the worker finished `job`. Starts the newest job that arrived meanwhile (so the worker
-        keeps going while this draws), then draws this result unless the image was cleared in the meantime."""
+        keeps going while this draws), then draws this result unless the image was cleared in the meantime.
+        A camera value step that changes the bin width (a newly loaded 12-bit dataset) drops this result and counts again
+        with the rounded width: a curve with the wrong bins is never drawn."""
+        if self._set_value_step(step):
+            self._queued_job = None
+            if self._last_submitted is job:
+                self._last_submitted = None
+            self._pending_y_refit = True
+            self._schedule_redraw()
+            return
         queued, self._queued_job = self._queued_job, None
         if queued is not None and queued.generation == self._generation:
             self._start_job(queued)
@@ -656,6 +675,7 @@ class HistogramPanel(QWidget):
                 log_y=self._log_y,
                 bin_width=int(self._bin_width),
                 line_width=self._line_width,
+                value_step=self._value_step,
                 parent=self,
             )
             dialog.axis_mode_combo.currentIndexChanged.connect(self._on_settings_axis_mode_changed)
@@ -718,10 +738,35 @@ class HistogramPanel(QWidget):
         # why the refit has to wait for the redraw it's attached to, rather
         # than happening here immediately (which would just fit Y to the
         # *old* bins, one redraw too early).
-        self._bin_width = float(value)
+        snapped = compute.snap_bin_width(value, self._value_step)
+        if snapped != value and self._settings_dialog is not None:
+            self._settings_dialog.bin_spin.setValue(int(snapped))  # comes back here with a multiple of the camera step
+            return
+        self._bin_width = float(snapped)
         self._pending_y_refit = True
         self._schedule_redraw()
         self._emit_display_settings_changed()
+
+    def _set_value_step(self, step: int) -> bool:
+        """Follow the loaded dataset's camera value step. True when that changed the bin width (it is then rounded to the
+        nearest multiple of the step, at least one step, shown in the settings dialog and saved like a width the user set)."""
+        step = max(int(step), 1)
+        if step == self._value_step:
+            return False
+        self._value_step = step
+        dialog = self._settings_dialog
+        if dialog is not None:
+            with QSignalBlocker(dialog.bin_spin):
+                dialog.set_value_step(step)
+        snapped = compute.snap_bin_width(self._bin_width, step)
+        if snapped == self._bin_width:
+            return False
+        self._bin_width = snapped
+        if dialog is not None:
+            with QSignalBlocker(dialog.bin_spin):
+                dialog.bin_spin.setValue(int(snapped))
+        self._emit_display_settings_changed()
+        return True
 
     def _on_settings_line_width_changed(self, value: float) -> None:
         self._line_width = value

@@ -282,17 +282,23 @@ class RoiOverlay:
     def set_label_placement(self, placement: str) -> None:
         """Where the ROI labels sit around their circles (one of `label_placement.PLACEMENTS`). Only the label
         item repaints; nothing is redrawn or recomputed."""
-        self.layers.invalidate()
+        self.layers.forget_pictures()
         self.label_placement = placement
         if self.label_item is not None:
             self.label_item.set_placement(placement)
 
     def set_label_point_size(self, points: float) -> None:
         """The ROI labels' text size in pt. Only the label item repaints."""
-        self.layers.invalidate()
+        self.layers.forget_pictures()
         self.label_point_size = float(points)
         if self.label_item is not None:
             self.label_item.set_point_size(self.label_point_size)
+
+    def set_label_muted(self, indices: frozenset[int]) -> None:
+        """Labels (by position in the drawn ROI list) left unpainted: the Array Reorder preview draws its own numbers there. Goes through
+        here, not straight to the label item, so a cached picture that still shows them is dropped (`OverlayLayers.forget_pictures`)."""
+        if self.label_item is not None and self.label_item.set_muted(indices):
+            self.layers.forget_pictures()
 
     def appearance_key(self) -> tuple:
         """Everything about *how* the overlay is drawn (not *what*: that is the ROIs, the selection and the affine): style,

@@ -20,7 +20,9 @@ to grow, not a spec for a finished settings surface.
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QPushButton, QSpinBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
+
+from .compute import snap_bin_width
 
 # Combo index <-> `HistogramPanel._y_mode` string, shared with `panel.py` and
 # the double-click-to-cycle handler in `plot.py` - one ordered list so all
@@ -49,10 +51,19 @@ class _SteppedBinSizeSpinBox(QSpinBox):
     instead of a single fixed `singleStep` - see the table's own comment
     for why. Typing a value directly is unaffected; this only changes what
     one click of the up/down arrows (or one wheel notch) adds or
-    subtracts."""
+    subtracts.
+
+    ``value_step`` (2026-12-16): the camera's value step (16 for 12-bit data). Above 1, every step of the arrows is a
+    multiple of it and lands on one (`compute.snap_bin_width`); a typed value is rounded by the panel when it is applied."""
+
+    value_step = 1
 
     def stepBy(self, steps: int) -> None:
         step = self._step_for(self.value())
+        if self.value_step > 1:
+            step = int(snap_bin_width(step, self.value_step))
+            self.setValue(int(snap_bin_width(self.value() + steps * step, self.value_step)))
+            return
         self.setValue(self.value() + steps * step)
 
     @staticmethod
@@ -73,6 +84,7 @@ class HistogramPlotSettingsDialog(QDialog):
         log_y: bool,
         bin_width: int,
         line_width: float,
+        value_step: int = 1,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -90,7 +102,15 @@ class HistogramPlotSettingsDialog(QDialog):
         self.bin_spin = _SteppedBinSizeSpinBox(self)
         self.bin_spin.setRange(1, 8192)
         self.bin_spin.setSuffix(" DN")
+        # Applied on Enter, focus out or an arrow step, not at every key: with a camera step a half-typed "6" of "64"
+        # would already be rounded to 16 (2026-12-16).
+        self.bin_spin.setKeyboardTracking(False)
         self.bin_spin.setValue(bin_width)
+        self.step_label = QLabel(self)
+        self.step_label.setToolTip(
+            "Every pixel value of this dataset is a multiple of this step, so the bin size is kept to multiples of it: "
+            "other sizes would draw gaps or a regular ripple that is not in the data."
+        )
 
         self.line_width_spin = QDoubleSpinBox(self)
         self.line_width_spin.setRange(0.5, 10.0)
@@ -102,6 +122,8 @@ class HistogramPlotSettingsDialog(QDialog):
         form.addRow("Y-axis:", self.axis_mode_combo)
         form.addRow("Scale:", self.scale_combo)
         form.addRow("Bin size:", self.bin_spin)
+        form.addRow("Camera step:", self.step_label)
+        self._form = form
         form.addRow("Line width:", self.line_width_spin)
 
         close_button = QPushButton("Close", self)
@@ -110,3 +132,17 @@ class HistogramPlotSettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(close_button)
+        self.set_value_step(value_step)
+
+    def set_value_step(self, value_step: int) -> None:
+        """The loaded dataset's camera value step (`DatasetModule.value_step`): the bin size then moves in multiples of it,
+        from one step up; the "Camera step" row says so. 1 = none (the row is hidden). Does not change the shown value: the
+        panel sets it."""
+        step = max(int(value_step), 1)
+        self.bin_spin.value_step = step
+        self.bin_spin.setMinimum(step)
+        self.bin_spin.setMaximum((8192 // step) * step)
+        if step > 1:
+            bits = 16 - (step.bit_length() - 1) if step & (step - 1) == 0 else None
+            self.step_label.setText(f"{step} DN" + (f" ({bits}-bit camera)" if bits is not None else ""))
+        self._form.setRowVisible(self.step_label, step > 1)

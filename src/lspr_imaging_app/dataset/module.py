@@ -168,6 +168,7 @@ class DatasetModule(QObject):
         self._time_anchor_ms_value: int | None = None
         self._time_anchor_known = False
         self._mean_interval_cache: tuple[ImageDataset, object, int, float | None] | None = None
+        self._value_step_cache: tuple[ImageDataset, int] | None = None  # `value_step`: (dataset, step)
         self._chunk_grid_preview = ChunkGridPreview()
         self._source_chunk_grid_visible = False
         self._file_stats_cache: tuple[ImageDataset, tuple[int, float | None]] | None = None
@@ -225,6 +226,30 @@ class DatasetModule(QObject):
         genuinely needs to mutate the result must copy it first."""
         record = self.current_image(cube_index, wavelength)
         return load_image_array(str(record.path))
+
+    def value_step(self) -> int:
+        """The camera's value step: the largest step every stored pixel value is a multiple of. 16 for a 12-bit camera writing
+        16-bit files (the 12-bit number times 16), 1 for a full 16-bit camera, float data, or no dataset. Read once per dataset
+        from its middle image as stored (integers, not the float32 copy the display reads; `io._zarr_export_worker.value_step`,
+        the same test the OME-Zarr export uses) and remembered.
+        May read a plane from disk the first time: call it off the GUI thread (the Histogram asks on its worker, 2026-12-16)."""
+        dataset = self._dataset
+        if dataset is None or not dataset.records:
+            return 1
+        cached = self._value_step_cache
+        if cached is not None and cached[0] is dataset:
+            return cached[1]
+        from ..io._zarr_export_worker import value_step  # not needed at import
+        from .io import _load_image_array_native  # the stored integers (the cached reader gives float32)
+
+        record = dataset.records[len(dataset.records) // 2]  # the middle image: the first may be a dark or blank frame
+        try:
+            step = value_step(_load_image_array_native(str(record.path)))
+        except Exception:  # noqa: BLE001 - an unreadable image only means "no step known"
+            logger.warning("Could not read %s to find the camera value step", record.path, exc_info=True)
+            return 1
+        self._value_step_cache = (dataset, step)
+        return step
 
     def load_plane_uncached(self, cube_index: int, wavelength: float) -> np.ndarray:
         """`load_plane`, but the plane is not kept in the shared read cache and the array is the caller's own (2026-10-16).

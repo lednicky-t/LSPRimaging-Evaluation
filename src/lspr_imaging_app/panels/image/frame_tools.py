@@ -270,7 +270,7 @@ class FrameToolsWidget(QWidget):
         self._icon(self._set_ref, "pin", plain)
         self._tip(self._set_ref, "Set reference: use the cube and wavelength shown now as the reference frame.")
         self._icon(self._find_ref, "search", plain)
-        self._tip(self._find_ref, "Find reference: score every wavelength of the cube shown now and keep the best-contrast one as the reference frame (runs only when clicked).")
+        self._tip(self._find_ref, "Find reference: score every wavelength of the cube shown now by how much darker the spots are than the background, and keep the best one as the reference frame (runs only when clicked).")
 
         for button, icon, active, tip_off, tip_on in (
             (

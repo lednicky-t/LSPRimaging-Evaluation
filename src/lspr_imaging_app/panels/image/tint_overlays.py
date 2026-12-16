@@ -19,6 +19,7 @@ from PyQt6.QtGui import QColor
 from ...image_tools.geometry.model import GeometrySettings
 from ...image_tools.preprocess import resolve_external_mask
 from ...selection import HighlightRangeModule
+from .highlight_tint_worker import ASYNC_MIN_PIXELS, HighlightTintWorker, TintJob, tint_layer
 from .overlay_style import OverlayStyle
 from .overlay_tint import OverlayTint
 
@@ -57,11 +58,17 @@ class TintOverlays:
         # (2026-12-16): a re-render with the same pixels hands back the same image object (`ImageRenderer._reuse_if_unchanged`),
         # e.g. every Display-range edit, and then the threshold and the upload are skipped.
         self._highlight_painted: tuple[np.ndarray, float, float, int, float] | None = None
+        # A range drag on a large frame builds the tint on a worker (highlight_tint_worker.py). Every highlight update and
+        # `clear` bumps the generation, so a build that finishes after something newer happened is dropped.
+        self._highlight_generation = 0
+        self._highlight_worker = HighlightTintWorker(self._on_highlight_built)
+        self._highlight_worker.current_generation = lambda: self._highlight_generation
 
     def clear(self) -> None:
         """The dataset went away: nothing to tint, nothing cached."""
         self._mask_painted = None
         self._highlight_painted = None
+        self._highlight_generation += 1
         self._mask_tint.item.hide()
         self.mask_state = None
         self._highlight_tint.item.hide()
@@ -142,7 +149,11 @@ class TintOverlays:
 
     # -- histogram highlight overlay (display-only, see histogram_highlight_overlay_controls.py) --
 
-    def update_highlight(self) -> None:
+    def shutdown(self) -> None:
+        """Quit / panel closing: wait for a highlight build still running."""
+        self._highlight_worker.stop()
+
+    def update_highlight(self, *, in_background: bool = False) -> None:
         """Redraw the histogram highlight-overlay tint from the cached,
         already-displayed pixel array (`display_image()`, set in the panel's
         `_on_rendered`) - synchronous GUI-thread work, same cost reasoning
@@ -151,51 +162,66 @@ class TintOverlays:
         (`on_highlight_range_changed`) both land here; neither needs a new
         render, since the tint is a threshold over pixels already on
         screen - matches the stable app's own
-        `_update_selected_intensity_overlay`."""
+        `_update_selected_intensity_overlay`.
+
+        ``in_background`` (a highlight-range change): on a frame of `ASYNC_MIN_PIXELS` or more the threshold and layer are built
+        on a worker and the old tint stays until the new one is shown (2026-12-16, highlight_tint_worker.py)."""
+        if not self._update_highlight(in_background):
+            # Decided here and now (shown, hidden or drawn): a build still on the worker is out of date. Builds handed over
+            # one after another during a drag keep the generation, so each one is shown as it arrives (in order: one worker).
+            self._highlight_generation += 1
+
+    def _update_highlight(self, in_background: bool) -> bool:
+        """`update_highlight`; True when the tint was handed to the worker."""
         image = self._display_image()
         if not self._highlight_tint.visible or image is None or self._show_background():
             self._highlight_tint.item.hide()
-            return
+            return False
         range_ = self._highlight_range.current_range()
         if range_ is None:
             self._highlight_tint.item.hide()
-            return
+            return False
         lower, upper = range_
         data_range = self._data_range()  # the displayed frame's own finite min / max, computed once in `_on_rendered`
         if data_range is not None and (upper < data_range[0] or lower > data_range[1] or (lower <= data_range[0] and upper >= data_range[1])):
             # Nothing in range, or every finite pixel in range: either way no tint is drawn (below). Decided from
             # the min / max alone: building the full-image mask for it cost ~6-10 ms of every Play frame.
             self._highlight_tint.item.hide()
-            return
+            return False
         key = (float(lower), float(upper), self._highlight_tint.color.rgba(), float(self._highlight_tint.alpha))
         painted = self._highlight_painted
         if painted is not None and painted[0] is image and painted[1:] == key:
             self._highlight_tint.item.show()  # the item still holds exactly that picture
-            return
-        selection_mask = (image >= lower) & (image <= upper)
-        # Hide rather than tint when nothing is excluded (the whole image
-        # falls in range) as well as when nothing is included - a full-image
-        # tint carries no information, same reasoning the stable app applies
-        # against its own fixed sensor-range bounds (here, against the
-        # actually-displayed image's own range, since `HighlightRangeModule`
-        # seeds to that, not a fixed 16-bit constant - see that module's
-        # docstring).
-        # Pixels without a value (NaN) are never selected and do not count as
-        # "excluded" either: "everything in range" is judged on finite pixels.
-        if not np.any(selection_mask):
+            return False
+        # The rest is `tint_layer` (highlight_tint_worker.py): hide rather than tint when nothing is included, and, for a frame
+        # whose min / max is not known, when every finite pixel is (a full-image tint carries no information, same reasoning the
+        # stable app applies against its own fixed sensor-range bounds; here against the displayed image's own range, since
+        # `HighlightRangeModule` seeds to that). With a known min / max "everything in range" was already decided above.
+        job = TintJob(
+            self._highlight_generation, image, float(lower), float(upper), self._highlight_tint.rgba(),
+            check_all_finite=data_range is None, key=key,
+        )
+        if in_background and image.size >= ASYNC_MIN_PIXELS:
+            self._highlight_worker.submit(job)
+            return True
+        self._show_highlight(job, tint_layer(job))
+        return False
+
+    def _on_highlight_built(self, job: TintJob, layer: np.ndarray | None) -> None:
+        """GUI thread: a worker finished `job`; shown only if nothing newer happened since it was handed over."""
+        if job.generation == self._highlight_generation:
+            self._show_highlight(job, layer)
+
+    def _show_highlight(self, job: TintJob, layer: np.ndarray | None) -> None:
+        if layer is None:
             self._highlight_tint.item.hide()
+            self._highlight_painted = None
             return
-        # "Every finite pixel is in range" was already decided from the frame's min / max above whenever those are
-        # known (all finite pixels lie between them), so the full-image `selection_mask[np.isfinite(image)]` test
-        # (a ~1 MP copy, 2-3 ms per Play frame) only runs for a frame without a known range.
-        if data_range is None and bool(np.all(selection_mask[np.isfinite(image)])):
-            self._highlight_tint.item.hide()
-            return
-        self._highlight_tint.paint(selection_mask)
-        self._highlight_painted = (image, *key)
+        self._highlight_tint.show_layer(layer)
+        self._highlight_painted = (job.image, *job.key)
 
     def on_highlight_range_changed(self, _range: tuple[float, float] | None) -> None:
-        self.update_highlight()
+        self.update_highlight(in_background=True)
 
     def on_highlight_visibility_changed(self, visible: bool) -> None:
         self._highlight_tint.visible = bool(visible)

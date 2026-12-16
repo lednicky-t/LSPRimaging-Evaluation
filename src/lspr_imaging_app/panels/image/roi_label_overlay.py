@@ -25,6 +25,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPixmap
+from PyQt6.QtWidgets import QStyleOptionGraphicsItem
 
 from .label_placement import DEFAULT_ROI_PLACEMENT, PLACEMENTS, placement_origin
 
@@ -54,6 +55,8 @@ class RoiLabelItem(pg.GraphicsObject):
         self.setParentItem(view_box)
         self.setZValue(900)
         self._entries: list[tuple[float, float, float, str]] = []
+        self._centres = np.empty((0, 2))  # the entries' (x, y) and radius as arrays, made once per `set_labels`, not per paint
+        self._radii = np.empty(0)
         self._font = QFont()
         self._font.setPointSizeF(DEFAULT_POINT_SIZE)
         self._font.setBold(True)
@@ -71,12 +74,15 @@ class RoiLabelItem(pg.GraphicsObject):
             self._bitmaps.clear()
             self.update()
 
-    def set_muted(self, indices: frozenset[int]) -> None:
+    def set_muted(self, indices: frozenset[int]) -> bool:
         """Entries (by position in `set_labels`' list) that are not painted: the Reorder preview draws its own labels over those ROIs. Display only; kept across
-        `set_labels`, so a redraw while the preview is open does not bring the muted labels back."""
-        if frozenset(indices) != self._muted:
-            self._muted = frozenset(indices)
-            self.update()
+        `set_labels`, so a redraw while the preview is open does not bring the muted labels back. True when that changed anything (the
+        overlay cache then drops its pictures: `RoiOverlay.set_label_muted`)."""
+        if frozenset(indices) == self._muted:
+            return False
+        self._muted = frozenset(indices)
+        self.update()
+        return True
 
     def placement(self) -> str:
         return self._placement
@@ -139,6 +145,8 @@ class RoiLabelItem(pg.GraphicsObject):
         """``(x, y, radius, text)`` per ROI, in image (data) coordinates;
         empty hides the item."""
         self._entries = list(entries)
+        self._centres = np.asarray([(x, y) for x, y, _radius, _text in self._entries], dtype=np.float64).reshape(-1, 2)
+        self._radii = np.asarray([radius for _x, _y, radius, _text in self._entries], dtype=np.float64)
         self.setVisible(bool(self._entries))
         self.update()
 
@@ -148,17 +156,19 @@ class RoiLabelItem(pg.GraphicsObject):
     def boundingRect(self) -> QRectF:
         return QRectF(self._vb.boundingRect())
 
-    def paint(self, painter: QPainter, *_args: object) -> None:
+    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem | None = None, *_args: object) -> None:
         if not self._entries:
             return
+        # (Not cut to the exposed area like the circles: a label anchored outside a repainted strip can reach into it, so that would need
+        # each label's own box, the per-label work this paint keeps small. The labels are a few ms even at 1000 ROIs.)
         view = self._vb.boundingRect()
         # All circle centres (and their radii, in screen px) through the view transform in one go.
         transform = self._vb.childTransform()
-        data = np.asarray([(x, y) for x, y, _radius, _text in self._entries], dtype=np.float64)
+        data = self._centres
         screen_x = transform.m11() * data[:, 0] + transform.m21() * data[:, 1] + transform.dx()
         screen_y = transform.m12() * data[:, 0] + transform.m22() * data[:, 1] + transform.dy()
         pixels_per_unit = math.hypot(transform.m11(), transform.m12())
-        radius_px = np.asarray([radius for _x, _y, radius, _text in self._entries], dtype=np.float64) * pixels_per_unit
+        radius_px = self._radii * pixels_per_unit
         # A label may reach in from beyond the edge (its text can be long), so the cull margin is generous.
         inside = (
             (screen_x >= view.left() - _MARGIN_X_PX - radius_px) & (screen_x <= view.right() + _MARGIN_X_PX + radius_px)

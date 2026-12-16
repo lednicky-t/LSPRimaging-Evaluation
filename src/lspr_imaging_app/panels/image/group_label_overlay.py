@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, QRectF
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter
+from PyQt6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
 
 from ...domain.roi_model import AreaRoi, AreaRoiGroup
 from ...domain.roi_shapes import nominal_diameter, reach_radius
@@ -44,6 +45,7 @@ _MAX_LINES = 4
 _MIN_BOX_PX = 12.0  # a box smaller than this on screen is not worth a label
 _HALO_COLOR = QColor(0, 0, 0, 210)
 _HALO_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+_FIT_CACHE_LIMIT = 4000  # remembered fits (text x zoom level); cleared when full
 
 
 @dataclass
@@ -162,6 +164,11 @@ class GroupLabelItem(pg.GraphicsObject):
         self.setZValue(901)
         self._entries: list[GroupLabelEntry] = []
         self._settings = GroupLabelSettings()
+        # (text, box width px, smallest size) -> the fitted font, lines, their widths, line height and ascent (2026-12-16, audit finding 5:
+        # the fit ran at every paint, ~8 ms per repaint at 40 groups). Exact keys, so the result is the one `_fit` gives; the box
+        # width changes only with the zoom, so a pan or a repaint reuses every entry.
+        self._fits: dict[tuple[str, float, float], tuple[QFont, list[str], list[float], float, float]] = {}
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemUsesExtendedStyleOption, True)  # `paint` gets the exposed rectangle (culling)
         self.setVisible(False)
 
     def set_entries(self, entries: Collection[GroupLabelEntry]) -> None:
@@ -199,36 +206,50 @@ class GroupLabelItem(pg.GraphicsObject):
             size = max(low, size - 0.5)
         return font, wrap_text(text, QFontMetricsF(font).horizontalAdvance, box_px)
 
-    def paint(self, painter: QPainter, *_args: object) -> None:
+    def _fitted(self, text: str, box_px: float, min_point_size: float) -> tuple[QFont, list[str], list[float], float, float]:
+        key = (text, float(box_px), float(min_point_size))
+        fitted = self._fits.get(key)
+        if fitted is None:
+            if len(self._fits) >= _FIT_CACHE_LIMIT:
+                self._fits.clear()
+            font, lines = self._fit(text, box_px, min_point_size)
+            metrics = QFontMetricsF(font)
+            fitted = (font, lines, [metrics.horizontalAdvance(line) for line in lines], metrics.height(), metrics.ascent())
+            self._fits[key] = fitted
+        return fitted
+
+    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem | None = None, *_args: object) -> None:
         if not self._entries or not self._settings.visible:
             return
         settings = self._settings
-        view = self._vb.boundingRect()
-        visible = view.adjusted(-60.0, -60.0, 60.0, 60.0)
+        visible = self._vb.boundingRect().adjusted(-60.0, -60.0, 60.0, 60.0)
+        exposed = getattr(option, "exposedRect", None)  # a repainted strip: labels whose own box misses it are skipped below
+        if exposed is not None and (exposed.isNull() or exposed.contains(self._vb.boundingRect())):
+            exposed = None
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        transform = self._vb.childTransform()  # view -> this item's (screen) coordinates, what `mapFromView` uses
+        pixels_per_unit = math.hypot(transform.m11(), transform.m12())
         for entry in self._entries:
-            anchor = self._vb.mapFromView(QPointF(entry.x, entry.y))
+            anchor = transform.map(QPointF(entry.x, entry.y))
             if not visible.contains(anchor):
                 continue
-            unit = self._vb.mapFromView(QPointF(entry.x + 1.0, entry.y))
-            pixels_per_unit = math.hypot(unit.x() - anchor.x(), unit.y() - anchor.y())
             box_px = entry.spacing * pixels_per_unit * settings.box_percent / 100.0
             if box_px < _MIN_BOX_PX or not entry.text:
                 continue
-            font, lines = self._fit(entry.text, box_px, settings.min_point_size)
-            metrics = QFontMetricsF(font)
-            widths = [metrics.horizontalAdvance(line) for line in lines]
-            width, line_height = max(widths), metrics.height()
+            font, lines, widths, line_height, ascent = self._fitted(entry.text, box_px, settings.min_point_size)
+            width = max(widths)
             height = line_height * len(lines)
             across_w, across_h = rotated_extent(width, height, settings.angle)  # the bounding box of the turned block
             rect = label_rect(anchor, entry.radius * pixels_per_unit, settings.side, across_w, across_h)
+            if exposed is not None and not rect.adjusted(-2.0, -2.0, 2.0, 2.0).intersects(exposed):  # (2 px: the halo)
+                continue
             painter.save()
             painter.setFont(font)
             painter.translate(rect.center())
             if settings.angle:
                 painter.rotate(-float(settings.angle))  # counter-clockwise: 90 reads from the bottom up
             for n, (line, line_width) in enumerate(zip(lines, widths, strict=True)):  # each line centred in the block
-                origin = QPointF(-line_width / 2.0, -height / 2.0 + n * line_height + metrics.ascent())
+                origin = QPointF(-line_width / 2.0, -height / 2.0 + n * line_height + ascent)
                 painter.setPen(_HALO_COLOR)
                 for dx, dy in _HALO_OFFSETS:
                     painter.drawText(QPointF(origin.x() + dx, origin.y() + dy), line)

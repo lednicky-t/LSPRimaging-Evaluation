@@ -49,6 +49,22 @@ def histogram_edges(
     return np.arange(floor, ceiling + bin_width, bin_width)
 
 
+def snap_bin_width(bin_width: float, value_step: int) -> float:
+    """The bin width to use for data whose values are all multiples of ``value_step`` (16 for a 12-bit camera writing
+    16-bit files, `DatasetModule.value_step`): the nearest multiple of the step, at least one step. 1 = no step, the width
+    is kept.
+
+    Why (2026-12-16, maintainer's choice of "option 1", `docs/histogram_value_step_2026-12-16.md`): bins start at 0, so
+    with a width that is a multiple of the step every bin holds the same number of possible values and the curve is
+    smooth. A width under the step leaves empty bins between full ones (gaps: half the bins at 8 DN), and any other width
+    puts one more possible value into every few bins: a regular ripple that looks like structure (worst bin off by 63 % at
+    20 DN, 37 % at 24, 13 % at 100, on simulated 12-bit frames with 490 DN of noise)."""
+    step = int(value_step)
+    if step <= 1:
+        return float(bin_width)
+    return float(max(step, int(np.floor(float(bin_width) / step + 0.5)) * step))
+
+
 def population_counts(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
     """Raw per-bin counts for `values` against `edges` - non-finite values
     (NaN from a masked/invalid pixel) are dropped first, matching
@@ -210,8 +226,9 @@ def estimate_roi_intensity_range(
     Verbatim port of the stable app's `processing/roi_histogram.py` (same
     name, same algorithm, same docstring below) - this function is pure
     numpy/scipy with zero GUI coupling, so it needed no rework, only a new
-    home. Assumes the same bimodal-histogram physics as the stable app's
-    `bimodal_dip_contrast`, plus specifics confirmed to hold for LSPRi
+    home. Assumes the same bimodal-histogram physics as
+    `processing/reference_selection.spot_peak_separation` (the stable app's
+    `bimodal_dip_contrast`, which this replaced 2026-12-16), plus specifics confirmed to hold for LSPRi
     reference images on a 16-bit sensor (0..65535):
 
     - Below roughly `debris_ceiling_fraction` of the full range (~15000 on a
@@ -245,7 +262,7 @@ def estimate_roi_intensity_range(
     centers = 0.5 * (edges[:-1] + edges[1:])
 
     # Zero-pad so a peak pinned to the very first/last bin can still register
-    # (find_peaks requires both neighbors) - same trick as bimodal_dip_contrast.
+    # (find_peaks requires both neighbors) - same trick as `spot_peak_separation`.
     padded = np.concatenate(([0.0], smoothed, [0.0]))
     peak_indices, _ = find_peaks(padded, prominence=smoothed.max() * 0.01)
     if peak_indices.size == 0:

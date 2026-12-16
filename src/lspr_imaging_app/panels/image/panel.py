@@ -473,6 +473,7 @@ class ImagePanel(QWidget):
             app.aboutToQuit.connect(self._mask_auto.shutdown)
             app.aboutToQuit.connect(self._feature_map.shutdown)
             app.aboutToQuit.connect(self._array_find_task.shutdown)
+            app.aboutToQuit.connect(self._tints.shutdown)  # a highlight build must not outlive the tint it shows
 
         self._redraw_timer = QTimer(self)
         self._redraw_timer.setSingleShot(True)
@@ -1621,6 +1622,8 @@ class ImagePanel(QWidget):
 
         self._roi_draw_key = key
         self._draw_overlay_items(rois, frame, affine, state)
+        if not only_if_changed:
+            layers.settle_later(epoch, state)  # cached again once it holds (overlay_cache.SETTLE_MS)
 
     def _draw_overlay_items(self, rois, frame: tuple[int, float], affine: np.ndarray, state: object) -> None:
         """Compute and set the overlay items for `frame` (the expensive part), and tell the layer cache which state they hold."""

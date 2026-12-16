@@ -1,12 +1,15 @@
 """Pure (no Qt) scoring for "Find reference": which wavelength of one cube is
 the best reference frame.
 
-Same rule as the stable app's `MainWindow._auto_reference_image_key_for_
-spectral_cube`: every candidate plane gets `bimodal_dip_contrast` (the drop
-from the bright background peak to the darkest peak, as a fraction of the
-background - independent of how bright the wavelength is overall) and the
-highest score wins; the first of equal scores wins. The 0 nm dark frame is
-never a candidate (it is the LED-off frame, not a spectral image).
+Every candidate plane gets `spot_peak_separation` (how far the spot peak of its
+histogram lies below the background peak, as a fraction of the background -
+independent of how bright the wavelength is overall) and the highest score
+wins; the first of equal scores wins. The 0 nm dark frame is never a candidate
+(it is the LED-off frame, not a spectral image).
+
+Changed 2026-12-16 from the stable app's rule (`MainWindow._auto_reference_image_
+key_for_spectral_cube`, which scored the *darkest* peak of any kind: on 04_Bulk a
+dark band at the image bottom, not the particles; see `spot_peak_separation`).
 
 A plane that cannot be read scores `-inf` (never wins) rather than aborting
 the search, as in the stable app; if *every* plane fails the result is `None`.
@@ -20,7 +23,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from ..dataset.model import is_dark_frame_wavelength
-from ..processing.reference_selection import bimodal_dip_contrast
+from ..processing.reference_selection import spot_peak_separation
 from ..progress import Cancelled, ProgressCallback
 
 logger = logging.getLogger(__name__)
@@ -44,7 +47,7 @@ def best_contrast_wavelength(
         if progress is not None:
             progress(index / len(candidates), f"{wavelength:.0f} nm")
         try:
-            score = bimodal_dip_contrast(np.asarray(load_plane(wavelength), dtype=np.float32))
+            score = spot_peak_separation(np.asarray(load_plane(wavelength), dtype=np.float32))
         except Exception:  # noqa: BLE001 - one unreadable plane must not stop the search
             logger.warning("Find reference: could not score %.1f nm", wavelength, exc_info=True)
             continue

@@ -17,7 +17,8 @@ chromatic affine). `epoch` = everything else that changes how the overlay looks 
 group-label settings, line width, detection ring sizes): when it changes, every cached picture is dropped. The view
 (zoom / pan / widget size / pixel ratio) is part of the key inside the effect, read live, so a pan or resize can never show a
 picture made for another view. A picture is only kept once the epoch has been stable for a frame (a drag that changes it
-at every step caches nothing).
+at every step caches nothing), or, at rest, once a forced re-draw has held for `SETTLE_MS` (`settle_later`, 2026-12-16: before, the
+cache stayed off after any ROI click or edit until two frame steps, so every repaint at rest painted the whole overlay again).
 
 **Memory policy.** A byte budget (default 256 MB; 0 switches the cache off). Chosen in Edit -> Preferences ("ROI overlay cache",
 saved with the other UI state); ``LSPR_OVERLAY_CACHE_MB`` overrides the saved value at start-up (for comparing runs). Pictures are
@@ -29,7 +30,9 @@ cache). A full budget therefore gives a partial hit rate, not a loss.
 afterwards (`tests/integration/test_lspri_rewrite_overlay_layer_cache.py` measures the difference). Cached pictures sit on
 the device pixel grid like any Qt item cache. Measured 2026-10-18 with the app theme and real fonts: circles, rings and the
 ROI labels come out identical (0/255); the **group label text** has about 23 % less ink (looks lighter) and sits about 1 px
-to the left and 0.6 px higher. Accepted by the maintainer as cosmetic. If it ever matters: draw the group labels outside
+to the left and 0.6 px higher. Accepted by the maintainer as cosmetic (2026-10-18 for Play; 2026-12-16 also at rest, where
+`settle_later` now caches too: "the faster way"). Why: text drawn into the transparent layer cannot be blended against the picture
+under it, so its anti-aliased edges come out weaker. If it ever matters: draw the group labels outside
 the cached layer (they then repaint every frame, which gives back part of the saving above).
 """
 
@@ -41,7 +44,7 @@ from collections.abc import Callable, Hashable, Mapping
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QImage, QPainter, QPixmap, QTransform
 from PyQt6.QtWidgets import QGraphicsEffect, QGraphicsItem
 
@@ -51,6 +54,9 @@ ENV_BUDGET_MB = "LSPR_OVERLAY_CACHE_MB"
 DEFAULT_BUDGET_MB = 256
 BUDGET_CHOICES_MB = (0, 128, 256, 512, 1024)  # the Preferences dialog's choices
 USELESS_AFTER_MISSES = 60  # this many misses in a row without one hit: the states do not repeat, stop making pictures
+SETTLE_MS = 250
+"""After a forced re-draw (a ROI click or edit, a style change), the overlay is cached again once it has held this long (`settle_later`).
+Long enough that a drag, which re-draws at every mouse step, never makes a picture; short enough to be on before the next look."""
 _LAYER_SCREEN_Z = 900.0  # the label items' own z values (900, 901) are relative to their parent: same stacking as before
 
 
@@ -189,11 +195,14 @@ class _Entry:
 class LayerCacheEffect(QGraphicsEffect):
     """Pass-through effect that keeps one device-coordinate picture of its item (and children) per `state`."""
 
-    def __init__(self, view_box: pg.ViewBox, budget: _Budget, items_current: Callable[[], bool]) -> None:
+    def __init__(
+        self, view_box: pg.ViewBox, budget: _Budget, items_current: Callable[[], bool], view_moving: Callable[[], bool] = lambda: False
+    ) -> None:
         super().__init__()
         self._vb = view_box
         self._budget = budget
         self._items_current = items_current  # do the layer's items hold the overlay of `state` right now?
+        self._view_moving = view_moving  # is the view being panned / zoomed right now? (a picture kept then is for one step only)
         self.state: Hashable | None = None  # which overlay state the next paint shows (None: just pass through)
         self.admit = False  # may a picture that is not cached yet be kept?
         self._entries: dict[Hashable, _Entry] = {}
@@ -243,7 +252,7 @@ class LayerCacheEffect(QGraphicsEffect):
         if entry is None:
             # A picture is made from the items as they are, so it may only be kept when they hold THIS state (after a
             # cache hit they still hold the previous one, e.g. when a zoom repaints before the panel refreshed them).
-            if not self.admit or self._full or not self._items_current():
+            if not self.admit or self._full or not self._items_current() or self._view_moving():
                 self.drawSource(painter)  # not kept: paint as if there were no effect
                 return
             pixmap, offset = self.sourcePixmap(Qt.CoordinateSystem.DeviceCoordinates)
@@ -273,8 +282,8 @@ class OverlayLayers:
         self.screen.setParentItem(view_box)
         self.screen.setZValue(_LAYER_SCREEN_Z)
         self._effects = (
-            LayerCacheEffect(view_box, self._budget, self.items_current),
-            LayerCacheEffect(view_box, self._budget, self.items_current),
+            LayerCacheEffect(view_box, self._budget, self.items_current, lambda: self._view_moving),
+            LayerCacheEffect(view_box, self._budget, self.items_current, lambda: self._view_moving),
         )
         self.data.setGraphicsEffect(self._effects[0])
         self.screen.setGraphicsEffect(self._effects[1])
@@ -290,6 +299,20 @@ class OverlayLayers:
         self.items_state: Hashable | None = None  # the state the items were last drawn for (None: unknown)
         self._shown_state: Hashable | None = None  # the state `begin` announced
         self._refresher: Callable[[], None] | None = None
+        # `settle_later`: the (epoch, state) the items were just forcibly drawn for, cached once it has held for `SETTLE_MS`.
+        self._settle_pending: tuple[Hashable, Hashable] | None = None
+        # Both timers are children of the data layer: Qt stops and deletes them with it (a parentless one fired after the panel was
+        # gone, at close or in a test, and touched deleted effects).
+        self._settle_timer = QTimer(self.data)
+        self._settle_timer.setSingleShot(True)
+        self._settle_timer.setInterval(SETTLE_MS)
+        self._settle_timer.timeout.connect(self._settle)
+        # While the view moves (pan, zoom, resize) no picture is kept: each would be for one step only (`_on_view_changed`).
+        self._view_moving = False
+        self._view_timer = QTimer(self.data)
+        self._view_timer.setSingleShot(True)
+        self._view_timer.setInterval(SETTLE_MS)
+        self._view_timer.timeout.connect(self._view_settled)
         view_box.sigRangeChanged.connect(self._on_view_changed)
 
     # -- parenting -----------------------------------------------------------------------------
@@ -346,12 +369,25 @@ class OverlayLayers:
     def _on_view_changed(self, *_args: object) -> None:
         if self.enabled and self._refresher is not None and self._shown_state is not None and not self.items_current():
             self._refresher()
+        # The pictures are keyed by the exact view, so one made during a pan or zoom is only good for that one step: making it cost an
+        # offscreen render of both layers per step (1000 ROIs, 4K: pan step 99 -> 124 ms; audit 2026-12-16 finding 4). Paint directly
+        # until the view has held for `SETTLE_MS`; the next paint after that makes the picture.
+        self._view_moving = True
+        self._view_timer.start()
+
+    def _view_settled(self) -> None:
+        self._view_moving = False
+
+    @property
+    def view_moving(self) -> bool:
+        return self._view_moving
 
     # -- per frame -------------------------------------------------------------------------------
 
     def begin(self, epoch: Hashable, state: Hashable) -> bool:
         """Announce the overlay state about to be shown. True: pictures for it exist, the items need not be re-drawn.
         False: the caller re-draws them; the pictures are made (and kept, if the epoch is stable) at the next paint."""
+        self._cancel_settle()  # a frame step announces its own state
         if not self.enabled:
             return False
         self._shown_state = state
@@ -408,9 +444,48 @@ class OverlayLayers:
     def paused(self) -> bool:
         return self._paused
 
+    def settle_later(self, epoch: Hashable, state: Hashable) -> None:
+        """The caller has just forcibly re-drawn the items for (`epoch`, `state`) after an `invalidate` (a ROI click or edit, a style change).
+        If nothing else changes the overlay for `SETTLE_MS`, cache it again: without this the cache stayed off until two frame steps, so at
+        rest every repaint (marching ants, cursor readout, brush ring) painted every circle, ring and label again (1000 ROIs: 54 ms instead of
+        4 ms per repaint, `docs/image_panel_perf_audit_2026-12-16.md` finding 1). Another forced re-draw restarts the wait; `invalidate`
+        and `begin` cancel it."""
+        if not self.enabled:
+            return
+        self._settle_pending = (epoch, state)
+        self._settle_timer.start()
+
+    def _cancel_settle(self) -> None:
+        self._settle_pending = None
+        self._settle_timer.stop()
+
+    def _settle(self) -> None:
+        pending, self._settle_pending = self._settle_pending, None
+        # Only if the items still hold that state and no frame step has announced one since (both would have cancelled the wait;
+        # checked again because a picture made from items that hold something else would show the wrong overlay).
+        if pending is None or not self.enabled or self._epoch is not None or self.items_state != pending[1]:
+            return
+        epoch, state = pending
+        self.begin(epoch, state)  # announces the state; the effects are switched on (which repaints the view)
+        if self._paused:
+            return
+        self._stable = max(self._stable, 1)
+        for effect in self._effects:
+            effect.admit = True  # the overlay has held: the next paint makes the picture and keeps it
+
+    @property
+    def settle_pending(self) -> bool:
+        return self._settle_pending is not None
+
+    def forget_pictures(self) -> None:
+        """An item changed how it looks in place, for the same state (the labels' place or size, labels muted by the Reorder preview): drop the
+        pictures, keep caching. The next paint makes a new picture from the items as they are now."""
+        self.clear()
+
     def invalidate(self) -> None:
         """The overlay is being changed or hidden by something other than a frame step: drop everything and paint plainly
-        until the next `begin`."""
+        until the next `begin` (or until a forced re-draw has settled: `settle_later`)."""
+        self._cancel_settle()
         self._epoch = None
         self._stable = 0
         self._shown_state = None

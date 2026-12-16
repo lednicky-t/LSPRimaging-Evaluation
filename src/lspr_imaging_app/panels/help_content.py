@@ -158,7 +158,7 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "<b>Play</b> steps through them like a slideshow. On the image the wheel zooms and a middle-button drag pans.</li>"
         "<li><b>Reference wavelength</b>: choose the wavelength with the best contrast. Auto rotate, the ROI finder and the chromatic "
         "correction work on it, and the best results come from the best picture. The frame tools (the icon row above the sliders; also in a "
-        "slider's right-click menu): <i>Find reference</i> scores every wavelength of the cube on screen and keeps the best; "
+        "slider's right-click menu): <i>Find reference</i> scores every wavelength of the cube on screen by how much darker the spots are than the background (much darker pixels, such as an unlit strip, are not counted as spots) and keeps the best; "
         "<i>Set reference</i> uses the one on screen; <i>Go to reference</i> jumps there.</li>"
         "<li><b>Dark frame</b>, if the dataset has one (a frame taken with the light off, 0 nm): a 0 nm frame is taken as the dark background "
         "automatically; the same row lets you pick another wavelength or clear it.</li>"

@@ -38,13 +38,17 @@ class OverlayTint:
 
     def paint(self, mask: np.ndarray) -> None:
         """Tint the True pixels of *mask* in the current colour and opacity."""
-        # One 32-bit write per tinted pixel instead of four byte writes
-        # (~3x faster on a full frame); viewing the bytes as RGBA is
-        # byte-order safe because the packed value is built from the same bytes.
-        rgba = np.array(
+        self.show_layer(rgba_layer(mask, self.rgba()))
+
+    def rgba(self) -> np.ndarray:
+        """The tint's colour and opacity as 4 bytes (R, G, B, A), as `rgba_layer` takes them."""
+        return np.array(
             [self.color.red(), self.color.green(), self.color.blue(), int(round(self.alpha * 255.0))], dtype=np.uint8
         )
-        self.item.setImage(rgba_layer(mask, rgba), autoLevels=False)
+
+    def show_layer(self, layer: np.ndarray) -> None:
+        """Show an (H, W, 4) layer built by `rgba_layer` (possibly on another thread)."""
+        self.item.setImage(layer, autoLevels=False)
         self.item.show()
 
 
@@ -56,7 +60,9 @@ _DENSE_SHARE = 0.10
 
 def rgba_layer(mask: np.ndarray, rgba: np.ndarray) -> np.ndarray:
     """The (H, W, 4) uint8 layer that is `rgba` (4 bytes) where *mask* is True and fully transparent (0, 0, 0, 0)
-    elsewhere. Pure; `OverlayTint.paint` shows it."""
+    elsewhere. Pure; `OverlayTint.paint` shows it. One 32-bit write per tinted pixel instead of four byte writes
+    (~3x faster on a full frame); viewing the bytes as RGBA is byte-order safe because the packed value is built from
+    the same bytes."""
     value = rgba.view(np.uint32)[0]
     if np.count_nonzero(mask) > _DENSE_SHARE * mask.size:
         packed = np.where(mask, value, np.uint32(0)).astype(np.uint32, copy=False)

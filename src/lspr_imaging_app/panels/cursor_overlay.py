@@ -36,6 +36,9 @@ from PyQt6.QtWidgets import QToolButton, QWidget
 
 from lspr_ui import GuiTheme, load_tabler_icon, tint_tabler_icon, transparent_icon_button_stylesheet
 
+READOUT_RATE_HZ = 30
+"""The most readout updates per second (both panels that use this class: Image, Histogram)."""
+
 _TOOLTIP = "Cursor readout under the mouse pointer. Click to show/hide."
 
 
@@ -117,10 +120,11 @@ class CursorOverlay(QObject):
 
         self.refresh_theme(theme)
 
-        # rateLimit=60 matches stable's own choice (plot_overlay_controller.py) -
-        # a live per-pixel readout with no throttling floods the event loop
-        # for no visible benefit above 60Hz.
-        self._proxy = pg.SignalProxy(scene_view.scene().sigMouseMoved, rateLimit=60, slot=self._on_mouse_moved)
+        # At most `READOUT_RATE_HZ` updates a second: a live per-pixel readout with no throttling floods the event loop.
+        # 30, not the stable app's 60 (2026-12-16, `docs/image_panel_perf_audit_2026-12-16.md` finding 2): each update moves the
+        # crosshair lines, and the Image view repaints the whole canvas for that (FullViewportUpdate), 11-19 ms at 4K even with the
+        # overlay cached, so 60 a second used the whole GUI thread. 30 still follows the mouse smoothly.
+        self._proxy = pg.SignalProxy(scene_view.scene().sigMouseMoved, rateLimit=READOUT_RATE_HZ, slot=self._on_mouse_moved)
 
     @property
     def icon_label(self) -> QToolButton:

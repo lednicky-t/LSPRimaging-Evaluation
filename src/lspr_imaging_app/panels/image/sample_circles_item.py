@@ -11,6 +11,10 @@ circle vertices as two arrays and a colour per circle, and paints them itself:
 - **update** = keep two arrays and one big `QPolygonF` (~0.1 ms for 160 ROIs, any number of colours);
 - **paint** = two passes (all fills, then all outlines) over `QPolygonF.mid` slices of that
   polygon, one pen / brush switch per colour run. Outlines stay above fills, as before.
+- **only the circles that reach the exposed area are painted** (2026-12-16, audit finding 3): a repaint of a strip
+  (crosshair, readout) or of a zoomed-in view used to loop over every circle anyway (1000 ROIs: 31 ms for a 3 px strip).
+  The bounding box of each circle is kept with the data; the test is one vectorised comparison. Pixel-identical:
+  Qt clips to the exposed area anyway, so a circle outside it never changed a pixel.
 
 Look is unchanged: 1.5 px cosmetic outline in the ROI's colour at the style's transparency,
 fill at the same transparency. (Qt strokes a
@@ -29,6 +33,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
+from PyQt6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
 
 
 class SampleCirclesItem(pg.GraphicsObject):
@@ -40,6 +45,8 @@ class SampleCirclesItem(pg.GraphicsObject):
         self._ys = np.empty((0, 0))
         self._colors: list[str] = []
         self._groups: dict[str, list[int]] = {}
+        self._group_arrays: dict[str, np.ndarray] = {}  # the same indices as arrays (culling)
+        self._boxes = np.empty((0, 4))  # per circle: x min, x max, y min, y max (data coordinates)
         self._polygon: QPolygonF | None = None
         self._rect = QRectF()
         self._outline_alpha = 1.0
@@ -47,6 +54,7 @@ class SampleCirclesItem(pg.GraphicsObject):
         self._pens: dict[str, QPen] = {}
         self._brushes: dict[str, QBrush] = {}
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)  # clicks go through to the ROI gestures underneath
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemUsesExtendedStyleOption, True)  # `paint` gets the exposed rectangle (culling)
 
     # -- data ------------------------------------------------------------------------
 
@@ -60,6 +68,10 @@ class SampleCirclesItem(pg.GraphicsObject):
         for index, color in enumerate(self._colors):
             groups.setdefault(color, []).append(index)
         self._groups = groups
+        self._group_arrays = {color: np.asarray(indices, dtype=np.intp) for color, indices in groups.items()}
+        self._boxes = (
+            np.column_stack((xs.min(axis=1), xs.max(axis=1), ys.min(axis=1), ys.max(axis=1))) if count else np.empty((0, 4))
+        )
         if count:
             polygon = pg.functions.create_qpolygonf(count * points)
             vertices = pg.functions.ndarray_from_qpolygonf(polygon)
@@ -150,21 +162,42 @@ class SampleCirclesItem(pg.GraphicsObject):
         self.prepareGeometryChange()  # the pixel padding depends on the zoom
         super().viewTransformChanged()
 
-    def paint(self, painter: QPainter, *_args) -> None:
+    def _groups_to_paint(self, option: QStyleOptionGraphicsItem | None) -> dict[str, list[int]]:
+        """`_groups` cut to the circles whose box (padded by the cosmetic outline's few screen pixels) meets the exposed rectangle."""
+        exposed = getattr(option, "exposedRect", None)
+        if exposed is None or exposed.isNull() or len(self._boxes) == 0:
+            return self._groups
+        pad_x, pad_y = 3.0 * self.pixelWidth(), 3.0 * self.pixelHeight()
+        boxes = self._boxes
+        inside = (
+            (boxes[:, 1] >= exposed.left() - pad_x) & (boxes[:, 0] <= exposed.right() + pad_x)
+            & (boxes[:, 3] >= exposed.top() - pad_y) & (boxes[:, 2] <= exposed.bottom() + pad_y)
+        )
+        if inside.all():
+            return self._groups
+        groups: dict[str, list[int]] = {}
+        for color, indices in self._group_arrays.items():
+            kept = indices[inside[indices]]
+            if kept.size:
+                groups[color] = kept.tolist()
+        return groups
+
+    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem | None = None, *_args) -> None:
         polygon = self._polygon
         if polygon is None:
             return
         points = self._points
+        groups = self._groups_to_paint(option)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, bool(pg.getConfigOption("antialias")))
         if self._fill_alpha > 0.0:
             painter.setPen(Qt.PenStyle.NoPen)
-            for color, indices in self._groups.items():
+            for color, indices in groups.items():
                 painter.setBrush(self._brush(color))
                 for index in indices:
                     painter.drawPolygon(polygon.mid(index * points, points))
         if self._outline_alpha > 0.0:
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            for color, indices in self._groups.items():
+            for color, indices in groups.items():
                 painter.setPen(self._pen(color))
                 for index in indices:
                     painter.drawPolyline(polygon.mid(index * points, points))

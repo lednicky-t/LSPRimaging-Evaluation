@@ -77,7 +77,7 @@ class ArrayReorderPreview(QObject):
         self._open = False
         self._item.set_labels([])
         if self._overlay.label_item is not None:
-            self._overlay.label_item.set_muted(frozenset())
+            self._overlay.set_label_muted(frozenset())
 
     def refresh(self) -> None:
         """Draw the numbers the picked numbering would give (nothing while the pick-up is closed or fewer than two ROIs are in scope)."""
@@ -106,4 +106,4 @@ class ArrayReorderPreview(QObject):
         self._item.set_point_size(self._overlay.label_point_size)
         self._item.set_labels(entries)
         if self._overlay.label_item is not None:
-            self._overlay.label_item.set_muted(frozenset(muted))
+            self._overlay.set_label_muted(frozenset(muted))
