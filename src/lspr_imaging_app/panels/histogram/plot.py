@@ -77,6 +77,7 @@ from ..svg_layers import SvgPart
 from . import compute
 from .curve_style_menu import DEFAULT_FILL_ALPHA, pen_style, show_curve_style_menu
 from .highlight_range_controls import HighlightRangeReadout
+from .step_decimation import decimate_steps
 
 # Sample/Reference match `ImagePanel`'s own overlay colors exactly (image/
 # panel.py's `_DEFAULT_SAMPLE_COLOR`/`_DEFAULT_REFERENCE_COLOR`) so the same
@@ -144,12 +145,16 @@ class HistogramPlot(QWidget):
         self._dashed_keys: set[str] = set()
         self._styles: dict[str, dict] = {}
         self._listed: dict[str, bool] = {}  # region curves: whether their legend entry is there now
+        # The exact (edges, values) of each curve with data: what is drawn may be thinned (`_draw_curve`); export and the
+        # cursor readout read these.
+        self._exact: dict[pg.PlotDataItem, tuple[np.ndarray, np.ndarray]] = {}
 
         self._plot_widget = pg.PlotWidget(parent=self)
         self._plot_widget.setMinimumHeight(100)
         self._plot_item = self._plot_widget.getPlotItem()
         self._excluded_text: str | None = None
         self._title_color = "#999999"
+        self._title_shown: tuple[str | None, str] | None = None  # (text, colour) the title shows now: `set_excluded_text`
         self._plot_item.showGrid(x=False, y=True, alpha=0.15)
         self._plot_item.setLabel("bottom", "Intensity (DN)")
         self._plot_item.setXRange(compute.DEFAULT_INTENSITY_MIN, compute.DEFAULT_INTENSITY_MAX, padding=0.0)
@@ -178,6 +183,7 @@ class HistogramPlot(QWidget):
             maxXRange=compute.DEFAULT_INTENSITY_MAX - compute.DEFAULT_INTENSITY_MIN,
         )
         view_box.setMouseEnabled(x=True, y=True)
+        view_box.sigXRangeChanged.connect(lambda *_args: self._redraw_thinned())  # zoom / pan: thin again for the new range
         # `ViewBox.autoRange()` is the one implementation *both* doors that
         # can trigger an "autoscale" reach: the corner "A" button
         # (`_on_auto_button_clicked` below calls it directly) and the
@@ -456,29 +462,51 @@ class HistogramPlot(QWidget):
 
     # -- data -------------------------------------------------------------------
 
+    def _draw_curve(self, curve: pg.PlotDataItem, edges: np.ndarray, values: np.ndarray) -> None:
+        """Keep the exact bins and draw them, thinned when there are many more bins than pixels (`step_decimation.py`,
+        2026-12-16: one repaint took ~420 ms at bin width 1, and every cursor move over the image repaints this plot)."""
+        self._exact[curve] = (edges, values)
+        view_box = self._plot_item.getViewBox()
+        width_px = view_box.width() * self._plot_widget.devicePixelRatioF()
+        curve.setData(*decimate_steps(edges, values, view_box.viewRange()[0], width_px))
+
+    def _clear_curve(self, curve: pg.PlotDataItem) -> None:
+        self._exact.pop(curve, None)
+        curve.clear()
+
+    def _exact_data(self, curve: pg.PlotDataItem) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """The curve's exact bins as last set, or `(None, None)` when it has none."""
+        return self._exact.get(curve, (None, None))
+
+    def _redraw_thinned(self) -> None:
+        """The visible range or the plot width changed: draw each curve again from its exact bins. Costs nothing at the
+        usual bin widths, where nothing is thinned (`decimate_steps` hands the arrays back as they are)."""
+        for curve, (edges, values) in list(self._exact.items()):
+            self._draw_curve(curve, edges, values)
+
     def set_all_pixels(self, edges: np.ndarray, values: np.ndarray) -> None:
-        self._all_pixels_curve.setData(edges, values)
+        self._draw_curve(self._all_pixels_curve, edges, values)
 
     def set_sample(self, edges: np.ndarray, values: np.ndarray) -> None:
-        self._sample_curve.setData(edges, values)
+        self._draw_curve(self._sample_curve, edges, values)
 
     def set_reference(self, edges: np.ndarray, values: np.ndarray) -> None:
-        self._reference_curve.setData(edges, values)
+        self._draw_curve(self._reference_curve, edges, values)
 
     def set_selected_sample(self, edges: np.ndarray, values: np.ndarray) -> None:
-        self._selected_sample_curve.setData(edges, values)
+        self._draw_curve(self._selected_sample_curve, edges, values)
 
     def set_selected_reference(self, edges: np.ndarray, values: np.ndarray) -> None:
-        self._selected_reference_curve.setData(edges, values)
+        self._draw_curve(self._selected_reference_curve, edges, values)
 
     def set_region_curves(self, edges: np.ndarray, values: dict[str, np.ndarray]) -> None:
         """The "Everything" view's curves, by key ("selection", "lock"): a key in `values` is drawn and listed in the legend, a key
         left out is emptied and leaves the legend."""
         for key, curve in (("selection", self._selection_curve), ("lock", self._lock_curve)):
             if key in values:
-                curve.setData(edges, values[key])
+                self._draw_curve(curve, edges, values[key])
             else:
-                curve.clear()
+                self._clear_curve(curve)
             self._set_listed(key, key in values)
 
     def set_region_colors(self, selection: str, lock: str) -> None:
@@ -513,12 +541,17 @@ class HistogramPlot(QWidget):
         )
 
     def set_ignore_mask(self, edges: np.ndarray, values: np.ndarray) -> None:
-        self._ignore_mask_curve.setData(edges, values)
+        self._draw_curve(self._ignore_mask_curve, edges, values)
 
     def set_excluded_text(self, text: str | None) -> None:
         """One line above the plot saying how many pixels the histogram left
         out because they have no value (NaN). `None`/empty hides it."""
         self._excluded_text = text or None
+        # Every redraw sets it, nearly always to the same line: `setTitle` re-lays the plot out, so only a real change goes through (2026-12-16).
+        shown = (self._excluded_text, self._title_color)
+        if shown == self._title_shown:
+            return
+        self._title_shown = shown
         if self._excluded_text:
             self._plot_item.setTitle(self._excluded_text, color=self._title_color, size="8pt")
         else:
@@ -529,7 +562,7 @@ class HistogramPlot(QWidget):
             self._all_pixels_curve, self._sample_curve, self._reference_curve, self._ignore_mask_curve,
             self._selected_sample_curve, self._selected_reference_curve,
         ):
-            curve.clear()
+            self._clear_curve(curve)
         self.set_region_curves(np.zeros(0), {})
         self.set_excluded_text(None)
         self.set_highlight_range(None)
@@ -681,7 +714,7 @@ class HistogramPlot(QWidget):
         passes them straight through), so a view-space x maps to bin index
         via `searchsorted` against the edges, then back to that bin's own
         center for where the crosshair actually lands."""
-        edges, values = self._all_pixels_curve.getData()
+        edges, values = self._exact_data(self._all_pixels_curve)  # the exact bins, not the drawn (possibly thinned) ones
         if edges is None or len(edges) < 2 or values is None or len(values) == 0:
             return None
         bin_index = int(np.clip(np.searchsorted(edges, view_x, side="right") - 1, 0, len(values) - 1))
@@ -693,6 +726,7 @@ class HistogramPlot(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._redraw_thinned()
         self._reposition_settings_button()
         self._reposition_cursor_overlay()
         self._reposition_range_readout()
@@ -703,7 +737,7 @@ class HistogramPlot(QWidget):
         for item in self._plot_item.listDataItems():
             if not item.isVisible() or not item.name():
                 continue
-            x, y = item.getData()
+            x, y = self._exact_data(item)  # the exact bins, never the thinned curve drawn at small bin widths
             if x is None or y is None or len(y) == 0:
                 continue
             curves.append((str(item.name()), np.asarray(x), np.asarray(y)))

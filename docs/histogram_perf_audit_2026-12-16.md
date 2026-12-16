@@ -54,7 +54,24 @@ the app logs hold no `histogram.compute` / `histogram.draw` records, so these ar
 - 4: `_apply_y_mode` redraws the last `RedrawCounts` in the new units (`_last_drawn`), no worker round trip.
 - 5: `compute.finite_min_max` (NaN-skipping min / max; falls back to the copy when a value is infinite).
 - Tests: 9 new across `test_lspri_histogram_redraw_counts.py`, `test_lspri_rewrite_histogram_roi_masks.py`,
-  `test_lspri_rewrite_histogram_panel.py`. Not done: 6 (needs the Image panel), 7 (needs a headless Qt measurement), 8.
+  `test_lspri_rewrite_histogram_panel.py`. Committed eva 305fa7b, umbrella 411e13e.
+
+## Built second (2026-12-16, items 6-8)
+
+- 6, render thread: `ImageRenderer._reuse_if_unchanged` hands back the previous processed array object when the same
+  (cube, wavelength) is rendered again bit for bit (`render.same_pixels`: raw bits compared as unsigned ints, 0.8 ms at
+  1.2 MP, 2.7 ms at 4 MP, render thread only, never during Play). `render.frame` logs `unchanged=`.
+- 6, Histogram: a redraw whose inputs are all the same objects as the last submitted job (`panel._same_inputs`) is
+  skipped. Same pixels with a new ignore mask / ROI union still recounts (every input is compared, by `is`).
+- 6, Image panel: the highlight tint remembers (image object, range, colour, alpha) it last painted
+  (`TintOverlays._highlight_painted`, same pattern as `_mask_painted`) and only re-shows it. The no-data overlay was
+  left alone: the background-estimate view hides it without resetting `_no_data_shown`, so a skip there needs more care.
+- 7, measured offscreen (6 curves, 645 px plot, one repaint): bin width 512 1.7 ms, 64 6.1 ms, 8 41 ms, **1 421 ms**.
+  Every cursor move over the image repaints the plot (value tick). Fix: `step_decimation.decimate_steps` draws a curve
+  with >= 4 bins per pixel from one-pixel blocks (each block's lowest and highest bin, real bin edges, curve bounds
+  unchanged); the exact bins stay in `HistogramPlot._exact` for export and the cursor readout. After: bin width 8
+  ~11 ms, bin width 1 ~21 ms. pyqtgraph's own downsampling is not step-aware (edges vs values), so not used.
+- 8: `set_excluded_text` skips `setTitle` when (text, colour) is unchanged.
 
 ## Not worth doing
 

@@ -99,6 +99,22 @@ class _RedrawJob:
     roi_masks: dict[str, np.ndarray | None] = field(default_factory=dict)
 
 
+def _same_inputs(a: _RedrawJob, b: _RedrawJob) -> bool:
+    """Whether two jobs read exactly the same things, so they give the same counts: the same frame, bin width and
+    generation, and the *same array objects* (`is`, never a value compare: the arrays are never modified in place, and
+    the producers hand back the same cached object while nothing changed - the frame from the render thread, the
+    selection maps, the resolved ignore mask, the ROI unions). A rebuilt-but-equal array counts as a change: the cost is
+    one recount, never a wrong curve."""
+    if (a.generation, a.frame, a.bin_width) != (b.generation, b.frame, b.bin_width):
+        return False
+    if a.image is not b.image or a.region is not b.region or a.ignore_mask is not b.ignore_mask:
+        return False
+    for mine, theirs in ((a.extra_regions, b.extra_regions), (a.roi_masks, b.roi_masks)):
+        if mine.keys() != theirs.keys() or any(mine[name] is not theirs[name] for name in mine):
+            return False
+    return True
+
+
 class HistogramPanel(QWidget):
     """Plots a histogram of the currently displayed image and drives the
     shared Highlight-range selection."""
@@ -154,6 +170,9 @@ class HistogramPanel(QWidget):
         self._selected_masks = RoiMaskProvider(self)
         # The last job drawn and its counts: a Y-mode change only rescales these, no new counting (2026-12-16).
         self._last_drawn: tuple[_RedrawJob, compute.RedrawCounts] | None = None
+        # The newest job handed to the worker (or queued) whose result is drawn or still to be drawn: a redraw with
+        # exactly its inputs is skipped (`_same_inputs`). Cleared whenever such a result is not drawn after all.
+        self._last_submitted: _RedrawJob | None = None
         self._bin_width = float(initial_bin_width)
         self._y_mode = initial_y_mode if initial_y_mode in Y_MODES else "percent"
         self._log_y = bool(initial_log_y)
@@ -272,6 +291,7 @@ class HistogramPanel(QWidget):
         self._image = None
         self._frame = None
         self._last_drawn = None
+        self._last_submitted = None
         self._generation += 1  # a result still on its way belongs to the image that is gone
         self._queued_job = None
         self._plot.clear()
@@ -315,6 +335,7 @@ class HistogramPanel(QWidget):
             self._pending_y_refit = False
             self._queued_job = None
             self._last_drawn = None
+            self._last_submitted = None
             return
 
         image = self._image
@@ -335,6 +356,14 @@ class HistogramPanel(QWidget):
             compute.histogram_edges(self._bin_width), self._bin_width, extra_regions,
             self._roi_masks_for(self._frame, image.shape),
         )
+        if self._last_submitted is not None and _same_inputs(job, self._last_submitted):
+            # Nothing it reads changed (e.g. a Display-range edit re-rendered the same pixels: the render thread hands
+            # back the same array, `ImageRenderer._reuse_if_unchanged`): its counts are drawn or on their way.
+            if self._pending_y_refit and self._last_drawn is not None and self._last_drawn[0] is self._last_submitted:
+                self._pending_y_refit = False
+                self._plot.refit_y()
+            return
+        self._last_submitted = job
         if self._worker.is_running():
             self._queued_job = job  # newest wins: started as soon as the running one has been delivered
         else:
@@ -368,9 +397,11 @@ class HistogramPanel(QWidget):
         queued, self._queued_job = self._queued_job, None
         if queued is not None and queued.generation == self._generation:
             self._start_job(queued)
-        if counts is None or job.generation != self._generation or self._image is None:
-            return
-        if self._gate.defer():  # hidden meanwhile: nothing is drawn, one catch-up redraw when shown again
+        if counts is None or job.generation != self._generation or self._image is None or self._gate.defer():
+            # Not drawn (failed, the image is gone, or hidden meanwhile: one catch-up redraw when shown again), so a
+            # redraw with the same inputs must really run.
+            if self._last_submitted is job:
+                self._last_submitted = None
             return
         with timed(logger, "histogram.draw"):
             self._apply_counts(job, counts)

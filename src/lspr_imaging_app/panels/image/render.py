@@ -134,6 +134,22 @@ class RenderResult:
     clicking around, not a crash."""
 
 
+_SAME_SIZE_UINTS = {1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}
+
+
+def same_pixels(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether `a` and `b` hold the same values bit for bit (same shape and dtype; NaN equals the same NaN). Compares
+    the raw bits as unsigned integers: ~0.8 ms at 1.2 MP against ~7.6 ms for `np.array_equal(..., equal_nan=True)`."""
+    if a is b:
+        return True
+    if a.shape != b.shape or a.dtype != b.dtype:
+        return False
+    uint = _SAME_SIZE_UINTS.get(a.dtype.itemsize)
+    if uint is None or not (a.flags.c_contiguous and b.flags.c_contiguous):
+        return bool(np.array_equal(a, b, equal_nan=a.dtype.kind in "fc"))
+    return bool(np.array_equal(a.view(uint), b.view(uint)))
+
+
 def request_uses_ignore_mask(request: RenderRequest) -> bool:
     """Whether rendering `request` reads the resolved ignore mask at all. `apply_preprocessing` /
     `estimate_background_image` only pass it on to the background estimate, and only with the Background
@@ -199,6 +215,8 @@ class ImageRenderer(QObject):
         # thread touches `_roi_exclusion_cache`; `BackgroundWeightsCache` has its own lock.
         self._weights_cache = BackgroundWeightsCache()
         self._roi_exclusion_cache: tuple[tuple, np.ndarray] | None = None
+        # The last processed frame and its (cube, wavelength) (render thread only): see `_reuse_if_unchanged`.
+        self._last_processed: tuple[tuple[int, float], np.ndarray] | None = None
         self._thread = threading.Thread(target=self._loop, name="ImageRenderer", daemon=True)
         self._thread.start()
 
@@ -401,6 +419,23 @@ class ImageRenderer(QObject):
             caches["roi_exclusion"] = cached[1]
         return caches
 
+    def _reuse_if_unchanged(self, request: RenderRequest, processed: np.ndarray) -> tuple[np.ndarray, bool]:
+        """`(frame, unchanged)`: the previous processed array itself when this request is the same (cube, wavelength)
+        again and its pixels are bit for bit the previous ones, else `processed` (2026-12-16).
+
+        Many re-renders do not change a pixel: a Display-range edit (display only), a mask or chromatic change while
+        the background flatten is off, an ROI edit that the image does not depend on. Handing back the *same object*
+        lets every `image_rendered` listener tell "nothing changed" with an `is` test (the Histogram skips its recount,
+        the wand keeps its prepared image). Bit for bit, so it can never hide a real change; ~0.8 ms on the render thread
+        at 1.2 MP, and only when the same frame is rendered again (never during Play, where every frame differs).
+        Safe because no processed frame is ever modified in place (they are shared with the GUI thread already)."""
+        key = (int(request.cube_index), float(request.wavelength_nm))
+        last = self._last_processed
+        if last is not None and last[0] == key and same_pixels(last[1], processed):
+            return last[1], True
+        self._last_processed = (key, processed)
+        return processed, False
+
     def _render_inner(self, request: RenderRequest, started: float) -> RenderResult:
         try:
             raw = self._load_plane_after_read_ahead(request.cube_index, request.wavelength_nm)
@@ -439,6 +474,9 @@ class ImageRenderer(QObject):
             logger.exception("Image render failed for cube=%s wl=%s", request.cube_index, request.wavelength_nm)
             return RenderResult(request=request, image=None, error=str(exc))
 
+        unchanged = False
+        if not request.show_background:
+            processed, unchanged = self._reuse_if_unchanged(request, processed)
         # One line per rendered frame, DEBUG only (CLAUDE.md performance rule:
         # instrument at write time, aggregate, never log inside an inner loop).
         preprocess_seconds = time.perf_counter() - processed_started
@@ -455,7 +493,7 @@ class ImageRenderer(QObject):
             cube=request.cube_index, wl=request.wavelength_nm,
             load_ms=round(load_seconds * 1000.0, 2), prep_ms=round(preprocess_seconds * 1000.0, 2),
             pic_ms=round(display_seconds * 1000.0, 2), prepared=bool(display is not None and display.picture is not None),
-            h=int(processed.shape[0]), w=int(processed.shape[1]),
+            h=int(processed.shape[0]), w=int(processed.shape[1]), unchanged=unchanged,
         )
         return RenderResult(
             request=request, image=processed, load_seconds=load_seconds, preprocess_seconds=preprocess_seconds,

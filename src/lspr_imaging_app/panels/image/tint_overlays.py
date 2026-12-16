@@ -53,11 +53,15 @@ class TintOverlays:
         # (resolved mask object, colour, alpha) last painted into the mask tint.
         self._mask_painted: tuple[np.ndarray, int, float] | None = None
         # The highlight tint has nothing to "resolve" - it is the already-displayed pixel array (`display_image()`) thresholded
-        # against `HighlightRangeModule.current_range()` - so it caches nothing here.
+        # against `HighlightRangeModule.current_range()`. (image object, lower, upper, colour, alpha) last painted into it
+        # (2026-12-16): a re-render with the same pixels hands back the same image object (`ImageRenderer._reuse_if_unchanged`),
+        # e.g. every Display-range edit, and then the threshold and the upload are skipped.
+        self._highlight_painted: tuple[np.ndarray, float, float, int, float] | None = None
 
     def clear(self) -> None:
         """The dataset went away: nothing to tint, nothing cached."""
         self._mask_painted = None
+        self._highlight_painted = None
         self._mask_tint.item.hide()
         self.mask_state = None
         self._highlight_tint.item.hide()
@@ -163,6 +167,11 @@ class TintOverlays:
             # the min / max alone: building the full-image mask for it cost ~6-10 ms of every Play frame.
             self._highlight_tint.item.hide()
             return
+        key = (float(lower), float(upper), self._highlight_tint.color.rgba(), float(self._highlight_tint.alpha))
+        painted = self._highlight_painted
+        if painted is not None and painted[0] is image and painted[1:] == key:
+            self._highlight_tint.item.show()  # the item still holds exactly that picture
+            return
         selection_mask = (image >= lower) & (image <= upper)
         # Hide rather than tint when nothing is excluded (the whole image
         # falls in range) as well as when nothing is included - a full-image
@@ -183,6 +192,7 @@ class TintOverlays:
             self._highlight_tint.item.hide()
             return
         self._highlight_tint.paint(selection_mask)
+        self._highlight_painted = (image, *key)
 
     def on_highlight_range_changed(self, _range: tuple[float, float] | None) -> None:
         self.update_highlight()
