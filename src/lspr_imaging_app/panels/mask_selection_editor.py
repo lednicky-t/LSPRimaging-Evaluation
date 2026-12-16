@@ -4,17 +4,25 @@ the mask as the selection (2026-11-15).
 **Replace** (the mask in effect at the frame := the selection, at the Persistent / Individual scope) and **Selection from mask** (the
 mask in effect at the frame becomes the selection, combined as the mode button / Shift / Alt say) are what lets the selection tools
 work *on a mask*: load it, Modify selection (Grow / Shrink / Open / Close), Replace. Both directions go through the displayed image
-(`area_selection_to_raw` one way, `resolve_external_mask` the other): exact without a rotation, about one pixel at the edge under one.
+(`area_selection_to_raw` one way, `resolve_external_mask` the other): exact without a rotation, about half a pixel at the edge under one.
 Replace with nothing selected does nothing (a replace by nothing would wipe the mask). **Under a lock Replace replaces only what is inside
 the lock** (the mask outside it is kept as it is): a lock is the canvas, so a tool working inside it must not change what is outside.
 
 The selection (rectangle, lasso, or the magic wand's pixel map, made with the selection toolbar beside the image) is in
-displayed coordinates. It is mapped back to raw pixels the way every mask tool does it (`ImagePanel.selection_regions.selection_raw_mask`
--> `area_selection_to_raw`: exact without rotation, about one pixel at the edge under a rotation) and merged into the
+displayed coordinates. It is mapped back to raw pixels the way every mask tool does it (`ImagePanel.selection_regions.selected_raw_mask`
+-> `area_selection_to_raw`: exact without rotation; under one every raw pixel takes the value of the displayed pixel it lands on, so no
+holes, edge within about half a pixel) and merged into the
 mask in effect at the frame on screen with `MaskModule.apply_candidate`, at the Persistent / Individual scope of the
 State group. One click = one undo step ("Add selection to mask" / "Subtract selection from mask").
 
 An inverted selection is used as it edits (everything outside the shape). Widget-free.
+
+**Remove blob takes the whole blob** (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`): the blob's raw footprint grown by one pixel over
+mask pixels (`raster_tools.blob_in_mask`), because under a rotation some of its raw edge pixels are drawn by no displayed pixel and were
+left behind as invisible specks. **A persistent edit says how many later frames it does not reach** (D1): frames with an individual mask
+of their own keep it (`MaskModule.individual_masks_after`).
+
+``chromatic`` is the `CorrectionsModule` (chromatic plus the position correction), the transform every mask consumer uses.
 """
 
 from __future__ import annotations
@@ -27,7 +35,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 
 from ..dataset import DatasetModule
-from ..image_tools import ChromaticModule, GeometryModule, MaskModule, MaskScopeModule
+from ..image_tools import GeometryModule, MaskModule, MaskScopeModule
+from ..image_tools.corrections.module import CorrectionsModule
+from ..image_tools.mask.raster_tools import blob_in_mask
 from ..image_tools.preprocess import resolve_external_mask
 from ..selection.area_selection_module import how_for_keys
 from .mask_edit_common import resolve_mask_edit_base
@@ -41,7 +51,7 @@ class MaskSelectionEditor:
     def __init__(
         self,
         mask: MaskModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,
         dataset: DatasetModule,
         image_panel: ImagePanel,
         mask_scope: MaskScopeModule,
@@ -83,12 +93,10 @@ class MaskSelectionEditor:
             base = np.zeros(raw_shape, dtype=bool)
         else:  # keep the mask outside the lock; inside it the selection takes over
             base = resolve_mask_edit_base(self._mask, self._chromatic, frame, raw_shape) & ~lock
-        self._mask.apply_candidate(
-            base, region, target_frame=frame, scope=self._mask_scope.scope(frame).value,
-            subtract=False, label="Replace mask with selection",
-        )
+        scope = self._mask_scope.scope(frame).value
+        self._mask.apply_candidate(base, region, target_frame=frame, scope=scope, subtract=False, label="Replace mask with selection")
         where = " inside the lock (the mask outside it is kept)" if lock is not None else ""
-        self._status(f"Replaced the mask at this frame{where} by the {count:,} selected px.")
+        self._status(f"Replaced the mask at this frame{where} by the {count:,} selected px.{self._unreached(frame, scope)}")
         return count
 
     def from_mask(self, how: str | None = None) -> int:
@@ -139,11 +147,25 @@ class MaskSelectionEditor:
             self._status("Remove blob: the blob covers no pixel of the image.")
             return 0
         base_mask = resolve_mask_edit_base(self._mask, self._chromatic, frame, raw_shape)
-        self._mask.apply_candidate(
-            base_mask, raw_region, target_frame=frame, scope=self._mask_scope.scope(frame).value, subtract=True, label="Remove mask blob"
-        )
-        self._status(f"Removed a mask blob ({count:,} px) from the mask.")
+        blob = blob_in_mask(base_mask, raw_region)  # the whole blob, edge pixels no displayed pixel shows included
+        count = int(np.count_nonzero(blob))
+        if count == 0:
+            self._status("Remove blob: the blob covers no mask pixel of this frame.")
+            return 0
+        scope = self._mask_scope.scope(frame).value
+        self._mask.apply_candidate(base_mask, blob, target_frame=frame, scope=scope, subtract=True, label="Remove mask blob")
+        self._status(f"Removed a mask blob ({count:,} px) from the mask.{self._unreached(frame, scope)}")
         return count
+
+    def _unreached(self, frame: tuple[int, float], scope: str) -> str:
+        """The status-bar note after an edit at `frame`: for a persistent edit, the later frames it does not reach (D1)."""
+        if scope != "persistent":
+            return ""
+        count = self._mask.individual_masks_after(frame)
+        if not count:
+            return ""
+        frames = "frame has" if count == 1 else "frames have"
+        return f" {count:,} later {frames} an individual mask of {'its' if count == 1 else 'their'} own and did not get this edit."
 
     def scope_here(self) -> str:
         """``"persistent"`` / ``"individual"``: what an edit of the frame on screen uses (what the Scope buttons show)."""
@@ -182,8 +204,9 @@ class MaskSelectionEditor:
             return 0
         base_mask = resolve_mask_edit_base(self._mask, self._chromatic, frame, raw_shape)
         label = "Subtract selection from mask" if subtract else "Add selection to mask"
-        self._mask.apply_candidate(
-            base_mask, region, target_frame=frame, scope=self._mask_scope.scope(frame).value, subtract=subtract, label=label
+        scope = self._mask_scope.scope(frame).value
+        self._mask.apply_candidate(base_mask, region, target_frame=frame, scope=scope, subtract=subtract, label=label)
+        self._status(
+            f"{'Took' if subtract else 'Added'} {count:,} selected px {'out of' if subtract else 'to'} the mask.{self._unreached(frame, scope)}"
         )
-        self._status(f"{'Took' if subtract else 'Added'} {count:,} selected px {'out of' if subtract else 'to'} the mask.")
         return count

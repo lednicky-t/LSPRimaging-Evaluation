@@ -40,7 +40,8 @@ from PyQt6.QtWidgets import QToolButton, QWidget
 
 from lspr_ui import get_active_theme, load_tabler_icon, transparent_icon_button_stylesheet
 
-from ..image_tools import ChromaticModule, MaskModule
+from ..image_tools import MaskModule
+from ..image_tools.corrections.module import CorrectionsModule
 from ..image_tools.mask.transient_masks import BaseMask
 from .ribbon_icon_size import BUTTON_SIZE, ICON_SIZE
 
@@ -114,12 +115,13 @@ def disabled_safe_icon(icon_name: str, color: str) -> QIcon:
 
 def resolve_mask_edit_base(
     mask: MaskModule,
-    chromatic: ChromaticModule,
+    chromatic: CorrectionsModule,
     target_frame: tuple[int, float],
     raw_shape: tuple[int, int],
 ) -> np.ndarray:
     """The raw-space mask already in effect at `target_frame`, warped into
-    that frame's geometry if it was authored at a different one. No existing
+    that frame's geometry if it was authored at a different one (``chromatic`` is the
+    `CorrectionsModule`: chromatic plus the position correction, as the scan reads masks). No existing
     change yet means an all-clear raw canvas, not an error - the common
     "first edit" case."""
     resolution = mask.resolve_mask_source(target_frame)
@@ -131,7 +133,7 @@ def resolve_mask_edit_base(
     return chromatic.warp_mask_between(authored_mask, authored_frame, target_frame)
 
 
-def plan_mask_edit_base(mask: MaskModule, chromatic: ChromaticModule, target_frame: tuple[int, float]) -> BaseMask | None:
+def plan_mask_edit_base(mask: MaskModule, chromatic: CorrectionsModule, target_frame: tuple[int, float]) -> BaseMask | None:
     """`resolve_mask_edit_base` without the pixel work (2026-10-17): the stored mask in effect at `target_frame`, still compressed,
     and the matrix that carries it into that frame's geometry (``None`` when it was authored there, or the matrix is the identity,
     which warps to the same picture). ``None`` when no mask is in effect yet. The two module lookups are what has to happen on

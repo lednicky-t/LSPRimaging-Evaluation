@@ -107,6 +107,43 @@ def _warp_geometry_cv2(
     return _cv2_affine(image, matrix, offset, out_shape, nearest=nearest, border_value=border_value, fast=fast)
 
 
+_DRAWN_FROM_CACHE: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
+_DRAWN_FROM_LOCK = threading.Lock()
+
+
+def raw_pixels_drawn(raw_shape: tuple[int, int], settings: GeometrySettings) -> tuple[np.ndarray, np.ndarray] | None:
+    """Which raw pixel each displayed pixel of a **mask** is drawn from, under a rotation (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`
+    B2): ``(drawn_from, drawn)``. ``drawn_from`` has the displayed shape and holds the raw pixel's flat index (``y * width + x``), -1 where
+    the displayed pixel shows no raw pixel (the corners a rotation adds); ``drawn`` has the raw shape, True for every raw pixel some
+    displayed pixel shows (under a rotation a few are shown by none). ``None`` without a rotation: then every raw pixel the image keeps is
+    shown by exactly one displayed pixel.
+
+    Built with the very call that draws masks (`apply_spatial_mask` -> `_warp_geometry_cv2`, nearest), on an image of the raw pixels' own
+    indices, so it rounds exactly as the display does. The same for every edit at one geometry: the last one is kept (read-only arrays).
+    ~10 ms at 2048 x 2048."""
+    raw_h, raw_w = int(raw_shape[0]), int(raw_shape[1])
+    if not _cv2_shape_usable((raw_h, raw_w), settings):
+        return None
+    if raw_h * raw_w >= 1 << 24:
+        raise ValueError(f"{raw_w} x {raw_h} px is too large for float32 pixel indices")
+    key = ((raw_h, raw_w), geometry_cache_key(settings))
+    with _DRAWN_FROM_LOCK:
+        known = _DRAWN_FROM_CACHE.get(key)
+    if known is not None:
+        return known
+    indices = np.arange(raw_h * raw_w, dtype=np.float32).reshape(raw_h, raw_w)  # exact: below 2**24
+    drawn_from = _warp_geometry_cv2(indices, settings, nearest=True, border_value=-1.0).astype(np.int32)
+    drawn = np.zeros(raw_h * raw_w, dtype=bool)
+    drawn[drawn_from[drawn_from >= 0]] = True
+    drawn = drawn.reshape(raw_h, raw_w)
+    drawn_from.setflags(write=False)
+    drawn.setflags(write=False)
+    with _DRAWN_FROM_LOCK:
+        _DRAWN_FROM_CACHE.clear()  # one geometry at a time: ~22 MB at 2048 x 2048
+        _DRAWN_FROM_CACHE[key] = (drawn_from, drawn)
+    return drawn_from, drawn
+
+
 def apply_spatial_mask(
     mask: np.ndarray | None,
     settings: GeometrySettings,

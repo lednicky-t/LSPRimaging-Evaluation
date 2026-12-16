@@ -95,7 +95,7 @@ _HIGHLIGHT_LINE = (56, 189, 248, 160)
 _VALUE_TICK_COLOR = "#facc15"
 _VALUE_TICK_SPAN = 0.06
 _CORNER_MARGIN_PX = 6
-DEFAULT_LINE_WIDTH = 1.5
+DEFAULT_LINE_WIDTH = 1.5  # px, a curve without a width of its own (its legend menu sets one); the settings dialog no longer has one (2026-12-16)
 
 
 class HistogramPlot(QWidget):
@@ -139,7 +139,6 @@ class HistogramPlot(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._log_y = False
-        self._line_width = DEFAULT_LINE_WIDTH
         self._curve_keys: dict[pg.PlotDataItem, str] = {}
         self._default_colors: dict[str, str] = {}
         self._dashed_keys: set[str] = set()
@@ -373,7 +372,7 @@ class HistogramPlot(QWidget):
         key = self._curve_keys[curve]
         style = self._styles.get(key, {})
         color = style.get("color", self._default_colors[key])
-        pen = pg.mkPen(QColor(color), width=style.get("width", self._line_width))
+        pen = pg.mkPen(QColor(color), width=style.get("width", DEFAULT_LINE_WIDTH))
         pen.setStyle(pen_style(style.get("line", self._default_line(key))))
         curve.setPen(pen)
         # The fill is skipped in log mode: a bar down to 0 is not a finite log value.
@@ -399,7 +398,7 @@ class HistogramPlot(QWidget):
 
         show_curve_style_menu(
             screen_pos.toPoint(), self, self._styles.get(key, {}), self._default_colors[key],
-            self._line_width, self._default_line(key), _changed,
+            DEFAULT_LINE_WIDTH, self._default_line(key), _changed,
         )
 
     def _refresh_legend(self) -> None:
@@ -623,15 +622,6 @@ class HistogramPlot(QWidget):
         if y_bounds is None:
             return
         view_box.setYRange(*y_bounds)
-
-    def set_line_width(self, width: float) -> None:
-        """One width for every curve - the maintainer's own framing was a
-        starting point ("line width, and other things which will come
-        later"), not a spec for per-curve styling."""
-        if width == self._line_width:
-            return
-        self._line_width = width
-        self._apply_curve_pens()
 
     def _apply_curve_pens(self) -> None:
         for curve in self._curve_keys:

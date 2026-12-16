@@ -177,7 +177,6 @@ from .storage.ui_state_keys import (
     RI_WAVELENGTH_NM,
     HIGHLIGHT_RANGE,
     HISTOGRAM_BIN_WIDTH,
-    HISTOGRAM_LINE_WIDTH,
     HISTOGRAM_LOG_Y,
     HISTOGRAM_Y_MODE,
     IMAGE_RIBBON_CATEGORY,
@@ -1149,16 +1148,14 @@ def _build_histogram_panel(m: _Modules, image_panel: ImagePanel, ui_state: UiSta
         initial_y_mode=read(ui_state, HISTOGRAM_Y_MODE),
         initial_log_y=read(ui_state, HISTOGRAM_LOG_Y),
         initial_bin_width=read(ui_state, HISTOGRAM_BIN_WIDTH),
-        initial_line_width=read(ui_state, HISTOGRAM_LINE_WIDTH),
         selection=m.selection,
         value_step=m.dataset.value_step,  # bins in multiples of the camera step (16 for 12-bit data)
     )
 
-    def _on_display_settings_changed(y_mode: str, log_y: bool, bin_width_px: float, line_width_px: float) -> None:
+    def _on_display_settings_changed(y_mode: str, log_y: bool, bin_width_px: float) -> None:
         ui_state.set(HISTOGRAM_Y_MODE.key, y_mode)
         ui_state.set(HISTOGRAM_LOG_Y.key, bool(log_y))
         ui_state.set(HISTOGRAM_BIN_WIDTH.key, float(bin_width_px))
-        ui_state.set(HISTOGRAM_LINE_WIDTH.key, float(line_width_px))
 
     histogram_panel.display_settings_changed.connect(_on_display_settings_changed)
     return histogram_panel

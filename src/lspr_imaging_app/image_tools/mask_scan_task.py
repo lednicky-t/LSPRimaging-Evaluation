@@ -65,9 +65,12 @@ class TransientScanTask(ThreadedTask):
         load_plane: Callable[[int, float], np.ndarray],
         params: ScanParams,
         worker_init: Callable[[], None] | None = None,
+        *,
+        in_recording_order: bool = False,
     ) -> None:
         """Begin a run over `frame_index` (cube -> wavelengths), reading planes with `load_plane` (called from several threads,
-        so it must not touch the GUI or any shared cache)."""
+        so it must not touch the GUI or any shared cache). `in_recording_order`: each cube's wavelengths are given in recording order
+        and the scan follows it (`scan_transients`); else ascending wavelength."""
         if self._running:
             raise RuntimeError("A scan is already running.")
         if not any(frame_index.values()):
@@ -94,6 +97,7 @@ class TransientScanTask(ThreadedTask):
                 progress=throttled(self._emit_progress),
                 cancelled=self._cancel_event.is_set,
                 worker_init=worker_init,
+                in_given_order=in_recording_order,
             )
         )
 

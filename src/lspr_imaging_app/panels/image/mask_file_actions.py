@@ -1,51 +1,16 @@
-"""**2026-11-23: Clear (the "General" group) left this tab: it is "Clear whole mask" in the image's right-click menu on a mask pixel
-(`mask_menu_actions.py`, same confirmation); the paragraphs below about Clear are history.**
+"""The Mask tab's "PNG" group: Load / Save one frame's mask as an image, Export all masks (2026-10-02; Clear moved to the image's
+right-click menu on 2026-11-23, `mask_menu_actions.py`).
 
-The Mask tab's "General" and "PNG" groups (2026-10-02 maintainer
-request): "copy icons from mask to load/save mask as file... these two
-icons should be in 'PNG' section... put [Clear] in solo section 'General'
-and put section the most left."
+Load and Save act on the frame on screen at the scope the Scope buttons show (`MaskScopeModule`). The pure read / write is
+`image_tools/mask/io.py` (0/255 black-and-white, raw pixels; ported from the old app's `MaskController`).
 
-Two small widgets, not one - `MaskClearAction` (just Clear, removed 2026-11-23)
-and `MaskPngActions` (Load/Save) - replacing this
-file's original single combined `MaskFileActions` ("Automatic edit") now
-that the maintainer wants them visually and conceptually separate groups,
-not one.
+**Save writes the mask as it applies at the frame on screen** (2026-12-16, `docs/mask_tab_audit_2026-12-16.md` B1): the mask in effect,
+warped into this frame's geometry if it was drawn at another one (`resolve_mask_edit_base`, through the `CorrectionsModule`, as every edit
+reads it). Until then it wrote the pixels as drawn at their own frame, named after this one, so Save then Load at a frame that inherits
+an earlier persistent mask moved the mask by the chromatic + position map between the two frames.
 
-**Not a port of the stable app's `MaskController.create_new_mask`/
-`load_mask_from_file`/`save_mask_to_file`** (`gui/mask_controller.py`) -
-that logic is built entirely around concepts this rewrite's `MaskModule`
-deliberately replaced (2026-09-21's timeline redesign, see that module's own
-docstring): a single "the current file mask" array per image record, a
-reference-image/chromatic-correction coupling, and a `_resolve_sidecar_path`
-convention tied to one-record-per-file. `MaskModule` instead stores a
-frame-and-scope-tagged timeline (`MaskChange`), so "load"/"save" here target
-whatever frame/scope is currently selected (`MaskScopeModule`, the same
-shared toggle the rest of this ribbon already uses), not a per-record file
-path. The pure read/write math is still the stable app's own, ported
-verbatim into `image_tools/mask/io.py` (`read_mask_image`/
-`write_mask_image`) well before this file existed - these widgets only add
-the interactive `QFileDialog` layer that module's own docstring flagged as
-"not built yet, panel-layer work."
-
-**Icons/colors copied from the stable app's own choices** where a direct
-counterpart exists (`load`: `download`, blue `#38bdf8`; `save`: `upload`,
-green `#22c55e` - the stable app's own `mask_load_from_file_button`/
-`mask_save_button`). Clear is new (the stable app's nearest equivalent,
-`mask_create_new_button`, used a "sparkles" icon that reads more like
-"generate" than "erase" for this rewrite's purposes) - a plain `eraser`
-icon, in a neutral muted tone since this is a plain destructive action, not
-something to tint add/subtract-style.
-
-**Clear is the one real design decision here, not just a UI port**: 2026-09
-21's design doc flags there is no undo for *any* Mask command
-(`MaskModule`'s own docstring, "Not wired through undo_manager"), and this
-action wipes the *entire* timeline (`MaskModule.clear_all_masks`) - every
-cube, every wavelength, both scopes - not just the current frame. A
-confirmation prompt before this one specifically is a deliberate, judged
-exception to how quietly every other command here commits (Add/Subtract/
-Morphology act on one frame and are trivially redone by pressing the
-opposite button; this one is not).
+**Load is one undo step** (2026-12-16, maintainer, audit D2; `MaskModule.load_mask`), says how many pixels it masked, and warns when the
+file masks none. Clearing the whole mask stays not undoable and asks first (`mask_menu_actions.py`).
 """
 
 from __future__ import annotations
@@ -58,11 +23,12 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QWidget
 
 from ...dataset import DatasetModule
 from ...image_tools import MaskModule, MaskScopeModule
+from ...image_tools.corrections.module import CorrectionsModule
 from ...frame_naming import FrameNamingScheme
 from ...image_tools.mask.export import INDEX_FILE_NAME, existing_clashes, planned_files
 from ...image_tools.mask.io import read_mask_image, write_mask_image
 from ...image_tools.mask_export_task import MaskExportTask
-from ..mask_edit_common import action_button
+from ..mask_edit_common import action_button, resolve_mask_edit_base
 
 if TYPE_CHECKING:
     # Deferred (type checking only): a plain top-level import here would
@@ -124,8 +90,10 @@ class MaskPngActions(_FrameTrackingWidget):
         parent: QWidget | None = None,
         *,
         export_task: MaskExportTask | None = None,
+        corrections: CorrectionsModule,
     ) -> None:
         super().__init__(parent)
+        self._corrections = corrections  # Save warps the mask in effect into the frame on screen, as every edit reads it
         self._mask = mask
         self._dataset = dataset
         self._mask_scope = mask_scope
@@ -219,8 +187,20 @@ class MaskPngActions(_FrameTrackingWidget):
         except (ValueError, OSError) as exc:
             QMessageBox.critical(self, "Load mask failed", str(exc))
             return
-        self._mask.set_mask_change(self._last_frame, self._mask_scope.scope(self._last_frame).value, loaded)
-        self._image_panel.tool_status_changed.emit(f"Loaded mask from {Path(source).name}.")
+        frame = self._last_frame
+        scope = self._mask_scope.scope(frame).value
+        count = int(np.count_nonzero(loaded))
+        name = Path(source).name
+        if not self._mask.load_mask(frame, scope, loaded, label=f"Load mask {name}"):
+            self._image_panel.tool_status_changed.emit(f"{name}: the same as the mask already here; nothing changed.")
+            return
+        empty = " The file masks no pixel (masked pixels are white)." if count == 0 else ""
+        unreached = self._mask.individual_masks_after(frame) if scope == "persistent" else 0
+        if unreached:
+            empty += f" {unreached:,} later frame(s) have an individual mask of their own and do not get it."
+        self._image_panel.tool_status_changed.emit(
+            f"Loaded {name} as the {scope} mask of cube {frame[0]}, {frame[1]:g} nm: {count:,} px masked (Ctrl+Z undoes).{empty}"
+        )
 
     def _on_save(self) -> None:
         if self._last_frame is None:
@@ -228,8 +208,8 @@ class MaskPngActions(_FrameTrackingWidget):
         raw_shape = self._dataset.raw_plane_shape()
         if raw_shape is None:
             return
-        resolution = self._mask.resolve_mask_source(self._last_frame)
-        current_mask = resolution[1] if resolution is not None else np.zeros(raw_shape, dtype=bool)
+        # As it applies at this frame (warped in if drawn at another one): what the file name says, and what Load here gives back.
+        current_mask = resolve_mask_edit_base(self._mask, self._corrections, self._last_frame, raw_shape)
         cube_index, wavelength_nm = self._last_frame
         default_name = f"mask_cube{cube_index}_{wavelength_nm:.0f}nm_{self._mask_scope.scope(self._last_frame).value}.png"
         destination, _selected_filter = QFileDialog.getSaveFileName(

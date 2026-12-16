@@ -15,7 +15,7 @@ maintainer: "map all dirt, so that changing ROIs never needs the mask again; the
    the pixels of the frame on screen by the chromatic model;
 3. `feature_map.prepare` on worker processes (~20 s for 26 wavelengths and 160 disks with every core but one), `feature_map.score`
    here (~2 s, a short burst like the old tool's scoring);
-4. every kind's mask mapped back to **raw pixels** (`histogram_highlight_mask_to_raw`), the space `MaskModule` stores masks in.
+4. every kind's mask mapped back to **raw pixels** (`area_selection_to_raw`, like a selection), the space `MaskModule` stores masks in.
 
 **The result keeps every kind**, so switching a kind on or off is instant (`set_kinds`: the pixels Apply adds are the union of the
 enabled kinds). **The slow part is kept** too (`Prepared`, ~25 MB): a run on the same image with other limits re-scores in ~2 s. The
@@ -123,7 +123,7 @@ def grown_raw_pixels(
     out: dict[str, np.ndarray] = {}
     for kind, core in cores.items():
         grown = fm.grow_mask(core, valid, margin_px)
-        raw = np.asarray(pp.histogram_highlight_mask_to_raw(grown.astype(np.float32), 0.5, 1.5, raw_shape, geometry), dtype=bool)
+        raw = pp.area_selection_to_raw(grown, raw_shape, geometry)  # pulled: no 1-px holes under a rotation (2026-12-16)
         raw.setflags(write=False)
         out[kind] = raw
     return out

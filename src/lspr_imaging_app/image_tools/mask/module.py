@@ -1,127 +1,32 @@
-"""``MaskModule`` - algorithmic + raster file mask (sketch §7 "Image Tools", §10).
+"""``MaskModule`` - the ignore mask (sketch §7 "Image Tools", §10).
 
-Owns ``MaskSettings`` (see ``model.py``) and the ignore mask, stored as a
-**timeline of `MaskChange` records** (2026-09-21 mask/ROI design
-conversation - see the rewrite build log's matching entry for the full
-reasoning), not one single array. Masks are authored and stored exactly as
-drawn, at whatever frame (`(cube_index, wavelength_nm)`) they were edited
-at - never normalized back to the reference frame, since
-:meth:`~lspr_imaging_app.image_tools.chromatic.module.ChromaticModule.warp_mask_between`
-can re-express any stored mask in any other frame's geometry on demand.
-Emits ``mask_changed`` (computational) with the affected `frame`/`scope`.
+Owns ``MaskSettings`` (``model.py``) and the ignore mask, stored as a **timeline of `MaskChange` records** (2026-09-21 mask/ROI design;
+the rewrite build log has the reasoning), not one array. A mask is stored exactly as drawn, in raw pixels, at the frame
+(`(cube_index, wavelength_nm)`) it was edited at; whoever reads it at another frame warps it there (`CorrectionsModule.warp_mask_between`
+/ `affine_between`: chromatic plus the position correction). This module never calls another module (CLAUDE.md module boundary), so
+commands take already-resolved values: the caller resolves the mask in effect (`resolve_mask_source`, warped into the target frame,
+`panels/mask_edit_common.resolve_mask_edit_base`) and passes it as ``base_mask``. Emits ``mask_changed`` with the affected frame(s).
 
-**Real command methods built 2026-09-21**, replacing the scaffold stubs -
-scoped narrower than `GeometryModule`/`BackgroundModule` after reading
-`gui/mask_controller.py` (1216 lines) in full: Mask's real "apply" flow is
-inherently async-worker-backed and file-I/O-heavy (`request_mask_candidate`
-backgrounds two of its four tool kinds via `FunctionWorker`; load/save go
-through `QFileDialog` and disk I/O), unlike Geometry/Background's plain
-in-memory settings mutation. This module builds the things that *are*
-plain state ownership - tool-tuning settings, and committing mask changes -
-and deliberately stops there.
+**Timeline** (2026-12-04, session schema 1.21; `docs/mask_frame_persistence_2026-12-04.md`): an *individual* mask is the exception for one
+frame; a *persistent* mask applies from its frame on, in recording order (`frame_order.py`, given by `set_wavelength_order`; without it
+ascending wavelength), until the next persistent one; a cube may hold several. A persistent change of an older session keeps the old
+meaning, from the start of its cube (`MaskChange.whole_cube`). A persistent *edit* of a frame that has an individual mask removes that
+mask in the same undo step, so the edit is what the frame then reads. An individual mask is a full copy, not a layer: a later persistent
+edit does not reach it (`individual_masks_after` counts them, so the Mask tab can say so; Auto mask makes hundreds).
 
-**Two real findings from actually reading the old app, not assumed from
-the sketch** (matching this build log's established working method -
-"read the real file first, check its actual dependencies"):
+**Undo** (`.claude/rules/lspri-mask.md`): every edit (`apply_candidate`, `load_mask`, the Mask rows' and the image menu's commands, the
+Auto mask batch `set_mask_changes`) is one undoable step. Not undoable: `set_mask_change` (a plain setter, for tests and set-up),
+`clear_all_masks` (asks first) and `restore_state` (session load). Since those exist, every undo entry carries a **version token**: a write
+that is not undoable takes a fresh token (`_touch`), an undoable one remembers the token before and after it, and its undo / redo is applied
+only while the timeline still has the token that command left (undo) or found (redo). Otherwise nothing is touched and `undo_skipped` says
+why: a newer edit is never overwritten by an old undo.
 
-1. **`window._state.mask` (`domain.models.MaskSettings`, `develop`) is
-   essentially unused for its own tunable fields.** Grepped every write to
-   it: the *only* writes are `clear_preview_overlays()` resetting
-   `histogram_enabled`/`histogram_mask`/`figure_enabled`/`figure_mask` to
-   their defaults - the "New mask system state" fields `model.py` already
-   flags. Every actual tool-tuning value (`relative_threshold_fraction`,
-   `*_sigma_px`, `*_z_threshold`, `morphology_radius_px`) is read straight
-   from its Qt spinbox each time (`mask_settings_from_controls()`), never
-   persisted through this dataclass at all - so this rewrite's
-   `MaskModule` is this settings group's *first real owner*, not a port of
-   an existing setter (there isn't one to port). `set_tool_settings()`
-   below is new design on this specific point, following the same
-   combined-Apply shape `BackgroundModule.set_flatten_background_settings`
-   already established, since these are conceptually the same kind of
-   settings-panel-with-tunables. The `histogram_enabled`/`histogram_mask`/
-   `figure_enabled`/`figure_mask` fields stay **unbuilt and unexplained**
-   here too - carried over as-is, no command methods added for them; they
-   were dead in the old app and nothing in this rewrite gives them meaning
-   yet either.
+**Tool settings** (`set_tool_settings`, cosmetic): the threshold / contrast / morphology / brush numbers of the selection tools, kept here so
+they are saved with the session. `MaskSettings.histogram_*` / `figure_*` fields are unused leftovers of the old app, kept because sessions
+store them.
 
-2. **`create_histogram_mask()` (`raster_tools.py`, named `creation.py`
-   until the 2026-09-21 mask/ROI design conversation renamed it) is dead
-   code in the old app - never called.** The "histogram" mask tool's real
-   candidate comes from `current_histogram_highlight_mask_raw()` in
-   `mask_controller.py` instead: a completely different algorithm (selects
-   pixels by *displayed* value range, then maps the selection through
-   processed<->raw coordinate maps) that was never ported into
-   `raster_tools.py` as a pure function. `histogram_min_value`/
-   `histogram_max_value` (the fields `set_tool_settings()` stores, that a
-   future `create_histogram_mask()` call would read) are included
-   regardless, as real dataclass fields regardless of current dead-code
-   status - but porting the real coordinate-map algorithm is future work,
-   not assumed done here.
-
-**Mostly not wired through `undo_manager`** - confirmed by grep: `mask_controller.py`
-never calls `_push_undo_point` anywhere, for any mask action (load, save,
-create, apply-delta, brush paint). Every command below matches that
-exactly, the same rigor `SelectionModule`/parts of `GeometryModule` already
-applied to actions the old app itself never undo-tracked.
-
-**The one exception (2026-10-16, maintainer OK): the Mask rows' commands**
-(`delete_persistent_mask`, `delete_individual_masks`, `make_mask_individual`,
-`make_mask_persistent`, the right-click menu of the mark rows under the sliders) *are* undoable,
-because deleting a hand-drawn mask by a click on a tiny mark must be recoverable. Painting,
-loading and clearing still are not, so an undo entry could meet a timeline that changed
-after it. Each entry therefore carries a **version token**: every write that is not an
-undoable row command takes a fresh token (`_touch`), a row command remembers the token
-before and after it, and its undo / redo is applied only while the timeline still has the
-token that command left (undo) or found (redo). Otherwise nothing is touched and
-`undo_skipped` says why - a newer stroke is never overwritten by an old undo.
-
-**The Auto mask batch (2026-10-17, maintainer OK)**: `set_mask_changes` writes many masks at once - the masks the Auto mask step makes
-from the scan's particle pointers, one individual mask per frame - as ONE undoable step with ONE `mask_changed` emission
-(`reason="mask_batch"`, the frames in `frames`). It uses the same version-token guard as the row commands, so its undo is skipped, with a
-message, if the timeline changed after it. Masks are stored compressed (`MaskChange`), so the undo entry of a batch of hundreds is a few KB.
-
-**Every edit is undoable since 2026-11-14 (maintainer: "yes, and if possible make also painting undoable")**: `apply_candidate`
-(Histogram selection / Threshold / Local contrast / Feature map Add and Subtract, the selection's Add / Subtract),
-`apply_morphology` and `paint_brush` commit through `_commit_edit`, one undo step each with the same version-token guard. What is still
-not undoable: `set_mask_change` (loading a PNG), `clear_all_masks` and `restore_state` (session load); they take a fresh token, so an
-older undo entry meeting them is skipped with a message. The brush has no canvas stroke yet; when it gets one, the drag wraps its
-stamps in `undo_manager.begin_batch` / `end_batch` so one stroke is one undo step.
-
-**Timeline redesign, 2026-09-21**: `set_file_mask`/`raw_mask` (one global
-array) are replaced by `set_mask_change`/`resolve_mask_source` (a frame-
-and-scope-tagged timeline - see `MaskChange`'s docstring in `model.py` for
-the individual/persistent model). `apply_candidate`/`apply_morphology`/
-`paint_brush` now take their starting canvas as an explicit `base_mask`
-parameter instead of reading a single implicit mask - there's no longer
-one canonical "the" mask to read, and `MaskModule` alone can't resolve the
-CC-correct starting canvas for a given frame without reaching into
-`ChromaticModule` (forbidden - CLAUDE.md's module-boundary rule). The
-caller resolves the base first (`resolve_mask_source` + `ChromaticModule.
-warp_mask_between` if the source frame differs from the target), the same
-"commands take already-resolved values" convention `RoiToolbox.detect_rois`
-already established. Nothing in the rewrite calls any of the old
-signatures yet (verified by grep before this session's mask work began, no
-panel exists) - zero-migration-cost redesign, same as the `creation.py` ->
-`raster_tools.py` rename.
-
-**Still not built** (the genuinely async/file-I/O-heavy remainder, and the
-UI layer the maintainer explicitly deferred - "we will need to build
-additional tools... but that's UI"): `request_mask_candidate`'s worker/
-cache machinery for the two image-based tools that are actually slow
-(relative/local_contrast reload the raw image + run scipy filtering);
-mask file load/save (`load_mask_from_file`/`save_mask_to_file`); HDF5
-persistence of `MaskChange` records (`storage/session.py` doesn't exist
-yet); the per-wavelength-diff mechanism from the old app's
-`apply_mask_brush` (superseded by the timeline model for *persistent*
-edits, but the old app's narrower "just this one wavelength, sparse diff"
-idea is now just `scope="individual"` - no separate diff dict needed).
-All flagged rather than guessed at.
-
-**A persistent mask starts at a frame (2026-12-04, maintainer decision; session schema 1.21).** Before, it applied from the start of
-the cube it was drawn in, one per cube. Now it applies from its frame on, in recording order (`frame_order.py`, given to the module
-by `set_wavelength_order`; without it: ascending wavelength), and a cube may hold several. A change of an older session keeps the
-old meaning (`MaskChange.whole_cube`), so an older session resolves to the same mask on every frame. A persistent *edit* of a
-frame that has an individual mask removes that mask in the same undo step, so the edit is what the frame then reads.
+Removed 2026-12-16 (`docs/mask_tab_audit_2026-12-16.md`): ``apply_morphology``, ``paint_brush`` and ``set_histogram_highlight_range``,
+which nothing called since the selection tools took over (Modify selection, the selection brush, Select by value).
 """
 
 from __future__ import annotations
@@ -263,8 +168,8 @@ class MaskModule(QObject):
         Returns the mask **as authored**, in its own frame's geometry, not
         warped into `frame`'s geometry - if the returned frame differs
         from the queried `frame`, the caller must warp it themselves
-        (`ChromaticModule.warp_mask_between(mask, returned_frame, frame)`)
-        before using it. This module holds no `ChromaticModule` reference
+        (`CorrectionsModule.warp_mask_between(mask, returned_frame, frame)`)
+        before using it. This module holds no `CorrectionsModule` reference
         and never calls into it (CLAUDE.md module-boundary rule) - the
         same one-directional pattern `roi/rasterize.py` already uses,
         taking `affine_matrix` as a plain parameter rather than reaching
@@ -451,7 +356,7 @@ class MaskModule(QObject):
         """Write many mask changes at once, ``(frame, scope, mask)`` each, as one undoable step (one `mask_changed`, reason
         ``"mask_batch"``). Items that equal what is stored already are skipped, a frame given twice keeps its last mask. Returns how
         many masks were written (0 = nothing changed, nothing is emitted or pushed). The caller resolves what each mask is made
-        of (for the Auto mask step: the contour merged onto the mask in effect, `ChromaticModule.warp_mask_between` already
+        of (for the Auto mask step: the contour merged onto the mask in effect, `CorrectionsModule.warp_mask_between` already
         applied): like `apply_candidate`, this module does not reach into other modules. A mask may also be handed over as an
         already built `MaskChange` (the Auto mask task compresses each mask as it goes, so the commit itself is instant)."""
         pending: dict[tuple[str, tuple[int, float]], list[MaskChange | None]] = {}
@@ -643,21 +548,6 @@ class MaskModule(QObject):
         ) = new_tunables
         self.cosmetic_changed.emit(MaskCosmeticChange(reason="tool_settings"))
 
-    @instrumented("MaskModule.set_histogram_highlight_range")
-    def set_histogram_highlight_range(self, min_value: float | None, max_value: float | None) -> None:
-        """Move the histogram widget's draggable selection region - matches
-        the old app's live drag state (`hist_region.getRegion()`, read
-        directly by `current_histogram_highlight_mask_raw()` each time, see
-        module docstring). Cosmetic, same reasoning as
-        `GeometryModule.set_measurement_anchors`."""
-        new_min = None if min_value is None else float(min_value)
-        new_max = None if max_value is None else float(max_value)
-        if new_min == self._settings.histogram_highlight_min_value and new_max == self._settings.histogram_highlight_max_value:
-            return
-        self._settings.histogram_highlight_min_value = new_min
-        self._settings.histogram_highlight_max_value = new_max
-        self.cosmetic_changed.emit(MaskCosmeticChange(reason="histogram_highlight"))
-
     @instrumented("MaskModule.set_mask_change")
     def set_mask_change(self, frame: tuple[int, float], scope: str, mask: np.ndarray | None) -> None:
         """Write - or, with `mask=None`, remove - the mask change at
@@ -670,8 +560,8 @@ class MaskModule(QObject):
 
         No-op-skipped like every other setter in this codebase (an
         identical mask already stored at this exact `frame`/`scope`
-        doesn't re-emit). Not undo-tracked, matching every other Mask
-        command (see module docstring)."""
+        doesn't re-emit). **Not undoable**: a plain setter for tests and set-up (the app's Load goes through `load_mask`). At a
+        persistent scope it leaves an individual mask of the same frame in place (`load_mask` / `_commit_edit` remove it)."""
         if scope not in _SCOPES:
             raise ValueError(f"scope must be one of {_SCOPES}, got {scope!r}")
         frame = (int(frame[0]), float(frame[1]))
@@ -713,6 +603,33 @@ class MaskModule(QObject):
         self._touch()
         self.mask_changed.emit(MaskComputationalChange(reason="cleared", frame=None, scope=None))
 
+    @instrumented("MaskModule.load_mask")
+    def load_mask(self, frame: tuple[int, float], scope: str, mask: np.ndarray, label: str = "Load mask") -> bool:
+        """Make `mask` (raw pixels, in `frame`'s geometry) the mask of `frame` at `scope`, as **one undo step** (2026-12-16, maintainer:
+        Load PNG undoable, `docs/mask_tab_audit_2026-12-16.md` D2; until then it went through the not-undoable `set_mask_change`). Like
+        every edit: a persistent load removes the frame's own individual mask in the same step. Returns whether anything changed."""
+        before = self._version
+        self._commit_edit(label, frame, scope, mask)
+        return self._version != before
+
+    def individual_masks_after(self, frame: tuple[int, float]) -> int:
+        """How many frames after `frame` (recording order) have an individual mask of their own while the persistent mask in effect at
+        `frame` would otherwise hold there: the frames a persistent edit at `frame` does **not** reach (an individual mask is a full copy,
+        not a layer; Auto mask makes hundreds). 2026-12-16 (`docs/mask_tab_audit_2026-12-16.md` D1): the Mask tab says so after a persistent
+        edit. O(individual masks); called once per edit."""
+        frame = (int(frame[0]), float(frame[1]))
+        holding = self._persistent_in_effect(frame)
+        if holding is None:
+            return 0
+        cube, here = frame[0], self._position(*frame)
+        count = 0
+        for other in self._individual_changes:
+            if other[0] < cube or (other[0] == cube and self._position(*other) <= here):
+                continue
+            if self._persistent_in_effect(other) is holding:
+                count += 1
+        return count
+
     @instrumented("MaskModule.apply_candidate")
     def apply_candidate(
         self,
@@ -730,115 +647,17 @@ class MaskModule(QObject):
         ("Reset"/really "Subtract") ANDs it out (`raster_tools.merge_mask_
         candidate`).
 
-        `base_mask` is the caller's job to resolve - typically the mask out
-        of `resolve_mask_source(target_frame)`'s triple, warped into
-        `target_frame`'s geometry via `ChromaticModule.warp_mask_between`
-        if it came from a different frame (see module docstring: this
-        module can't do that warp itself). Painting/merging onto whatever
-        is *already in effect* at the target frame - not a blank canvas -
-        is what makes editing a fresh cube build on the last persistent
-        change instead of discarding it.
-
-        `candidate` itself needs a raw image this module doesn't own for
-        the histogram/relative/local-contrast tools
-        (`raster_tools.create_histogram_mask`/`create_relative_contrast_
-        mask`/`create_local_contrast_mask` against a `Dataset`-supplied
-        image and this module's own `settings()`) - matching every other
-        "commands take already-resolved values" convention in this
-        codebase (`RoiToolbox.detect_rois`'s calling convention).
-        `apply_morphology` below is the one exception with its own
-        convenience wrapper, since its candidate needs nothing but
-        `base_mask` itself."""
+        `base_mask` is the caller's job to resolve: the mask in effect at
+        `target_frame`, warped into its geometry if it was drawn at another
+        frame (`panels/mask_edit_common.resolve_mask_edit_base`; this module
+        cannot warp, see the module docstring). Merging onto what is
+        *already in effect* at the target frame - not a blank canvas - is
+        what makes editing a fresh cube build on the last persistent change
+        instead of discarding it. `candidate` is in raw pixels too (the area
+        selection mapped back, `preprocess.area_selection_to_raw`)."""
         base_mask = np.asarray(base_mask, dtype=bool)
         candidate = np.asarray(candidate, dtype=bool)
         if base_mask.shape != candidate.shape:
             raise ValueError(f"candidate shape {candidate.shape} does not match base_mask shape {base_mask.shape}")
         merged = raster_tools.merge_mask_candidate(base_mask, candidate, subtract=subtract)
         self._commit_edit(label or ("Subtract from mask" if subtract else "Add to mask"), target_frame, scope, merged)
-
-    @instrumented("MaskModule.apply_morphology")
-    def apply_morphology(
-        self,
-        base_mask: np.ndarray,
-        operation: str,
-        radius_px: int,
-        *,
-        target_frame: tuple[int, float],
-        scope: str,
-        restrict_to: np.ndarray | None = None,
-        label: str | None = None,
-    ) -> None:
-        """`restrict_to` (2026-10-03, area selection): a raw-space boolean mask;
-        when given, only pixels where it is ``True`` may change - everywhere
-        else keeps `base_mask`'s value.
-
-        Run a morphological operation (`"erode"`/`"dilate"`/`"open"`/
-        `"close"`) against `base_mask` and commit the result as a direct
-        replacement - **not** an `apply_candidate` OR/AND merge, unlike
-        every other tool kind.
-
-        **Corrected 2026-10-02, before this method had any real caller**
-        (found while wiring the Image panel's new "Edit" picker, which
-        exposes morphology as four direct operation buttons with no +/-
-        concept - see `panels/image/mask_edit_panels.py`). The original
-        version here routed through `apply_candidate(base_mask, candidate,
-        subtract=...)`, faithfully matching the stable app's own
-        `_finish_apply_mask_delta` (`np.logical_and(current, ~candidate) if
-        subtract else np.logical_or(current, candidate)`) - but that merge
-        is only mathematically correct for the two *growing* operations
-        (dilate/close are extensive: `candidate ⊇ base_mask` always, so
-        `OR(base_mask, candidate) == candidate` exactly). For the two
-        *shrinking* operations (erode/open are anti-extensive: `candidate ⊆
-        base_mask` always), neither merge direction gives the eroded/opened
-        mask: OR is a no-op (`candidate` already `⊆ base_mask`), and AND-NOT
-        produces the *removed* ring of pixels, not the *surviving* interior
-        - the opposite of what "erode my mask" should do. Confirmed by
-        worked example (a filled square, `radius_px=1`): AND-NOT gives back
-        only the 1px boundary ring that erosion would strip away, not the
-        shrunken interior. This was never exercised by any UI before this
-        session (verified by grep - no caller existed), so there is no
-        shipped behavior to preserve here; a plain replacement is correct
-        for all four operations uniformly and matches the new UI's own
-        design (four direct action buttons, not an add/subtract pair) -
-        `subtract` is dropped from the signature rather than kept unused."""
-        candidate = raster_tools.apply_morphology_to_mask(base_mask, operation, radius_px)
-        if restrict_to is not None:
-            candidate = np.where(restrict_to, candidate, np.asarray(base_mask, dtype=bool))
-        self._commit_edit(label or f"Mask {operation}", target_frame, scope, candidate)
-
-    @instrumented("MaskModule.paint_brush")
-    def paint_brush(
-        self,
-        base_mask: np.ndarray,
-        center_xy: tuple[float, float],
-        diameter_px: float,
-        *,
-        target_frame: tuple[int, float],
-        scope: str,
-        value: bool,
-        restrict_to: np.ndarray | None = None,
-        label: str | None = None,
-    ) -> None:
-        """`restrict_to` (2026-10-03, area selection): raw-space mask; pixels
-        outside it keep `base_mask`'s value. Not called yet - there is no
-        canvas paint gesture - but the Draw tool must pass it when built.
-
-        Paint one circular brush stroke onto `base_mask`
-        (`raster_tools.apply_brush_stamp`) and commit the result as a new
-        mask change at `target_frame`/`scope` - `value=True` to add to the
-        mask, `False` to erase from it.
-
-        The old app's distinct "on-reference direct write" vs. "off-
-        reference sparse diff" branches (`apply_mask_brush`) are both
-        subsumed by the timeline model now: painting with `scope=
-        "persistent"` is the direct-write case (a new full mask, effective
-        from this cube onward); painting with `scope="individual"` is the
-        old sparse-diff case's replacement (a touch-up for this exact
-        frame only) - no separate diff-dict mechanism needed, see the
-        module docstring."""
-        painted = raster_tools.apply_brush_stamp(base_mask, center_xy, diameter_px, value=value)
-        if restrict_to is not None:
-            painted = np.where(restrict_to, painted, np.asarray(base_mask, dtype=bool))
-        # One undo entry per stamp; a stroke (many stamps in one drag) is merged into one entry by the caller with
-        # `undo_manager.begin_batch` / `end_batch` around the drag.
-        self._commit_edit(label or ("Paint mask" if value else "Erase mask"), target_frame, scope, painted)

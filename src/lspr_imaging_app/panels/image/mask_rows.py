@@ -32,7 +32,6 @@ wavelength row depends on the cube shown and is refreshed on every cube step, so
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
 
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QWidget
@@ -506,7 +505,7 @@ class MaskRows(QObject):
                     separator_before=True,
                 )
             )
-            entries.append(self._individual_entry(cube, only.frame[1], f"Make it individual ({only.frame[1]:g} nm only)"))
+            entries.extend(self._individual_entry(cube, only.frame[1], f"Make it individual ({only.frame[1]:g} nm only)"))
         elif starts:  # several: one is converted from its own mark on the wavelength row
             entries.append(
                 MenuEntry(
@@ -543,17 +542,18 @@ class MaskRows(QObject):
         except (ValueError, KeyError) as exc:
             self._status(f"Mask row: {exc}")
 
-    def _individual_entry(self, cube: int, drawn_at: float, label: str) -> MenuEntry:
-        clash = drawn_at in self._mask.individual_wavelengths(cube)
-        return MenuEntry(
-            MAKE_INDIVIDUAL, label, enabled=not clash,
-            tooltip=(
-                f"{drawn_at:g} nm of this cube already has an individual mask; delete that one first."
-                if clash
-                else "The mask then applies to that frame only; the frames after it go back to the persistent mask before this "
-                "one (or to no mask)."
-            ),
-        )
+    def _individual_entry(self, cube: int, drawn_at: float, label: str, *, separator_before: bool = False) -> list[MenuEntry]:
+        """The "make it individual" entry, or none: left out (not greyed) while that frame already has an individual mask of its own,
+        as a context menu offers only what can be done now (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`)."""
+        if drawn_at in self._mask.individual_wavelengths(cube):
+            return []
+        return [
+            MenuEntry(
+                MAKE_INDIVIDUAL, label, separator_before=separator_before,
+                tooltip="The mask then applies to that frame only; the frames after it go back to the persistent mask before this "
+                "one (or to no mask).",
+            )
+        ]
 
     def _make_individual(self, cube: int, start: float, phrase: str) -> None:
         frame = self._mask.make_mask_individual((cube, start))
@@ -584,15 +584,13 @@ class MaskRows(QObject):
             )
             entries.append(MenuEntry(DELETE_ONE, f"Delete this mask ({wavelength:g} nm)", tooltip="Ctrl+Z brings it back."))
         if starting is not None:
-            entries.append(
-                replace(
-                    self._individual_entry(cube, starting.frame[1], f"Make the persistent mask individual ({starting.frame[1]:g} nm only)"),
-                    separator_before=True,
-                )
+            convert = self._individual_entry(
+                cube, starting.frame[1], f"Make the persistent mask individual ({starting.frame[1]:g} nm only)", separator_before=True
             )
+            entries.extend(convert)
             entries.append(
                 MenuEntry(
-                    DELETE_PERSISTENT, "Delete the persistent mask starting here",
+                    DELETE_PERSISTENT, "Delete the persistent mask starting here", separator_before=not convert,
                     tooltip="These frames follow the persistent mask before it again, if there is one. Ctrl+Z brings it back.",
                 )
             )

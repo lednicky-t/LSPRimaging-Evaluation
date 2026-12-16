@@ -31,7 +31,8 @@ import numpy as np
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ..dataset import DatasetModule
-from ..image_tools import ChromaticModule, MaskModule
+from ..image_tools import MaskModule
+from ..image_tools.corrections.module import CorrectionsModule
 from ..image_tools.mask import raster_tools
 from ..image_tools.mask_candidates import MaskCandidates, PlaneCache, Ready
 
@@ -59,7 +60,7 @@ class MaskEditPreview(QObject):
     def __init__(
         self,
         mask: MaskModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,
         dataset: DatasetModule,
         candidates: MaskCandidates | None = None,
         parent: QObject | None = None,

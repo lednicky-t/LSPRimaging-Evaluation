@@ -26,6 +26,7 @@ import threading
 import time
 from collections import OrderedDict
 
+import cv2
 import numpy as np
 
 from ..domain.roi_model import AreaRoi, AreaRoiDetectionSettings
@@ -37,7 +38,9 @@ from .geometry.transform import (
     apply_spatial_mask,
     apply_spatial_preprocessing,
     geometry_cache_key,
-    spatial_coordinate_maps,
+    raw_pixels_drawn,
+    raw_to_processed_affine_xy,
+    spatial_output_shape,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,8 +137,7 @@ def histogram_highlight_region(
 ) -> np.ndarray:
     """The finite pixels of the displayed image whose value lies in ``[min_value, max_value]`` (the Histogram panel's highlight
     range), in **displayed** space: what the toolbar's "Select by value" turns into a selection. Either bound may be ``None``
-    (open on that side); both ``None`` selects nothing. The very test `histogram_highlight_mask_to_raw` applies before it maps the
-    pixels back to raw space (it calls this)."""
+    (open on that side); both ``None`` selects nothing."""
     if min_value is None and max_value is None:
         return np.zeros(processed_image.shape, dtype=bool)
     selection = np.isfinite(processed_image)
@@ -146,49 +148,6 @@ def histogram_highlight_region(
     return selection
 
 
-def histogram_highlight_mask_to_raw(
-    processed_image: np.ndarray,
-    min_value: float | None,
-    max_value: float | None,
-    raw_shape: tuple[int, int],
-    geometry_settings: GeometrySettings,
-) -> np.ndarray:
-    """The currently-displayed image's ``[min_value, max_value]`` intensity
-    selection (the Histogram panel's highlight range - *processed/displayed*
-    value space) mapped back into a **raw-space** boolean mask, via
-    `spatial_coordinate_maps` - the real port of the stable app's
-    `current_histogram_highlight_mask_raw` (`gui/mask_controller.py`).
-    Either bound may be `None` to leave that side unconstrained; both `None`
-    means nothing selected.
-
-    Raw space, not processed space, because `MaskModule` stores masks
-    exactly as authored in the *raw* frame (see its module docstring) -
-    `resolve_external_mask` re-derives the processed-space view from that
-    raw mask on every render, so storing this selection already in
-    processed space here would silently double-transform it the next time
-    geometry changes. Lives here rather than in `mask/raster_tools.py`
-    (pure Mask-only math) because it needs `GeometryModule`'s spatial
-    transform - CLAUDE.md's module-boundary rule keeps Mask and Geometry
-    each independent, so cross-module math lands here instead, the same
-    reason `resolve_external_mask` above does."""
-    if min_value is None and max_value is None:
-        return np.zeros(raw_shape, dtype=bool)
-    selection = histogram_highlight_region(processed_image, min_value, max_value)
-    raw_mask = np.zeros(raw_shape, dtype=bool)
-    x_map, y_map = spatial_coordinate_maps(raw_shape, geometry_settings)
-    if x_map.shape != selection.shape:
-        # The processed image and the freshly-computed coordinate maps
-        # disagree in shape - geometry changed between the last render and
-        # this call. Nothing sane to select; the caller's next click (after
-        # the next render lands) will be consistent again.
-        return raw_mask
-    raw_x = np.rint(x_map[selection]).astype(np.int32, copy=False)
-    raw_y = np.rint(y_map[selection]).astype(np.int32, copy=False)
-    valid = (raw_x >= 0) & (raw_x < raw_shape[1]) & (raw_y >= 0) & (raw_y < raw_shape[0])
-    raw_mask[raw_y[valid], raw_x[valid]] = True
-    return raw_mask
-
-
 def area_selection_to_raw(
     region: np.ndarray,
     raw_shape: tuple[int, int],
@@ -196,25 +155,79 @@ def area_selection_to_raw(
 ) -> np.ndarray:
     """A displayed-space boolean *region* (``True`` = editable, e.g.
     ``AreaSelectionModule.mask``) mapped into a **raw-space** mask, the space
-    mask edits are authored in (see `histogram_highlight_mask_to_raw`, which
-    does the actual coordinate mapping).
+    mask edits are authored in. Returns an all-False raw mask when `region`
+    is not the shape of the displayed image (the geometry changed between the
+    last render and this call).
 
     **The selection is copied as it is, with no morphology** (maintainer,
-    2026-11-21): without a rotation, flip or crop the result is exactly the
-    region, pixel for pixel, including the outermost row and columns. (Until
-    2026-11-21 a 3x3 binary closing followed. It filled the 1-pixel gaps of
-    the scatter below, but scipy's erosion counts everything outside the
-    array as empty, so it also stripped the 1-pixel border of every
-    selection that touched the image edge: the bottom row could never be
-    masked.) Closing a mask is something the user does with the Close tool.
+    2026-11-21): without a rotation the result is exactly the region, pixel
+    for pixel (flip and crop included), including the outermost row and
+    columns. Closing a mask is something the user does with the Close tool.
 
-    Under a rotation the mapping scatters each processed pixel onto its
-    nearest raw pixel, so a few raw pixels inside the region are never hit and
-    stay as isolated 1-pixel gaps (measured on a solid selection: 0.1 % of its
-    area at 1.5 degrees, 2.5 % at 10 degrees). The region's edge in raw space
-    is also accurate to about one pixel there. Raw pixels the processed image
-    does not show (cropped away) are never editable."""
-    return histogram_highlight_mask_to_raw(region.astype(np.float32), 0.5, None, raw_shape, geometry_settings)
+    **No holes under a rotation (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`
+    B2, maintainer: "fix all").** Until then each *displayed* pixel was pushed
+    onto its nearest raw pixel, and the raw pixels that no displayed pixel
+    shows were never hit: 1-pixel holes, bunched on seams where the canvas
+    grows by a pixel (0.045 deg, 900 x 1300: 165 holes over the image, 22 in
+    one 12 px particle), i.e. unmasked pixels inside a masked particle. Now:
+
+    - a raw pixel the display draws (`transform.raw_pixels_drawn`, the
+      display's own rounding) is selected when a displayed pixel drawn from
+      it is: what you see is what is stored, and "Selection from mask" then
+      Replace gives the same mask back;
+    - a raw pixel no displayed pixel draws takes the value of the displayed
+      pixel it lands on (pulled, `raw_to_processed_affine_xy`): no holes.
+
+    A selection over the empty corners a rotation adds no longer marks raw
+    *edge* pixels (the old push clamped those onto the edge). Raw pixels the
+    displayed image does not show (cropped away) are never editable.
+
+    Only the raw pixels under the region's bounding box are computed (plus a
+    pixel): a 60 px selection on a rotated 2048 x 2048 frame cost 72 ms
+    through the full-image coordinate maps, under 1 ms now; a near-full one
+    ~140 -> ~1 ms (audit P1)."""
+    region = np.asarray(region, dtype=bool)
+    raw_h, raw_w = int(raw_shape[0]), int(raw_shape[1])
+    raw_mask = np.zeros((raw_h, raw_w), dtype=bool)
+    if region.ndim != 2 or region.shape != spatial_output_shape((raw_h, raw_w), geometry_settings):
+        return raw_mask
+    rows = np.flatnonzero(region.any(axis=1))
+    if rows.size == 0:
+        return raw_mask
+    cols = np.flatnonzero(region.any(axis=0))
+    forward = np.vstack([np.asarray(raw_to_processed_affine_xy((raw_h, raw_w), geometry_settings), dtype=np.float64), [0.0, 0.0, 1.0]])
+    backward = np.linalg.inv(forward)
+    # The raw box that can land on the region: its displayed box (half a pixel out, for the rounding) carried back to raw.
+    x_lo, x_hi, y_lo, y_hi = cols[0] - 1.0, cols[-1] + 1.0, rows[0] - 1.0, rows[-1] + 1.0
+    corners = backward[:2] @ np.array([[x_lo, x_hi, x_lo, x_hi], [y_lo, y_lo, y_hi, y_hi], [1.0, 1.0, 1.0, 1.0]])
+    x0, x1 = max(int(np.floor(corners[0].min())), 0), min(int(np.ceil(corners[0].max())), raw_w - 1)
+    y0, y1 = max(int(np.floor(corners[1].min())), 0), min(int(np.ceil(corners[1].max())), raw_h - 1)
+    if x0 > x1 or y0 > y1:
+        return raw_mask
+    # OpenCV's inverse warp is the pull itself: each output (raw) pixel takes the region's pixel nearest to where it lands (the same
+    # nearest-pixel rule `apply_spatial_mask` draws the mask with). The matrix is shifted so the output starts at the box's corner;
+    # outside the displayed image is 0. ~1 ms for a near-full 2048 x 2048 selection (numpy fancy indexing: ~100 ms); exact for flips
+    # and crops (whole-pixel coordinates).
+    box_matrix = forward[:2].copy()
+    box_matrix[:, 2] += box_matrix[:, :2] @ np.array([float(x0), float(y0)])
+    pulled = cv2.warpAffine(
+        np.ascontiguousarray(region).view(np.uint8), box_matrix, (x1 - x0 + 1, y1 - y0 + 1),
+        flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_CONSTANT, borderValue=0,
+    )
+    drawn_map = raw_pixels_drawn((raw_h, raw_w), geometry_settings)
+    if drawn_map is None:  # no rotation: the pull is exact, every kept raw pixel is shown by one displayed pixel
+        raw_mask[y0 : y1 + 1, x0 : x1 + 1] = pulled.view(bool)
+        return raw_mask
+    # Under a rotation: a raw pixel the display draws takes what the user sees there (every displayed pixel drawn from it, the display's
+    # own rounding), so "Selection from mask" then Replace gives the mask back; only the raw pixels no displayed pixel draws take the
+    # pulled value, which fills what were holes.
+    drawn_from, drawn = drawn_map
+    window = (slice(int(rows[0]), int(rows[-1]) + 1), slice(int(cols[0]), int(cols[-1]) + 1))
+    shown = drawn_from[window][region[window]]
+    raw_mask.reshape(-1)[shown[shown >= 0]] = True
+    unseen = ~drawn[y0 : y1 + 1, x0 : x1 + 1]
+    raw_mask[y0 : y1 + 1, x0 : x1 + 1] |= pulled.view(bool) & unseen
+    return raw_mask
 
 
 def estimate_background_image(

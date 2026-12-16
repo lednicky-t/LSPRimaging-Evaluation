@@ -44,7 +44,9 @@ from ..icon_button_style import open_menu_on_right_click
 from ...dataset import DatasetModule
 from ... import plane_reader
 from ...thread_priority import lower_current_thread_priority
-from ...image_tools import ChromaticModule, MaskModule
+from ...image_tools import MaskModule
+from ...image_tools.mask.frame_order import acquisition_order
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.mask.transient_detection import DetectionParams
 from ...image_tools.mask.mask_pointers import MaskPointersModule
 from ...image_tools.mask.mask_pointers_state import MaskPointer
@@ -234,13 +236,17 @@ class MaskScanControls(QWidget):
             return
         if self._scan.is_running():
             return
-        frame_index = {int(c): self._dataset.wavelengths_for_cube(c) for c in cubes}
+        # Each cube's wavelengths in recording order, the order the masks use (`frame_order.py`; 2026-12-16, audit B3): passages are linked
+        # and neighbours expanded along the frames as they were recorded, not by wavelength value.
+        times = self._dataset.frame_times_unix_ms()
+        frame_index = {int(c): acquisition_order(int(c), self._dataset.wavelengths_for_cube(c), times) for c in cubes}
         params = self.scan_params()
         self._scan.start(
             frame_index,
             self._dataset.load_plane_uncached,
             params,
             worker_init=_scan_worker_init,
+            in_recording_order=True,
         )
         where = "" if params.cube_range is None else f" in cubes {params.cube_range[0]}-{params.cube_range[1]}"
         self._status(f"Scanning{where} for dark objects that crossed the field... (progress and Cancel in the status bar)")
@@ -274,7 +280,7 @@ class MaskAutoControls(QWidget):
         self,
         dataset: DatasetModule,
         mask: MaskModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,
         events: MaskPointersModule,
         task: MaskAutoTask,
         scan: TransientScanTask,

@@ -76,7 +76,7 @@ SESSION_SEARCH_HEADER = UiKey("sessions/search_header", None, str)
 HISTOGRAM_Y_MODE = UiKey("histogram/y_mode", "percent", str, "histogram_y_mode")
 HISTOGRAM_LOG_Y = UiKey("histogram/log_y", False, bool, "histogram_log_y")
 HISTOGRAM_BIN_WIDTH = UiKey("histogram/bin_width_px", 512.0, float, "histogram_bin_width_px")
-HISTOGRAM_LINE_WIDTH = UiKey("histogram/line_width_px", 1.5, float, "histogram_line_width_px")
+# "histogram/line_width_px" (Histogram settings > Line width) was removed 2026-12-16: a saved value is no longer read.
 
 # -- Image panel: ribbon, overlays, background view -----------------------------------
 IMAGE_RIBBON_CATEGORY = UiKey("image/ribbon_category", None, str, "image_ribbon_category")
@@ -269,7 +269,7 @@ HAND_WIRED_KEYS: tuple[UiKey, ...] = (
 )
 
 ALL_KEYS: tuple[UiKey, ...] = (
-    HISTOGRAM_Y_MODE, HISTOGRAM_LOG_Y, HISTOGRAM_BIN_WIDTH, HISTOGRAM_LINE_WIDTH,
+    HISTOGRAM_Y_MODE, HISTOGRAM_LOG_Y, HISTOGRAM_BIN_WIDTH,
     IMAGE_RIBBON_CATEGORY, IMAGE_SHOW_BACKGROUND,
     MASK_OVERLAY_VISIBLE, MASK_OVERLAY_COLOR, MASK_OVERLAY_ALPHA,
     HIGHLIGHT_OVERLAY_VISIBLE, HIGHLIGHT_OVERLAY_COLOR, HIGHLIGHT_OVERLAY_ALPHA,

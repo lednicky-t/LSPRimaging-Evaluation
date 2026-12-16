@@ -66,7 +66,7 @@ from ...storage.ui_state_keys import HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_S
 from ..ui_state import UiStateStore
 from ..visibility_gate import HiddenPanelGate
 from . import compute
-from .plot import DEFAULT_LINE_WIDTH, HistogramPlot
+from .plot import HistogramPlot
 from .roi_masks import RoiMaskProvider
 from .settings_dialog import Y_MODES, HistogramPlotSettingsDialog
 
@@ -119,9 +119,9 @@ class HistogramPanel(QWidget):
     """Plots a histogram of the currently displayed image and drives the
     shared Highlight-range selection."""
 
-    # Carries the whole settings-dialog state (y_mode, log_y, bin_width_px,
-    # line_width_px) after any one of them changes - one signal rather than
-    # four, since `app_rewrite.py`'s only use for it is writing all four
+    # Carries the whole settings-dialog state (y_mode, log_y, bin_width_px;
+    # line_width_px until 2026-12-16) after any one of them changes - one signal rather than
+    # three, since `app_rewrite.py`'s only use for it is writing them all
     # back to `AppSettings` together (2026-09-30, same "app-level setting is
     # one field plus one wiring line" mechanism `AppSettings`'s own
     # docstring describes for `theme`/etc). `y_mode`
@@ -129,7 +129,7 @@ class HistogramPanel(QWidget):
     # not a bool - widened 2026-09-30 to add the "Normalized (peak = 1)"
     # mode (maintainer's spec: "normalization would be towards highest
     # value"), which needs a third state a percent/counts bool cannot hold.
-    display_settings_changed = pyqtSignal(str, bool, int, float)
+    display_settings_changed = pyqtSignal(str, bool, int)
 
     _counts_ready = pyqtSignal(object, object, int)  # (job, RedrawCounts or None, camera value step); from the worker thread
 
@@ -148,7 +148,6 @@ class HistogramPanel(QWidget):
         initial_y_mode: str = "percent",
         initial_log_y: bool = False,
         initial_bin_width: float = compute.DEFAULT_BIN_WIDTH,
-        initial_line_width: float = DEFAULT_LINE_WIDTH,
         selection: SelectionModule | None = None,
         value_step: Callable[[], int] | None = None,
     ) -> None:
@@ -181,7 +180,6 @@ class HistogramPanel(QWidget):
         self._bin_width = float(initial_bin_width)
         self._y_mode = initial_y_mode if initial_y_mode in Y_MODES else "percent"
         self._log_y = bool(initial_log_y)
-        self._line_width = float(initial_line_width)
         self._settings_dialog: HistogramPlotSettingsDialog | None = None
         # Set only by `_on_settings_bin_width_changed`, consumed and cleared
         # by `_redraw` once the (debounced) redraw it is waiting for
@@ -198,7 +196,6 @@ class HistogramPanel(QWidget):
         # `_y_mode` need no equivalent push, since `_redraw` (called
         # once real data arrives) already reads them fresh every time.
         self._plot.set_log_y(self._log_y)
-        self._plot.set_line_width(self._line_width)
         self._follow_selection_colors()
 
         self._calm = False
@@ -674,14 +671,12 @@ class HistogramPanel(QWidget):
                 y_mode=self._y_mode,
                 log_y=self._log_y,
                 bin_width=int(self._bin_width),
-                line_width=self._line_width,
                 value_step=self._value_step,
                 parent=self,
             )
             dialog.axis_mode_combo.currentIndexChanged.connect(self._on_settings_axis_mode_changed)
             dialog.scale_combo.currentIndexChanged.connect(self._on_settings_scale_changed)
             dialog.bin_spin.valueChanged.connect(self._on_settings_bin_width_changed)
-            dialog.line_width_spin.valueChanged.connect(self._on_settings_line_width_changed)
             self._settings_dialog = dialog
         self._settings_dialog.show()
         self._settings_dialog.raise_()
@@ -768,12 +763,7 @@ class HistogramPanel(QWidget):
         self._emit_display_settings_changed()
         return True
 
-    def _on_settings_line_width_changed(self, value: float) -> None:
-        self._line_width = value
-        self._plot.set_line_width(value)
-        self._emit_display_settings_changed()
-
     def _emit_display_settings_changed(self) -> None:
         self.display_settings_changed.emit(
-            self._y_mode, self._log_y, int(self._bin_width), self._line_width
+            self._y_mode, self._log_y, int(self._bin_width)
         )

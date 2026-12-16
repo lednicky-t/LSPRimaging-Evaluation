@@ -97,12 +97,18 @@ def scan_transients(
     progress: ProgressCallback | None = None,
     cancelled: Callable[[], bool] | None = None,
     worker_init: Callable[[], None] | None = None,
+    in_given_order: bool = False,
 ) -> ScanResult:
     """Scan the frames of `frame_index` (cube -> wavelengths; a wavelength <= 0 is a dark frame and is never scanned).
 
     `load_plane` is called from several threads at once (`params.workers`, or the automatic count); `worker_init` runs once in each thread of both pools, the
     reading one and the screening one (the app opts the thread into the fast TIFF decoder and lowers its priority there, so the
-    window keeps its turn). Raises `progress.Cancelled` when `cancelled()` turns true."""
+    window keeps its turn). Raises `progress.Cancelled` when `cancelled()` turns true.
+
+    **Frame order** (what "the neighbouring frame" means for the expansion stage and for linking passages): cubes ascending, and in each
+    cube its wavelengths ascending, or, with `in_given_order`, in the order `frame_index` lists them: the app passes recording order
+    (`frame_order.acquisition_order`, the order the masks use; 2026-12-16, `docs/mask_tab_audit_2026-12-16.md` B3). Every dataset so
+    far was recorded in ascending wavelength, where both are the same."""
     params = params or ScanParams()
     det = params.detection
     stride = max(int(params.stride), 1)
@@ -111,7 +117,8 @@ def scan_transients(
 
     first, last = params.cube_range if params.cube_range is not None else (None, None)
     cubes = sorted(c for c in frame_index if (first is None or c >= first) and (last is None or c <= last))
-    order: list[Frame] = [(c, w) for c in cubes for w in sorted(float(w) for w in frame_index[c] if w > 0)]
+    arrange = (lambda ws: list(ws)) if in_given_order else sorted
+    order: list[Frame] = [(c, w) for c in cubes for w in arrange([float(w) for w in frame_index[c] if w > 0])]
     position = {frame: i for i, frame in enumerate(order)}
     cubes_with: dict[float, list[int]] = {}
     for c, w in order:

@@ -35,7 +35,8 @@ from PyQt6.QtWidgets import QHBoxLayout, QWidget
 from lspr_ui import get_active_theme
 
 from ...dataset import DatasetModule
-from ...image_tools import ChromaticModule, GeometryModule, MaskModule, MaskScopeModule
+from ...image_tools import GeometryModule, MaskModule, MaskScopeModule
+from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.mask.mask_pointers import MaskPointersModule
 from ...image_tools.mask_auto_task import MaskAutoTask
 from ...image_tools.mask_export_task import MaskExportTask
@@ -66,7 +67,7 @@ class MaskTab(QWidget):
         self,
         mask: MaskModule,
         geometry: GeometryModule,
-        chromatic: ChromaticModule,
+        chromatic: CorrectionsModule,
         dataset: DatasetModule,
         mask_scope: MaskScopeModule,
         tint: OverlayTint,
@@ -108,7 +109,7 @@ class MaskTab(QWidget):
         self._features_panel = FeatureMapEditPanel(geometry, dataset, image_panel, image_panel.area_selection(), features, status)
 
         # "PNG" (Load/Save): a plain action row, not part of the picker/stack. (Clear the whole mask moved to the image's right-click menu, 2026-11-23.)
-        self._png_actions = MaskPngActions(mask, dataset, mask_scope, image_panel, self, export_task=export)
+        self._png_actions = MaskPngActions(mask, dataset, mask_scope, image_panel, self, export_task=export, corrections=chromatic)
 
         # "Selection" (2026-11-14): the area selection (selection toolbar beside the image) into / out of the mask.
         self._selection_editor = MaskSelectionEditor(mask, chromatic, dataset, image_panel, mask_scope, status, geometry=geometry)

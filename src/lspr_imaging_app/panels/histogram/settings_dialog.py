@@ -12,15 +12,14 @@ model this one dialog alone would have. Non-modal (`.show()`, not `.exec()`)
 so the plot - and the Highlight region on it - stays interactive while the
 dialog is open.
 
-Deliberately small today (axis mode, scale, bin size, one line-width
-control for all curves): the maintainer's own framing was "line graphical
-settings, like line width, and other things which will come later" - room
-to grow, not a spec for a finished settings surface.
+Deliberately small (axis mode, scale, bin size). The line-width control was removed on 2026-12-16 (maintainer): it only set the
+width of curves without a width of their own, and every curve gets its width from its own legend menu (`curve_style_menu.py`), so
+it looked like it did nothing. Curves without their own width are drawn `plot.DEFAULT_LINE_WIDTH` wide.
 """
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QDialog, QFormLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
 
 from .compute import snap_bin_width
 
@@ -83,7 +82,6 @@ class HistogramPlotSettingsDialog(QDialog):
         y_mode: str,
         log_y: bool,
         bin_width: int,
-        line_width: float,
         value_step: int = 1,
         parent: QWidget | None = None,
     ) -> None:
@@ -112,19 +110,12 @@ class HistogramPlotSettingsDialog(QDialog):
             "other sizes would draw gaps or a regular ripple that is not in the data."
         )
 
-        self.line_width_spin = QDoubleSpinBox(self)
-        self.line_width_spin.setRange(0.5, 10.0)
-        self.line_width_spin.setSingleStep(0.5)
-        self.line_width_spin.setDecimals(1)
-        self.line_width_spin.setValue(line_width)
-
         form = QFormLayout()
         form.addRow("Y-axis:", self.axis_mode_combo)
         form.addRow("Scale:", self.scale_combo)
         form.addRow("Bin size:", self.bin_spin)
         form.addRow("Camera step:", self.step_label)
         self._form = form
-        form.addRow("Line width:", self.line_width_spin)
 
         close_button = QPushButton("Close", self)
         close_button.clicked.connect(self.close)
