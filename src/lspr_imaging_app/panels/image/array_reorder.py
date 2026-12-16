@@ -62,9 +62,11 @@ def reorder_roi_numbers(toolbox: RoiToolbox, selection: SelectionModule, by: str
     order = plan_reorder(toolbox, selection, by, start_x, start_y)
     if order is None:
         return "Reorder: nothing to reorder (fewer than two ROIs)."
-    toolbox.reorder_subset(order)
     scope = "the selected ROIs" if selection.selected_roi_ids() else "all ROIs"
     corner = f"{'bottom' if start_y else 'top'}-{'right' if start_x else 'left'}"
+    if order == sorted(order):  # the first in the order already holds the smallest number, and so on: `reorder_subset` would change nothing (audit D4)
+        return f"Reorder: {scope} are already numbered {'column by column' if by == 'columns' else 'row by row'} from the {corner}; nothing changed."
+    toolbox.reorder_subset(order)
     return f"Reorder: numbered {scope} {'column by column' if by == 'columns' else 'row by row'}, starting {corner} (Ctrl+Z undoes it)."
 
 

@@ -5,8 +5,10 @@ and groups, and lock the ROI selection.
 
 Layout (one ribbon row, captioned groups, thin separators between them):
 
-    [scope toggle] | [lock, link, unlink] | [group controls] | [Array, Find*, Reorder] | [position tuning]
-         Scope            Selection              Group              Array                  Tuning
+    [scope toggle] | [lock, link, unlink] | [group controls] | [Array, Find*, Reorder]
+         Scope            Selection              Group              Array
+
+(ROI position tuning, once a last "Tuning" section, was retired on 2026-11-30: `add_tuning` is kept for its return, see `tuning_tab.py`.)
 
 (The Shape picker of this row was deleted 2026-11-24: it only steered the click-to-add ROI tool, which no
 screen could turn on any more. A ROI of a given shape is added from the right-click menu, Add ROI.)

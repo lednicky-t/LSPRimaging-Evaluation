@@ -66,6 +66,12 @@ def samples_linked_to(rois: Iterable[AreaRoi], reference_id: int) -> tuple[int, 
     return tuple(sorted(roi.area_roi_id for roi in rois if rid in roi.reference_roi_ids))
 
 
+def used_reference_ids(rois: Iterable[AreaRoi]) -> frozenset[int]:
+    """Ids of every ROI some sample links to: ``samples_linked_to(rois, r)`` is non-empty exactly for these. One pass over all ROIs, for a caller
+    that asks about many references at once (the right-click menu with thousands selected; ROIs tab audit P2, 2026-12-16)."""
+    return frozenset(ref for roi in rois for ref in roi.reference_roi_ids)
+
+
 def normalized_ids(ids: Iterable[int]) -> tuple[int, ...]:
     """Ids as stored on a ROI: ints, no repeats, ascending."""
     return tuple(sorted({int(i) for i in ids}))

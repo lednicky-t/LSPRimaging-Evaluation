@@ -20,7 +20,7 @@ _ACTIVE_COLOR = "#38bdf8"
 _ICON = {SCOPE_PERSISTENT: "stack-3", SCOPE_INDIVIDUAL: "focus-2"}
 _TIP = {
     SCOPE_PERSISTENT: (
-        "Persistent scope: a ROI edit (move, resize, Array refine) applies to this cube and every cube after it, until a "
+        "Persistent scope: a ROI edit (move, resize, rim size) applies to this cube and every cube after it, until a "
         "later edit. Editing the first cube changes every cube."
     ),
     SCOPE_INDIVIDUAL: "Individual scope: a ROI edit applies to this cube only (all its wavelengths follow through the chromatic correction).",

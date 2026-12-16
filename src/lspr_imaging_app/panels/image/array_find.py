@@ -38,10 +38,11 @@ from ...image_tools.geometry.module import GeometryModule
 from ...image_tools.mask.module import MaskModule
 from ...roi import RoiToolbox
 from ...roi.array_find_task import ArrayFindTask
+from ...roi.copy_notes import no_reference_note, timeline_note
 from ...roi.array_finder import Candidates, FinderResult, FinderSeed, FinderSettings, candidate_key
 from ...roi.mask_regions import mask_regions
 from ...roi.rim_area import equal_area_thickness
-from ...roi.shape_guess import guess_shape
+from ...roi.shape_guess import guess_region_shape
 from ...selection import AreaSelectionModule, SelectionModule
 from ...storage.ui_state_keys import ARRAY_FIND_KEYS, read
 from ..ui_state import UiStateStore
@@ -142,8 +143,8 @@ class ArrayFindController(QObject):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._recompute)
         selection.roi_selection_changed.connect(lambda *_a: self._schedule(GUIDE_DELAY_MS))
-        area_selection.selection_changed.connect(lambda: self._schedule(GUIDE_DELAY_MS))
-        toolbox.geometry_changed.connect(lambda *_a: self._schedule(GUIDE_DELAY_MS))
+        area_selection.selection_changed.connect(self._on_area_or_rois_changed)
+        toolbox.geometry_changed.connect(self._on_area_or_rois_changed)
         task.searched.connect(self._on_searched)
         task.built.connect(self._on_built)
 
@@ -152,6 +153,10 @@ class ArrayFindController(QObject):
         self._candidates_key: object = None
         self._wanted_key: object = None
         self._searching_key: object = None
+        # The area-selection guide of the last `_area_blobs` (its inputs, then the answer): a slider move reuses it instead of fitting every blob again
+        # (2026-12-16, ROIs tab audit P1: 55 ms a blob on a 2048^2 frame, up to 1.1 s, on the GUI thread at every slider step). Dropped when the area
+        # selection or the ROIs change (the default rim gap comes with the ROI settings); the frame's transform is part of the key.
+        self._area_guide: tuple[tuple, Guide | None] | None = None
         self._mask_digest: tuple[np.ndarray, bytes] | None = None  # (the mask object, its hash): hashed once per mask, not per slider move
         self._serial = 0
         self._result: FinderResult | None = None
@@ -214,6 +219,10 @@ class ArrayFindController(QObject):
         if self._open:
             self._schedule(GUIDE_DELAY_MS)
 
+    def _on_area_or_rois_changed(self, *_args: object) -> None:
+        self._area_guide = None
+        self._schedule(GUIDE_DELAY_MS)
+
     def _on_settings_changed(self) -> None:
         self._save()
         self._schedule(SLIDER_DELAY_MS)
@@ -261,6 +270,14 @@ class ArrayFindController(QObject):
         if plane is None or not plane.any():
             return None
         affine = np.asarray(self._chromatic.affine_for(self._current_frame()), dtype=np.float64)
+        key = (id(plane), plane.shape, affine.tobytes())  # (`selected_mask` hands out one shared array until the selection changes; the cache is dropped then too)
+        if self._area_guide is not None and self._area_guide[0] == key:
+            return self._area_guide[1]
+        guide = self._area_blobs_of(plane, affine)
+        self._area_guide = (key, guide)
+        return guide
+
+    def _area_blobs_of(self, plane: np.ndarray, affine: np.ndarray) -> Guide:
         if not np.array_equal(affine[:2, :3], np.eye(2, 3)):  # the selection is of the frame on screen; ROIs are stored in the reference frame
             plane = warp_boolean_mask_affine(plane, invert_affine_matrix(affine), output_shape=plane.shape)
         regions = mask_regions(plane, together=False)
@@ -269,9 +286,7 @@ class ArrayFindController(QObject):
         gap = self._toolbox.detection_settings().default_border().gap_px
         seeds, kinds = [], []
         for region, _cx, _cy in regions:
-            blob = np.zeros(plane.shape, dtype=bool)
-            blob[region.y0 : region.y0 + region.mask.shape[0], region.x0 : region.x0 + region.mask.shape[1]] = region.mask
-            guess = guess_shape(blob)
+            guess = guess_region_shape(region)  # fitted in the blob's own box, not on the whole frame
             kinds.append(guess.kind)
             rim = Border(gap, equal_area_thickness(guess.shape, gap))
             seeds.append(FinderSeed(guess.center_x, guess.center_y, nominal_diameter(guess.shape, guess.center_x, guess.center_y), guess.shape, rim))
@@ -408,15 +423,17 @@ class ArrayFindController(QObject):
         if result is None or settings is None or guide is None or self._pending or self._problem:
             self.status.emit("Find*: nothing made" + (" yet: the search is still running." if self._pending else ". " + self.panel.message()))
             return
+        cube = int(self._selection.current_cube())
+        notes = timeline_note(self._toolbox, guide.seed_ids, cube) if guide.seed_ids else ""
         try:
-            new = self._toolbox.place_found_array(result, settings, guide.seed_ids, self.panel.numbering_spec(), cube=int(self._selection.current_cube()))
+            new = self._toolbox.place_found_array(result, settings, guide.seed_ids, self.panel.numbering_spec(), cube=cube)
         except (ValueError, KeyError) as error:
             text = str(error).strip("'\"")
             self.panel.set_message(text, problem=True)
             self.status.emit(f"Find*: nothing made. {text}")
             return
         shape = f"{result.rows} × {result.cols} " if result.ordered else "free "
-        self.status.emit(f"Find*: added {len(new)} ROIs ({shape}{result.kind} array; Ctrl+Z undoes it).")
+        self.status.emit(f"Find*: added {len(new)} ROIs ({shape}{result.kind} array; Ctrl+Z undoes it)." + notes + no_reference_note(self._toolbox, new))
         self.close()
 
     # -- remembering ----------------------------------------------------------------------------------------------

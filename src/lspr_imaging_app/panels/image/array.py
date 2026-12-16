@@ -28,6 +28,7 @@ from ...image_tools.corrections.module import CorrectionsModule
 from ...image_tools.geometry.module import GeometryModule
 from ...roi import RoiToolbox
 from ...roi.array_layout import ArraySpec, array_layout
+from ...roi.copy_notes import no_reference_note, timeline_note
 from ...selection import SelectionModule
 from ...storage.ui_state_keys import ARRAY_KEYS, read
 from ..ui_state import UiStateStore
@@ -241,14 +242,16 @@ class ArrayController(QObject):
             return
         ids = sorted(self._selection.selected_roi_ids())
         spec = self.panel.spec()
+        cube = self._current_frame()[0]
+        notes = timeline_note(self._toolbox, ids, cube)  # (asked before: the seeds keep their ids only until the array renumbers them)
         try:
-            new = self._toolbox.stamp_array(ids, spec, cube=self._current_frame()[0])
+            new = self._toolbox.stamp_array(ids, spec, cube=cube)
         except (ValueError, KeyError) as error:
             text = str(error).strip("'\"")
             self.panel.set_message(text, problem=True)
             self.status.emit(f"Array: nothing made. {text}")
             return
-        self.status.emit(f"Array: added {len(new)} ROIs next to the {len(ids)} selected (Ctrl+Z undoes it).")
+        self.status.emit(f"Array: added {len(new)} ROIs next to the {len(ids)} selected (Ctrl+Z undoes it)." + notes + no_reference_note(self._toolbox, new))
         self.close()
 
     # -- remembering --------------------------------------------------------------------------------------------------

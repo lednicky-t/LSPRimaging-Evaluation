@@ -435,7 +435,7 @@ class CanvasInteraction:
             clicked_array_fully_selected=bool(clicked_array) and set(clicked_array.member_area_roi_ids) <= set(ids),
             selected_count=len(ids),
             groups=[(group.group_id, group.name) for group in toolbox.groups()],
-            any_selected_grouped=any(toolbox.group_for_roi(selected) is not None for selected in ids),
+            any_selected_grouped=not {i for group in toolbox.groups() for i in group.area_roi_ids}.isdisjoint(ids),
             can_add=self.in_selection(x, y),
             can_add_from_selection=self._roi_creation.has_pixel_selection(),
             fit_to_blob=self._roi_creation.has_single_blob(),

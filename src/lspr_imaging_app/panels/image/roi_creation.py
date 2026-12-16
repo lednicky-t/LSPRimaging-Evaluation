@@ -34,13 +34,14 @@ from ...image_tools.chromatic.affine import invert_affine_matrix
 from ...image_tools.chromatic.warp import warp_boolean_mask_affine
 from ...roi import RoiToolbox
 from ...roi.clipboard import RoiClip
+from ...roi.copy_notes import no_reference_note, timeline_note
+from ...domain.roi_links import used_reference_ids
 from ...roi.link_actions import can_link, can_unlink, link_selected, split_by_role, unlink_selected
 from ...roi.rim_area import equal_area_thickness
 from ...roi.scope import RoiEditTarget
 from ...roi.shape_fit import fit_circle, fit_rectangle, has_single_blob
 from ...selection import AreaSelectionModule, SelectionModule
 from ...shortcuts import bind_action
-from .rectangle_size_dialog import ask_rectangle_size
 
 DEFAULT_RECTANGLE_PX = 20.0
 """Width and height of a rectangle added by a click: the same 20 px as a new circle's diameter."""
@@ -131,9 +132,10 @@ class RoiCreation(QObject):
             ids = self._selection.selected_roi_ids()
             if not ids:
                 raise ValueError("select one or more ROIs first.")
-            clip = self._toolbox.copy_rois(ids, cube=int(self._selection.current_cube()))
+            cube = int(self._selection.current_cube())
+            clip = self._toolbox.copy_rois(ids, cube=cube)
             self._clip = clip
-            return f"Copied {len(clip)} ROI{'' if len(clip) == 1 else 's'}: Ctrl+V pastes them at the pointer."
+            return f"Copied {len(clip)} ROI{'' if len(clip) == 1 else 's'}: Ctrl+V pastes them at the pointer." + timeline_note(self._toolbox, ids, cube)
 
         self._run("Copy ROIs", command)
 
@@ -154,7 +156,7 @@ class RoiCreation(QObject):
                 raise ValueError("copy one or more ROIs first (select them, then Ctrl+C).")
             ids = self._toolbox.paste_rois(self._clip, *self._to_reference(x, y))
             self._select(ids)
-            return f"Pasted {len(ids)} ROI{'' if len(ids) == 1 else 's'}."
+            return f"Pasted {len(ids)} ROI{'' if len(ids) == 1 else 's'}." + no_reference_note(self._toolbox, ids)
 
         self._run("Paste ROIs", command)
 
@@ -277,30 +279,12 @@ class RoiCreation(QObject):
 
         self._run("Make ROI " + role, command)
 
-    def rectangles_among(self, roi_ids) -> list[Rectangle]:
-        """The shapes of the rectangle ROIs among ``roi_ids``, in id order."""
-        wanted = {int(i) for i in roi_ids}
-        return [roi.shape for roi in self._toolbox.rois() if roi.area_roi_id in wanted and isinstance(roi.shape, Rectangle)]
-
-    def resize_rectangles(self, roi_ids) -> None:
-        """Ask for a width, height and / or angle and apply what was changed to every selected rectangle (one undo step)."""
-        shapes = self.rectangles_among(roi_ids)
-        changes = ask_rectangle_size(self._dialog_parent, shapes)
-        if changes is None:
-            return
-        ids = [roi.area_roi_id for roi in self._toolbox.rois() if int(roi.area_roi_id) in {int(i) for i in roi_ids} and isinstance(roi.shape, Rectangle)]
-
-        def command() -> str:
-            self._toolbox.resize_rectangles(ids, **changes)
-            return f"Resized {len(ids)} rectangle ROI{'' if len(ids) == 1 else 's'}."
-
-        self._run("Rectangle size", command)
-
     # -- rim pairs and linked pairs -----------------------------------------------------------------
 
     def can_add_rim(self, roi_ids) -> bool:
         """Some selected ROI would get a rim (an unused reference, a sample whose rim is off)."""
-        return any(self._toolbox.can_add_rim(i) for i in self._known(roi_ids))
+        used = used_reference_ids(self._toolbox.rois())  # once, not one pass over all ROIs per selected reference
+        return any(self._toolbox.can_add_rim(i, used_references=used) for i in self._known(roi_ids))
 
     def can_rim_to_reference(self, roi_ids) -> bool:
         """Some selected ROI is a sample with a rim and no links: its rim can become a linked reference."""
@@ -342,7 +326,8 @@ class RoiCreation(QObject):
 
     def add_rim(self, roi_ids) -> None:
         """Give the selected ROIs a rim (`RoiToolbox.add_rim`; the ones that cannot take one are left alone)."""
-        ids = [i for i in self._known(roi_ids) if self._toolbox.can_add_rim(i)]
+        used = used_reference_ids(self._toolbox.rois())
+        ids = [i for i in self._known(roi_ids) if self._toolbox.can_add_rim(i, used_references=used)]
 
         def command() -> str:
             self._toolbox.add_rim(ids)

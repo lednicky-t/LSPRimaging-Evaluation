@@ -80,11 +80,10 @@ docstring in `model.py`) wins outright when one exists for the queried
 `image_key`, since it's already expressed in that wavelength's own display
 space with nothing left to transform.
 
-The old app's spatial array-reordering feature
-(`_reorder_rois_by_position`/`_order_rois_as_array`/`_group_rois_by_column` -
-renumbering ROIs into row/column order) is not ported here either - it's a
-separate, UI-heavy feature distinct from `reorder_group` (which this module
-does implement, for *group* display order).
+Renumbering ROIs into row / column order (the old app's
+`_reorder_rois_by_position`) is `reorder_subset`, driven by the ROIs tab's
+Reorder button (`panels/image/array_reorder.py`); `reorder_group` is unrelated
+(the *group* display order).
 
 **Bulk commands for the ROI/Group table (2026-10-06)**: a ROI's id is its
 place in the list, so `reorder_rois`/`move_in_order` permute the ids (one undo
@@ -96,9 +95,8 @@ base colour and each member a stored tint of it (`roi/palette.py`);
 `resize_rois`, `reset_roi_diameters` (bad sizes raise `ValueError` before
 anything changes). Undo of a grouping change restores fields onto the *same*
 group objects (`_snapshot`/`_restore`), never copies, so older undo steps that
-hold a group stay valid. Geometry-type switching
-(circle/annulus <-> mask, with mask-drawing) isn't built - no mask-editing
-UI exists yet in the rewrite to drive it.
+hold a group stay valid. Shapes (circle, rectangle, pixel map) and rims:
+`domain/roi_shapes.py`.
 """
 
 from __future__ import annotations
@@ -159,6 +157,7 @@ from ..domain.roi_links import (
     normalized_ids,
     reference_source,
     samples_linked_to,
+    used_reference_ids,
 )
 from .array_layout import ArraySpec
 from .array_finder import FinderResult, FinderSettings
@@ -192,11 +191,6 @@ def _restore(snapshot: tuple[object, object]) -> None:
     obj, saved = snapshot
     for field in fields(obj):
         setattr(obj, field.name, copy.deepcopy(getattr(saved, field.name)))
-
-
-"""Geometry types whose only remapped field is the ROI center - radius/
-diameter fields are invariant under this app's transform pipeline (rotate,
-flip, crop - never a scale change), so there is nothing else to do for them."""
 
 
 POSITION_DECIMALS = 1
@@ -288,8 +282,13 @@ class RoiToolbox(QObject):
         self._groups: dict[str, AreaRoiGroup] = {}
         self._array_groups: dict[str, RoiArrayGroup] = {}
         self._detection_settings = AreaRoiDetectionSettings()
-        self._roi_id_counter = itertools.count(1)
         self._group_id_counter = itertools.count(1)
+
+    def _next_roi_id(self) -> int:
+        """The id a new ROI gets: one more than the highest id now (1 without ROIs). Asked when a command runs, never kept between commands
+        (2026-12-16, audit B1: a stored counter that undo / redo did not always rewind handed out an id already in use, and the new ROI replaced
+        that one). Undo is linear, so the ids a command takes are free again whenever its redo runs."""
+        return max(self._rois, default=0) + 1
 
     @staticmethod
     def _rounded(value: float) -> float:
@@ -398,20 +397,15 @@ class RoiToolbox(QObject):
         not undo-tracked, but emits, for the reasons
         `GeometryModule.restore_settings` documents.
 
-        **The id counter is restored too, not reset.** `add_roi` hands out
-        `next(self._roi_id_counter)`, and `delete_rois` keeps ids
-        contiguous - so after restoring N ROIs the counter has to resume at
-        the highest restored id plus one. Resetting it to 1 would make the
-        very first ROI added after opening a session collide with an
-        existing one and silently replace it. Same for group ids, whose
-        `"group-<n>"` form is parsed back out for the same reason."""
+        New ROI ids need nothing restored (`_next_roi_id` reads the ROIs). The group id counter is resumed past the
+        highest restored `"group_<n>"`: reset to 1, the first group made after opening a session would reuse an id and
+        silently replace that group."""
         self._detection_settings = replace(detection_settings)
         for problem in cleaned_links(rois):  # a hand-edited or inconsistent file: repaired and said, never silently
             logger.warning("Session ROI links repaired: %s", problem)
         self._rois = {int(roi.area_roi_id): roi for roi in rois}
         self._groups = {str(group.group_id): group for group in groups}
         self._array_groups = {str(array_group.array_id): array_group for array_group in arrays}
-        self._roi_id_counter = itertools.count(max(self._rois, default=0) + 1)
         self._group_id_counter = itertools.count(_highest_group_number(self._groups) + 1)
         self.geometry_changed.emit(RoiComputationalChange(roi_ids=(), reason="session_restored"))
         self.cosmetic_changed.emit(RoiCosmeticChange(roi_ids=(), reason="session_restored"))
@@ -581,11 +575,9 @@ class RoiToolbox(QObject):
         """Manually place one ROI at (x, y) - the right-click menu's Add ROI > Circle. Not in
         the original scaffold's stub list (a real gap: there was no command
         for the old app's `_add_roi_at`, the single most basic way to
-        populate the toolbox short of running detection). IDs are already
-        contiguous-by-construction here (the counter always hands out
-        `len(rois) + 1` as long as `delete_rois` keeps its own renumbering
-        promise), so no special undo bookkeeping beyond add/remove is
-        needed."""
+        populate the toolbox short of running detection). The new id is
+        `_next_roi_id` (contiguous as long as `delete_rois` keeps its own
+        renumbering promise)."""
         return self.add_shaped_roi(x, y, Circle(float(sample_diameter_px)))
 
     @instrumented("RoiToolbox.add_shaped_roi")
@@ -596,7 +588,7 @@ class RoiToolbox(QObject):
         the centre is the point the ROI is labelled and grouped by. Returns the new id."""
         if role not in ROI_ROLES:
             raise ValueError(f"unknown ROI role {role!r}; known: {ROI_ROLES}")
-        roi_id = next(self._roi_id_counter)
+        roi_id = self._next_roi_id()
         roi = AreaRoi(area_roi_id=roi_id, center_x=self._rounded(x), center_y=self._rounded(y), shape=shape, border=border, role=role)
 
         def apply() -> None:
@@ -624,8 +616,7 @@ class RoiToolbox(QObject):
         if not regions:
             raise ValueError("There is nothing selected to make a ROI from.")
         new_rois = []
-        for mask, cx, cy in regions:
-            roi_id = next(self._roi_id_counter)
+        for roi_id, (mask, cx, cy) in enumerate(regions, start=self._next_roi_id()):
             new_rois.append(AreaRoi(area_roi_id=roi_id, center_x=self._rounded(cx), center_y=self._rounded(cy), shape=MaskShape(mask), border=None, role=role))
         ids = tuple(roi.area_roi_id for roi in new_rois)
 
@@ -672,7 +663,7 @@ class RoiToolbox(QObject):
             raise ValueError("there is nothing to paste: copy a ROI first.")
         if not (math.isfinite(x) and math.isfinite(y)):
             raise ValueError(f"the paste position must be finite, got ({x}, {y})")
-        first_id = max(self._rois, default=0) + 1
+        first_id = self._next_roi_id()
         ids = tuple(range(first_id, first_id + len(clip)))
         new_rois: list[AreaRoi] = []
         for index, item in enumerate(clip.rois):
@@ -690,7 +681,6 @@ class RoiToolbox(QObject):
         def apply() -> None:
             for roi in new_rois:
                 self._rois[roi.area_roi_id] = roi
-            self._roi_id_counter = itertools.count(first_id + len(new_rois))
             self.geometry_changed.emit(RoiComputationalChange(roi_ids=ids, reason="added"))
             if linked_samples:
                 self.links_changed.emit(RoiLinkChange(sample_ids=linked_samples, reason="pasted"))
@@ -698,7 +688,6 @@ class RoiToolbox(QObject):
         def revert() -> None:
             for roi in new_rois:
                 self._rois.pop(roi.area_roi_id, None)
-            self._roi_id_counter = itertools.count(first_id)
             self.geometry_changed.emit(RoiComputationalChange(roi_ids=ids, reason="deleted"))
 
         apply()
@@ -742,7 +731,7 @@ class RoiToolbox(QObject):
         if taken:
             raise ValueError(f"ROI {taken[0]} already belongs to {self._rois[taken[0]].array_id}: select ROIs that are not in an array.")
         numbers = [int(a.rsplit("_", 1)[-1]) for a in self._array_groups if a.rsplit("_", 1)[-1].isdigit()]
-        return f"array_{max(numbers, default=0) + 1}", max(self._rois, default=0) + 1
+        return f"array_{max(numbers, default=0) + 1}", self._next_roi_id()
 
     def _commit_array_plan(self, new_rois: Sequence[AreaRoi], recipe: RoiArrayGroup, seed_ids: Collection[int], id_map: dict[int, int], first_id: int, label: str) -> tuple[int, ...]:
         """Store a planned array (the new ROIs, its recipe, the renumbering) as one undo step and one signal; the seeds join it. Shared by `stamp_array` and
@@ -760,7 +749,6 @@ class RoiToolbox(QObject):
             for seed in seeds:
                 seed.array_id = array_id
             self._array_groups[array_id] = recipe
-            self._roi_id_counter = itertools.count(first_id + len(new_ids))
             self.geometry_changed.emit(RoiComputationalChange(roi_ids=new_ids, reason="added"))
             if linked:
                 self.links_changed.emit(RoiLinkChange(sample_ids=linked, reason="pasted"))
@@ -775,7 +763,6 @@ class RoiToolbox(QObject):
             for seed in seeds:
                 seed.array_id = None
             self._array_groups.pop(array_id, None)
-            self._roi_id_counter = itertools.count(first_id)
             self.geometry_changed.emit(RoiComputationalChange(roi_ids=new_ids, reason="deleted"))
 
         apply()
@@ -917,9 +904,9 @@ class RoiToolbox(QObject):
             mask, cx, cy = regions[0]
             planned.append((roi, mask, cx, cy))
         new_rois: list[AreaRoi] = []
-        for _sample, mask, cx, cy in planned:
+        for new_id, (_sample, mask, cx, cy) in enumerate(planned, start=self._next_roi_id()):
             new_rois.append(
-                AreaRoi(area_roi_id=next(self._roi_id_counter), center_x=self._rounded(cx), center_y=self._rounded(cy), shape=MaskShape(mask), border=None, role=ROLE_REFERENCE)
+                AreaRoi(area_roi_id=new_id, center_x=self._rounded(cx), center_y=self._rounded(cy), shape=MaskShape(mask), border=None, role=ROLE_REFERENCE)
             )
         pairs = [(roi, new.area_roi_id) for (roi, *_), new in zip(planned, new_rois)]
         before = {roi.area_roi_id: roi.reference_roi_ids for roi, _ in pairs}
@@ -952,10 +939,13 @@ class RoiToolbox(QObject):
             undo_manager.end_batch()
         return new_ids
 
-    def can_add_rim(self, roi_id: int) -> bool:
-        """True when `add_rim` would change ROI ``roi_id``: a reference that nobody uses, or a sample whose rim is switched off (a reference that samples are linked to keeps its job)."""
+    def can_add_rim(self, roi_id: int, *, used_references: Collection[int] | None = None) -> bool:
+        """True when `add_rim` would change ROI ``roi_id``: a reference that nobody uses, or a sample whose rim is switched off (a reference that samples are linked to keeps its job).
+        ``used_references``: `roi_links.used_reference_ids` of the ROIs now, when the caller asks about many ROIs (saves one pass over all ROIs per reference)."""
         roi = self._rois[int(roi_id)]
         if is_reference(roi):
+            if used_references is not None:
+                return roi.area_roi_id not in used_references
             return not samples_linked_to(self._rois.values(), roi.area_roi_id)
         return not all(self._rim_states(roi))
 
@@ -966,7 +956,8 @@ class RoiToolbox(QObject):
         shape; for a pixel map every blob gets its own. One undo step; a ROI that `can_add_rim` says no to is left alone, and nothing to change pushes no step. Raises ``KeyError`` for
         an unknown id."""
         rois = self._require_rois(roi_ids)
-        targets = [roi for roi in rois if self.can_add_rim(roi.area_roi_id)]
+        used = used_reference_ids(self._rois.values())
+        targets = [roi for roi in rois if self.can_add_rim(roi.area_roi_id, used_references=used)]
         if not targets:
             return
         needs_role = [roi.area_roi_id for roi in targets if is_reference(roi)]
@@ -1685,7 +1676,7 @@ class RoiToolbox(QObject):
         `undo/manager.py`), so the toolbox is guaranteed to be in exactly the
         post-`apply()` state this map was computed against.
 
-        Also prunes any group/array that becomes empty as a result (matching
+        Also prunes any group/array that this delete empties (matching
         the old app's own behavior), and restores exactly those pruned
         groups/arrays on undo - captured via a small `deepcopy` of only the
         directly-linked groups/arrays (a handful of objects), not the whole
@@ -1701,13 +1692,10 @@ class RoiToolbox(QObject):
         removed_rois = {roi_id: self._rois[roi_id] for roi_id in ids_to_delete}
         groups_before = [_snapshot(group) for group in self._groups.values()]
         arrays_before = [_snapshot(array) for array in self._array_groups.values()]
-        original_max_id = max(self._rois) if self._rois else 0
-        next_counter_before_delete = original_max_id + 1
 
         surviving_old_ids_sorted = sorted(rid for rid in self._rois if rid not in ids_to_delete)
         id_map = {old_id: new_id for new_id, old_id in enumerate(surviving_old_ids_sorted, start=1)}
         reverse_id_map = {new_id: old_id for old_id, new_id in id_map.items()}
-        next_counter_after_delete = len(surviving_old_ids_sorted) + 1
         links_before, links_after, lost_link = self._survivor_links(id_map)
 
         def apply() -> None:
@@ -1719,15 +1707,18 @@ class RoiToolbox(QObject):
             self._rois = renumbered
             for roi, links in links_after:
                 roi.reference_roi_ids = links
+            emptied: set[str] = set()  # only a group this delete empties goes; one made empty on purpose stays (audit B4)
             for group in self._groups.values():
+                had_members = bool(group.area_roi_ids)
                 group.area_roi_ids = sorted({id_map[rid] for rid in group.area_roi_ids if rid in id_map})
-            self._groups = {group_id: group for group_id, group in self._groups.items() if group.area_roi_ids}
+                if had_members and not group.area_roi_ids:
+                    emptied.add(group.group_id)
+            self._groups = {group_id: group for group_id, group in self._groups.items() if group_id not in emptied}
             for array in self._array_groups.values():
                 array.member_area_roi_ids = [id_map[rid] for rid in array.member_area_roi_ids if rid in id_map]
             self._array_groups = {
                 array_id: array for array_id, array in self._array_groups.items() if array.member_area_roi_ids
             }
-            self._roi_id_counter = itertools.count(next_counter_after_delete)
             # Always emitted, even when no ROI survives (empty map): a
             # subscriber drops what it holds for every id absent from the map.
             self.roi_ids_renumbered.emit(dict(id_map))
@@ -1741,7 +1732,7 @@ class RoiToolbox(QObject):
                 roi.area_roi_id = old_id
                 restored[old_id] = roi
             restored.update(removed_rois)
-            self._rois = restored
+            self._rois = dict(sorted(restored.items()))  # in id order, as before the delete (audit B3: the restored ROIs used to land at the end)
             for roi, links in links_before:
                 roi.reference_roi_ids = links
             for snapshot in groups_before:
@@ -1750,7 +1741,6 @@ class RoiToolbox(QObject):
                 _restore(snapshot)
             self._groups = {snapshot[0].group_id: snapshot[0] for snapshot in groups_before}
             self._array_groups = {snapshot[0].array_id: snapshot[0] for snapshot in arrays_before}
-            self._roi_id_counter = itertools.count(next_counter_before_delete)
             self.roi_ids_renumbered.emit(dict(reverse_id_map))
             self.geometry_changed.emit(RoiComputationalChange(roi_ids=tuple(sorted(removed_rois)), reason="added"))
             self._emit_lost_links(lost_link)
@@ -2239,8 +2229,7 @@ class RoiToolbox(QObject):
     def reorder_group(self, group_id: str, new_index: int) -> None:
         """Reorders this module's own group display order (the Group
         table's row order) - unrelated to `AreaRoi.area_roi_id` numbering or
-        the old app's spatial array-reordering feature (see module
-        docstring)."""
+        the ROI renumbering of `reorder_subset`."""
         order = list(self._groups.keys())
         if group_id not in order:
             return

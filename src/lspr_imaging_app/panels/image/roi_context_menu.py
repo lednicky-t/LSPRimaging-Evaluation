@@ -241,8 +241,8 @@ def show_roi_context_menu(
         make_reference.setChecked(n_references > 0 and n_samples == 0)
     if can_add_rim:
         entry(menu, "Add rim", "add_rim", ADD_RIM).setToolTip(
-            "Measure against a rim of the shape's own: a reference that no sample uses becomes a sample, a sample without a rim gets the default one "
-            "(gap and thickness from its edge; a pixel map gets a rim round each of its blobs)."
+            "Measure against a rim of the shape's own: a reference that no sample uses becomes a sample, a sample whose rim was turned off gets it back with the "
+            "offset and thickness it had (the default ones if it never had its own; a pixel map gets a rim round each of its blobs)."
         )
     if can_turn_rim_off:
         entry(menu, "Turn rim off", "turn_rim_off", TURN_RIM_OFF).setToolTip(
