@@ -65,18 +65,10 @@ All of them are drawn smaller than the stable app's (28x28 button / 22px icon
 vs. 36x36 / 28px) so the row costs less of the Workflow panel's fixed
 width budget.
 
-**Also embedded a second time in the Image panel's tool ribbon** (2026-09-30,
-maintainer request - "you can duplicate transform tools and put them in
-image tools of image panel"): `panels/image/panel.py` constructs a second
-`TransformsSection` instance for its ribbon's "Image tools" tab
-(`tool_ribbon.py`), passing the same `GeometryModule`/`ActiveToolModule`
-this Workflow-panel instance uses. Two independent widget instances, one
-shared backend each - the "several front doors, one backend" pattern this
-whole rewrite already uses for `RoiToolbox`/`ActiveToolModule` elsewhere,
-not a new one invented for this. Neither instance owns state, so the two
-stay in sync for free: rotating from either row updates both (each row's
-`_sync_tool_buttons`/`_refresh_from_settings` just reacts to the same
-module signals), with no direct connection between the two widgets.
+**One instance** (since the Workflow panel's copy went): `ribbon_build.build_image_tools_tab` puts it in the Image panel's "Image tools"
+ribbon tab. It owns no state: every button calls `GeometryModule` / `ActiveToolModule`, and the row re-syncs from their signals
+(`_sync_tool_buttons`, `_refresh_from_settings`), so undo, redo and a session load show up here too. Every geometry command is one undo
+step together with the ROI move it causes (`GeometryModule._command`, 2026-12-16).
 
 **The rotate and crop tool buttons drive `ActiveToolModule`** (2026-09-28) -
 the shared "which canvas tool is on" state the Image panel reads. That makes
@@ -92,6 +84,7 @@ they call `GeometryModule` directly.
 from __future__ import annotations
 
 import logging
+from functools import lru_cache
 from typing import NamedTuple
 
 from PyQt6.QtCore import QByteArray, QRectF, QSize, Qt, pyqtSignal
@@ -146,7 +139,21 @@ _STROKE_WIDTH = 2.1
 
 
 def _rotate_icon(color: str) -> QIcon:
-    return load_tabler_icon("rotate-clockwise-2", color=color, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
+    return _tabler("rotate-clockwise-2", color)
+
+
+def _tabler(name: str, color: str) -> QIcon:
+    return _cached_icon(name, color, "", get_active_theme().is_light)
+
+
+@lru_cache(maxsize=128)
+def _cached_icon(name: str, color: str, extra_paths: str, _light_theme: bool) -> QIcon:
+    """Every icon of this row, drawn once per (glyph, colour, theme brightness) and reused (2026-12-16): each geometry change, so every
+    rotation arrow step, used to render four SVGs again (1.5 ms; `docs/image_tools_tab_audit_2026-12-16.md` P4). The theme brightness
+    is part of the key because `tabler_icon_svg` darkens colours on a light theme."""
+    if not extra_paths:
+        return load_tabler_icon(name, color=color, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
+    return _render_glyph_with_paths(name, color, extra_paths)
 
 
 def _slashed_icon(name: str, color: str) -> QIcon:
@@ -183,6 +190,10 @@ def _auto_crop_icon(color: str) -> QIcon:
 
 def _glyph_with_paths(name: str, color: str, extra_paths: str) -> QIcon:
     """A vendored tabler glyph with extra SVG paths drawn in the same stroke (colour and width)."""
+    return _cached_icon(name, color, extra_paths, get_active_theme().is_light)
+
+
+def _render_glyph_with_paths(name: str, color: str, extra_paths: str) -> QIcon:
     svg = tabler_icon_svg(name, color=color, stroke_width=_STROKE_WIDTH)
     if not svg:
         return QIcon()
@@ -205,7 +216,7 @@ def _reset_rotation_icon(color: str) -> QIcon:
 
 
 def _crop_icon(color: str) -> QIcon:
-    return load_tabler_icon("crop", color=color, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
+    return _tabler("crop", color)
 
 
 def _reset_crop_icon(color: str) -> QIcon:
@@ -213,11 +224,11 @@ def _reset_crop_icon(color: str) -> QIcon:
 
 
 def _flip_icon(name: str, color: str) -> QIcon:
-    return load_tabler_icon(name, color=color, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
+    return _tabler(name, color)
 
 
 def _measure_icon(color: str) -> QIcon:
-    return load_tabler_icon("ruler-measure", color=color, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
+    return _tabler("ruler-measure", color)
 
 
 def _icon_button(parent: QWidget, *, checkable: bool) -> QToolButton:

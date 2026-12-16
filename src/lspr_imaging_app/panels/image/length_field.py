@@ -41,7 +41,7 @@ class LengthField(QWidget):
         layout.addWidget(self._unit)
         self._spin.valueChanged.connect(self._on_edited)
         self._unit.toggled.connect(self._on_unit_toggled)
-        geometry.cosmetic_changed.connect(self._refresh)
+        geometry.display_changed.connect(self._refresh)
         geometry.geometry_changed.connect(self._refresh)
         self._refresh()
 
@@ -52,14 +52,14 @@ class LengthField(QWidget):
         self._px = max(float(value), 0.0)
         self._refresh()
 
+    def _in_um(self) -> bool:
+        return self._geometry.settings().display_units == "um" and self._geometry.can_display_micrometers()
+
     def _factor(self) -> float:
-        settings = self._geometry.settings()
-        if settings.display_units == "um" and self._geometry.can_display_micrometers():
-            return float(self._geometry.microns_per_pixel_scalar())
-        return 1.0
+        return float(self._geometry.microns_per_pixel_scalar()) if self._in_um() else 1.0
 
     def _refresh(self, *_args: object) -> None:
-        um = self._factor() != 1.0
+        um = self._in_um()  # not `factor != 1`: a calibration of exactly 1 µm/px is still micrometers (2026-12-16 audit, B5)
         self._updating = True
         try:
             self._spin.setDecimals(2 if um else 1)

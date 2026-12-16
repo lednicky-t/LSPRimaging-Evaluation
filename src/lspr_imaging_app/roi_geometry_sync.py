@@ -36,10 +36,13 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from .dataset import DatasetModule
 from .image_tools import GeometryModule
 from .image_tools.geometry.model import GeometryComputationalChange, GeometrySettings
-from .image_tools.geometry.transform import remap_point_for_geometry_change
+from .image_tools.chromatic.module import ChromaticModule
+from .image_tools.corrections.module import CorrectionsModule
+from .image_tools.geometry.transform import combined_geometry_affine_xy, geometry_change_remapper, spatial_output_shape
 from .domain.roi_model import RoiMask
 from .roi.rasterize import remap_roi_mask
 from .roi.toolbox import RoiRemapReport, RoiToolbox
+from .undo import undo_manager
 
 logger = logging.getLogger(__name__)
 
@@ -67,11 +70,19 @@ class RoiGeometrySync(QObject):
         roi_toolbox: RoiToolbox,
         dataset: DatasetModule,
         parent: QObject | None = None,
+        *,
+        chromatic: ChromaticModule | None = None,
+        corrections: CorrectionsModule | None = None,
     ) -> None:
+        """``chromatic`` / ``corrections`` (2026-12-16): the chromatic fits, landmarks and search area, and the position correction's table,
+        follow each rotation / flip / crop too (`ChromaticModule.follow_geometry`, `CorrectionsModule.follow_geometry`), in the same undo
+        step as the ROIs. None (tests of the ROIs alone): that part does not move."""
         super().__init__(parent)
         self._geometry = geometry
         self._roi_toolbox = roi_toolbox
         self._dataset = dataset
+        self._chromatic = chromatic
+        self._corrections = corrections
         # The baseline every future delta is computed against - must be
         # updated on *every* geometry_changed (not just the ones that get
         # remapped), or a later remapped edit would compute its delta
@@ -100,6 +111,11 @@ class RoiGeometrySync(QObject):
         new_settings = self._geometry.settings()
         self._last_settings = new_settings
 
+        if undo_manager.replaying:
+            # An undo / redo of a rotation, flip or crop: the step being replayed already holds the ROI move this edit caused (one batch),
+            # and replays it itself. Remapping here as well moved the ROIs twice and pushed a stray step (2026-12-16,
+            # `docs/image_tools_tab_audit_2026-12-16.md` B1). The baseline above is updated all the same.
+            return
         if change.reason not in _REMAPPED_REASONS:
             # Includes "session_restored": a loaded session's ROIs were
             # saved alongside that same geometry and are already consistent
@@ -112,20 +128,33 @@ class RoiGeometrySync(QObject):
             return
         raw_shape = self._raw_shape
 
-        def remap_point(x: float, y: float) -> tuple[float, float]:
-            return remap_point_for_geometry_change((x, y), raw_shape, old_settings, new_settings)
+        # The matrix once for all ROIs, not once per point (~210 ms per rotation step for 1000 ROIs before 2026-12-16; same numbers).
+        remap_point = geometry_change_remapper(raw_shape, old_settings, new_settings)
 
         def remap_mask(roi_mask: RoiMask) -> RoiMask | None:
             return remap_roi_mask(roi_mask, raw_shape, old_settings, new_settings)
 
         report = self._roi_toolbox.remap_all(remap_point, remap_mask)
-        if report.remapped_roi_ids:
-            self.status_changed.emit(_status_text(change.reason, report))
+        # The chromatic fits and the position table live in the same processed pixel space as the ROIs: without this a chromatic fit
+        # kept after a flip put the ROIs up to 1.9 px off at 470 nm (LbL session; `docs/image_tools_tab_audit_2026-12-16.md`).
+        moved_too: list[str] = []
+        if self._chromatic is not None or self._corrections is not None:
+            change_xy = combined_geometry_affine_xy(raw_shape, old_settings, new_settings)
+            new_shape = spatial_output_shape(raw_shape, new_settings)
+            if self._chromatic is not None and self._chromatic.follow_geometry(change_xy, new_shape):
+                moved_too.append("the chromatic correction")
+            if self._corrections is not None and self._corrections.follow_geometry(change_xy, new_shape):
+                moved_too.append("the position correction")
+        if report.remapped_roi_ids or moved_too:
+            self.status_changed.emit(_status_text(change.reason, report, moved_too))
 
 
-def _status_text(reason: str, report: RoiRemapReport) -> str:
+def _status_text(reason: str, report: RoiRemapReport, moved_too: list[str] | tuple[str, ...] = ()) -> str:
     count = len(report.remapped_roi_ids)
-    text = f"{count} ROI{'s' if count != 1 else ''} repositioned for the new {reason}."
+    moved = ([f"{count} ROI{'s' if count != 1 else ''}"] if count else []) + list(moved_too)
+    named = moved[0] if len(moved) == 1 else ", ".join(moved[:-1]) + " and " + moved[-1]
+    text = f"{named} repositioned for the new {reason}."
+    text = text[0].upper() + text[1:]
     if report.mask_shapes_lost:
         text += f" {len(report.mask_shapes_lost)} mask-shaped ROI region(s) could not be repositioned - check them."
     if report.unsupported_shapes_skipped:

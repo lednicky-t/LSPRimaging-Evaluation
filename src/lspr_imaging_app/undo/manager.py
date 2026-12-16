@@ -46,12 +46,18 @@ that push commands this way: `RoiToolbox`, `GeometryModule`,
 `FrameRolesModule`, `ExperimentPlanModule` (some gestures batch from the panels:
 ROI drags, crop / rotate tools, plan-step drags). The list is kept in
 `.claude/rules/lspri-sessions-undo-state.md`.
+
+**Replaying** (2026-12-16): while `undo()` / `redo()` runs a command, `replaying` is True. A listener that answers a change by pushing a
+follow-up command of its own (`RoiGeometrySync`: a rotation moves the ROIs) must not do so then: the command being replayed already
+holds that follow-up, and doing it again moved the ROIs twice and left a stray undo step (`docs/image_tools_tab_audit_2026-12-16.md`, B1).
 """
 
 from __future__ import annotations
 
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Callable, Protocol, runtime_checkable
+from typing import Callable, Iterator, Protocol, runtime_checkable
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
@@ -110,6 +116,9 @@ class _BatchCommand:
 
     label: str
     commands: list[UndoableCommand] = field(default_factory=list)
+    # A run of the same small gesture (Rotate's arrow-key nudges) can become one undo step: see `begin_batch`'s `merge_key`.
+    merge_key: object = None
+    merge_window_s: float | None = None
 
     def undo(self) -> None:
         for command in reversed(self.commands):
@@ -118,6 +127,24 @@ class _BatchCommand:
     def redo(self) -> None:
         for command in self.commands:
             command.redo()
+
+
+@dataclass
+class _RunCommand:
+    """A run of batches merged into one step (`UndoManager.push`): undo puts back the state before the first, redo sets the state after the
+    last. Only correct because every command in such a batch sets a whole state (an absolute angle, every ROI's position), never a delta."""
+
+    label: str
+    first: UndoableCommand
+    last: UndoableCommand
+    merge_key: object = None
+    merge_window_s: float | None = None
+
+    def undo(self) -> None:
+        self.first.undo()
+
+    def redo(self) -> None:
+        self.last.redo()
 
 
 class UndoManager(QObject):
@@ -137,6 +164,31 @@ class UndoManager(QObject):
         self._redo_stack: list[UndoableCommand] = []
         self._max_depth = max_depth
         self._active_batch: _BatchCommand | None = None
+        self._replaying = False
+        self._last_push_time = 0.0  # time.monotonic() of the last push onto the stack, for merging a run of the same gesture
+
+    @property
+    def replaying(self) -> bool:
+        """True while `undo()` / `redo()` runs a command (see the module docstring's "Replaying")."""
+        return self._replaying
+
+    @property
+    def batch_open(self) -> bool:
+        return self._active_batch is not None
+
+    @contextmanager
+    def step(self, label: str) -> Iterator[None]:
+        """One undo step for everything pushed inside, **including what listeners push in answer** (a rotation and the ROI move it causes).
+        Joins a batch that is already open instead of opening a second one (nested `begin_batch` raises), so a module can use it in every
+        command and a gesture that batches several commands still gets one step."""
+        if self._active_batch is not None:
+            yield
+            return
+        self.begin_batch(label)
+        try:
+            yield
+        finally:
+            self.end_batch()
 
     # -- command entry point ---------------------------------------------
 
@@ -156,24 +208,44 @@ class UndoManager(QObject):
             else:
                 commands.append(command)
             return
+        if self._merges_with_top(command):
+            top = self._undo_stack[-1]
+            first = top.first if isinstance(top, _RunCommand) else top
+            command = _RunCommand(command.label, first, command, command.merge_key, command.merge_window_s)
+            self._undo_stack.pop()
+        self._last_push_time = time.monotonic()
         self._undo_stack.append(command)
         if len(self._undo_stack) > self._max_depth:
             self._undo_stack.pop(0)
         self._redo_stack.clear()
         self.changed.emit()
 
+    def _merges_with_top(self, command: UndoableCommand) -> bool:
+        """A batch opened with a `merge_key` joins the step on top of the stack when that is the same gesture, pushed less than
+        `merge_window_s` ago, and nothing was undone since (an empty redo stack)."""
+        key = getattr(command, "merge_key", None)
+        window = getattr(command, "merge_window_s", None)
+        if key is None or window is None or not self._undo_stack or self._redo_stack:
+            return False
+        top = self._undo_stack[-1]
+        return getattr(top, "merge_key", None) is key and time.monotonic() - self._last_push_time <= window
+
     # -- batching (mirrors the old app's prepare/commit drag pattern) ----
 
-    def begin_batch(self, label: str) -> None:
+    def begin_batch(self, label: str, *, merge_key: object = None, merge_window_s: float | None = None) -> None:
         """Start coalescing every push() until end_batch() into one entry.
         Nested begin_batch calls raise rather than silently overwriting the
         pending batch - the old app's equivalent bug class (a forgotten
         commit leaving a stale pending snapshot) should fail loudly here
         instead of silently dropping history.
+
+        `merge_key` / `merge_window_s` (2026-12-16): the finished batch merges with the step below it when that came from a batch with
+        the same key less than `merge_window_s` seconds earlier (a run of arrow-key nudges becomes one step). Only for batches whose
+        commands each set a whole state, never a delta (see `_RunCommand`).
         """
         if self._active_batch is not None:
             raise RuntimeError(f"Undo batch '{self._active_batch.label}' is already open.")
-        self._active_batch = _BatchCommand(label=label)
+        self._active_batch = _BatchCommand(label=label, merge_key=merge_key, merge_window_s=merge_window_s)
         self.changed.emit()  # can_undo/can_redo are False while a gesture is open
 
     def end_batch(self) -> None:
@@ -202,7 +274,11 @@ class UndoManager(QObject):
         if not self._undo_stack or self._active_batch is not None:
             return  # nothing to undo, or a gesture (drag) is still in progress: undoing now would split it
         command = self._undo_stack.pop()
-        command.undo()
+        self._replaying = True
+        try:
+            command.undo()
+        finally:
+            self._replaying = False
         self._redo_stack.append(command)
         self.changed.emit()
 
@@ -210,7 +286,12 @@ class UndoManager(QObject):
         if not self._redo_stack or self._active_batch is not None:
             return
         command = self._redo_stack.pop()
-        command.redo()
+        self._replaying = True
+        try:
+            command.redo()
+        finally:
+            self._replaying = False
+        self._last_push_time = 0.0  # a redone step never merges with the next one
         self._undo_stack.append(command)
         self.changed.emit()
 

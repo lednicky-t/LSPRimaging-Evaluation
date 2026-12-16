@@ -80,6 +80,35 @@ class PositionTable:
         """How many different matrices the table holds (each costs one ROI layout per wavelength in the scan)."""
         return int(np.unique(np.column_stack([self.shift_px, self.angle_rad[:, None]]), axis=0).shape[0]) if self.cubes.size else 0
 
+    def following_geometry(self, change_xy: np.ndarray, processed_shape: tuple[int, int]) -> PositionTable:
+        """The same table after a rotation, flip or crop (2026-12-16, `docs/image_tools_tab_audit_2026-12-16.md`): every cube's motion
+        ``P`` becomes ``G P G^-1`` (``change_xy``: old -> new processed pixel, a rotation and / or flip plus a shift), written again as
+        "rotate about the new image centre, then shift". Exact; the pure-math pieces:
+
+        - the angle keeps its value under a rotation and changes sign under a flip (``M R M^-1`` for an orthogonal ``M``);
+        - the shift turns with the image (``M t``), plus what moving the rotation's centre to the new image centre needs:
+          ``(R' - I)(o' - G o)`` (zero without a rotation in the table, tiny with one: ~1e-4 rad x the centre's move).
+
+        The result is **not snapped** again to ``q_px``: snapping would move each cube by up to ``q_px / 2`` for nothing, and equal cubes stay
+        equal, so the scan's shared ROI layouts (`distinct_matrices`) are unchanged. ``shape`` becomes ``processed_shape``."""
+        g = np.asarray(change_xy, dtype=np.float64)[:2, :3]
+        linear, offset = g[:, :2], g[:, 2]
+        mirrored = float(np.linalg.det(linear)) < 0.0
+        angle = -self.angle_rad if mirrored else self.angle_rad.copy()
+        height, width = int(processed_shape[0]), int(processed_shape[1])
+        old_centre = np.asarray(self.centre, dtype=np.float64)
+        new_centre = np.array([(width - 1) / 2.0, (height - 1) / 2.0])
+        moved_centre = linear @ old_centre + offset  # where the old rotation centre lands in the new image
+        lever = new_centre - moved_centre
+        c, s = np.cos(angle), np.sin(angle)
+        # (R' - I) @ lever for every cube at once
+        recentre = np.column_stack([(c - 1.0) * lever[0] - s * lever[1], s * lever[0] + (c - 1.0) * lever[1]])
+        shift = self.shift_px @ linear.T + recentre
+        return _frozen(PositionTable(
+            self.cubes.copy(), shift, angle, (height, width), self.reference_cube, self.base_cube, self.q_px, self.engine_version,
+            self.measured_at_utc,
+        ))
+
     # -- the session's block (schema 1.22) ------------------------------------------------------------------------------------------
 
     def to_json(self) -> dict:

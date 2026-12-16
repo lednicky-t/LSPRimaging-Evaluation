@@ -459,6 +459,54 @@ class ChromaticModule(QObject):
         apply()
         undo_manager.push(FunctionCommand("Chromatic landmarks", undo_fn=revert, redo_fn=apply))
 
+    @instrumented("ChromaticModule.follow_geometry")
+    def follow_geometry(self, change_xy: np.ndarray, processed_shape: tuple[int, int]) -> bool:
+        """Re-express the fits, the landmarks and the search area for a rotation, flip or crop that just happened (2026-12-16, maintainer
+        decision; `docs/image_tools_tab_audit_2026-12-16.md`, "Chromatic fit after a geometry edit").
+
+        ``change_xy`` is the 2x3 map from the old processed space to the new one (`transform.combined_geometry_affine_xy`), the same map
+        the ROIs move by. A fit ``A`` (reference-wavelength pixel -> wavelength pixel) becomes ``G A G^-1``: the same physical map, written
+        in the new pixel coordinates. Exact algebra, nothing is resampled or refitted; before this a fit kept after a flip put the ROIs up
+        to 1.9 px off at 470 nm on the LbL session, and a deep crop (scale - 1) x the crop origin. ``global_shift_*`` stay the matrix's
+        translation, as `refit` writes them. Landmarks move like points. The search area keeps its size, its centre follows, and it is
+        kept inside ``processed_shape`` (the new image, height x width), as the crop does.
+
+        No fitting, no landmark set change: the correction stays on or off as it was. One undo entry, meant to be pushed inside the
+        geometry edit's own step (`RoiGeometrySync` calls this). Returns whether anything was stored to move."""
+        g = np.vstack([np.asarray(change_xy, dtype=np.float64)[:2, :3], [0.0, 0.0, 1.0]])
+        g_inverse = np.linalg.inv(g)
+        grid = self._settings.chromatic_grid_bounds
+        if not self._fits and not self._landmarks and not grid.enabled:
+            return False
+
+        def conjugated(model: ChromaticTransformModel) -> ChromaticTransformModel:
+            a = np.vstack([np.asarray(model.affine_matrix, dtype=np.float64)[:2, :3], [0.0, 0.0, 1.0]])
+            matrix = (g @ a @ g_inverse)[:2, :3]
+            return replace(
+                model, affine_matrix=[[float(v) for v in row] for row in matrix],
+                global_shift_x_px=float(matrix[0, 2]), global_shift_y_px=float(matrix[1, 2]),
+            )
+
+        def moved(mark: ChromaticLandmarkObservation) -> ChromaticLandmarkObservation:
+            x, y = g[:2, :2] @ (float(mark.x_px), float(mark.y_px)) + g[:2, 2]
+            return replace(mark, x_px=float(x), y_px=float(y))
+
+        old = (self._fits, dict(self._landmarks), replace(grid))
+        new_fits = self._fits.mapped(conjugated) if self._fits else self._fits
+        new_landmarks = {key: moved(mark) for key, mark in self._landmarks.items()}
+        new_grid = _grid_following(grid, g, processed_shape)
+
+        def write(state: tuple) -> None:
+            self._fits, landmarks, grid_bounds = state
+            self._landmarks = dict(landmarks)
+            self._settings.chromatic_grid_bounds = replace(grid_bounds)
+            self.chromatic_model_changed.emit(ChromaticModelChange(reason="geometry_followed"))
+
+        new = (new_fits, new_landmarks, new_grid)
+        write(new)
+        undo_manager.push(FunctionCommand("Move chromatic correction", undo_fn=lambda: write(old), redo_fn=lambda: write(new)))
+        return True
+
     @instrumented("ChromaticModule.set_correction_enabled")
     def set_correction_enabled(self, enabled: bool) -> None:
         """Turn the chromatic correction on or off (``affine_for`` and
@@ -786,3 +834,16 @@ class ChromaticModule(QObject):
 
         apply()
         undo_manager.push(FunctionCommand("Chromatic workflow", undo_fn=revert, redo_fn=apply))
+
+
+def _grid_following(grid: GridBoundsDefinition, change: np.ndarray, processed_shape: tuple[int, int]) -> GridBoundsDefinition:
+    """The chromatic search area after a rotation / flip / crop: same size, centre pixel carried by ``change`` (3x3, old -> new processed
+    pixel), kept inside the new image (height, width). Unchanged while it is off (the automatic full-image extent has no position)."""
+    if not grid.enabled:
+        return replace(grid)
+    height, width = int(processed_shape[0]), int(processed_shape[1])
+    centre = change[:2, :2] @ (grid.x + (grid.width - 1) / 2.0, grid.y + (grid.height - 1) / 2.0) + change[:2, 2]
+    new_width, new_height = min(int(grid.width), width), min(int(grid.height), height)
+    x = max(0, min(int(round(centre[0] - (new_width - 1) / 2.0)), width - new_width))
+    y = max(0, min(int(round(centre[1] - (new_height - 1) / 2.0)), height - new_height))
+    return GridBoundsDefinition(x=x, y=y, width=new_width, height=new_height, enabled=True)

@@ -85,7 +85,7 @@ class PositionPresenter(QObject):
         window.x_unit_toggle_requested.connect(self._toggle_x_unit)
         window.y_unit_toggle_requested.connect(self._toggle_y_unit)
         cube_display.mode_changed.connect(self.refresh)
-        geometry.cosmetic_changed.connect(self.refresh)
+        geometry.display_changed.connect(self.refresh)
         plan.steps_changed.connect(lambda _reason: self.refresh())
         plan.ri_changed.connect(self.refresh)
         window.frame_requested.connect(self._go_to)

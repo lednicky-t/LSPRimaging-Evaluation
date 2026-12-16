@@ -158,6 +158,22 @@ class CorrectionsModule(QObject):
         ))
         self._set(table, enabled, "position")
 
+    @instrumented("CorrectionsModule.follow_geometry")
+    def follow_geometry(self, change_xy: np.ndarray, processed_shape: tuple[int, int]) -> bool:
+        """Re-express the position table for a rotation, flip or crop that just happened (`PositionTable.following_geometry`; 2026-12-16,
+        as the chromatic fits do). The switch stays as it was. One undo entry ("Move position correction"), meant for the geometry edit's
+        own step (`RoiGeometrySync` calls this). Returns whether there was a table to move."""
+        old = self._table
+        if old is None:
+            return False
+        new = old.following_geometry(change_xy, processed_shape)
+        enabled = self._enabled
+        undo_manager.push(FunctionCommand(
+            "Move position correction", undo_fn=lambda: self._set(old, self._enabled, "position"), redo_fn=lambda: self._set(new, self._enabled, "position"),
+        ))
+        self._set(new, enabled, "position")
+        return True
+
     @instrumented("CorrectionsModule.restore_state")
     def restore_state(self, table: PositionTable | None, enabled: bool) -> None:
         """A session was opened (or closed: None, False). Not undo-tracked."""

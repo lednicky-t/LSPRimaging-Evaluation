@@ -22,7 +22,7 @@ class UnitToggle(QToolButton):
         self._geometry = geometry
         self.setCheckable(True)  # checked = micrometers, unchecked = pixels
         self.toggled.connect(self._on_toggled)
-        geometry.cosmetic_changed.connect(self.sync)
+        geometry.display_changed.connect(self.sync)
         geometry.geometry_changed.connect(self.sync)
         self.refresh_theme()
 

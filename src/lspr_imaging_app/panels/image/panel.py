@@ -774,7 +774,9 @@ class ImagePanel(QWidget):
 
         self._geometry.geometry_changed.connect(self._decorations.invalidate_landmarks)
         self._geometry.geometry_changed.connect(self._schedule_redraw)
-        self._geometry.cosmetic_changed.connect(self._schedule_redraw)
+        # Units / calibration / scale bar change no pixel: the scale bar and the overlays only (2026-12-16; was a full re-render). The ruler's
+        # anchors are not on `display_changed` at all (`GeometryModule.display_changed`).
+        self._geometry.display_changed.connect(self._on_geometry_display_changed)
         self._mask.mask_changed.connect(self._schedule_redraw)
         self._mask.cosmetic_changed.connect(self._schedule_redraw)
         self._background.background_model_changed.connect(self._schedule_redraw)
@@ -1145,6 +1147,11 @@ class ImagePanel(QWidget):
             self._schedule_redraw()
         else:
             self._schedule_overlay_redraw()
+
+    def _on_geometry_display_changed(self, *_args: object) -> None:
+        """Units, calibration or the scale bar's visibility changed: no pixel did."""
+        self._decorations.draw_scale_bar()
+        self._schedule_overlay_redraw()
 
     def _schedule_overlay_redraw(self, *_args: object) -> None:
         """Coalesce overlay-only redraws the way `_schedule_redraw` coalesces full ones (2026-10-21).

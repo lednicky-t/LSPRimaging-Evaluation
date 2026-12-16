@@ -14,6 +14,8 @@ No Qt import allowed in this file (CLAUDE.md testing rule).
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
 from dataclasses import replace
 
 import cv2
@@ -46,7 +48,8 @@ def apply_spatial_preprocessing(
     `fast` (2026-10-20, maintainer decision "fast while moving, exact at rest"): bilinear
     instead of Lanczos4, ~4 ms instead of ~10-25 ms per 1300x900 frame (audit in
     docs/rotated_zarr_export_interpolation_2026-10-20.md). Only for frames shown while the
-    slideshow plays; the panel re-renders the frame exactly when Play stops. Same NaN pixels."""
+    slideshow plays; the panel re-renders the frame exactly when Play stops. Same NaN pixels to within a stray edge pixel
+    (measured 2026-12-16 on 1300 x 900: 1 extra of 33,070 at 0.7 deg, none at 1.4 / -7.3 / 33 deg)."""
     if _cv2_geometry_usable(image, settings):
         return _warp_geometry_cv2(image, settings, skip_crop=skip_crop, fast=fast)
     if _rotation_active(settings) and not np.issubdtype(image.dtype, np.floating):
@@ -58,7 +61,12 @@ def _cv2_geometry_usable(image: np.ndarray, settings: GeometrySettings) -> bool:
     """True when the OpenCV path applies: a rotation is active on a plain 2-D
     image. Near-1-px-wide/tall inputs stay on scipy (its two-step rotate-then-
     flip is the only one verified at that extreme)."""
-    return _rotation_active(settings) and image.ndim == 2 and min(image.shape) > 4
+    return image.ndim == 2 and _cv2_shape_usable(image.shape, settings)
+
+
+def _cv2_shape_usable(shape: tuple[int, ...], settings: GeometrySettings) -> bool:
+    """`_cv2_geometry_usable` for a 2-D shape alone (no array needed to decide)."""
+    return _rotation_active(settings) and min(int(shape[0]), int(shape[1])) > 4
 
 
 def geometry_cache_key(settings: GeometrySettings) -> tuple:
@@ -126,8 +134,7 @@ def spatial_coordinate_maps(
     float32 images. With a rotation active these are evaluated straight from
     the transform (the same affine the image itself uses), clamped to the raw
     image like scipy's ``mode="nearest"`` - exact, and no resampling needed."""
-    probe = np.zeros(image_shape, dtype=np.uint8)
-    if _cv2_geometry_usable(probe, settings):
+    if _cv2_shape_usable(image_shape, settings):
         matrix, offset, out_shape = _combined_export_transform(tuple(image_shape), settings)
         rows = np.arange(out_shape[0], dtype=np.float64)[:, None]
         cols = np.arange(out_shape[1], dtype=np.float64)[None, :]
@@ -150,12 +157,13 @@ def spatial_output_shape(
     height, width = max(int(image_shape[0]), 1), max(int(image_shape[1]), 1)
     # Use the exact same transform path as the real image pipeline, because
     # ndimage.rotate(..., reshape=True) can differ by 1 px from simple trig.
-    probe = np.zeros((height, width), dtype=np.uint8)
-    if _cv2_geometry_usable(probe, settings):
+    if _cv2_shape_usable((height, width), settings):
         # `_rotation_geometry` reproduces scipy's output size exactly (the
         # image path above uses it too), so no probe image is resampled.
         _matrix, _offset, out_shape = _combined_export_transform((height, width), settings)
         return int(out_shape[0]), int(out_shape[1])
+    # No rotation: flip and crop are views of this (lazily zeroed) array, nothing is computed.
+    probe = np.zeros((height, width), dtype=np.uint8)
     transformed = _apply_spatial_transform(probe, settings, order=0, mode="constant", cval=0.0)
     return int(transformed.shape[0]), int(transformed.shape[1])
 
@@ -209,20 +217,10 @@ def _combined_export_transform(
     (post-crop) output straight back to source pixels, so a plane can be
     resampled directly at its final size instead of interpolating the full
     rotated canvas (ndimage.rotate(reshape=True)) and discarding most of it
-    in a slice. Pixel-for-pixel equivalent to _apply_spatial_transform;
-    verified in scripts used to build this — see OME-Zarr export perf notes.
-    Export-hot-path use only; GUI preview/mask paths are untouched.
+    in a slice. Pixel-for-pixel equivalent to _apply_spatial_transform.
+    Used by the display, the masks and the export: it is `combined_transform_for_box` with the box = the whole (clamped) crop.
     """
-    angle = float(settings.rotation_angle_deg)
-    rot_matrix, offset, (out_h, out_w) = _rotation_geometry(in_shape, angle)
-
-    fy_sign = -1.0 if settings.flip_vertical else 1.0
-    fy_const = float(out_h - 1) if settings.flip_vertical else 0.0
-    fx_sign = -1.0 if settings.flip_horizontal else 1.0
-    fx_const = float(out_w - 1) if settings.flip_horizontal else 0.0
-    flip_diag = np.array([[fy_sign, 0.0], [0.0, fx_sign]])
-    flip_const = np.array([fy_const, fx_const])
-
+    _rot_matrix, _offset, (out_h, out_w) = _rotation_geometry(in_shape, float(settings.rotation_angle_deg))
     crop = settings.crop
     if crop.enabled and crop.width > 0 and crop.height > 0:
         x0 = max(0, min(int(crop.x), out_w - 1))
@@ -231,13 +229,8 @@ def _combined_export_transform(
         y1 = max(y0 + 1, min(y0 + int(crop.height), out_h))
     else:
         y0, x0, y1, x1 = 0, 0, out_h, out_w
-
-    crop_origin = np.array([float(y0), float(x0)])
-    translate = flip_diag @ crop_origin + flip_const
-
-    combined_matrix = rot_matrix @ flip_diag
-    combined_offset = rot_matrix @ translate + offset
-    return combined_matrix, combined_offset, (y1 - y0, x1 - x0)
+    # The box is relative to the crop origin, which `combined_transform_for_box` clamps exactly as above.
+    return combined_transform_for_box(in_shape, settings, (0, 0, x1 - x0, y1 - y0))
 
 
 def combined_geometry_affine_xy(
@@ -308,11 +301,58 @@ def remap_point_for_geometry_change(
     new_settings: GeometrySettings,
 ) -> tuple[float, float]:
     """Where an OLD-processed-space point ends up in NEW-processed-space
-    after a rotation/flip/crop edit - see `combined_geometry_affine_xy`."""
+    after a rotation/flip/crop edit - see `combined_geometry_affine_xy`.
+    For many points use `geometry_change_remapper` (the matrix once, not per point)."""
+    return geometry_change_remapper(raw_shape, old_settings, new_settings)(point_xy[0], point_xy[1])
+
+
+def geometry_change_remapper(
+    raw_shape: tuple[int, int],
+    old_settings: GeometrySettings,
+    new_settings: GeometrySettings,
+) -> Callable[[float, float], tuple[float, float]]:
+    """`remap_point_for_geometry_change` for many points: the matrix is built once (2026-12-16; per point it cost 0.27 ms, ~210 ms
+    for 1000 ROIs on every rotation step, `docs/image_tools_tab_audit_2026-12-16.md` P1). The same arithmetic per point, so the
+    same numbers bit for bit."""
     matrix = combined_geometry_affine_xy(raw_shape, old_settings, new_settings)
-    x, y = float(point_xy[0]), float(point_xy[1])
-    out = matrix @ np.array([x, y, 1.0])
-    return float(out[0]), float(out[1])
+
+    def remap(x: float, y: float) -> tuple[float, float]:
+        out = matrix @ np.array([float(x), float(y), 1.0])
+        return float(out[0]), float(out[1])
+
+    return remap
+
+
+def crop_following_content(
+    raw_shape: tuple[int, int],
+    old_settings: GeometrySettings,
+    new_settings: GeometrySettings,
+) -> CropDefinition:
+    """The crop for `new_settings` (a new rotation or flip) that keeps showing the part of the sample `old_settings`' crop showed
+    (2026-12-16, maintainer: the crop follows the sample; `docs/image_tools_tab_audit_2026-12-16.md` B4). The crop is stored on the
+    rotated + flipped canvas, so without this a flip showed the mirror-image part of the frame and a rotation slid the window by
+    half the canvas growth.
+
+    Same size, same centre on the sample: the centre pixel is carried through the old -> new canvas map, so a flip is exact
+    (``x' = W - x - w``) and a rotation moves the window by at most half a pixel of rounding. Kept inside the new canvas (a
+    rotation back towards 0 shrinks it). `new_settings.crop` is ignored; without an enabled crop in `old_settings` it is
+    returned as it is."""
+    crop = old_settings.crop
+    if not (crop.enabled and crop.width > 0 and crop.height > 0):
+        return replace(new_settings.crop)
+    old_canvas = replace(old_settings, crop=CropDefinition())
+    new_canvas = replace(new_settings, crop=CropDefinition())
+    centre_x = float(crop.x) + (float(crop.width) - 1.0) / 2.0
+    centre_y = float(crop.y) + (float(crop.height) - 1.0) / 2.0
+    new_x, new_y = remap_point_for_geometry_change((centre_x, centre_y), raw_shape, old_canvas, new_canvas)
+    canvas_h, canvas_w = spatial_output_shape(raw_shape, replace(new_canvas, image_tools_enabled=True))
+    width = min(int(crop.width), canvas_w)
+    height = min(int(crop.height), canvas_h)
+    x = int(round(new_x - (width - 1) / 2.0))
+    y = int(round(new_y - (height - 1) / 2.0))
+    x = max(0, min(x, canvas_w - width))
+    y = max(0, min(y, canvas_h - height))
+    return CropDefinition(x=x, y=y, width=width, height=height, enabled=True)
 
 
 def combined_transform_for_box(
@@ -553,7 +593,7 @@ def _cv2_affine(
         src, cv2_matrix, (out_w, out_h), flags=cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP,
         borderMode=cv2.BORDER_REPLICATE,
     )
-    result[_outside_source_mask(matrix, offset, out_shape, src.shape[:2])] = border_value
+    result[_cached_outside_source_mask(matrix, offset, out_shape, src.shape[:2])] = border_value
     if has_source_nan:
         footprint = cv2.warpAffine(
             source_nan.astype(np.float32), cv2_matrix, (out_w, out_h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
@@ -561,6 +601,35 @@ def _cv2_affine(
         )
         result[footprint > 0] = np.nan
     return result
+
+
+_OUTSIDE_MASK_CACHE: dict[tuple, np.ndarray] = {}
+_OUTSIDE_MASK_CACHE_MAX = 4
+_OUTSIDE_MASK_LOCK = threading.Lock()
+
+
+def _cached_outside_source_mask(
+    matrix: np.ndarray, offset: np.ndarray, out_shape: tuple[int, int], src_shape: tuple[int, int]
+) -> np.ndarray:
+    """`_outside_source_mask`, kept for the last few transforms (2026-12-16): it is the same for every frame shown with one rotation,
+    and building it was 24.5 of 163 ms per rotated 2048 x 2048 frame (`docs/image_tools_tab_audit_2026-12-16.md` P3). Keyed by the
+    exact matrix and offset bytes, so any change of geometry or shape builds a new one. Read-only: never modify the returned array.
+    The render thread and the workers call this, hence the lock (held only for the dict, not while building)."""
+    key = (
+        np.asarray(matrix, dtype=np.float64).tobytes(), np.asarray(offset, dtype=np.float64).tobytes(),
+        (int(out_shape[0]), int(out_shape[1])), (int(src_shape[0]), int(src_shape[1])),
+    )
+    with _OUTSIDE_MASK_LOCK:
+        mask = _OUTSIDE_MASK_CACHE.get(key)
+    if mask is not None:
+        return mask
+    mask = _outside_source_mask(matrix, offset, out_shape, src_shape)
+    mask.setflags(write=False)
+    with _OUTSIDE_MASK_LOCK:
+        if len(_OUTSIDE_MASK_CACHE) >= _OUTSIDE_MASK_CACHE_MAX:
+            _OUTSIDE_MASK_CACHE.pop(next(iter(_OUTSIDE_MASK_CACHE)))
+        _OUTSIDE_MASK_CACHE[key] = mask
+    return mask
 
 
 def _outside_source_mask(

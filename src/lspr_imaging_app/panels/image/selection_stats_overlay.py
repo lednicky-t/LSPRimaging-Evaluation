@@ -114,7 +114,7 @@ class SelectionStatsOverlay(QObject):
         self._waiting = None  # the mask of a request made while a thread was busy (only the newest is kept)
         self._ready.connect(self._on_ready)
         selection.selection_changed.connect(self.refresh)
-        geometry.cosmetic_changed.connect(lambda _change: self._show())  # px <-> µm: re-word only
+        geometry.display_changed.connect(lambda _change: self._show())  # px <-> µm: re-word only
 
     def item(self) -> SelectionStatsItem:
         return self._item

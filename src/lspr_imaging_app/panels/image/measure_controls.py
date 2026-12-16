@@ -100,6 +100,10 @@ _TEXT_COLOR = "#f8fafc"  # fixed light text - readable on the fixed dark chip in
 _TEXT_DIM_COLOR = "#e2e8f0"
 _HEADER_TEXT_COLOR = "#94a3b8"  # dimmer than the data rows - reads as a subordinate label row
 _ZERO_PX_EPSILON = 1e-6  # below this, a pixel span is "no delta to derive a scale from"
+# Micrometer decimals (2026-12-16; was 0). With whole micrometers, typing d on a slanted ruler rounded the dx / dy it fills in, and Apply
+# calibrated x and y from those rounded values: 7 % apart in the audit's example (`docs/image_tools_tab_audit_2026-12-16.md` B3).
+# Apply also sends the exact values behind the fields (`_um`), so the shown decimals only limit what is typed, never the calibration.
+_UM_DECIMALS = 3
 
 
 class MeasureCalibrationControls(QWidget):
@@ -114,6 +118,7 @@ class MeasureCalibrationControls(QWidget):
         self._dx_px = 0.0
         self._dy_px = 0.0
         self._d_px = 0.0
+        self._um = [0.0, 0.0, 0.0]  # the exact dx / dy / d in µm the fields show rounded; what Apply sends
 
         self._header_dx = QLabel("dx", self)
         self._header_dy = QLabel("dy", self)
@@ -149,10 +154,10 @@ class MeasureCalibrationControls(QWidget):
         # uses, so all three rows line up into clean columns instead of
         # each auto-sizing to its own content.
         metrics = QFontMetrics(self._dx_um_spin.font())
-        field_width = metrics.horizontalAdvance("9" * 6 + " µm") + 12
+        field_width = metrics.horizontalAdvance("9" * 6 + "." + "9" * _UM_DECIMALS + " µm") + 12
         for spin in (self._dx_um_spin, self._dy_um_spin, self._d_um_spin):
             spin.setRange(0.0, 1_000_000.0)
-            spin.setDecimals(0)
+            spin.setDecimals(_UM_DECIMALS)
             spin.setSingleStep(1.0)
             spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
             spin.setFixedWidth(field_width)
@@ -255,15 +260,27 @@ class MeasureCalibrationControls(QWidget):
     # -- internals ------------------------------------------------------------
 
     def _on_apply_clicked(self) -> None:
-        self.apply_requested.emit(self._dx_um_spin.value(), self._dy_um_spin.value())
+        # A number typed and not yet confirmed (the Apply button takes no focus, so the field's editingFinished may not have run):
+        # take it now, as the field's own edit would.
+        for index, (spin, on_edited) in enumerate(
+            ((self._dx_um_spin, self._on_dx_um_edited), (self._dy_um_spin, self._on_dy_um_edited), (self._d_um_spin, self._on_d_um_edited))
+        ):
+            spin.interpretText()
+            if spin.value() != round(self._um[index], _UM_DECIMALS):
+                on_edited()
+                break
+        self.apply_requested.emit(self._um[0], self._um[1])
 
     def _on_dx_um_edited(self) -> None:
+        self._um[0] = self._dx_um_spin.value()  # kept even when there is no pixel span to scale from (Apply then says why)
         self._apply_scale(source_value=self._dx_um_spin.value(), source_px=self._dx_px)
 
     def _on_dy_um_edited(self) -> None:
+        self._um[1] = self._dy_um_spin.value()  # kept even when there is no pixel span to scale from (Apply then says why)
         self._apply_scale(source_value=self._dy_um_spin.value(), source_px=self._dy_px)
 
     def _on_d_um_edited(self) -> None:
+        self._um[2] = self._d_um_spin.value()  # kept even when there is no pixel span to scale from (Apply then says why)
         self._apply_scale(source_value=self._d_um_spin.value(), source_px=self._d_px)
 
     def _apply_scale(self, *, source_value: float, source_px: float) -> None:
@@ -280,6 +297,7 @@ class MeasureCalibrationControls(QWidget):
         self._set_um_fields_blocked(scale * self._dx_px, scale * self._dy_px, scale * self._d_px)
 
     def _set_um_fields_blocked(self, dx_um: float, dy_um: float, d_um: float) -> None:
+        self._um = [float(dx_um), float(dy_um), float(d_um)]
         for spin, value in ((self._dx_um_spin, dx_um), (self._dy_um_spin, dy_um), (self._d_um_spin, d_um)):
             spin.blockSignals(True)
             spin.setValue(value)

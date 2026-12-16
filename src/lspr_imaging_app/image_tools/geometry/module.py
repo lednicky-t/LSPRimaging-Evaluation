@@ -63,6 +63,7 @@ combination - flagged here rather than guessed at.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 from PyQt6.QtCore import QObject, pyqtSignal
@@ -70,6 +71,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from ...diagnostics import instrumented
 from ...undo import FunctionCommand, undo_manager
 from .model import CropDefinition, GeometryComputationalChange, GeometryCosmeticChange, GeometrySettings
+from .transform import crop_following_content
 
 
 class GeometryModule(QObject):
@@ -77,10 +79,43 @@ class GeometryModule(QObject):
 
     geometry_changed = pyqtSignal(GeometryComputationalChange)
     cosmetic_changed = pyqtSignal(GeometryCosmeticChange)
+    # Every cosmetic change **except the ruler's anchors** (2026-12-16): what a display needs to redraw for (units, calibration, scale
+    # bar). The Measure tool moves the anchors on every mouse move, and each move redrew the image, refreshed the ROI table and restyled
+    # every length field, none of which shows the anchors (`docs/image_tools_tab_audit_2026-12-16.md` P2). Displays connect here;
+    # `cosmetic_changed` (all of them) is for the session autosave.
+    display_changed = pyqtSignal(GeometryCosmeticChange)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = GeometrySettings()
+        # The raw plane shape (y, x) of the dataset shown, or None; set by the app (`set_raw_shape_source`). Needed only so a
+        # rotation or flip can move the crop with the sample (`crop_following_content`); without it the crop stays where it is.
+        self._raw_shape_source: Callable[[], tuple[int, int] | None] | None = None
+
+    def set_raw_shape_source(self, source: Callable[[], tuple[int, int] | None] | None) -> None:
+        """Where the raw plane shape comes from (`DatasetModule.raw_plane_shape`): passed in, since this module sits below `dataset/`."""
+        self._raw_shape_source = source
+
+    def _crop_after(self, new: GeometrySettings) -> CropDefinition:
+        """The crop to store with a new rotation / flip: moved so it keeps showing the same part of the sample (2026-12-16, maintainer)."""
+        raw_shape = self._raw_shape_source() if self._raw_shape_source is not None else None
+        if raw_shape is None:
+            return replace(self._settings.crop)
+        return crop_following_content(raw_shape, self._settings, new)
+
+    def _emit_cosmetic(self, reason: str) -> None:
+        change = GeometryCosmeticChange(reason=reason)
+        self.cosmetic_changed.emit(change)
+        if reason != "measurement_anchors":
+            self.display_changed.emit(change)
+
+    def _command(self, label: str, apply: Callable[[], None], revert: Callable[[], None]) -> None:
+        """Apply and record one edit as **one** undo step together with what listeners push in answer (`RoiGeometrySync` moves the
+        ROIs). Before 2026-12-16 only the rotate and crop tools batched; Reset rotation / crop, Flip, Auto rotate and Auto crop left two
+        steps (`docs/image_tools_tab_audit_2026-12-16.md` B2). Joins a gesture's batch when one is open."""
+        with undo_manager.step(label):
+            apply()
+            undo_manager.push(FunctionCommand(label, undo_fn=revert, redo_fn=apply))
 
     # -- query interface ------------------------------------------------
 
@@ -109,7 +144,7 @@ class GeometryModule(QObject):
         as an edit is."""
         self._settings = replace(settings, crop=replace(settings.crop))
         self.geometry_changed.emit(GeometryComputationalChange(reason="session_restored"))
-        self.cosmetic_changed.emit(GeometryCosmeticChange(reason="session_restored"))
+        self._emit_cosmetic("session_restored")
 
     def can_display_micrometers(self) -> bool:
         """True once a real (both-axes-positive) calibration has been
@@ -148,8 +183,7 @@ class GeometryModule(QObject):
             self._settings.image_tools_enabled = old
             self.geometry_changed.emit(GeometryComputationalChange(reason="image_tools_enabled"))
 
-        apply()
-        undo_manager.push(FunctionCommand("Image tools link", undo_fn=revert, redo_fn=apply))
+        self._command("Image tools link", apply, revert)
 
     @instrumented("GeometryModule.set_rotation")
     def set_rotation(self, degrees: float) -> None:
@@ -157,17 +191,20 @@ class GeometryModule(QObject):
         if degrees == self._settings.rotation_angle_deg:
             return
         old = self._settings.rotation_angle_deg
+        old_crop = replace(self._settings.crop)
+        new_crop = self._crop_after(replace(self._settings, rotation_angle_deg=degrees))
 
         def apply() -> None:
             self._settings.rotation_angle_deg = degrees
+            self._settings.crop = replace(new_crop)
             self.geometry_changed.emit(GeometryComputationalChange(reason="rotation"))
 
         def revert() -> None:
             self._settings.rotation_angle_deg = old
+            self._settings.crop = replace(old_crop)
             self.geometry_changed.emit(GeometryComputationalChange(reason="rotation"))
 
-        apply()
-        undo_manager.push(FunctionCommand("Adjust rotation", undo_fn=revert, redo_fn=apply))
+        self._command("Adjust rotation", apply, revert)
 
 
     @instrumented("GeometryModule.set_flip")
@@ -177,17 +214,20 @@ class GeometryModule(QObject):
         new = (horizontal, vertical)
         if old == new:
             return
+        old_crop = replace(self._settings.crop)
+        new_crop = self._crop_after(replace(self._settings, flip_horizontal=horizontal, flip_vertical=vertical))
 
         def apply() -> None:
             self._settings.flip_horizontal, self._settings.flip_vertical = new
+            self._settings.crop = replace(new_crop)
             self.geometry_changed.emit(GeometryComputationalChange(reason="flip"))
 
         def revert() -> None:
             self._settings.flip_horizontal, self._settings.flip_vertical = old
+            self._settings.crop = replace(old_crop)
             self.geometry_changed.emit(GeometryComputationalChange(reason="flip"))
 
-        apply()
-        undo_manager.push(FunctionCommand("Flip", undo_fn=revert, redo_fn=apply))
+        self._command("Flip", apply, revert)
 
     @instrumented("GeometryModule.set_crop")
     def set_crop(self, x: int, y: int, width: int, height: int) -> None:
@@ -208,8 +248,7 @@ class GeometryModule(QObject):
             self._settings.crop = replace(old)
             self.geometry_changed.emit(GeometryComputationalChange(reason="crop"))
 
-        apply()
-        undo_manager.push(FunctionCommand("Crop", undo_fn=revert, redo_fn=apply))
+        self._command("Crop", apply, revert)
 
     @instrumented("GeometryModule.clear_crop")
     def clear_crop(self) -> None:
@@ -229,8 +268,7 @@ class GeometryModule(QObject):
             self._settings.crop = replace(old)
             self.geometry_changed.emit(GeometryComputationalChange(reason="crop"))
 
-        apply()
-        undo_manager.push(FunctionCommand("Reset crop", undo_fn=revert, redo_fn=apply))
+        self._command("Reset crop", apply, revert)
 
     # -- commands: calibration/scale-bar (cosmetic) --------------------------
 
@@ -256,7 +294,7 @@ class GeometryModule(QObject):
             self._settings.measurement_anchor2_x_px,
             self._settings.measurement_anchor2_y_px,
         ) = new
-        self.cosmetic_changed.emit(GeometryCosmeticChange(reason="measurement_anchors"))
+        self._emit_cosmetic("measurement_anchors")
 
     @instrumented("GeometryModule.apply_measurement_calibration")
     def apply_measurement_calibration(self, dx_um: float, dy_um: float) -> None:
@@ -303,7 +341,7 @@ class GeometryModule(QObject):
                 self._settings.calibration_enabled,
                 self._settings.display_units,
             ) = new
-            self.cosmetic_changed.emit(GeometryCosmeticChange(reason="calibration"))
+            self._emit_cosmetic("calibration")
 
         def revert() -> None:
             (
@@ -312,10 +350,9 @@ class GeometryModule(QObject):
                 self._settings.calibration_enabled,
                 self._settings.display_units,
             ) = old
-            self.cosmetic_changed.emit(GeometryCosmeticChange(reason="calibration"))
+            self._emit_cosmetic("calibration")
 
-        apply()
-        undo_manager.push(FunctionCommand("Measurement calibration", undo_fn=revert, redo_fn=apply))
+        self._command("Measurement calibration", apply, revert)
 
     @instrumented("GeometryModule.set_display_units")
     def set_display_units(self, units: str) -> None:
@@ -338,7 +375,7 @@ class GeometryModule(QObject):
         if units == self._settings.display_units:
             return
         self._settings.display_units = units
-        self.cosmetic_changed.emit(GeometryCosmeticChange(reason="display_units"))
+        self._emit_cosmetic("display_units")
 
     @instrumented("GeometryModule.set_scale_bar_visible")
     def set_scale_bar_visible(self, visible: bool) -> None:
@@ -348,4 +385,4 @@ class GeometryModule(QObject):
         if visible == self._settings.scale_bar_visible:
             return
         self._settings.scale_bar_visible = visible
-        self.cosmetic_changed.emit(GeometryCosmeticChange(reason="scale_bar_visible"))
+        self._emit_cosmetic("scale_bar_visible")

@@ -371,7 +371,7 @@ class RoiTablePanel(QWidget):
         self._toolbox.geometry_changed.connect(self._schedule_refresh)
         self._toolbox.links_changed.connect(self._schedule_refresh)  # "R7", the link tooltips and the Linked view follow a link or an unlink
         self._toolbox.cosmetic_changed.connect(self._schedule_refresh)
-        self._geometry.cosmetic_changed.connect(self._schedule_refresh)  # display unit, calibration
+        self._geometry.display_changed.connect(self._schedule_refresh)  # display unit, calibration
         if self._display_style is not None:
             self._display_style.changed.connect(self._schedule_refresh)  # the Sample colour of a ROI with none
         self._selection.cube_changed.connect(self._on_cube_changed)  # the geometry shown is the one valid on this cube

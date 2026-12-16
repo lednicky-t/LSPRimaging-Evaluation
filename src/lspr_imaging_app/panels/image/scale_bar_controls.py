@@ -46,7 +46,7 @@ class ScaleBarControls(QWidget):
         layout.addWidget(self._units)
         layout.addWidget(self._swatch)
 
-        geometry.cosmetic_changed.connect(self.sync)
+        geometry.display_changed.connect(self.sync)
         geometry.geometry_changed.connect(self.sync)
         self.refresh_theme(get_active_theme())
 

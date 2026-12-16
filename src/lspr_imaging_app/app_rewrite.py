@@ -889,7 +889,10 @@ def _build_modules() -> _Modules:
     # Keeps existing ROI positions/masks aligned with the image whenever
     # rotation/flip/crop changes - see its own module docstring for why this
     # lives outside both `image_tools/` and `roi/`.
-    roi_geometry_sync = RoiGeometrySync(geometry, roi_toolbox, dataset)
+    roi_geometry_sync = RoiGeometrySync(
+        geometry, roi_toolbox, dataset, chromatic=chromatic, corrections=corrections,
+    )  # the chromatic fits and the position table follow too (2026-12-16)
+    geometry.set_raw_shape_source(dataset.raw_plane_shape)  # a rotation / flip moves the crop with the sample
     selection = SelectionModule()
     reference_frame = ReferenceFrameModule()
     frame_roles = FrameRolesModule(dataset, reference_frame)

@@ -54,6 +54,10 @@ from ...undo import undo_manager
 _TOOL_COLOR = "#fbbf24"  # same amber as the rotate button's active state
 _CLICK_ANGLE_DECIMALS = 2  # two-click result: 0.01 deg
 _STEP_ANGLE_DECIMALS = 6  # arrow steps: float-noise cleanup only
+# Arrow nudges this close together are one undo step (2026-12-16, maintainer: holding or tapping an arrow is one adjustment, not 50
+# Ctrl+Z). Each nudge sets an absolute angle and every ROI's position, so a merged step undoes to before the first nudge exactly.
+_NUDGE_RUN = object()
+_NUDGE_MERGE_WINDOW_S = 1.5
 _ARROW_SIGNS = {  # the direction of each arrow; which keys nudge, and with which modifier, is `shortcuts.py` ("tools.rotate_nudge*")
     Qt.Key.Key_Left: -1.0,
     Qt.Key.Key_Down: -1.0,
@@ -176,12 +180,12 @@ class RotateLineTool(QObject):
             held, binding_id, step = Qt.KeyboardModifier.NoModifier, "tools.rotate_nudge", 0.1
         if not key_matches(key, held, binding_id):
             return False
-        self._rotate_by(sign * step, prefix="Rotated", decimals=_STEP_ANGLE_DECIMALS)
+        self._rotate_by(sign * step, prefix="Rotated", decimals=_STEP_ANGLE_DECIMALS, merge_key=_NUDGE_RUN)
         return True
 
     # -- internals ----------------------------------------------------------
 
-    def _rotate_by(self, delta_deg: float, *, prefix: str, decimals: int) -> None:
+    def _rotate_by(self, delta_deg: float, *, prefix: str, decimals: int, merge_key: object = None) -> None:
         settings = self._geometry.settings()
         if not settings.image_tools_enabled:
             self.status_changed.emit("Image tools are switched off - turn them on to rotate.")
@@ -196,7 +200,7 @@ class RotateLineTool(QObject):
         # command's - `undo.manager.UndoManager._BatchCommand.undo()` always
         # reverses in the order things were pushed, whichever call pushed
         # first.
-        undo_manager.begin_batch(prefix)
+        undo_manager.begin_batch(prefix, merge_key=merge_key, merge_window_s=_NUDGE_MERGE_WINDOW_S if merge_key is not None else None)
         try:
             self._geometry.set_rotation(new_angle)
         finally:

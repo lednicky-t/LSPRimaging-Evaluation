@@ -191,7 +191,7 @@ class ArrayFindPanel(QWidget):
         layout.addWidget(self._message)
         layout.addLayout(bottom)
         if geometry is not None:  # a switch between px and um (anywhere in the app) rewrites the lengths shown
-            geometry.cosmetic_changed.connect(self._render_stats)
+            geometry.display_changed.connect(self._render_stats)
             geometry.geometry_changed.connect(self._render_stats)
         self._render_stats()
 
