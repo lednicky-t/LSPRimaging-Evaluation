@@ -10,11 +10,15 @@ The user can **dismiss** an event (a false alarm): it stays in the list, drawn f
 keeps the dismissals of events that come back at the same place, and a scan of a cube range only replaces the events inside the
 range. The list is part of the session (`mask_pointers_state.py` is its saved shape).
 
-Not undoable: the list is derived data that can be made again; dismissing is one click away from being restored.
+Undo: **Clear** is one undo step (2026-12-16, maintainer: the dismissals are the user's review and a new scan takes ~40 s;
+`docs/mask_tab_audit_2026-12-16.md` D3). A scan, a dismissal or a session load is not undoable (a scan can be run again, a dismissal is one
+click away from being restored), so every change takes a fresh version token and the undo / redo of a Clear is applied only while the list
+is as that Clear left / found it; otherwise `undo_skipped` says why and nothing changes (the rule `MaskModule` follows).
 """
 
 from __future__ import annotations
 
+import itertools
 import logging
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
@@ -23,6 +27,7 @@ from datetime import datetime, timezone
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ...diagnostics import instrumented
+from ...undo import FunctionCommand, undo_manager
 from .transient_detection import TransientEvent
 from .mask_pointers_state import MaskPointer, ScanInfo, MaskPointersState
 from .transient_scan import ScanResult
@@ -34,17 +39,20 @@ _SAME_PLACE_PX = 15.0  # a new event this close to a dismissed one in the same f
 
 @dataclass(frozen=True)
 class MaskPointersChange:
-    reason: str  # "scan" | "cleared" | "dismissed" | "restored" | "session_restored"
+    reason: str  # "scan" | "cleared" | "clear_undone" | "dismissed" | "restored" | "session_restored"
 
 
 class MaskPointersModule(QObject):
     pointers_changed = pyqtSignal(MaskPointersChange)
+    undo_skipped = pyqtSignal(str)  # an undo / redo of Clear was not applied: the list changed after it (the reason, for the status line)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._info: ScanInfo | None = None
         self._records: tuple[MaskPointer, ...] = ()
         self._by_cube: dict[int, tuple[MaskPointer, ...]] | None = None  # built on demand, dropped on every change
+        self._tokens = itertools.count(1)
+        self._version = 0  # a fresh token on every change (see the module docstring: guards the undo of Clear)
 
     # -- queries -------------------------------------------------------------------------------------------------
 
@@ -77,7 +85,7 @@ class MaskPointersModule(QObject):
         return self._by_cube
 
     def records_in_cube(self, cube: int) -> tuple[MaskPointer, ...]:
-        """The events of one cube, in the order of the list (acquisition order). O(1) after a change."""
+        """The events of one cube, in the order of the list (by wavelength, then largest first). O(1) after a change."""
         return self._cube_index().get(int(cube), ())
 
     def records_in_frame(self, frame: tuple[int, float]) -> tuple[MaskPointer, ...]:
@@ -96,10 +104,11 @@ class MaskPointersModule(QObject):
 
     # -- commands ------------------------------------------------------------------------------------------------
 
-    def _set(self, records: tuple[MaskPointer, ...], info: ScanInfo | None, reason: str) -> None:
+    def _set(self, records: tuple[MaskPointer, ...], info: ScanInfo | None, reason: str, version: int | None = None) -> None:
         self._records = records
         self._info = info
         self._by_cube = None
+        self._version = next(self._tokens) if version is None else version
         self.pointers_changed.emit(MaskPointersChange(reason))
 
     @instrumented("MaskPointersModule.set_scan_result")
@@ -142,9 +151,26 @@ class MaskPointersModule(QObject):
 
     @instrumented("MaskPointersModule.clear")
     def clear(self) -> None:
+        """Empty the list, as one undo step (Ctrl+Z brings the pointers back with their dismissals)."""
         if not self._records and self._info is None:
             return
-        self._set((), None, "cleared")
+        records, info = self._records, self._info
+        before, after = self._version, next(self._tokens)
+        label = f"Clear {len(records)} scan pointers"
+
+        def guarded(back: bool) -> None:
+            if self._version != (after if back else before):
+                what = "undone" if back else "redone"
+                logger.info("%r not %s: the scan pointers changed after it", label, what)
+                self.undo_skipped.emit(f"'{label}' was not {what}: the scan pointers were changed after it.")
+                return
+            if back:
+                self._set(records, info, "clear_undone", before)
+            else:
+                self._set((), None, "cleared", after)
+
+        self._set((), None, "cleared", after)
+        undo_manager.push(FunctionCommand(label, undo_fn=lambda: guarded(True), redo_fn=lambda: guarded(False)))
 
     def _flag(self, ids: Iterable[int], dismissed: bool, reason: str) -> int:
         wanted = {int(i) for i in ids}

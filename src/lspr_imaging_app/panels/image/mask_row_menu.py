@@ -44,7 +44,6 @@ def show_entries_menu(
         action = menu.addAction(entry.text)
         if icons is not None and entry.key in icons:
             give_icon(action, icons[entry.key])
-        action.setEnabled(entry.enabled)
         if entry.tooltip:
             action.setToolTip(entry.tooltip)
         actions[action] = entry.key

@@ -16,7 +16,7 @@ Screen purpose: start a scan and set how it looks. Layout (one row of compact co
   - *Follow passages*: search the frames a passage predicts at a lower threshold (gap filling).
   - *Only the cubes in view*: scan the stretch the Cube slider is zoomed to; off = the whole dataset. A scan of a stretch replaces only
     the pointers inside it.
-- **trash**: clear the list of pointers.
+- **trash**: clear the list of pointers (one undo step: Ctrl+Z brings them back with their dismissals).
 
 Display only (CLAUDE.md "panels/"): the controls hand their values to the task and the list; nothing is computed here. Every control
 is remembered across restarts (`bind_ui_state`).
@@ -158,7 +158,7 @@ class MaskScanControls(QWidget):
         self._pop.changed.connect(self._refresh_summary)
         self._refresh_summary()
 
-        self._clear_button = action_button(self, "trash", plain_icon_color(), "Clear all pointers of the scan (it changes no mask).")
+        self._clear_button = action_button(self, "trash", plain_icon_color(), "Clear all pointers of the scan (it changes no mask; Ctrl+Z brings them back).")
         self._clear_button.clicked.connect(self._on_clear)
 
         layout = QHBoxLayout(self)
@@ -254,7 +254,7 @@ class MaskScanControls(QWidget):
     def _on_clear(self) -> None:
         count = len(self._events.records())
         self._events.clear()
-        self._status(f"{count} pointers cleared.")
+        self._status(f"{count} pointers cleared (Ctrl+Z brings them back).")
 
     def _on_completed(self, summary: ScanSummary) -> None:
         self._status(

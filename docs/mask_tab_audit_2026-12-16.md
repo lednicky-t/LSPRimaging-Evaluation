@@ -107,3 +107,55 @@ rule above keeps the display's answer wherever there is one.
 Tests: `tests/unit/test_lspri_area_selection_to_raw.py` (no holes, seam particle, round trip, corners, flip / crop exact),
 `tests/unit/test_lspri_mask_tab_audit_fixes.py`, `tests/integration/test_lspri_mask_png_and_editor_fixes.py`; updated
 `test_lspri_selection_wand_panel.py`, `test_lspri_rewrite_nan_handling.py`, `test_lspri_rewrite_mask_rows.py`.
+
+## Second pass, line by line (2026-12-16, after the fixes above were pushed)
+
+Read in full this time: `transient_detection.py`, `transient_gaps.py`, `transient_masks.py`, `transient_scan.py`, `frame_order.py`,
+`mask_pointers.py`, `mask_pointers_state.py`, `model.py`, `export.py`, `feature_map.py`, `feature_map_run.py`, `roi_features.py`,
+`mask_candidates.py`, `mask_auto_task.py`, `mask_export_task.py`, `panels/feature_map_task.py`, `mask_edit_preview.py`,
+`mask_edit_panels.py`, `mask_scan_panels.py`, `mask_tab.py`, `mask_overlay_controls.py`, `mask_scope_toggle.py`, `mask_row_menu.py`,
+`mask_selection_actions.py`, `mask_tool_settings.py`, `mask_rows.py` (drawing and wheel). Not line by line: the two icon-drawing files.
+
+Checked and fine: the scan's maths matches its docstring (binned centroid offset, box rounding, nearest-first linking, union-find, resting vs
+moving); every stage skips and lists unreadable frames and stops on Cancel; pools bounded (`_ordered`, `settle`); the perf share is given
+back on every exit. Feature map: `stage_a_key` lists every setting `prepare` reads; jobs are plain data and results come back in job order
+(same map at any worker count); a cancelled stage closes its perf run; a result is tied to its frame (`pixels_for`), dropped on a geometry
+or correction change, a run that saw such a change is refused. Auto mask: plans on the GUI thread, disconnects on every exit path
+(`_stop_running` -> `_release`), refuses to commit if the mask moved. Session payload of pointers: one bad event or contour is skipped and
+logged, the others load.
+
+**Small bugs**
+- S1. `mask_candidates.MaskCandidates.request`: after `invalidate()` (dataset or session replaced) a request with the same key as a
+  computation still running joins it, and gets `None` when it ends (stale generation). Select by value then says "no pixels could be
+  computed (see the log)" with nothing in the log; the Threshold preview stays empty until a number changes. Needs a reload while a blur
+  runs (0.2-4 s) and the same cube / wavelength / sigma right after. Fix: key running computations by (key, generation).
+- S2. Same method, line 95: `pending[3]` is the waiting request's *cache* flag, used as its *preview* flag. A preview for the key already
+  waiting, while another preview runs, starts at once: two blurs where the rule is one at a time. No wrong pixels. Fix: only a non-preview
+  request (a click) pulls the waiting one forward.
+- S3. Add / Subtract / Replace tooltips (`mask_selection_actions.py`) and `mask_selection_editor.py` docstring say "the State group's
+  scope": the group is captioned "Scope".
+- S4. Left over from today's clean-up: `MaskSettings.brush_size_px` comment names the removed `paint_brush`; `MaskModule.settings()`
+  docstring points to "the module docstring's finding 1", which the rewritten docstring no longer has.
+
+**Worth a decision**
+- D3. Scan's trash (clear all pointers) asks nothing and cannot be undone: the dismissals (the user's review) go with it, and a new scan
+  takes ~40 s+. The UI rule prefers undo to guards: one undo step for Clear would keep it a one-click action.
+
+**Performance**: nothing on the GUI thread worth changing. `find_disks` compares the full plane once per dark blob (`labels == label`,
+a few hundred x 1.2 MP) inside a 20-40 s background run; `find_objects` slices would make it near free. Low value; measure first.
+
+**Docs only**: `mask_tab.py` docstring layout (group order, a "Clear" group that moved, "Feature map acts on the mask itself");
+`mask_scope_toggle.py` names the removed Workflow panel; `MaskComputationalChange` has two docstrings in a row and says no subscriber
+exists; `MaskChange` docstring names `ChromaticModule.warp_mask_between` (now `CorrectionsModule`); `transient_masks.group_by_frame` and
+`MaskPointersModule.records_in_cube` say "acquisition order" but sort by wavelength (harmless: individual masks are independent of order);
+`roi_features.py`: the app uses only step 1 (`fit_patch`), steps 2-3 serve `tools/roi_feature_lab.py` and tests; `mask_row_menu.py`
+`setEnabled(entry.enabled)` is dead (disabled entries are left out); `transient_detection.contour_objects` stretches the binned valid area
+to full size although binning dropped up to 3 px at the right / bottom edge (valid edge off by <= 3 px at the image border; eroded anyway).
+
+**Built (same day, maintainer: "yes")**: S1 + S2 (`mask_candidates.py`: running computations keyed by (key, generation), `invalidate()`
+also frees the preview slot; only a click pulls a waiting preview forward); S3 (tooltips and editor docstring say "Scope group"); S4 and
+the docs list above; D3 (`MaskPointersModule.clear` is one undo step with a version-token guard like `MaskModule`'s row commands; a
+skipped undo says why in the status line via `undo_skipped`, connected in `mask_rows.py`; the trash's tooltip and status say Ctrl+Z).
+Not changed: the `contour_objects` valid-area stretch (it would move scan results at the image border: a numeric change, needs its own
+before / after), the `find_disks` speed-up. Tests: `test_lspri_mask_pointers.py` (Clear undo, undo never overwrites a newer scan),
+`test_lspri_mask_edit_preview.py` (no stale join, a waiting preview waits); both new candidate tests fail on the old code.

@@ -141,6 +141,7 @@ class MaskRows(QObject):
         self.wavelength_strip.step_requested.connect(self._hop_wavelength)
         if events is not None:
             events.pointers_changed.connect(self._schedule)
+            events.undo_skipped.connect(status)
             self.cube_strip.event_menu_requested.connect(self._on_cube_event_menu)
             self.wavelength_strip.event_menu_requested.connect(self._on_wavelength_event_menu)
 

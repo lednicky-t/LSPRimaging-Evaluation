@@ -144,10 +144,10 @@ class MaskModule(QObject):
         """A defensive copy - the caller's own; mutating it has no effect
         on this module's state, since command methods are the only way to
         change it (same guarantee `GeometryModule.settings()` makes). Does
-        NOT include `histogram_mask`/`figure_mask` (dataclass fields of
+        NOT copy `histogram_mask`/`figure_mask` (dataclass fields of
         type `np.ndarray | None` - `dataclasses.replace()` copies the
-        reference, not the array; unused/dead fields regardless, see the
-        module docstring's finding 1)."""
+        reference, not the array; both are unused, kept only because old
+        sessions carry them)."""
         return replace(self._settings)
 
     def resolve_mask_source(self, frame: tuple[int, float]) -> tuple[tuple[int, float], np.ndarray, str] | None:

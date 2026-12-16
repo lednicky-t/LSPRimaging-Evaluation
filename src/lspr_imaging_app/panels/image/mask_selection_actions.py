@@ -14,6 +14,7 @@ from ..mask_edit_common import ADD_COLOR, SUBTRACT_COLOR, action_button, plain_i
 from ..mask_selection_editor import MaskSelectionEditor
 from .mask_selection_icons import mask_to_selection_icon, selection_to_mask_icon
 
+
 class MaskSelectionActions(QWidget):
     def __init__(self, editor: MaskSelectionEditor, selection: AreaSelectionModule, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -21,15 +22,15 @@ class MaskSelectionActions(QWidget):
         self._selection = selection
         self.add_button: QToolButton = action_button(
             self, "square-rounded-plus", ADD_COLOR,
-            "Add the selection to the mask (at the State group's Persistent / Individual scope; Ctrl+Z undoes it).",
+            "Add the selection to the mask (at the Scope group's Persistent / Individual choice; Ctrl+Z undoes it).",
         )
         self.subtract_button: QToolButton = action_button(
             self, "square-rounded-minus", SUBTRACT_COLOR,
-            "Take the selection out of the mask (at the State group's Persistent / Individual scope; Ctrl+Z undoes it).",
+            "Take the selection out of the mask (at the Scope group's Persistent / Individual choice; Ctrl+Z undoes it).",
         )
         self.replace_button: QToolButton = action_button(
             self, "replace", plain_icon_color(),
-            "Replace the mask at this frame by the selection (at the State group's scope; Ctrl+Z undoes it). With nothing selected nothing happens.",
+            "Replace the mask at this frame by the selection (at the Scope group's choice; Ctrl+Z undoes it). With nothing selected nothing happens.",
         )
         self.from_mask_button: QToolButton = action_button(
             self, "arrow-bar-up", plain_icon_color(),

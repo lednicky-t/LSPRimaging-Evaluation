@@ -1,15 +1,7 @@
-"""Persistent/Individual mask-edit scope toggle (2026-10-02): a two-button
-icon-only ``QButtonGroup``, reading and driving the shared ``MaskScopeModule``
-(``image_tools/mask_scope.py`` - see that module's docstring for why this
-needed to become shared state rather than private widget state). Used in two
-places - the Workflow panel's Mask section
-(``panels/workflow/mask_highlight_actions.py``, since removed) and the Image panel's own
-"Mask" ribbon tab (``panel.py``'s ``_build_ui``) - both showing and driving
-the one live selection, never owning it themselves.
-
-Icon choice ("stack-3"/"focus-2") and tooltips ported unchanged from
-``mask_highlight_actions.py``'s original private buttons (since removed), which
-this class replaces.
+"""Persistent/Individual mask-edit scope toggle (2026-10-02), the Mask tab's "Scope" group: a two-button icon-only ``QButtonGroup``
+that reads and drives the shared ``MaskScopeModule`` (``image_tools/mask_scope.py``: shared state, so any second copy of the toggle can
+never disagree about where an edit lands). It owns no state itself. (It was also in the Workflow panel's Mask section until that
+section was removed; the icons "stack-3" / "focus-2" come from there.)
 """
 
 from __future__ import annotations

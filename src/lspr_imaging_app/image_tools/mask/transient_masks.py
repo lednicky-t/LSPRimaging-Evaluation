@@ -42,7 +42,8 @@ def maskable(records: Iterable[MaskPointer], include_inferred: bool = True) -> l
 
 
 def group_by_frame(records: Iterable[MaskPointer]) -> dict[Frame, list[MaskPointer]]:
-    """Records grouped by frame, in acquisition order."""
+    """Records grouped by frame, frames sorted by (cube, wavelength). (Not recording order: the masks made from them are individual,
+    each independent of the others, so the order does not matter.)"""
     grouped: dict[Frame, list[MaskPointer]] = {}
     for record in records:
         grouped.setdefault(record.event.frame, []).append(record)

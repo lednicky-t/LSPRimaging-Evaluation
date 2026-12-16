@@ -10,10 +10,10 @@ the lock** (the mask outside it is kept as it is): a lock is the canvas, so a to
 
 The selection (rectangle, lasso, or the magic wand's pixel map, made with the selection toolbar beside the image) is in
 displayed coordinates. It is mapped back to raw pixels the way every mask tool does it (`ImagePanel.selection_regions.selected_raw_mask`
--> `area_selection_to_raw`: exact without rotation; under one every raw pixel takes the value of the displayed pixel it lands on, so no
-holes, edge within about half a pixel) and merged into the
-mask in effect at the frame on screen with `MaskModule.apply_candidate`, at the Persistent / Individual scope of the
-State group. One click = one undo step ("Add selection to mask" / "Subtract selection from mask").
+-> `area_selection_to_raw`: exact without rotation; under one a raw pixel the display draws takes what is shown there and one it does not
+draw is pulled, so no holes, edge within about half a pixel) and merged into the
+mask in effect at the frame on screen with `MaskModule.apply_candidate`, at the Persistent / Individual choice of the
+Scope group. One click = one undo step ("Add selection to mask" / "Subtract selection from mask").
 
 An inverted selection is used as it edits (everything outside the shape). Widget-free.
 

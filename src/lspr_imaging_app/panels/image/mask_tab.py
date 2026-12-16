@@ -1,26 +1,20 @@
 """The Image panel's "Mask" ribbon tab (split out of `panel.py` 2026-10-10).
 
-Screen purpose: choose where mask edits land, show/hide/tint the mask, edit it
-by hand or automatically, and load/save it as a PNG.
+Screen purpose: choose where mask edits land, turn the selection into mask pixels, find dirt and passing particles, and load / save
+the mask as PNG.
 
 Layout (one ribbon row, captioned icon groups):
 
-    [Add/Subtract/Replace/From mask] | [Clear] | [scope toggle] | [Feature map controls] | [scan] | [wand][px] | [PNG]
-     Selection                          General   State          Feature map              Scan   Auto mask   PNG
+    [persistent][individual] | [add][subtract][replace][from mask] | [settings][process][kinds][px] | [scan][settings][trash] | [wand][px] | [load][save][export]
+     Scope                      Selection                             Feature map                       Scan                       Auto mask    PNG
 
-(2026-11-23: the Feature map makes a *selection* now, so it has no eye and no Add button: Selection > Add puts its result in the mask.)
+History: 2026-11-15 the Histogram selection, Threshold, Local contrast, Morphology and Draw tools moved to the selection toolbar beside the
+image; 2026-11-16 the Eraser and the "Manual edit" picker went; 2026-11-23 the Feature map makes a *selection* (Selection > Add puts it in
+the mask), the Visibility group went to the View rail (the hidden `MaskOverlayControls` here is the twin it mirrors) and Clear the whole
+mask went to the image's right-click menu.
 
-(2026-11-23: the Visibility group is gone; the View rail beside the image has the mask's show / colour / transparency.)
-
-(2026-11-15: the Histogram selection, Threshold, Local contrast, Morphology and Draw tools moved to the selection toolbar beside the image;
-2026-11-16: the Eraser went and with it the "Manual edit" picker: the Feature map, which acts on the mask itself, is the one tool left and its
-section carries its name.)
-
-Display only (CLAUDE.md "panels/"): every button calls a module
-(`MaskModule`, `MaskScopeModule`). The overlay's own
-look (colour, transparency, visibility) is the panel's `OverlayTint`; this tab
-only reports changes through its three `overlay_*_changed` signals and the
-panel redraws.
+Display only (CLAUDE.md "panels/"): every button calls a module or a task. The overlay's own look (colour, transparency, visibility) is
+the panel's `OverlayTint`; this tab only reports changes through its three `overlay_*_changed` signals and the panel redraws.
 """
 
 from __future__ import annotations

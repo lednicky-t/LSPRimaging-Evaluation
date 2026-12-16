@@ -1,13 +1,9 @@
-"""Mask stage settings (sketch §7 "Image Tools" > Mask, §10).
+"""The mask's data types: `MaskChange` (one stored mask of the timeline, compressed), `MaskSettings` (the mask tools' numbers, saved
+with the session) and the two change payloads (sketch §7 "Image Tools" > Mask, §10).
 
-``MaskSettings`` ported from the old app's ``domain/models.py``, extended
-with the histogram-highlight range (``histogram_highlight_min_value``/
-``histogram_highlight_max_value``) - moved out of the old
-``PreprocessingSettings`` grab-bag (see
-``image_tools/geometry/model.py``'s docstring) because it's the persisted
-state of the histogram-mask-candidate selection (see
-``gui/mask_controller.py``'s ``current_histogram_highlight_mask_raw`` on
-``develop``/``main``) - a Mask concern, not a Geometry one.
+``MaskSettings`` was ported from the old app's ``domain/models.py``. Its histogram-highlight range and the ``histogram_*`` /
+``figure_*`` fields are no longer read by anything (the Histogram's range and the selection tools replaced them); they stay because
+sessions carry them.
 """
 
 from __future__ import annotations
@@ -26,19 +22,12 @@ class MaskComputationalChange:
     two-type pattern, §3) - whole-image scope like
     `GeometryComputationalChange`/`BackgroundComputationalChange`, no
     `roi_ids` field. Only a committed mask change is computational - it's
-    what `ignored_pixel_mask`/`flatten_background` actually read. Tool-
-    tuning settings and the histogram-highlight selection are
+    what the scan and the overlays read. Tool-tuning settings are
     `MaskCosmeticChange` instead (see that type's docstring).
 
-    `frame`/`scope` added 2026-09-21 for the timeline-based mask storage
-    (see `MaskChange`'s docstring and the rewrite build log's matching
-    entry) - without them a subscriber has no way to know *which* frame(s)
-    a change affects: a `"persistent"` change at cube 3 means "cube 3
-    onward may be stale", an `"individual"` one means "just this one
-    frame". No real subscriber exists yet (`analysis/tasks.py` isn't
-    built), but this is free information available at emit time, the same
-    reasoning that justified `RoiToolbox.roi_ids_renumbered` before
-    anything subscribed to it."""
+    `frame`/`scope` (2026-09-21, timeline storage): which frame(s) a change
+    affects: a `"persistent"` change means "this frame onward may be stale",
+    an `"individual"` one "just this one frame"."""
 
     reason: str  # "mask_change" | "session_restored" | "cleared" | "mask_batch"
     frame: tuple[int, float] | None
@@ -46,14 +35,11 @@ class MaskComputationalChange:
     frames: tuple[tuple[int, float], ...] | None = None
     """`"mask_batch"` only (2026-10-17, `MaskModule.set_mask_changes`: the Auto mask step writes hundreds of masks as one
     step): the frames whose masks changed. `frame` and `scope` are then `None` ("every frame may have changed") for a subscriber
-    that does not know `frames`; one that does may narrow its work to them."""
-    """`None` on both means *every* frame may have changed - emitted by
-    `MaskModule.restore_state` (replaces the whole timeline at once, added
-    2026-09-23 for session loading) and `MaskModule.clear_all_masks`
-    (wipes the whole timeline, added 2026-10-02). A subscriber that narrows
-    its work by frame must treat `None` as "no narrowing possible, redo
-    everything", which is correct: after either event nothing it computed
-    against the previous timeline is still trustworthy."""
+    that does not know `frames`; one that does may narrow its work to them.
+
+    `frame` and `scope` are also `None` (and `frames` too) for `MaskModule.restore_state` (a session load) and
+    `MaskModule.clear_all_masks`: *every* frame may have changed, and a subscriber that narrows its work by frame must redo
+    everything."""
 
 
 @dataclass(frozen=True)
@@ -96,8 +82,8 @@ class MaskChange:
 
     `frame` is the `(cube_index, wavelength_nm)` this mask was *authored*
     at - not normalized back to the reference frame. Scientifically, what
-    matters is where the edit happened; chromatic correction (`ChromaticModule.
-    warp_mask_between`) can always re-express it in any other frame's
+    matters is where the edit happened; the corrections (`CorrectionsModule.
+    warp_mask_between`: chromatic plus position) can re-express it in any other frame's
     geometry on demand, so there's no need to force every edit through the
     reference frame just to store it.
 
@@ -204,7 +190,7 @@ class MaskSettings:
     morphology_radius_px: int = 2
 
     # Drawing settings
-    brush_size_px: int = 12  # brush diameter (passed to paint_brush as `diameter_px`)
+    brush_size_px: int = 12  # the selection brush's diameter (`panels/image/brush_settings.py`)
 
     # New mask system state
     histogram_enabled: bool = False

@@ -27,6 +27,9 @@ ROIs (the radial profile). It says what *deviates*, not whether that hurts the m
 features move the sample/reference ratio, and the measurement it was tested against (see the doc) found no gain in noise.
 
 Record, method choices and the real-data tests: ``docs/roi_feature_detection_2026-10-29.md``.
+
+**In the app only step 1 is used** (``fit_patch``, by the Feature map, ``feature_map.py``, to refine each disk's centre); the ROI-based
+finder (steps 2 and 3) was replaced by the Feature map on 2026-11-04 and is kept for ``tools/roi_feature_lab.py`` and its tests.
 """
 
 from __future__ import annotations

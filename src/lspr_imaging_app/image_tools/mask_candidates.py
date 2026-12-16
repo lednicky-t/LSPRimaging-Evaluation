@@ -15,7 +15,9 @@ callbacks run on the GUI thread.
 pressed Add) always starts at once.
 
 **Stale results.** ``invalidate()`` (the dataset or the session was replaced) clears the cache and makes every computation still
-running deliver ``None`` to its callbacks. A failed computation also delivers ``None`` (logged as an ERROR with the traceback).
+running deliver ``None`` to its callbacks. A request made after it never joins such a computation, even with the same key: running
+computations are told apart by (key, generation) (2026-12-16, `docs/mask_tab_audit_2026-12-16.md` S1; before, it joined and got ``None``).
+A failed computation also delivers ``None`` (logged as an ERROR with the traceback).
 
 The key is a hashable tuple whose first element names the kind (``"relative"``, ``"local_contrast"``, ``"morphology"``): it is the
 cache key and the label of the log event ``mask.candidate``. ``cache=False`` skips the cache (morphology: 20 ms, and its result
@@ -53,9 +55,10 @@ class MaskCandidates(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._cache: OrderedDict[Hashable, np.ndarray] = OrderedDict()
-        self._callbacks: dict[Hashable, list[Ready]] = {}  # computations running now
-        self._cached_keys: set[Hashable] = set()  # of the running ones: the result may be cached
-        self._preview_key: Hashable | None = None  # the running computation that is a preview (at most one)
+        # Computations running now, by (key, generation): one started before `invalidate()` is never joined by a request made after it.
+        self._callbacks: dict[tuple[Hashable, int], list[Ready]] = {}
+        self._cached_keys: set[tuple[Hashable, int]] = set()  # of the running ones: the result may be cached
+        self._preview_key: tuple[Hashable, int] | None = None  # the running computation that is a preview (at most one)
         self._pending: tuple[Hashable, Compute, Ready, bool] | None = None  # the newest preview waiting for it
         self._generation = 0
         self._closed = False
@@ -86,14 +89,16 @@ class MaskCandidates(QObject):
             if hit is not None:
                 on_ready(hit)
                 return
-        if key in self._callbacks:  # already being computed: wait for the same result
-            self._callbacks[key].append(on_ready)
+        running = (key, self._generation)
+        if running in self._callbacks:  # already being computed (for this dataset): wait for the same result
+            self._callbacks[running].append(on_ready)
             return
         pending = self._pending
-        if pending is not None and pending[0] == key:  # the same preview was waiting: it is wanted now
+        if pending is not None and pending[0] == key and not preview:  # a click wants the preview that was waiting: start it now
             self._pending = None
-            self._start(key, pending[1], [pending[2], on_ready], preview=preview and pending[3], cache=cache)
+            self._start(key, pending[1], [pending[2], on_ready], preview=False, cache=cache)
             return
+        # (a preview for the waiting key simply takes the slot below: one preview runs at a time, 2026-12-16 S2)
         if preview and self._preview_key is not None:
             self._pending = (key, compute, on_ready, cache)  # replaces an older waiting preview: nobody asks for it any more
             return
@@ -104,6 +109,7 @@ class MaskCandidates(QObject):
         self._generation += 1
         self._cache.clear()
         self._pending = None
+        self._preview_key = None  # a preview still running is stale: a new one need not wait for it
 
     def shutdown(self) -> None:
         """Application is quitting: a thread that ends later must not emit into a window Qt is tearing down."""
@@ -114,12 +120,13 @@ class MaskCandidates(QObject):
     # -- the worker ---------------------------------------------------------------------------------------
 
     def _start(self, key: Hashable, compute: Compute, callbacks: list[Ready], *, preview: bool, cache: bool) -> None:
-        self._callbacks[key] = callbacks
-        if cache:
-            self._cached_keys.add(key)
-        if preview:
-            self._preview_key = key
         generation = self._generation
+        running = (key, generation)
+        self._callbacks[running] = callbacks
+        if cache:
+            self._cached_keys.add(running)
+        if preview:
+            self._preview_key = running
 
         def run() -> None:
             started = time.perf_counter()
@@ -141,10 +148,11 @@ class MaskCandidates(QObject):
         threading.Thread(target=run, name="mask-candidate", daemon=True).start()
 
     def _on_done(self, key: object, generation: int, result: object, error: str, seconds: float) -> None:
-        callbacks = self._callbacks.pop(key, [])  # type: ignore[arg-type]
-        may_cache = key in self._cached_keys
-        self._cached_keys.discard(key)  # type: ignore[arg-type]
-        was_preview = key == self._preview_key
+        running = (key, generation)
+        callbacks = self._callbacks.pop(running, [])  # type: ignore[arg-type]
+        may_cache = running in self._cached_keys
+        self._cached_keys.discard(running)  # type: ignore[arg-type]
+        was_preview = running == self._preview_key
         if was_preview:
             self._preview_key = None
         delivered: np.ndarray | None = None
