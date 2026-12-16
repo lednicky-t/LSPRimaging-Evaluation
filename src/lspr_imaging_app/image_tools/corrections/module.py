@@ -13,6 +13,9 @@ chromatic module keeps its landmarks, fits and its own switch). Same method name
 ``transform_changed`` is emitted after the chromatic models or switch changed (re-emitted from ``chromatic_model_changed``) and after the
 position table or its switch changed. A display that draws by these transforms listens to it.
 
+**The chromatic correction's cube stays still** (2026-12-16, maintainer decision D1(a), `docs/corrections_tab_audit_2026-12-16.md`): when a
+chromatic Run fits on another cube, the position table is re-based on it (`PositionTable.rebased`) in the Run's own undo step.
+
 The position correction is **optional** and off by default: the user turns it on after a position check (and its "Estimate effect"). Its table
 is saved in the session (schema 1.22).
 """
@@ -49,7 +52,17 @@ class CorrectionsModule(QObject):
         self._table: PositionTable | None = None
         self._enabled = False
         self._matrices: dict[int, np.ndarray | None] = {}  # cube -> P of the current table (cleared with the table)
-        chromatic.chromatic_model_changed.connect(lambda _change: self.transform_changed.emit("chromatic"))
+        chromatic.chromatic_model_changed.connect(self._on_chromatic_changed)
+
+    def _on_chromatic_changed(self, change: object) -> None:
+        """Re-emit as "chromatic"; after a new chromatic fit (``refit``, the Run) re-base the position table on the fit's cube (D1(a)).
+        The re-base is pushed while the Run's undo batch is open, so it is part of that step; not while undo / redo replays (the step's
+        own commands put the table back)."""
+        if getattr(change, "reason", "") == "refit" and self._table is not None and not undo_manager.replaying and self._chromatic.has_fitted_models:
+            base = int(self._chromatic.settings().reference_spectral_cube_index)
+            if base != self._table.base_cube:
+                self.set_position_table(self._table.rebased(base))
+        self.transform_changed.emit("chromatic")
 
     # -- state ----------------------------------------------------------------------------------------------------------------------
 

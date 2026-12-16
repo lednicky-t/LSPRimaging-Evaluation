@@ -1,115 +1,24 @@
-"""``ChromaticModule`` (sketch §7 "Chromatic", §10).
+"""``ChromaticModule``: the chromatic correction's landmarks, its fitted models and its on / off switch.
 
-Owns landmarks + fitted model. Exposes ``affine_for()``/``warp_mask()``/
-``affine_between()``/``warp_mask_between()`` as its **only** public surface
-- ROI/Mask code must never reach into this module's internals (CLAUDE.md,
-"Module boundaries"; sketch §7). Emits ``chromatic_model_changed``
-(:class:`~.model.ChromaticModelChange`).
+**What it owns:** ``ChromaticSettings`` (`model.py`), the landmarks (keyed ``(landmark_id, cube, wavelength_nm)``) and the fits as a
+`ModelTable` (one model per wavelength and run of cubes, `model_table.py`). The math is in the sibling files: ``affine.py`` (fit and apply a
+matrix to points), ``warp.py`` (apply one to pixels) and ``wavelength_interpolation.py`` (fit at sampled wavelengths, interpolate the rest).
 
-The math this module calls lives in sibling files, split out of a
-single former ``fitting.py`` (2026-09-21, maintainer's request - see the
-rewrite build log for the full reasoning): ``affine.py`` (point-based
-fit/apply, the actually-simple core), ``warp.py`` (apply a matrix to
-pixels instead of points), and
-``wavelength_interpolation.py`` (fit at a few sampled wavelengths,
-interpolate the rest - extracted from the old app's ``gui/analysis_
-tasks.py`` as part of building `refit()`, not speculatively beforehand).
+**What it exposes:** ``affine_for`` / ``affine_between`` / ``warp_mask*`` (gated by the switch: the identity while the correction is off;
+``fitted_affine_for`` is the ungated query, for drawing the fit). Other modules do not call these directly any more: transforms come from
+`image_tools/corrections/` ``CorrectionsModule``, which adds the optional position correction (2026-12-06). Emits
+``chromatic_model_changed`` (:class:`~.model.ChromaticModelChange`; its ``reason`` says what changed).
 
-**``affine_between()``/``warp_mask_between()`` added 2026-09-21**, from a
-mask/ROI design conversation about time-varying ignore masks (see the build
-log's matching entry): a mask can now be authored at any frame, not only
-the reference wavelength, so warping needs to work frame-to-frame in
-general, not just reference->X. No new math - both are built entirely from
-``affine_for()`` (already reference->X) plus ``affine.py``'s existing
-``invert_affine_matrix``/``compose_affine_matrices``, the same "pivot
-through the reference" composition the old app's wavelength-interpolation
-code already uses to re-express a transform relative to a different anchor
-wavelength.
+**Commands** (each one undo step): ``apply_automatic_result`` (the Corrections tab's Run: ``start_workflow`` + ``replace_landmarks`` +
+``refit`` + switch on, all-or-nothing), ``set_correction_enabled`` (the wand), ``clear_correction`` (Clear), ``follow_geometry`` (a
+rotate / flip / crop re-expresses fits, landmarks and the stored search area), and ``restore_state`` (a session; not undo-tracked).
+``refit`` fits one model per *wavelength*, from landmarks on the reference cube, and applies it to every cube: one static correction
+for the whole run (the Corrections tab's "why" note; `stability.py` checks it).
 
-**Settings ownership + grid bounds built 2026-09-21** - this module now
-holds a real ``ChromaticSettings`` instance (``model.py``), fixing a real
-gap: it never held one before, unlike every other Image Tools sub-module.
-Scoped narrowly to what's genuinely independent of the not-yet-built
-landmark workflow: ``set_grid_bounds()``/``clear_grid_bounds()`` (the
-search-area rectangle, undo-tracked - confirmed by reading ``gui/
-chromatic_controller.py``'s ``grid_roi_changed``/``reset_grid_bounds``,
-which do push undo points, unlike Mask's commands). Every *other*
-``ChromaticSettings`` field the old app writes
-(``chromatic_correction_enabled``, ``chromatic_sample_image_count``,
-``chromatic_feature_count``, ``reference_mode``/``reference_wavelength_nm``/
-``reference_spectral_cube_index``) turns out to be set as part of bigger
-workflow actions there (``update_settings``, ``start_workflow`` - which
-also clears landmarks/models and computes which wavelengths to sample),
-not a standalone settings-apply form the way Background's fields are - so
-building a generic settings setter for them now would guess at a shape
-that `add_landmark`/`refit`/a `start_workflow` equivalent should actually
-define. Left for when those get built. ``chromatic_registration_mode``/
-``chromatic_tile_size_px``/``chromatic_search_radius_px`` are vestigial -
-only the now-removed dense tile-matching mode
-(``docs/rewrite_build_log_2026-09.md``'s file-split entry) ever read them
-- kept on the dataclass, not exposed by any command, matching the "carry
-over dead fields, don't invent meaning" discipline this module's own
-``model.py`` docstring already applies elsewhere in this app.
-
-**``affine_for()``'s docstring corrected** - it previously claimed the
-chromatic-correction-enabled toggle "lives in GeometryModule's settings,
-not built yet", which was wrong even when it was written (it's
-``ChromaticSettings.chromatic_correction_enabled``, a real field since
-2026-09-20). `affine_for()` still doesn't gate on it - deliberately left
-open rather than silently resolved: the old app has two different
-functions for this (`affine_for_image_key`, gated; `affine_for_image_key_
-any`, not), used by different callers for different reasons, and this
-module was explicitly built matching the *ungated* one. Whether
-`affine_for()`/`warp_mask()` need a gated variant too is a real open
-question for whoever wires up a caller that needs "no correction, ever,
-while the toggle is off" - not decided here.
-
-**Resolved 2026-10-04:** the Chromatic Corrections tab added an "Apply
-correction" switch (`set_correction_enabled`), so `affine_for()` (and
-`affine_between()`/`warp_mask()`, which use it) now return the identity
-while the correction is off. `fitted_affine_for()` is the ungated query, for
-displaying the fit. A successful automatic run (`apply_automatic_result`)
-turns the correction on.
-
-**Landmark commands built 2026-09-21** - `add_landmark()`/
-`remove_landmark()`/`clear_landmarks()` replace the `add_landmark` scaffold
-stub, ported from `gui/chromatic_controller.py`'s `upsert_current_landmark`/
-`clear_landmark`/`clear_landmarks`. Landmarks are keyed by
-`(landmark_id, spectral_cube_index, wavelength_nm)` (a dict, not the old
-app's list+linear-scan - the same dict-over-list upgrade this session's
-other modules already made, e.g. `RoiToolbox`): placing the same
-`landmark_id` again at the same `(cube, wavelength)` moves it, never
-duplicates, exactly matching `upsert_current_landmark`'s behavior. Every
-one of the three commands clears every fitted model and disables
-`chromatic_correction_enabled` - confirmed by reading the old app's
-`finalize_landmark_edit`, called unconditionally from every landmark-edit
-path there: a landmark's position changing invalidates the *whole* fit it
-fed into, not just one wavelength's, since `refit()`'s wavelength-
-interpolation step composes every sampled wavelength's fit together. All
-three undo-tracked (`"Chromatic landmarks"`, matching the old app's own
-label for all of them).
-
-**`refit()` built 2026-09-21** - `wavelength_interpolation.py` (fit at
-sampled wavelengths, interpolate/re-anchor the rest) plus a
-`sample_wavelengths_for_cube()` query method (so a caller knows which
-wavelengths to prompt for landmark-marking before attempting a fit).
-Matches the old app's exact cube-broadcasting behavior: one fit per
-unique *wavelength*, applied identically to every cube - chromatic models
-don't vary by cube today (see `refit()`'s own docstring). Does not enable
-`chromatic_correction_enabled`, matching the old app exactly. Every
-Chromatic scaffold stub named in the sketch is now built.
-
-**`start_workflow()` built 2026-09-21** - the settings-bundling command
-flagged as open above, closing the last named gap in this module. Takes
-every value pre-resolved (sample count, feature count, reference cube/
-wavelength) rather than reading a dataset or UI widget, and deliberately
-does not call `auto_detect_landmarks()` the way the old app's own
-`start_workflow` immediately did - that's async panel-layer dispatch, not
-this module's job (see the method's own docstring, and `mask/module.py`'s
-docstring for the identical reasoning applied to mask-candidate
-computation). What's left in Chromatic now is genuinely UI/orchestration -
-the panel to call this and then drive `auto_detect_landmarks`/`add_
-landmark` off-thread - not a missing module command.
+History: built 2026-09-21 from the original app's ``gui/chromatic_controller.py`` (`docs/rewrite_build_log_2026-09.md`). The manual
+landmark editing and the search-rectangle commands of the original app (``add_landmark``, ``remove_landmark``, ``clear_landmarks``,
+``set_grid_bounds``, ``clear_grid_bounds``) were removed 2026-12-16: nothing called them since automatic Run replaced manual marking
+(`docs/corrections_tab_audit_2026-12-16.md` C2). ``chromatic_grid_bounds`` stays in the settings: session files hold it.
 """
 
 from __future__ import annotations
@@ -148,9 +57,7 @@ class ChromaticModule(QObject):
         # The fitted models as runs of cubes (`model_table.py`, 2026-12-01): one fit per wavelength is one entry, not one record per frame (69,030 on a large dataset).
         # Immutable: an edit replaces it, so an undo snapshot is the object itself.
         self._fits = ModelTable()
-        # Keyed by (landmark_id, spectral_cube_index, wavelength_nm) - see
-        # add_landmark()'s docstring for why this is a dict, not the old
-        # app's list+linear-scan.
+        # Keyed by (landmark_id, spectral_cube_index, wavelength_nm): one entry per landmark and frame, found without a scan.
         self._landmarks: dict[tuple[int, int, float], ChromaticLandmarkObservation] = {}
 
     # -- query interface ------------------------------------------------
@@ -311,8 +218,7 @@ class ChromaticModule(QObject):
         key, so the in-memory keying stays this module's own business
         regardless of how a file happened to order things. No id
         counter to advance: unlike `RoiToolbox`, this module never mints a
-        `landmark_id` - `add_landmark` upserts whatever id the caller
-        supplies (see its docstring)."""
+        `landmark_id`: the ids come with the observations."""
         self._settings = replace(settings, chromatic_grid_bounds=replace(settings.chromatic_grid_bounds))
         self._fits = ModelTable.of(models)
         self._landmarks = {
@@ -322,51 +228,6 @@ class ChromaticModule(QObject):
         self.chromatic_model_changed.emit(ChromaticModelChange(reason="session_restored"))
 
     # -- settings commands ----------------------------------------------
-
-    @instrumented("ChromaticModule.set_grid_bounds")
-    def set_grid_bounds(self, x: int, y: int, width: int, height: int) -> None:
-        """Set and enable the reference-point search-area rectangle -
-        matching the old app's `grid_roi_changed` (`gui/chromatic_
-        controller.py`): moving/resizing the search box always implies
-        `enabled=True`, same convention as `GeometryModule.set_crop`.
-        Undo-tracked (confirmed by reading the old app: `grid_roi_changed`
-        pushes `"Chromatic search area"`), unlike Mask's commands - each
-        module's undo-tracking is its own confirmed fact, not assumed from
-        another module's precedent."""
-        new = GridBoundsDefinition(x=int(x), y=int(y), width=max(int(width), 1), height=max(int(height), 1), enabled=True)
-        old = replace(self._settings.chromatic_grid_bounds)
-        if old == new:
-            return
-
-        def apply() -> None:
-            self._settings.chromatic_grid_bounds = replace(new)
-
-        def revert() -> None:
-            self._settings.chromatic_grid_bounds = replace(old)
-
-        apply()
-        undo_manager.push(FunctionCommand("Chromatic search area", undo_fn=revert, redo_fn=apply))
-
-    @instrumented("ChromaticModule.clear_grid_bounds")
-    def clear_grid_bounds(self) -> None:
-        """Reset to the automatic full-image search area - old app's
-        `reset_grid_bounds`. A no-op (no undo entry) if already cleared,
-        matching every other no-op-skip command in this codebase."""
-        new = GridBoundsDefinition()
-        old = replace(self._settings.chromatic_grid_bounds)
-        if old == new:
-            return
-
-        def apply() -> None:
-            self._settings.chromatic_grid_bounds = GridBoundsDefinition()
-
-        def revert() -> None:
-            self._settings.chromatic_grid_bounds = replace(old)
-
-        apply()
-        undo_manager.push(FunctionCommand("Reset chromatic search area", undo_fn=revert, redo_fn=apply))
-
-    # -- landmark-editing commands ------------------------------------------
 
     def _model_snapshot(self) -> tuple[ModelTable, bool]:
         """A read-only snapshot of `self._fits`/`chromatic_correction_
@@ -386,52 +247,11 @@ class ChromaticModule(QObject):
         self._fits = old_models
         self._settings.chromatic_correction_enabled = old_correction_enabled
 
-    @instrumented("ChromaticModule.add_landmark")
-    def add_landmark(self, observation: ChromaticLandmarkObservation) -> None:
-        """Add or move one landmark - upserts by `(landmark_id,
-        spectral_cube_index, wavelength_nm)`, matching the old app's
-        `upsert_current_landmark` exactly: placing the same `landmark_id`
-        again at the same `(cube, wavelength)` moves it, never duplicates.
-
-        Clears every fitted model and disables `chromatic_correction_
-        enabled` - any existing fit was made from the landmark set this
-        call just changed, so it's stale the instant this runs (matches
-        the old app's `finalize_landmark_edit`, called unconditionally
-        from every landmark-edit path). A no-op (no undo entry) if an
-        identical observation already exists at this exact key. Undo-
-        tracked (old app: `"Chromatic landmarks"`)."""
-        key = (int(observation.landmark_id), int(observation.spectral_cube_index), float(observation.wavelength_nm))
-        new_observation = replace(observation, landmark_id=key[0], spectral_cube_index=key[1], wavelength_nm=key[2])
-        old_observation = self._landmarks.get(key)
-        if (
-            old_observation is not None
-            and old_observation.x_px == new_observation.x_px
-            and old_observation.y_px == new_observation.y_px
-        ):
-            return
-        old_models, old_correction_enabled = self._model_snapshot()
-
-        def apply() -> None:
-            self._landmarks[key] = new_observation
-            self._clear_models()
-            self.chromatic_model_changed.emit(ChromaticModelChange(reason="landmarks_changed"))
-
-        def revert() -> None:
-            if old_observation is None:
-                self._landmarks.pop(key, None)
-            else:
-                self._landmarks[key] = old_observation
-            self._restore_models(old_models, old_correction_enabled)
-            self.chromatic_model_changed.emit(ChromaticModelChange(reason="landmarks_changed"))
-
-        apply()
-        undo_manager.push(FunctionCommand("Chromatic landmarks", undo_fn=revert, redo_fn=apply))
-
     @instrumented("ChromaticModule.replace_landmarks")
     def replace_landmarks(self, observations: list[ChromaticLandmarkObservation]) -> None:
         """Replace the whole landmark set in one step (automatic detection
-        produces hundreds of observations at once; `add_landmark` per point
-        would be hundreds of undo entries and signals). Clears every fitted
+        produces hundreds of observations at once: one undo entry and one
+        signal, not one per point). Clears every fitted
         model and disables the correction, like every landmark edit. One
         undo entry ("Chromatic landmarks"), one signal."""
         new_landmarks = {
@@ -536,6 +356,7 @@ class ChromaticModule(QObject):
         reference_key: tuple[int, float],
         observations: list[ChromaticLandmarkObservation],
         image_keys: list[tuple[int, float]],
+        model_keys: list[tuple[int, float]] | None = None,
     ) -> None:
         """Install an automatic detection result in one step: start a fresh
         workflow (settings + wipe), set the landmarks, fit every model, and
@@ -546,7 +367,8 @@ class ChromaticModule(QObject):
 
         Takes already-resolved values like every command here; the
         landmark ids must be `1..N` (that is what `refit` expects), present
-        at every wavelength `sample_wavelengths_for_cube` names."""
+        at every wavelength `sample_wavelengths_for_cube` names. ``model_keys``: the frames that get a model (default ``image_keys``);
+        see `refit`."""
         feature_count = len({int(o.landmark_id) for o in observations})
         saved_settings = replace(self._settings, chromatic_grid_bounds=replace(self._settings.chromatic_grid_bounds))
         saved_landmarks = dict(self._landmarks)
@@ -560,7 +382,7 @@ class ChromaticModule(QObject):
                 reference_wavelength_nm=float(reference_key[1]),
             )
             self.replace_landmarks(observations)
-            self.refit(image_keys, reference_key)
+            self.refit(image_keys, reference_key, model_keys=model_keys)
             self.set_correction_enabled(True)
         except Exception:
             undo_manager.cancel_batch()
@@ -571,45 +393,18 @@ class ChromaticModule(QObject):
             raise
         undo_manager.end_batch()
 
-    @instrumented("ChromaticModule.remove_landmark")
-    def remove_landmark(self, landmark_id: int, image_key: tuple[int, float]) -> None:
-        """Remove one landmark from one image only - old app's
-        `clear_landmark` ("Reset a single reference point on the current
-        image only, unlike clear_landmarks() which wipes every point on
-        every image"). Same model-invalidation and undo-tracking as
-        `add_landmark`. A no-op if no landmark exists at this exact
-        `(landmark_id, image_key)`."""
-        key = (int(landmark_id), int(image_key[0]), float(image_key[1]))
-        if key not in self._landmarks:
-            return
-        old_observation = self._landmarks[key]
-        old_models, old_correction_enabled = self._model_snapshot()
-
-        def apply() -> None:
-            self._landmarks.pop(key, None)
-            self._clear_models()
-            self.chromatic_model_changed.emit(ChromaticModelChange(reason="landmarks_changed"))
-
-        def revert() -> None:
-            self._landmarks[key] = old_observation
-            self._restore_models(old_models, old_correction_enabled)
-            self.chromatic_model_changed.emit(ChromaticModelChange(reason="landmarks_changed"))
-
-        apply()
-        undo_manager.push(FunctionCommand("Chromatic landmarks", undo_fn=revert, redo_fn=apply))
-
-    @instrumented("ChromaticModule.clear_landmarks")
-    def clear_landmarks(self) -> None:
-        """Wipe every landmark on every image - old app's
-        `clear_landmarks`. Same model-invalidation and undo-tracking as
-        `add_landmark`. A no-op if there are no landmarks to clear."""
-        if not self._landmarks:
+    @instrumented("ChromaticModule.clear_correction")
+    def clear_correction(self) -> None:
+        """The Corrections tab's Clear: drop every landmark **and** every fitted model, and switch the correction off, as one undo step
+        ("Clear chromatic correction"). `clear_landmarks` alone left the models in place when there were no landmarks (audit 2026-12-16 B7),
+        and the wand could switch the "cleared" correction back on. A no-op when there is nothing to clear and the correction is off."""
+        if not self._landmarks and not self._fits and not self._settings.chromatic_correction_enabled:
             return
         old_landmarks = dict(self._landmarks)
         old_models, old_correction_enabled = self._model_snapshot()
 
         def apply() -> None:
-            self._landmarks.clear()
+            self._landmarks = {}
             self._clear_models()
             self.chromatic_model_changed.emit(ChromaticModelChange(reason="landmarks_changed"))
 
@@ -619,7 +414,7 @@ class ChromaticModule(QObject):
             self.chromatic_model_changed.emit(ChromaticModelChange(reason="landmarks_changed"))
 
         apply()
-        undo_manager.push(FunctionCommand("Chromatic landmarks", undo_fn=revert, redo_fn=apply))
+        undo_manager.push(FunctionCommand("Clear chromatic correction", undo_fn=revert, redo_fn=apply))
 
     def sample_wavelengths_for_cube(self, wavelengths_nm: list[float]) -> list[float]:
         """Which of `wavelengths_nm` (the reference cube's own available
@@ -630,11 +425,13 @@ class ChromaticModule(QObject):
         (broadband/no-filter) is dropped, matching the old app's
         `candidate_chromatic_wavelengths` - the UI never lets the user mark
         landmarks on it."""
-        candidates = sorted({float(w) for w in wavelengths_nm if float(w) != 0.0})
+        candidates = sorted({float(w) for w in wavelengths_nm if float(w) != 0.0})  # 0.0 = the dark frame (`dataset.model.DARK_FRAME_WAVELENGTH_NM`; this layer may not import it)
         return wavelength_interpolation.sampled_wavelengths(candidates, self._settings.chromatic_sample_image_count)
 
     @instrumented("ChromaticModule.refit")
-    def refit(self, image_keys: list[tuple[int, float]], reference_key: tuple[int, float]) -> None:
+    def refit(
+        self, image_keys: list[tuple[int, float]], reference_key: tuple[int, float], *, model_keys: list[tuple[int, float]] | None = None,
+    ) -> None:
         """Refit every `(cube, wavelength)` model in `image_keys` from the
         current landmark set, anchored on `reference_key`. Uses this
         module's own `chromatic_sample_image_count`/`chromatic_feature_
@@ -661,7 +458,12 @@ class ChromaticModule(QObject):
         current landmarks aren't complete enough to fit - the caller's job
         to catch and display, same convention as `GeometryModule.
         apply_measurement_calibration`'s guards. Undo-tracked (old app:
-        `"Chromatic correction"`, pushed before its worker dispatch)."""
+        `"Chromatic correction"`, pushed before its worker dispatch).
+
+        ``model_keys`` (2026-12-16, `docs/corrections_tab_audit_2026-12-16.md` B6): the frames that get a model, when they are more than
+        ``image_keys`` (whose reference-cube entries name the wavelengths the landmarks were followed on). The Run passes every non-dark
+        frame, ignored ones included: a frame ignored at Run time and un-ignored later had no model, i.e. no correction at all. A wavelength
+        outside the followed ones takes the nearest followed wavelength's correction (`np.interp` holds the end values)."""
         reference_cube, reference_wavelength = int(reference_key[0]), float(reference_key[1])
         landmarks_by_wavelength: dict[float, dict[int, tuple[float, float]]] = {}
         for mark in self._landmarks.values():
@@ -673,7 +475,8 @@ class ChromaticModule(QObject):
         expected_feature_ids = list(range(1, feature_count + 1))
         reference_cube_wavelengths = [float(w) for cube_index, w in image_keys if int(cube_index) == reference_cube]
         sample_wls = self.sample_wavelengths_for_cube(reference_cube_wavelengths)
-        target_wavelengths = sorted({float(wavelength_nm) for _cube_index, wavelength_nm in image_keys})
+        model_keys = list(image_keys) if model_keys is None else list(model_keys)
+        target_wavelengths = sorted({float(wavelength_nm) for _cube_index, wavelength_nm in model_keys})
         use_similarity = self._settings.chromatic_landmark_model == "similarity"
 
         fitted = wavelength_interpolation.fit_wavelength_transforms(
@@ -688,7 +491,7 @@ class ChromaticModule(QObject):
 
         # One fit per wavelength, so one record per wavelength and stretch of consecutive cubes (`ModelTable.from_fit`), not one per frame.
         cubes_by_wavelength: dict[float, list[int]] = {}
-        for cube_index, wavelength_nm in image_keys:
+        for cube_index, wavelength_nm in model_keys:
             cubes_by_wavelength.setdefault(float(wavelength_nm), []).append(int(cube_index))
 
         def make_model(wavelength_nm: float, first_cube: int) -> ChromaticTransformModel:
@@ -740,7 +543,7 @@ class ChromaticModule(QObject):
         the old app's `start_workflow` exactly - then wipes every landmark
         and fitted model, since starting a fresh workflow with a possibly
         different reference/sample count invalidates whatever was fit
-        before (the same reasoning `add_landmark`/`refit` already apply per-
+        before (the same reasoning `refit` already applies per-
         edit, just at workflow-reset granularity here).
 
         Takes every value already resolved rather than reading a dataset or
@@ -767,7 +570,7 @@ class ChromaticModule(QObject):
         established convention (see `mask/module.py`'s docstring for the
         identical reasoning around mask-candidate computation) is the
         panel's job, not this module's: the panel runs detection off the
-        GUI thread and then calls `add_landmark()` per result, same as
+        GUI thread and then installs the result (`apply_automatic_result`), same as
         `RoiToolbox.detect_rois()` taking already-detected ROIs. Also does
         not touch current cube/wavelength selection (`SelectionModule`'s
         job) or any UI widget state.

@@ -203,6 +203,7 @@ def build_chromatic_and_background_tabs(panel: ImagePanel) -> None:
     panel._chromatic_tab.show_landmarks_changed.connect(panel._decorations.on_show_landmarks_changed)
     panel._chromatic_tab.landmark_scope_changed.connect(panel._decorations.on_landmark_scope_changed)
     panel._chromatic_tab.settings_applied.connect(panel.chromatic_settings_applied)
+    panel._chromatic_tab.status_message.connect(panel._on_tool_status)  # a Run that cannot start says why (audit 2026-12-16 B1)
     panel._background_tab = BackgroundTab(
         panel._background, show_background=panel._show_background, parent=panel
     )

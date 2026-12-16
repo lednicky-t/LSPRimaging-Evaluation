@@ -26,6 +26,7 @@ from ...selection.cube_display_module import MODE_CUBE, MODE_TIME, CubeDisplayMo
 from ...selection.experiment_plan_module import ExperimentPlanModule
 from ...selection.position_check_module import PositionCheckModule
 from ...selection.module import SelectionModule
+from ...undo import undo_manager
 from ..position_plan_bar import StepStrip
 from ..position_plot_units import PlotUnits
 from ..position_window import PositionWindow
@@ -174,10 +175,11 @@ class PositionPresenter(QObject):
     def _apply_toggled(self, on: bool) -> None:
         if self._corrections is None:
             return
-        if on and not self._apply_table(announce_failure=True):
-            self._refresh_apply()  # the wand goes back off
-            return
-        self._corrections.set_position_enabled(on)
+        with undo_manager.step("Position correction on/off"):  # the table and the switch: one undo step (audit 2026-12-16 B8)
+            if on and not self._apply_table(announce_failure=True):
+                self._refresh_apply()  # the wand goes back off
+                return
+            self._corrections.set_position_enabled(on)
         if on:
             table = self._corrections.position_table()
             self._tab.announce(

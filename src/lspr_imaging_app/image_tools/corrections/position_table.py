@@ -109,6 +109,26 @@ class PositionTable:
             self.measured_at_utc,
         ))
 
+    def rebased(self, base_cube: int) -> PositionTable:
+        """The same table with ``base_cube`` as the cube that is not moved (2026-12-16, maintainer decision D1(a) of
+        `docs/corrections_tab_audit_2026-12-16.md`): the chromatic correction was run again on another cube. ``P'(c) = P(c) o P(k)^-1``, the
+        algebra `build_table` uses: angle ``a_c - a_k``, shift ``t_c - R(a_c - a_k) t_k``. Exact on the stored values; **not snapped** again
+        (as `following_geometry`: equal cubes stay equal, cube ``k`` becomes exactly the identity). ``self`` when ``base_cube`` is already
+        the base or is not a cube of the table (then no cube can be held still, as in `build_table`)."""
+        base = int(base_cube)
+        k = self._index(base)
+        if base == self.base_cube or k is None:
+            return self
+        bx, by, ba = float(self.shift_px[k, 0]), float(self.shift_px[k, 1]), float(self.angle_rad[k])
+        d = self.angle_rad - ba
+        cos, sin = np.cos(d), np.sin(d)
+        shift = np.column_stack([self.shift_px[:, 0] - (cos * bx - sin * by), self.shift_px[:, 1] - (sin * bx + cos * by)])
+        shift[k], d = (0.0, 0.0), d.copy()
+        d[k] = 0.0
+        return _frozen(PositionTable(
+            self.cubes.copy(), shift, d, self.shape, self.reference_cube, base, self.q_px, self.engine_version, self.measured_at_utc,
+        ))
+
     # -- the session's block (schema 1.22) ------------------------------------------------------------------------------------------
 
     def to_json(self) -> dict:

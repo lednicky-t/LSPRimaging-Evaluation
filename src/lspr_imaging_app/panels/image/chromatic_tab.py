@@ -5,8 +5,7 @@ cube: `position_group.py`, added at the end of the row by `add_group`; measure o
 Screen purpose: find the chromatic-aberration correction automatically, see
 whether it worked, and switch it on or off.
 
-Layout (one ribbon row; one captioned icon group since 2026-12-15, three groups Detect / View / Correction and a gear
-button before):
+Layout (one ribbon row; one captioned icon group since 2026-12-15):
 
     [flag-point] [stack] [play] [trash] [wand]
                   Chromatic
@@ -36,9 +35,14 @@ button before):
   correction (trash), switch the correction on/off (wand). While the
   correction is on, the panel turns this ribbon tab green
   (`ImageToolRibbon.set_tab_applied`).
-- **Status** states the last result in one line ("15/15 landmarks, fit
-  error 0.14 px, 10 of 26 wavelengths"), or what went wrong. Failures are
-  always shown, never swallowed.
+- **Messages:** a run's progress and result are in the status bar's task
+  indicator. A refusal before a run starts (no reference frame, ...) goes
+  to the status bar as a message (`status_message`; until 2026-12-16 it went
+  to a hidden label and was never seen, `docs/corrections_tab_audit_2026-12-16.md`
+  B1). `status_text()` keeps the tab's last state in words, for tests.
+- **The run stops itself** (`ChromaticAutoDetect.abandon`) when another
+  dataset or session is opened or the image is rotated, flipped or cropped
+  while it runs: its result would be wrong for the images now (B4, B5).
 
 Display only (CLAUDE.md "panels/"): the numbers come from
 `ChromaticAutoDetect`, the model state from `ChromaticModule`; nothing is
@@ -62,9 +66,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMenu,
-    QProgressBar,
     QPushButton,
-    QSizePolicy,
     QSpinBox,
     QToolButton,
     QVBoxLayout,
@@ -87,8 +89,7 @@ from .general_group import ICON_SIZE, style_general_icon_button
 
 DEFAULT_PRESET = (15, 3)  # (landmark count, track every Nth wavelength)
 DETAILED_PRESET = (32, 1)
-_STATUS_MIN_WIDTH_PX = 60  # the status text shrinks (elided) so this tab never widens the Image panel
-_STATUS_FONT_PX = 11
+_HINT_FONT_PX = 10
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
 
@@ -199,33 +200,6 @@ class _SegmentedSwitch(QWidget):
             QPushButton:checked {{ background: {theme.primary_action_bg}; color: {theme.text_primary}; border-color: {theme.accent_blue}; }}
             """
         )
-
-
-class _StatusLabel(QLabel):
-    """One-line label that elides to whatever width it is given (full text in
-    the tooltip). Its minimum size does not depend on its text, so a long
-    message cannot force the whole Image panel wider."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._full_text = ""
-        self.setMinimumWidth(_STATUS_MIN_WIDTH_PX)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-
-    def set_full_text(self, text: str) -> None:
-        self._full_text = text
-        self.setToolTip(text)
-        self._elide()
-
-    def full_text(self) -> str:
-        return self._full_text
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._elide()
-
-    def _elide(self) -> None:
-        self.setText(self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, max(self.width(), 1)))
 
 
 class _SettingsPopover(QWidget):
@@ -423,7 +397,7 @@ class _SettingsPopover(QWidget):
 
     def refresh_theme(self, theme: GuiTheme) -> None:
         self._switch.refresh_theme(theme)
-        muted = f"color: {theme.text_dim}; font-size: {_STATUS_FONT_PX - 1}px;"
+        muted = f"color: {theme.text_dim}; font-size: {_HINT_FONT_PX}px;"
         self._grid_hint.setStyleSheet(muted)
         self._spread_hint.setStyleSheet(muted)
         self._why.setStyleSheet(muted)
@@ -436,6 +410,7 @@ class ChromaticCorrectionTab(QWidget):
     landmark_scope_changed = pyqtSignal(bool)  # True = all wavelengths, False = current wavelength only
     settings_applied = pyqtSignal(object)  # ChromaticUiValues, after a successful run
     view_buttons_refreshed = pyqtSignal()  # the View-group buttons changed icon/tooltip/enabled (mirrored on the View tab)
+    status_message = pyqtSignal(str)  # a refusal to start a run, for the status bar
 
     def __init__(
         self,
@@ -464,6 +439,7 @@ class ChromaticCorrectionTab(QWidget):
         self._last_summary: AutoDetectSummary | None = None
         self._error_text: str | None = None
         self._busy_text: str | None = None
+        self._status_text = ""
         self._values_in_flight: ChromaticUiValues | None = None
 
         layout = QHBoxLayout(self)
@@ -520,18 +496,6 @@ class ChromaticCorrectionTab(QWidget):
         layout.addWidget(chromatic_group, 0, Qt.AlignmentFlag.AlignTop)
         self._group_separators: list[QFrame] = []  # `add_group` adds one before each added group
 
-        self._separator = QFrame(self)
-        self._separator.setFrameShape(QFrame.Shape.VLine)
-        self._separator.setVisible(False)  # trailing divider no longer needed
-
-        # The status text and progress bar are no longer shown in the ribbon: the
-        # app-wide TaskIndicator in the status bar reports the same information.
-        # The widgets stay (hidden) so status_text() and the state logic keep working.
-        self._status = _StatusLabel(self)
-        self._status.setVisible(False)
-        self._progress = QProgressBar(self)
-        self._progress.setRange(0, 1000)
-        self._progress.setVisible(False)
         layout.addStretch(1)
 
         self._popover.changed.connect(self._refresh_spread_hint)
@@ -541,9 +505,10 @@ class ChromaticCorrectionTab(QWidget):
         auto.completed.connect(self._on_completed)
         auto.failed.connect(self._on_failed)
         auto.cancelled.connect(self._on_cancelled)
-        chromatic.chromatic_model_changed.connect(self._refresh)
-        dataset.dataset_loaded.connect(self._refresh)
-        dataset.dataset_cleared.connect(self._refresh)
+        chromatic.chromatic_model_changed.connect(self._on_model_changed)
+        dataset.dataset_loaded.connect(self._on_dataset_loaded)
+        dataset.dataset_cleared.connect(self._on_dataset_cleared)
+        geometry.geometry_changed.connect(self._on_geometry_changed)
 
         self.refresh_theme(get_active_theme())
         self._refresh()
@@ -565,7 +530,8 @@ class ChromaticCorrectionTab(QWidget):
         return self._stability_dialog
 
     def status_text(self) -> str:
-        return self._status.full_text()
+        """The tab's last state in words (not shown: the status bar shows runs and refusals)."""
+        return self._status_text
 
     def show_landmarks(self) -> bool:
         return self._show_button.isChecked()
@@ -598,29 +564,36 @@ class ChromaticCorrectionTab(QWidget):
             return
         reference = self._resolve_reference()
         if reference is None:
-            self._fail("Choose a reference frame first (the Set reference or Find reference button beside the Cube and Wavelength sliders).")
+            self._refuse("Choose a reference frame first (the Set reference or Find reference button beside the Cube and Wavelength sliders).")
             return
         cube, wavelength = int(reference[0]), float(reference[1])
         if not self._is_spectral(cube, wavelength):
-            self._fail("The reference frame is the dark background or an ignored frame. Choose a normal wavelength as reference.")
+            self._refuse("The reference frame is the dark background or an ignored frame. Choose a normal wavelength as reference.")
             return
-        image_keys = [
+        # Every non-dark frame gets a model, ignored ones too (audit 2026-12-16 B6: a frame ignored at Run time had no correction when
+        # un-ignored later); only the landmarks are followed on the reference cube's spectral frames alone.
+        model_keys = [
             (int(c), float(w))
             for c in self._dataset.spectral_cubes()
             for w in self._dataset.wavelengths_for_cube(c)
-            if self._is_spectral(int(c), float(w))
+            if not is_dark_frame_wavelength(w)
         ]
+        image_keys = [key for key in model_keys if self._is_spectral(*key)]
         in_cube = sum(1 for c, _w in image_keys if c == cube)
         if in_cube < 2:
-            self._fail("The reference cube has fewer than two spectral wavelengths.")
+            self._refuse("The reference cube has fewer than two spectral wavelengths.")
             return
         self._error_text = None
         self._last_summary = None
         self._run_note = ""
         self._values_in_flight = self._popover.values()
-        # The stability check (ticked in the popover): the cubes spread over the run, other than the reference cube.
+        # The stability check (ticked in the popover): the cubes spread over the run, other than the reference cube. Probed only among
+        # the cubes that have every wavelength the reference cube has, so the last probe is the last complete cube (a stopped acquisition
+        # leaves the last one short; audit 2026-12-16 B2).
         spectral = [int(c) for c in self._dataset.spectral_cubes() if self._is_spectral(int(c), wavelength)]
-        check_cubes = tuple(c for c in probe_cubes(spectral) if c != cube) if self._popover.check_stability() else ()
+        needed = {w for c, w in image_keys if c == cube}
+        complete = [c for c in spectral if needed <= set(self._dataset.wavelengths_for_cube(c))] if self._popover.check_stability() else []
+        check_cubes = tuple(c for c in probe_cubes(complete) if c != cube) if self._popover.check_stability() else ()
         if self._popover.check_stability() and not check_cubes:
             self._run_note = "Stability not checked: the dataset has only one cube."
         self._auto.start(
@@ -636,6 +609,7 @@ class ChromaticCorrectionTab(QWidget):
             load_plane=self._dataset.load_plane,
             check_cubes=check_cubes,
             spectral_cubes=spectral,
+            model_keys=model_keys,
         )
 
     def _show_settings_menu(self, pos) -> None:
@@ -707,8 +681,7 @@ class ChromaticCorrectionTab(QWidget):
         self.view_buttons_refreshed.emit()
 
     def _on_clear(self) -> None:
-        self._chromatic.clear_landmarks()
-        self._chromatic.set_correction_enabled(False)
+        self._chromatic.clear_correction()  # landmarks, models and the switch, one undo step (audit 2026-12-16 B7)
         self._last_summary = None
         self._error_text = None
         self._refresh()
@@ -718,12 +691,10 @@ class ChromaticCorrectionTab(QWidget):
     def _on_progress(self, task_id: str, _label: str, fraction: float, message: str) -> None:
         if task_id != TASK_ID:
             return
-        self._progress.setValue(int(fraction * 1000))
         self._busy_text = message
         self._set_status(message)
 
     def _on_running_changed(self, running: bool) -> None:
-        self._progress.setValue(0)
         if not running:
             self._busy_text = None
         self._refresh()
@@ -753,6 +724,32 @@ class ChromaticCorrectionTab(QWidget):
         self._error_text = message
         self._refresh()
 
+    def _refuse(self, message: str) -> None:
+        """A run cannot start: say why on the status bar (the run's own failures go to the task indicator)."""
+        self._fail(message)
+        self.status_message.emit(f"Chromatic correction: {message}")
+
+    # -- the images change under a run: its result would be wrong (audit 2026-12-16 B4, B5) ---------
+
+    def _on_dataset_loaded(self, *_args: object) -> None:
+        self._auto.abandon("Another dataset was opened during the run. Run again.")
+        self._refresh()
+
+    def _on_dataset_cleared(self, *_args: object) -> None:
+        self._auto.abandon("The dataset was closed during the run.")
+        self._refresh()
+
+    def _on_geometry_changed(self, change: object) -> None:
+        if getattr(change, "reason", "") == "session_restored":
+            self._auto.abandon("Another session was opened during the run. Run again.")
+        else:
+            self._auto.abandon("The image was rotated, flipped or cropped during the run. Run again on the image as it is now.")
+
+    def _on_model_changed(self, change: object) -> None:
+        if getattr(change, "reason", "") == "session_restored":
+            self._auto.abandon("Another session was opened during the run. Run again.")
+        self._refresh()
+
     # -- state -------------------------------------------------------------
 
     def _refresh_spread_hint(self) -> None:
@@ -760,7 +757,8 @@ class ChromaticCorrectionTab(QWidget):
         if reference is None:
             self._popover.set_spread_hint("")
             return
-        wavelengths = [w for w in self._dataset.wavelengths_for_cube(int(reference[0])) if not is_dark_frame_wavelength(w)]
+        cube = int(reference[0])
+        wavelengths = [w for w in self._dataset.wavelengths_for_cube(cube) if self._is_spectral(cube, float(w))]  # as Run counts (B9)
         if not wavelengths:
             self._popover.set_spread_hint("")
             return
@@ -790,7 +788,7 @@ class ChromaticCorrectionTab(QWidget):
         elif not has_dataset:
             self._set_status("Load a dataset first.")
         elif self._error_text:
-            self._set_status(self._error_text, error=True)
+            self._set_status(self._error_text)
         elif self._last_summary is not None:
             self._set_status(self._summary_text(self._last_summary) + (f" {self._run_note}" if self._run_note else ""))
         elif has_model:
@@ -811,11 +809,8 @@ class ChromaticCorrectionTab(QWidget):
             text += f". Dropped: {'; '.join(summary.dropped)}"
         return text
 
-    def _set_status(self, text: str, *, error: bool = False) -> None:
-        theme = get_active_theme()
-        color = theme.accent_red if error else theme.text_muted
-        self._status.setStyleSheet(f"color: {color}; font-size: {_STATUS_FONT_PX}px;")
-        self._status.set_full_text(text)
+    def _set_status(self, text: str) -> None:
+        self._status_text = text
 
     def add_group(self, group: QWidget) -> None:
         """Put another captioned group (the position check's) at the end of the row, behind a divider of its own. The Chromatic group stays as it was."""
@@ -827,7 +822,6 @@ class ChromaticCorrectionTab(QWidget):
         layout.insertWidget(stretch_at + 1, group, 0, Qt.AlignmentFlag.AlignTop)
 
     def refresh_theme(self, theme: GuiTheme) -> None:
-        self._separator.setStyleSheet(f"color: {theme.control_border};")
         for line in self._group_separators:
             line.setStyleSheet(f"color: {theme.control_border};")
         self._caption.setStyleSheet(group_label_style())

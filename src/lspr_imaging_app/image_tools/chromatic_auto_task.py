@@ -21,6 +21,15 @@ reports progress and can be cancelled"):
 
 Everything the thread needs is snapshotted by value in `start()` (geometry
 settings, the plane loader, wavelengths); the thread never reads a module.
+
+**Results that cannot be installed as they are** (2026-12-16, `docs/corrections_tab_audit_2026-12-16.md` B3-B5):
+
+- A result that arrives while an undo batch is open (a ROI, crop or rotate-line drag holds one from press to release) is **held** and
+  installed when the batch closes: installing opens its own undo step, which cannot nest, and joining the drag's step would undo the
+  correction with the drag. Until then the run still counts as running (Run is its Stop; Stop drops the held result).
+- `abandon(reason)`: the caller saw something during the run that makes its result wrong for the images now (another dataset or session,
+  a rotate / flip / crop). The thread is stopped, a held result is dropped, and the run ends as **failed** with ``reason``, so the user
+  knows to run again. The thread reads planes through the live dataset, so without this it read the new dataset's frames.
 """
 
 from __future__ import annotations
@@ -34,6 +43,7 @@ import numpy as np
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..progress import Cancelled
+from ..undo import undo_manager
 from .background.model import BackgroundSettings
 from .chromatic import wavelength_interpolation
 from .chromatic.auto_landmarks import AutoLandmarkError, AutoLandmarkParams, AutoLandmarkResult, detect_and_track
@@ -64,6 +74,8 @@ class AutoDetectSummary:
     spread_fraction: tuple[float, float] = (1.0, 1.0)
     stability: StabilityResult | None = None
     """Only when the run was asked to check the stability of the correction over the run (`chromatic/stability.py`)."""
+    stability_error: str = ""
+    """The stability check itself broke (not one cube of it): why. The reference cube's correction is installed all the same."""
 
 
 def _stability_sentence(stability: StabilityResult) -> str:
@@ -92,10 +104,14 @@ class ChromaticAutoDetect(QObject):
         self._thread: threading.Thread | None = None
         self._cancel_event = threading.Event()
         self._pending: dict | None = None
+        self._held: tuple[object, dict] | None = None  # (outcome, pending): a finished result waiting for an open undo batch to close
+        self._abandoned: str | None = None  # why this run's result must not be installed (`abandon`)
         self._finished.connect(self._on_finished)
+        undo_manager.changed.connect(self._release_held)
 
     def is_running(self) -> bool:
-        return self._thread is not None
+        """A run is going on: its thread works, or its result waits for an undo batch to close."""
+        return self._thread is not None or self._held is not None
 
     def start(
         self,
@@ -112,6 +128,7 @@ class ChromaticAutoDetect(QObject):
         load_plane: Callable[[int, float], np.ndarray],
         check_cubes: Sequence[int] = (),
         spectral_cubes: Sequence[int] = (),
+        model_keys: list[tuple[int, float]] | None = None,
     ) -> None:
         """Begin a run. `image_keys` = every (cube, wavelength) a model is
         wanted for (dark frame excluded); the reference cube's own entries
@@ -120,8 +137,10 @@ class ChromaticAutoDetect(QObject):
         `check_cubes` (empty = no check): after the reference cube's fit, repeat the landmark search on these cubes and compare each one's
         correction with the reference cube's (`chromatic/stability.py`; `spectral_cubes` = every spectral cube, only to say where in the run
         each one lies). The reference cube's own fit is the baseline, so it is not repeated. The check changes nothing: the correction
-        installed is the reference cube's, as without it. Cancelling at any point installs nothing, as before."""
-        if self._thread is not None:
+        installed is the reference cube's, as without it. Cancelling at any point installs nothing, as before.
+
+        ``model_keys``: every frame that gets a model (default ``image_keys``; `ChromaticModule.refit`)."""
+        if self.is_running():
             raise RuntimeError("Automatic landmark detection is already running.")
         wavelengths = tuple(sorted({float(w) for c, w in image_keys if int(c) == int(cube_index)}))
         if len(wavelengths) < 2:
@@ -149,10 +168,12 @@ class ChromaticAutoDetect(QObject):
             cube_index=int(cube_index),
             reference_wavelength_nm=float(reference_wavelength_nm),
             image_keys=list(image_keys),
+            model_keys=None if model_keys is None else list(model_keys),
             sample_image_count=int(sample_image_count),
             total_wavelengths=len(wavelengths),
         )
         self._cancel_event.clear()
+        self._abandoned = None
 
         def report(fraction: float, message: str) -> None:
             self.task_progress.emit(TASK_ID, TASK_LABEL, fraction, message)
@@ -161,7 +182,7 @@ class ChromaticAutoDetect(QObject):
             return apply_preprocessing(load_plane(int(cube), float(wavelength_nm)), geometry, background)
 
         def work() -> None:
-            outcome: tuple[AutoLandmarkResult, StabilityResult | None] | None = None
+            outcome: tuple[AutoLandmarkResult, StabilityResult | None, str] | None = None
             error: BaseException | None = None
             try:
                 # Every cube costs about the same (the sampled wavelengths' image reads), so the bar gives each one an equal share.
@@ -172,20 +193,26 @@ class ChromaticAutoDetect(QObject):
                     progress=lambda fraction, message: report(fraction / shares, message),
                     cancelled=self._cancel_event.is_set,
                 )
-                stability = None
+                stability, stability_error = None, ""
                 if probes:
-                    stability = run_stability_check(
-                        params,
-                        int(cube_index),
-                        result,
-                        probes,
-                        load_other,
-                        spectral_cubes=tuple(spectral_cubes),
-                        use_similarity=use_similarity,
-                        progress=lambda fraction, message: report((1.0 + fraction * len(probes)) / shares, message),
-                        cancelled=self._cancel_event.is_set,
-                    )
-                outcome = (result, stability)
+                    try:
+                        stability = run_stability_check(
+                            params,
+                            int(cube_index),
+                            result,
+                            probes,
+                            load_other,
+                            spectral_cubes=tuple(spectral_cubes),
+                            use_similarity=use_similarity,
+                            progress=lambda fraction, message: report((1.0 + fraction * len(probes)) / shares, message),
+                            cancelled=self._cancel_event.is_set,
+                        )
+                    except Cancelled:
+                        raise
+                    except Exception as exc:  # the check only reports; it must not throw away the reference fit (audit B2)
+                        logger.error("The chromatic stability check failed; the reference cube's correction is installed", exc_info=exc)
+                        stability_error = f"{type(exc).__name__}: {exc}"
+                outcome = (result, stability, stability_error)
             except BaseException as exc:  # noqa: BLE001 - nothing may escape a thread silently
                 error = exc
             self._finished.emit(outcome, error)
@@ -195,7 +222,31 @@ class ChromaticAutoDetect(QObject):
         self._thread.start()
 
     def cancel(self) -> None:
+        """Stop the run. A result waiting for an undo batch is dropped at once (its thread is already done)."""
         self._cancel_event.set()
+        if self._held is not None and self._thread is None:
+            self._held = None
+            self._end("cancelled", "")
+
+    def abandon(self, reason: str) -> None:
+        """The images changed under the run (another dataset or session, a rotate / flip / crop): stop it and end it as failed with
+        ``reason`` instead of installing a result made for other images. A no-op when nothing runs."""
+        if not self.is_running():
+            return
+        self._abandoned = reason
+        self._cancel_event.set()
+        if self._held is not None and self._thread is None:
+            self._held = None
+            self._end("failed", reason)
+
+    def _end(self, outcome: str, message: str) -> None:
+        """Close the run: `running_changed(False)`, then `task_finished` and the specific signal (`failed` / `cancelled`)."""
+        self.running_changed.emit(False)
+        self.task_finished.emit(TASK_ID, outcome, message)
+        if outcome == "failed":
+            self.failed.emit(message)
+        elif outcome == "cancelled":
+            self.cancelled.emit()
 
     def shutdown(self) -> None:
         """Application is quitting: stop the thread and wait briefly, so it
@@ -211,38 +262,43 @@ class ChromaticAutoDetect(QObject):
         pending, self._pending = self._pending, None
         if thread is not None:
             thread.join(timeout=1.0)
-        self.running_changed.emit(False)
-
-        def fail(message: str) -> None:
-            self.task_finished.emit(TASK_ID, "failed", message)
-            self.failed.emit(message)
-
+        if self._abandoned is not None:
+            self._end("failed", self._abandoned)
+            return
         if isinstance(error, Cancelled):
-            self.task_finished.emit(TASK_ID, "cancelled", "")
-            self.cancelled.emit()
+            self._end("cancelled", "")
             return
         if isinstance(error, AutoLandmarkError):
-            fail(str(error))
+            self._end("failed", str(error))
             return
         if error is not None:
             logger.error("Automatic chromatic landmark detection crashed", exc_info=error)
-            fail(f"Unexpected error: {error}")
+            self._end("failed", f"Unexpected error: {error}")
             return
         assert isinstance(outcome, tuple) and pending is not None
-        result, stability = outcome
+        self._held = (outcome, pending)
+        self._release_held()
+
+    def _release_held(self) -> None:
+        """Install the held result, unless an undo batch (a drag) is still open: then `undo_manager.changed` brings us back."""
+        if self._held is None or undo_manager.batch_open or undo_manager.replaying:
+            return
+        (result, stability, stability_error), pending = self._held
+        self._held = None
         assert isinstance(result, AutoLandmarkResult)
         try:
             self._apply(result, pending)
         except ValueError as exc:
-            fail(str(exc))
+            self._end("failed", str(exc))
             return
-        self.task_finished.emit(
-            TASK_ID,
-            "completed",
+        message = (
             f"{result.kept_count}/{result.requested_count} landmarks kept, "
             f"{len(result.wavelengths_nm)}/{pending['total_wavelengths']} wavelengths tracked"
-            + ("" if stability is None else f"; {_stability_sentence(stability)}"),
+            + ("" if stability is None else f"; {_stability_sentence(stability)}")
+            + (f"; stability check failed: {stability_error}" if stability_error else "")
         )
+        self.running_changed.emit(False)
+        self.task_finished.emit(TASK_ID, "completed", message)
         self.completed.emit(
             AutoDetectSummary(
                 kept_count=result.kept_count,
@@ -255,6 +311,7 @@ class ChromaticAutoDetect(QObject):
                 dropped=result.dropped,
                 spread_fraction=result.spread_fraction,
                 stability=stability,
+                stability_error=stability_error,
             )
         )
 
@@ -276,4 +333,5 @@ class ChromaticAutoDetect(QObject):
             reference_key=(cube, pending["reference_wavelength_nm"]),
             observations=observations,
             image_keys=pending["image_keys"],
+            model_keys=pending["model_keys"],
         )

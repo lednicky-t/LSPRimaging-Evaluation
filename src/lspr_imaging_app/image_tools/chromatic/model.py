@@ -12,10 +12,10 @@ the old app's ``PreprocessingSettings`` grab-bag (its ``chromatic_*``/
 for the full reasoning. Chromatic's own pure math (``affine.py``/``warp.py`` -
 originally one ``fitting.py``, split 2026-09-21; the landmark finder is
 ``auto_landmarks.py``) never actually reads these - registration parameters are consumed by
-``ChromaticModule``'s ``add_landmark``/not-yet-implemented ``refit``.
+``ChromaticModule.refit``.
 
 ``ChromaticModelChange`` added 2026-09-21, alongside ``ChromaticModule``'s
-``add_landmark``/``remove_landmark``/``clear_landmarks`` - every landmark
+landmark commands (now ``replace_landmarks``, ``clear_correction``) - every landmark
 edit invalidates every fitted model (matching the old app's
 ``finalize_landmark_edit``: a landmark's position changing means the whole
 fit it fed into is stale, not just one wavelength's), so unlike
