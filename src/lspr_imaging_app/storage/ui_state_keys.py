@@ -218,7 +218,7 @@ ROI_ROW_VISIBLE = UiKey("image/roi_row_visible", True, bool)
 ROI_ROW_SELECTED_ONLY = UiKey("image/roi_row_selected_only", False, bool)
 # The two Mask rows under the Cube and wavelength sliders (panels/image/mask_rows.py): shown
 MASK_ROWS_VISIBLE = UiKey("image/mask_rows_visible", True, bool)
-EXPORT_SHARD = UiKey("export/shard", "", str)  # Export tab Shard menu: a chunk-style key; "" = none (an unknown one is ignored)
+EXPORT_SHARD = UiKey("export/shard", "", str)  # OME-Zarr tab Shard menu: a chunk-style key; "" = none (an unknown one is ignored)
 ARRAY_KEYS = {  # ROIs tab, "Array" pop-out (panels/image/array.py); lengths are stored in pixels. (The key strings still say array_star/: renamed in code only, so saved settings survive.)
     "kind": UiKey("array_star/kind", "rectangular", str),
     "rows": UiKey("array_star/rows", 2, int),

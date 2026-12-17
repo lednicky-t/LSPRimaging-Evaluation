@@ -698,7 +698,7 @@ def suggest_layouts(
 ) -> list[Suggestion]:
     """A short list of good layouts for this ROI layout, recommended one first.
 
-    ``only`` (a ``Suggestion.key``, for the Export tab's chunk-style menu) builds just that one entry,
+    ``only`` (a ``Suggestion.key``, for the OME-Zarr tab's chunk-style menu) builds just that one entry,
     without ``scores`` (empty dict): the menu applies the layout and shows no numbers, and scoring was 80% of the time
     (2.3 of 2.8 s at 6000 ROIs, 2026-10-21).
 

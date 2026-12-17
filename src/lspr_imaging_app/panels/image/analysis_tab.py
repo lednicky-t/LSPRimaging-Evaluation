@@ -16,7 +16,7 @@ Layout (one ribbon row, captioned groups):
     raw files may have changed under the same names, which the out-of-date check cannot see). The menu's third entry is the tick **Follow the cube range** (below).
   - Its face says what a click does and whether there is work to do: the refresh icon in amber with the caption "Update" while some cubes are
     out of date, there is no scan yet or it is not known; the same icon dim with the caption "Up to date" when every stored cell is current (a
-    click then checks and says "up to date"). While a scan runs it is a red **Stop** (as the Export tab's), which stops it like the Cancel in
+    click then checks and says "up to date"). While a scan runs it is a red **Stop** (as the OME-Zarr tab's), which stops it like the Cancel in
     the status bar's task indicator; cubes that were finished stay saved. No menu while a scan runs.
 - **Selected ROIs** (2026-12-04, maintainer request): with ROIs selected, Update and Complete scan cover those only (and the reference ROIs they
   are linked to); with nothing selected, every ROI. The tooltip, the menu entries and the "i" text say which (``set_scope``). ROIs the
@@ -60,7 +60,7 @@ from .signal_map_group import SignalMapGroup
 
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
-_STOP_COLOR = "#ef4444"  # as the Export tab's cancel
+_STOP_COLOR = "#ef4444"  # as the OME-Zarr tab's cancel
 _WORK_COLOR = "#f59e0b"  # amber: something to do (the Signal map's and the ROI table's refresh wear it too)
 _UPDATE_TIP = (
     "Update: read again only the cubes whose inputs changed since the last scan (ROIs, masks, chromatic correction, background, frame "

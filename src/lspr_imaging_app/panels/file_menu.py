@@ -169,6 +169,9 @@ class FileMenu(QObject):
         export_menu = self.export_menu = give_persistent_icon(menu.addMenu("Export"), "export")
         self.export_metadata_action = give_persistent_icon(export_menu.addAction("Acquisition Metadata (JSON)..."), "export")
         self.export_metadata_action.triggered.connect(self.export_metadata)
+        # A shortcut to the Image panel's OME-Zarr tab, where that export is set up (chunk grid, shards, range); the app connects it (2026-12-17)
+        self.export_zarr_action = give_persistent_icon(export_menu.addAction("Dataset as OME-Zarr..."), "export")
+        self.export_zarr_action.setToolTip("Open the Image panel's OME-Zarr tab, where the dataset is exported to OME-Zarr.")
         menu.addSeparator()
 
         self.manager_action = give_persistent_icon(menu.addAction("Dataset Manager..."), "dataset_manager")
@@ -458,7 +461,7 @@ class FileMenu(QObject):
 
     def _sync_enabled(self) -> None:
         loaded = self._dataset.dataset_home() is not None
-        for action in (self.show_folder_action, self.import_plan_action, self.import_ri_action, self.import_spectral_action, self.import_camera_action, self.export_metadata_action):
+        for action in (self.show_folder_action, self.import_plan_action, self.import_ri_action, self.import_spectral_action, self.import_camera_action, self.export_metadata_action, self.export_zarr_action):
             action.setEnabled(loaded)
         self.remove_camera_action.setEnabled(loaded and self._spectral is not None and self._spectral.has_response())
 

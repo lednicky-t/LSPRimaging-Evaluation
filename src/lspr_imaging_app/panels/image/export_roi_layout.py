@@ -13,7 +13,7 @@ compression sampling that use it run on a worker (this was `chunk_layout_dialog.
 
 **The chromatic correction is two numbers here, not one box per fitted frame** (2026-10-21): the union over every
 affine cost 1.3 s at the 8478 fitted models of a 314-cube session, and this runs on every ROI edit whenever the
-Export tab's grid position is not "Corner". `chunk_plan.affine_reach` + `grow_boxes` replace it with the worst
+OME-Zarr tab's grid position is not "Corner". `chunk_plan.affine_reach` + `grow_boxes` replace it with the worst
 displacement and the largest stretch, which is slightly generous - the safe direction for a chunk layout, where a
 box that is a pixel too big only ever costs a chunk, never a measurement.
 """

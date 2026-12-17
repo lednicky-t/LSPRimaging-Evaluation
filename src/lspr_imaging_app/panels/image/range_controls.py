@@ -3,7 +3,7 @@
 The icon opens a menu with the four boxes; each box has the whole dataset to choose from, an "all" icon clears its row, and entering a box
 or changing it moves the slider to that position, so the image shows what the range starts or ends with. The sliders' own right-click menu
 sets a start or an end to the position shown. The range itself is `SelectionModule`'s (`selection/frame_range.py`): the sliders then show
-only that stretch, Play stays inside it, and the Export tab can follow it. An explicit jump outside (a click in a plot, "Go to reference")
+only that stretch, Play stays inside it, and the OME-Zarr tab can follow it. An explicit jump outside (a click in a plot, "Go to reference")
 still works: the slider reaches there while the selection is there. Not saved; another dataset starts with everything. The scan follows the
 cube range only when ticked to (Analysis > Update menu).
 """
@@ -32,7 +32,7 @@ _ACTIVE_COLOR = "#38bdf8"  # the ribbon's tool blue
 
 
 def range_icon(color: str, size: int = _ICON_SIZE * 2, ends: str = "both") -> QIcon:
-    """A rail with ticks and a thick stretch of it held between two brackets: the Range, here and on the Export tab. `ends` = "start" /
+    """A rail with ticks and a thick stretch of it held between two brackets: the Range, here and on the OME-Zarr tab. `ends` = "start" /
     "end" draws that bracket alone (the menu entries that set one end)."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -219,7 +219,7 @@ class RangeButton(QToolButton):
 
     def set_summary(self, active: bool, text: str) -> None:
         self._active = active
-        head = "Range: limit the sliders and Play to a stretch of cubes and wavelengths (the Export tab can follow it)."
+        head = "Range: limit the sliders and Play to a stretch of cubes and wavelengths (the OME-Zarr tab can follow it)."
         self.setToolTip(f"{head}\n{text}" if active else f"{head}\nNo range set: everything.")
         self._refresh_icon()
 

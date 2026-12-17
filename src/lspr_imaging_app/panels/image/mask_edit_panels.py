@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     # close a real import cycle.
     from .panel import ImagePanel
 
-_STOP_COLOR = "#ef4444"  # the red stop of the Analysis, Tuning and Export tabs' Run / Stop buttons
+_STOP_COLOR = "#ef4444"  # the red stop of the Analysis, Tuning and OME-Zarr tabs' Run / Stop buttons
 
 
 class _FeatureMapPopover(QWidget):

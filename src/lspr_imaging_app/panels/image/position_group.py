@@ -49,7 +49,7 @@ from .general_group import ICON_SIZE, style_general_icon_button
 
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
-_STOP_COLOR = "#ef4444"  # as the Export tab's cancel
+_STOP_COLOR = "#ef4444"  # as the OME-Zarr tab's cancel
 _POSITION_COLOR = "#38bdf8"
 _POSITION_TIP = (
     "Position check: where each frame sits on the sensor against the reference cube. A click measures {density}; right-click: the density and the "

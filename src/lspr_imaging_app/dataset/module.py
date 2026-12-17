@@ -141,12 +141,12 @@ class DatasetModule(QObject):
     export_stats_ready = pyqtSignal(object)  # ExportStats
     export_failed = pyqtSignal(str)  # also covers a cancelled export - see
     # export_to_ome_zarr's docstring for why there's no separate signal
-    # The status bar's task indicator (2026-10-20, with the move of the export to the Image panel's Export tab):
+    # The status bar's task indicator (2026-10-20, with the move of the export to the Image panel's OME-Zarr tab):
     # same shapes as the other tasks (CLAUDE.md "Heavy work reports progress"); `export_*` above stay for the tab.
     task_progress = pyqtSignal(str, str, float, str)  # task_id, label, fraction 0..1, message
     task_finished = pyqtSignal(str, str, str)  # task_id, outcome, message; once per run
     # Added 2026-09-26 for the Export section's chunk-grid preview toggle
-    # (since 2026-10-20 the Image panel's Export tab, `panels/image/export_tab.py`): lives here, not on the section
+    # (since 2026-10-20 the Image panel's OME-Zarr tab, `panels/image/export_tab.py`): lives here, not on the section
     # itself, because `ImagePanel` (the only thing that can draw it) may
     # only read state from a module, never from a sibling panel - see
     # module docstring's "no other module may read dataset state any other

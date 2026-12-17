@@ -938,7 +938,7 @@ def _build_modules() -> _Modules:
     dataset.dataset_loaded.connect(lambda ds: session_coordinator.bind_dataset(ds.home))
 
     # An OME-Zarr export can take the session with it, moved into the exported pixels' coordinates (2026-10-22,
-    # `storage/session_carry.py`). The Export tab calls `prepare` when the user starts an export; a finished export
+    # `storage/session_carry.py`). The OME-Zarr tab calls `prepare` when the user starts an export; a finished export
     # starts the carry, a failed or cancelled one drops it.
     session_carry = SessionCarry(
         capture=lambda: capture_session(
@@ -1541,7 +1541,7 @@ def _build_status_bar(
     image_panel.auto_transforms.task_finished.connect(task_indicator.finish)
     image_panel.array_find_task.task_progress.connect(task_indicator.report)
     image_panel.array_find_task.task_finished.connect(task_indicator.finish)
-    m.dataset.task_progress.connect(task_indicator.report)  # OME-Zarr export (Image panel, Export tab) and "Open dataset" (which step of the load)
+    m.dataset.task_progress.connect(task_indicator.report)  # OME-Zarr export (Image panel, OME-Zarr tab) and "Open dataset" (which step of the load)
     m.dataset.task_finished.connect(task_indicator.finish)
     m.session_carry.task_progress.connect(task_indicator.report)  # the session that goes with that export
     m.session_carry.task_finished.connect(task_indicator.finish)
@@ -2279,6 +2279,13 @@ def build_main_window(
         window, image_panel, histogram_panel, roi_table_panel, spectra_panel, sensorgram_panel
     )
     stages.done("dock layout")
+
+    def _open_zarr_export() -> None:  # File > Export > Dataset as OME-Zarr...: bring the Image panel forward on its OME-Zarr tab
+        panel_docks["Image"].show()
+        panel_docks["Image"].raise_()
+        image_panel.open_export_tab()
+
+    file_actions.export_zarr_action.triggered.connect(_open_zarr_export)
     wire_help_menu(window, ui_state)  # Getting started, Keyboard shortcuts: the first Help entries
     log_dock = _wire_log_console(window, ui_state, image_panel)
     _wire_about(window)  # after the other Help entries: it is the last one

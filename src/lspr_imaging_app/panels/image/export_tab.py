@@ -1,4 +1,4 @@
-"""The Image panel's "Export" ribbon tab (2026-10-20, maintainer request: move the Workflow panel's Dataset ->
+"""The Image panel's "OME-Zarr" ribbon tab (2026-10-20, maintainer request: move the Workflow panel's Dataset ->
 Export section here, in the ribbon look - captioned sections, free-standing icons, frameless fields).
 
 Screen purpose: export the loaded dataset to OME-Zarr, choosing the chunk grid it is written with.

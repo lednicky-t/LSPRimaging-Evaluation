@@ -330,7 +330,7 @@ class ImagePanel(QWidget):
         frame_roles: FrameRolesModule | None = None,
     ) -> None:
         super().__init__(parent)
-        self._session_carry = session_carry  # handed to the Export tab, which asks it to take the session along
+        self._session_carry = session_carry  # handed to the OME-Zarr tab, which asks it to take the session along
         self._frame_roles = frame_roles
         self._show_background = bool(initial_show_background)
         self._last_data_range: tuple[float, float] | None = None  # display levels reused for the background view
@@ -738,6 +738,10 @@ class ImagePanel(QWidget):
         # otherwise consume arrow keys itself to scroll.
         self._view.installEventFilter(self)
         self._tool_escape = ToolEscape(self._active_tool, self._interaction.handle_key, action_parent=self)  # Esc leaves the tool that is on (2026-11-19)
+
+    def open_export_tab(self) -> None:
+        """Show the OME-Zarr tab (File > Export > Dataset as OME-Zarr... leads here, 2026-12-17)."""
+        self._tool_ribbon.set_category(EXPORT_TAB)
 
     def _on_transforms_navigate(self, key: str) -> None:
         """A row of Auto crop's pick-up menu that lives in another ribbon tab: show that tab."""
@@ -1913,7 +1917,7 @@ class ImagePanel(QWidget):
             self._refresh_tool_info(self._active_tool.active())
 
     def _on_export_info_changed(self) -> None:
-        """The Export tab's "i" text carries live chunk counts: re-read it while that tab is open."""
+        """The OME-Zarr tab's "i" text carries live chunk counts: re-read it while that tab is open."""
         if hasattr(self, "_tool_ribbon") and self._tool_ribbon.current_category() == EXPORT_TAB:
             self._refresh_tool_info(self._active_tool.active())
 

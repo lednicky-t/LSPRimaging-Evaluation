@@ -6,7 +6,7 @@ own reference points, 2026-09-30).
 Replaces the single-row bar `panel.py` used to embed directly: `ribbon_build.py`
 builds one `ImageToolRibbon` and embeds that instead. Its tabs today (2026-12-16):
 "Image tools", "Mask", "ROIs", "Corrections", "Background", "Analysis",
-"Export". (It started with four - "Image tools", "Mask", "Histogram", "ROIs";
+"OME-Zarr" (named "Export" until 2026-12-17). (It started with four - "Image tools", "Mask", "Histogram", "ROIs";
 "Histogram" was renamed "View" on 2026-10-06 and left the ribbon on
 2026-11-22 for the View rail beside the image, `side_rails.py`.) "Mask" holds
 `MaskOverlayControls` (show/hide + color + transparency for the mask-overlay

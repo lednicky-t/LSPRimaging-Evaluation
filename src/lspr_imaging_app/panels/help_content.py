@@ -171,17 +171,17 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
     ),
     HelpStep(
         "3. Prepare the pictures and export to OME-Zarr",
-        "Image panel &gt; the Image tools tab, then the Export tab",
+        "Image panel &gt; the Image tools tab, then the OME-Zarr tab",
         "<p>Do the picture operations <b>first</b>, because the export writes the pictures as they look after them. The open tab's (i) icon "
         "explains its buttons.</p>"
         "<ul>"
         "<li><b>Image tools</b>: <i>rotate</i> (click two points that should be level, or Auto rotate, which finds the array of spots and "
         "levels its rows), <i>crop</i> (drag a box around the part you need), <i>flip</i>.</li>"
         "<li><b>Size calibration</b> (click two points a known distance apart): optional, but advised.</li>"
-        "<li><b>Export</b> tab: writes the pictures as an OME-Zarr dataset, rotated, flipped and cropped as shown. Not required, but advised: "
+        "<li><b>OME-Zarr</b> tab (also File &gt; Export &gt; Dataset as OME-Zarr...): writes the pictures as an OME-Zarr dataset, rotated, flipped and cropped as shown. Not required, but advised: "
         "OME-Zarr loads and calculates much faster than a TIFF stack, and because the rotation is already in the exported pixels, nothing has "
         "to be rotated again during the calculations. The tab's (i) icon explains chunks and shards.</li>"
-        "<li>The session icon of the Export tab takes ROIs, masks and corrections you already made along into the exported dataset.</li>"
+        "<li>The session icon of the OME-Zarr tab takes ROIs, masks and corrections you already made along into the exported dataset.</li>"
         "</ul>",
     ),
     HelpStep(

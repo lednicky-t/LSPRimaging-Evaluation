@@ -1,4 +1,4 @@
-"""Image panel ribbon, "Export" tab: the chunk-style pick-up menu that replaced the Find best dialog (2026-10-21).
+"""Image panel ribbon, "OME-Zarr" tab: the chunk-style pick-up menu that replaced the Find best dialog (2026-10-21).
 
 Three styles, each a picture of what one chunk holds: one ROI, a column of ROIs, a row of ROIs.
 Picking one only emits `style_picked(key)`; `ExportTab` turns it into a chunk size and a grid aligned to the ROIs

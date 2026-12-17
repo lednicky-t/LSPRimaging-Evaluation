@@ -7,7 +7,7 @@ from __future__ import annotations
 from ...image_tools import ImageTool
 
 _REDRAW_COALESCE_MS = 100  # sketch §8 - the already-validated coalescing window
-_CHUNK_GRID_COLOR = "#84cc16"  # the lime of the Export tab's grid icon (`export_tab._GRID_ON_COLOR`)
+_CHUNK_GRID_COLOR = "#84cc16"  # the lime of the OME-Zarr tab's grid icon (`export_tab._GRID_ON_COLOR`)
 _SOURCE_GRID_COLOR = "#38bdf8"  # the blue of the View tab's grid icon (the loaded OME-Zarr's own chunks)
 _CROP_OUTLINE_COLOR = "#38bdf8"  # the crop button's active blue
 
@@ -28,7 +28,7 @@ MASK_TAB = "Mask"  # ribbon tab label; the edit preview (the pixels the picked t
 CORRECTIONS_TAB = "Corrections"  # ribbon tab label (tooltip "Image corrections"): the chromatic correction (by wavelength) and the position check (by time); was "Chromatic" until 2026-12-06
 BACKGROUND_TAB = "Background"  # ribbon tab label; green while background removal is applied
 ANALYSIS_TAB = "Analysis"  # the scan (moved here from the Workflow panel 2026-10-24); its "i" text is live (`info_html`)
-EXPORT_TAB = "Export"  # OME-Zarr export (moved here from the Workflow panel 2026-10-20); its "i" text is live (`info_html`)
+EXPORT_TAB = "OME-Zarr"  # OME-Zarr export (moved here from the Workflow panel 2026-10-20; named "Export" until 2026-12-17, renamed so it is not confused with File > Export); its "i" text is live (`info_html`)
 _PREVIEW_TOOLS = frozenset({ImageTool.ROTATE, ImageTool.CROP})
 """Tools that work on the *uncropped* image: while one is active the image is
 rendered without its crop, the crop is drawn as an outline, and the ROI

@@ -12,7 +12,7 @@ sections, top to bottom: All, Image, Masks, ROIs with Groups, Chunks, divided by
 
 **Order (2026-11-22, maintainer request).** All is the first section (the top of the side ribbon); the scale bar's icon sits next to the cursor icon in
 the Image group; the Masks section holds the chromatic landmarks and, under them, the Background view (they were sections of their own, "Chromatic"
-and "BG"); the chunk icon is always there (greyed out for a TIFF stack) and its right-click menu holds the Export tab's chunk-grid switch (a copy,
+and "BG"); the chunk icon is always there (greyed out for a TIFF stack) and its right-click menu holds the OME-Zarr tab's chunk-grid switch (a copy,
 `chunk_grid_controls.py`).
 
 **An overlay's icon is its switch (2026-11-21, maintainer request).** Each of the overlays above (histogram highlight, mask, landmarks, sample ROIs,
@@ -218,7 +218,7 @@ class ViewTab(QWidget):
         self._display_range_controls.insert_leading(scale_bar_toggle)
 
         # The loaded OME-Zarr's own chunk grid (greyed out for a TIFF stack); not an overlay of the All buttons. Its right-click menu holds a copy of the
-        # Export tab's chunk-grid switch (2026-11-22): so there is one chunk icon here, and the menu opens on a greyed-out icon too, because a TIFF stack
+        # OME-Zarr tab's chunk-grid switch (2026-11-22): so there is one chunk icon here, and the menu opens on a greyed-out icon too, because a TIFF stack
         # (the usual thing to export) has an export grid to show and no chunks of its own.
         self._chunk_grid_controls = ChunkGridControls(dataset, self)
         self._export_grid_mirror = mirror_icon_button(export_tab.chunk_grid_button, self)

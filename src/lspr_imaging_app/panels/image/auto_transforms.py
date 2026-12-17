@@ -146,7 +146,7 @@ class AutoTransforms(QObject):
         self._readiness_timer.setSingleShot(True)
         self._readiness_timer.setInterval(_READINESS_DEBOUNCE_MS)
         self._readiness_timer.timeout.connect(self._emit_auto_crop_readiness)
-        # Auto crop's dependency state: the same inputs the Export tab's ROI layout watches (`export_tab.py`). Debounced, because `geometry_changed` fires on every sample of
+        # Auto crop's dependency state: the same inputs the OME-Zarr tab's ROI layout watches (`export_tab.py`). Debounced, because `geometry_changed` fires on every sample of
         # a ROI drag and this only feeds a button's colour and its tooltip - nobody reads either mid-drag (2026-10-21).
         toolbox.geometry_changed.connect(self._schedule_auto_crop_readiness)
         toolbox.roi_ids_renumbered.connect(self._schedule_auto_crop_readiness)
