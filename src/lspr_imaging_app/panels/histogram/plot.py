@@ -552,7 +552,7 @@ class HistogramPlot(QWidget):
             return
         self._title_shown = shown
         if self._excluded_text:
-            self._plot_item.setTitle(self._excluded_text, color=self._title_color, size="8pt")
+            self._plot_item.setTitle(self._excluded_text, color=self._title_color, size="8pt", justify="left")  # left: the panel's icons sit on the right of this row
         else:
             self._plot_item.setTitle(None)
 
