@@ -14,8 +14,9 @@ right under the tick it belongs to. A mark is a tick where something changes:
 All are a few pixels wide on purpose (hundreds of ticks share the row). The mark that governs the tick shown now is
 drawn at full strength, the others softer, and a hairline shows the tick shown now.
 
-Display only: marks, colour, axis and cursor are handed in; a click or drag on the row leaves as `index_requested`
-(the panel moves the Cube slider), and the mouse wheel as `step_requested` (+1 = the next mark, -1 = the previous one;
+Display only: marks, colour, axis and cursor are handed in; a click or drag on a mark leaves as `index_requested` (its tick,
+exactly: the panel moves the slider there), on empty row space as `position_requested` (the nearest tick; the panel moves the
+slider as its own drag would, obeying the Range and the slideshow's Skip settings: 2026-12-17, maintainer), and the mouse wheel as `step_requested` (+1 = the next mark, -1 = the previous one;
 one per wheel notch, wheel up = next, like the sliders), and a right click on a mark as `mark_menu_requested` (the
 menu itself: `roi_layout_menu.py` / `mask_rows.py`).
 
@@ -81,7 +82,8 @@ def governing_mark(marks: Sequence[StripMark], cursor: int | None) -> int | None
 
 
 class TimelineStrip(QWidget):
-    index_requested = pyqtSignal(int)  # the tick the user clicked or dragged to
+    index_requested = pyqtSignal(int)  # the tick of the mark the user clicked or dragged onto: go exactly there
+    position_requested = pyqtSignal(int)  # the tick nearest a click or drag on empty row space: go there as a slider drag would
     step_requested = pyqtSignal(int)  # +1 / -1: the wheel asks for the next / previous mark
     mark_menu_requested = pyqtSignal(object, object)  # a right click on a mark: the StripMark and the global QPoint
     event_menu_requested = pyqtSignal(object, object)  # a right click on an event pointer (upper half of the row): mark and QPoint
@@ -288,7 +290,7 @@ class TimelineStrip(QWidget):
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton and self.isEnabled() and self._count > 0:
             self._window.hold(self)  # the axis stands still under the pointer until the button is up (a drag scrubs)
-            self.index_requested.emit(axis_index(event.position().x(), self._count, self.width(), self._view()))
+            self._request(event.position().x())
             event.accept()
             return
         if event.button() == Qt.MouseButton.MiddleButton and self.isEnabled() and self._count > 0:
@@ -300,13 +302,22 @@ class TimelineStrip(QWidget):
 
     def mouseMoveEvent(self, event) -> None:  # type: ignore[override]
         if event.buttons() & Qt.MouseButton.LeftButton and self.isEnabled() and self._count > 0:
-            self.index_requested.emit(axis_index(event.position().x(), self._count, self.width(), self._view()))
+            self._request(event.position().x())
             event.accept()
             return
         if event.buttons() & Qt.MouseButton.MiddleButton and self._window.drag_pan(event.position().x(), self.width()):
             event.accept()
             return
         super().mouseMoveEvent(event)
+
+    def _request(self, x: float) -> None:
+        """A left press or drag at pixel `x`: on a mark (or a scan pointer), its tick exactly; elsewhere the nearest tick, as a
+        position the slider filters like its own drag."""
+        mark = self.mark_near(x) or self.event_near(x)
+        if mark is not None:
+            self.index_requested.emit(mark.index)
+        else:
+            self.position_requested.emit(axis_index(x, self._count, self.width(), self._view()))
 
     def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton:

@@ -31,6 +31,7 @@ from lspr_ui import get_active_theme, load_tabler_icon, transparent_icon_button_
 
 from ..ribbon_group import group_label_style
 from .canvas_tools import _BUTTON_SIZE, _ICON_SIZE
+from .slider_colors import default_color
 
 def captioned_group(parent: QWidget, caption: str, buttons: tuple[QWidget, ...]) -> QWidget:
     """A row of icon buttons with a small muted caption on top (ribbon sections)."""
@@ -82,6 +83,8 @@ class FrameToolsState:
     any_ignored_anywhere: bool = False  # some cube or wavelength is ignored, not necessarily the one shown
     enabled: bool = True  # False with no dataset loaded
     has_reference: bool = False  # a reference frame exists for the cube shown (Go to reference needs one)
+    ignored_color: str = ""  # the slider colour of Ignored (`SliderColors.color`); "" = the theme's default
+    dark_color: str = ""  # the slider colour of Dark background; "" = the theme's default
 
 
 class FrameToolsWidget(QWidget):
@@ -228,8 +231,8 @@ class FrameToolsWidget(QWidget):
             button.setToolTip(text)
 
     def refresh(self, state: FrameToolsState) -> None:
-        """Show *state*: checked buttons take an accent colour (red = ignored,
-        gold = dark, the same colours as the "Dark" / "Ignored" frame prefix).
+        """Show *state*: checked buttons take the slider colour of their role (`state.ignored_color` / `dark_color`, the same
+        colour as the slider ticks and the dock subtitle's "Ignored" / "Dark" word; one source, `slider_colors.py`).
 
         Runs on every wavelength step during Play, so it only touches what changed:
         nothing at all for an identical state, stylesheets only on a theme change,
@@ -240,6 +243,8 @@ class FrameToolsWidget(QWidget):
             return
         self._last_shown = (state, id(theme))
         plain = theme.text_primary
+        ignored_color = state.ignored_color or default_color("ignored")
+        dark_color = state.dark_color or default_color("dark")
         if self._styled_theme is not theme:
             self._styled_theme = theme
             for button in self._buttons():
@@ -290,7 +295,7 @@ class FrameToolsWidget(QWidget):
         ):
             if button.isChecked() != active:
                 button.setChecked(active)
-            self._icon(button, icon, theme.accent_red if active else plain)
+            self._icon(button, icon, ignored_color if active else plain)
             self._tip(button, tip_on if active else tip_off)
         any_ignored = state.cube_ignored or state.wavelength_ignored
         self._icon(self._ignore_clear, "eraser", plain)
@@ -302,7 +307,7 @@ class FrameToolsWidget(QWidget):
 
         if self._dark_pick.isChecked() != state.dark_is_this_wavelength:
             self._dark_pick.setChecked(state.dark_is_this_wavelength)
-        self._icon(self._dark_pick, "color-picker", theme.accent_gold if state.dark_is_this_wavelength else plain)
+        self._icon(self._dark_pick, "color-picker", dark_color if state.dark_is_this_wavelength else plain)
         self._tip(self._dark_pick,
             f"{wl} is the dark background. Click to clear it."
             if state.dark_is_this_wavelength

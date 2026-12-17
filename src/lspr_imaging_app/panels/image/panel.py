@@ -879,6 +879,7 @@ class ImagePanel(QWidget):
             self._refresh_controls_bar_theme()
         if hasattr(self, "_slider_ribbon"):
             self._ribbon_drawer.refresh_theme()
+            self._refresh_frame_tools()  # the icons' role colours default to the theme's
             self._slider_marks.update_all()  # a default colour follows the theme
         if hasattr(self, "_top_bar"):
             self._refresh_top_bar_theme()
@@ -1115,11 +1116,13 @@ class ImagePanel(QWidget):
         """A swatch in the ribbon was picked (or reset): the sliders take it (`SliderMarks`), and so does the dock subtitle."""
         self._slider_marks.on_slider_color_changed(role, color)
         self._frame_text.refresh()  # the dock subtitle's Dark / Reference / Ignored word has the same colour
+        self._refresh_frame_tools()  # and so do the ribbon's Ignore / Dark / Skip icons
 
     def _restore_slider_colors(self, store: UiStateStore) -> None:
         """The slider colours back as last left, and keep saving them."""
         self._slider_marks.restore_colors(store)
         self._frame_text.refresh()
+        self._refresh_frame_tools()
 
     # -- rendering ----------------------------------------------------------
 
@@ -1837,10 +1840,13 @@ class ImagePanel(QWidget):
             has_dark=roles is not None and roles.dark_wavelength() is not None,
             any_ignored_anywhere=roles is not None and bool(roles.ignored_cubes() or roles.ignored_wavelengths()),
             has_reference=self._resolve_reference_frame() is not None,
+            ignored_color=self._slider_colors.color("ignored"),
+            dark_color=self._slider_colors.color("dark"),
         )
 
     def _refresh_frame_tools(self) -> None:
         self._slider_ribbon.frame_tools.refresh(self._frame_tools_state())
+        self._slider_ribbon.set_role_colors(self._slider_colors.color("ignored"), self._slider_colors.color("dark"))
         self._slider_ribbon.set_enabled_for_dataset(bool(self._dataset.spectral_cubes()))
 
     def _connect_frame_tools(self, tools: FrameToolsWidget) -> None:
@@ -1872,8 +1878,10 @@ class ImagePanel(QWidget):
         self._selection.set_wavelength(frame[1])
 
     def _toggle_cube_unit(self) -> None:
-        if self._cube_display.time_available():
-            self._cube_display.set_mode(MODE_CUBE if self._cube_display.effective_mode() == MODE_TIME else MODE_TIME)
+        if not self._cube_display.time_available():
+            self._on_tool_status("Cube start time needs acquisition metadata with per-image timing; cubes are shown by number.")
+            return
+        self._cube_display.set_mode(MODE_CUBE if self._cube_display.effective_mode() == MODE_TIME else MODE_TIME)
 
     def _clear_current_ignores(self) -> None:
         """Stop ignoring the cube and the wavelength shown now (two commands, so two undo steps)."""
@@ -1901,6 +1909,7 @@ class ImagePanel(QWidget):
         menu.addAction(holder)
         add_range_actions(menu, self, slider)
         menu.exec(slider.mapToGlobal(pos))
+        menu.deleteLater()  # with the frame icons in it and their connections (one menu per right-click otherwise stayed)
 
     def _info_text(self, tool: ImageTool | None) -> str:
         """The info icon's tooltip for the open ribbon tab (2026-10-06): the

@@ -180,7 +180,7 @@ class RangePanel(QWidget):
         grid.setContentsMargins(8, 6, 8, 6)
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(4)
-        self.cubes = RangeRow(self, grid, 0, "Cube", "cube", lambda b, v: self.cubes_edited.emit(b, v))
+        self.cubes = RangeRow(self, grid, 0, "Cube #", "cube", lambda b, v: self.cubes_edited.emit(b, v))
         self.wavelengths = RangeRow(self, grid, 1, "λ (nm)", "wavelength", lambda b, v: self.wavelengths_edited.emit(b, v))
         self.refresh_theme()
 
@@ -298,7 +298,8 @@ def add_range_actions(menu: QMenu, panel: ImagePanel, slider: DataAxisSlider) ->
     selection, dataset = panel._selection, panel._dataset
     if slider is panel._cube_slider:
         values, current, bounds, store = list(dataset.spectral_cubes()), selection.current_cube(), selection.cube_range(), selection.set_cube_range
-        shown, everything = f"cube {current}", "All cubes in the range"
+        label = panel._cube_display.label_for(current)  # in the unit the Cube axis shows (number or start time)
+        shown, everything = (f"cube {current}" if label == str(current) else label), "All cubes in the range"
     else:
         values, current, bounds = list(dataset.wavelengths()), selection.current_wavelength(), selection.wavelength_range()
         store, shown, everything = selection.set_wavelength_range, f"{current:g} nm", "All wavelengths in the range"

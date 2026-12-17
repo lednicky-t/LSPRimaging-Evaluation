@@ -98,6 +98,7 @@ from .model import (
     ImageRecord,
     compact_dataset_image_timings,
     cube_interval_stats,
+    mean_cube_sweep_seconds,
     mean_frame_interval_seconds,
     rehydrated_acquisition_metadata,
 )
@@ -169,7 +170,8 @@ class DatasetModule(QObject):
         # t = 0 of the experimental time (`_time_anchor_ms`); computed once, reset whenever the dataset or its metadata changes.
         self._time_anchor_ms_value: int | None = None
         self._time_anchor_known = False
-        self._mean_interval_cache: tuple[ImageDataset, object, int, float | None] | None = None
+        # (dataset, metadata, record count, mean frame interval s, mean cube sweep s): `mean_frame_interval_seconds` / `mean_cube_sweep_seconds`
+        self._mean_interval_cache: tuple[ImageDataset, object, int, float | None, float | None] | None = None
         self._value_step_cache: tuple[ImageDataset, int] | None = None  # `value_step`: (dataset, step)
         self._chunk_grid_preview = ChunkGridPreview()
         self._source_chunk_grid_visible = False
@@ -570,19 +572,28 @@ class DatasetModule(QObject):
 
     def mean_frame_interval_seconds(self) -> float | None:
         """Average time between two consecutive images of one cube, in seconds
-        (what "1x" means in the Image panel's slideshow). `None` without
+        (what "1x" means in the Image panel's slideshow, Wavelengths mode). `None` without
         acquisition timing (math: `dataset.model.mean_frame_interval_seconds`)."""
+        return self._interval_timings()[0]
+
+    def mean_cube_sweep_seconds(self) -> float | None:
+        """Average time one cube's wavelengths take, in seconds (what "1x" means in the slideshow's cube modes). `None` without
+        acquisition timing (math: `dataset.model.mean_cube_sweep_seconds`)."""
+        return self._interval_timings()[1]
+
+    def _interval_timings(self) -> tuple[float | None, float | None]:
         if self._dataset is None or self._dataset.acquisition_metadata is None:
-            return None
+            return None, None
         # Once per dataset (testing10, 2026-10-14): the slideshow asks on every step, and the sum over all 8478 frames' timings
         # was 4 % of the GUI thread while playing. The key is the dataset object, its metadata object and its record count.
         dataset, metadata, count = self._dataset, self._dataset.acquisition_metadata, len(self._dataset.records)
         cached = self._mean_interval_cache
         if cached is not None and cached[0] is dataset and cached[1] is metadata and cached[2] == count:
-            return cached[3]
-        value = mean_frame_interval_seconds(compact_dataset_image_timings(dataset).per_frame_ms)
-        self._mean_interval_cache = (dataset, metadata, count, value)
-        return value
+            return cached[3], cached[4]
+        per_frame_ms = compact_dataset_image_timings(dataset).per_frame_ms
+        frame, sweep = mean_frame_interval_seconds(per_frame_ms), mean_cube_sweep_seconds(per_frame_ms)
+        self._mean_interval_cache = (dataset, metadata, count, frame, sweep)
+        return frame, sweep
 
     def frame_comment(self, cube_index: int, wavelength: float) -> tuple[bool, str | None]:
         """`(linked, comment)` for one frame. `linked` is False when the frame

@@ -3,17 +3,17 @@ pop-out (2026-10-14, maintainer request): icons and one slider instead of a
 text menu.
 
 Speed and the mode (what the show steps through) used to be here; since 2026-10-18 they sit next to Play on the ribbon
-(`slideshow_ribbon_controls.py`). The Prev / Next buttons were removed the same day. This pop-out still shows the current
-mode, because the End row only applies to the wavelengths mode.
+(`slideshow_ribbon_controls.py`). The Prev / Next buttons were removed the same day.
 
 - **End**: two exclusive icons, a cube (the show stays in its cube) and a stack
-  (the whole dataset). Greyed out unless the mode is "every wavelength", where the end is
-  always the last cube.
+  (the whole dataset). Only the Wavelengths mode has a choice: greyed out in the other modes, which
+  always end at the last cube (or the last mark).
 - **Skip**: two toggles, ignored frames (eye-off) and the dark background frame (moon). They rule the show, Previous / Next and, since
   2026-11-21, scrolling the Cube and wavelength sliders by hand (`slider_skip.py`).
 - **Repeat**: a repeat-arrows toggle.
 
-An active icon takes the accent colour, like the Ignore / Dark icons in
+An active icon takes the accent colour; the two Skip icons take the slider colour of
+what they skip (Ignored, Dark background: `slider_colors.py`, `set_role_colors`), like the Ignore / Dark icons in
 `frame_tools.py`. Display only: every change leaves as ``changed(SlideshowSettings)``.
 """
 
@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QToo
 from lspr_ui import get_active_theme, load_tabler_icon, transparent_icon_button_stylesheet
 
 from .canvas_tools import _BUTTON_SIZE, _ICON_SIZE
+from .slider_colors import default_color
 from .slideshow import END_CUBE, END_DATASET, MODE_ALL, SlideshowSettings
 
 _RENDER = _ICON_SIZE * 2
@@ -38,6 +39,7 @@ class SlideshowSettingsPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._settings = SlideshowSettings()
+        self._role_colors: dict[str, str | None] = {"ignored": None, "dark": None}  # `set_role_colors`; None = the theme's
 
         self._end_cube =self._button(True, "End of the show = the last frame of the cube it is in.")
         self._end_dataset = self._button(True, "End of the show = the last frame of the dataset.")
@@ -104,6 +106,17 @@ class SlideshowSettingsPanel(QWidget):
     def settings(self) -> SlideshowSettings:
         return self._settings
 
+    def set_role_colors(self, ignored: str | None, dark: str | None) -> None:
+        """The slider colours of Ignored and Dark background (`SliderColors.color`): the active Skip icons wear them, so a frame
+        role has one colour everywhere (ticks, dock subtitle, frame icons, these icons)."""
+        colors = {"ignored": ignored, "dark": dark}
+        if colors != self._role_colors:
+            self._role_colors = colors
+            self.set_settings(self._settings)
+
+    def _role_color(self, role: str) -> str:
+        return self._role_colors.get(role) or default_color(role)
+
     def _change(self, **fields: object) -> None:
         new = replace(self._settings, **fields)
         if new != self._settings:
@@ -144,8 +157,8 @@ class SlideshowSettingsPanel(QWidget):
             if end_applies else "Only in the wavelengths mode (the λ next to Play): the other modes end at the last cube (or the last mark)."
         )
         self._repeat.setIcon(load_tabler_icon("repeat", color=colour(settings.repeat), size=_RENDER))
-        self._skip_ignored.setIcon(load_tabler_icon("eye-off", color=theme.accent_red if settings.skip_ignored else plain, size=_RENDER))
-        self._skip_dark.setIcon(load_tabler_icon("moon", color=theme.accent_gold if settings.skip_dark else plain, size=_RENDER))
+        self._skip_ignored.setIcon(load_tabler_icon("eye-off", color=self._role_color("ignored") if settings.skip_ignored else plain, size=_RENDER))
+        self._skip_dark.setIcon(load_tabler_icon("moon", color=self._role_color("dark") if settings.skip_dark else plain, size=_RENDER))
         self._thin_outline.setIcon(load_tabler_icon("circle", color=theme.accent_blue if settings.thin_roi_outline else plain, size=_RENDER))
         for button in (
             self._end_cube, self._end_dataset,

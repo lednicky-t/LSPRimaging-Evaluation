@@ -48,12 +48,11 @@ import math
 import statistics
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QContextMenuEvent, QPainter, QPen, QPixmap, QPolygonF
-from PyQt6.QtWidgets import QAbstractSlider, QMenu, QSlider, QWidget
+from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
+from PyQt6.QtWidgets import QAbstractSlider, QSlider, QWidget
 
 from lspr_ui import get_active_theme
 
-from ..menu_icons import give_icon
 from .slider_skip import IndexFilter
 
 # Room for half of the widest first/last tick label (e.g. "0:00") so it isn't clipped.
@@ -408,6 +407,11 @@ class DataAxisSlider(QSlider):
             return requested
         return int(self._index_filter(requested, self.value(), first, last, absolute))
 
+    def request_position(self, index: int) -> None:
+        """Go to tick `index` as a press on the track there would: inside the range and by the owner's filter (`set_index_filter`).
+        For a widget that scrubs this axis from outside (a click on empty space of a row under the slider)."""
+        self.setValue(self._filtered(self.minimum() + int(index), absolute=True))
+
     def _filter_user_action(self, _action: int) -> None:
         """The wheel, the arrow / page keys and Home / End reach here with the handle's new position already asked for (`sliderPosition`)
         and the value not yet changed: replace the position, and Qt goes on to set the value from it."""
@@ -493,18 +497,6 @@ class DataAxisSlider(QSlider):
         self._ignored_tick_indices = frozenset(indices)
         self._ignored_tick_color = color
         self.update()
-
-    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
-        """Right-click menu: jump the handle to the reference frame's tick. Without a marked reference there is nothing to offer, so no menu opens."""
-        reference = self._reference_tick_index
-        if reference is None or not self.minimum() <= reference <= self.maximum():
-            event.ignore()
-            return
-        menu = QMenu(self)
-        go_to = give_icon(menu.addAction("Go to reference"), "go_to")
-        if menu.exec(event.globalPos()) is go_to:
-            self.setValue(reference)
-        menu.deleteLater()
 
     def set_ticks(self, values, major_labels: dict[int, str]) -> None:
         """`values` is the full real-value array this slider indexes into -

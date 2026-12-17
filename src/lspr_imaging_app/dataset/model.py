@@ -312,6 +312,21 @@ def mean_frame_interval_seconds(per_frame_ms: "dict[tuple[int, float], int | flo
     return (sum(gaps) / len(gaps)) / 1000.0 if gaps else None
 
 
+def mean_cube_sweep_seconds(per_frame_ms: "dict[tuple[int, float], int | float]") -> float | None:
+    """Average time one cube's wavelengths take, in seconds: the mean time between two images of a cube
+    (`mean_frame_interval_seconds`) times the mean number of images per cube. What "1x" means in the slideshow's cube modes
+    (maintainer, 2026-12-17): a step there is a whole cube, so at 1x it takes as long as the Wavelengths mode takes to play
+    that cube through, the experiment's own time. The pause between cubes is left out, as in the Wavelengths mode. `None`
+    when no cube has two timed images."""
+    interval = mean_frame_interval_seconds(per_frame_ms)
+    if interval is None:
+        return None
+    counts: dict[int, int] = {}
+    for cube, _wavelength in per_frame_ms:
+        counts[int(cube)] = counts.get(int(cube), 0) + 1
+    return interval * (sum(counts.values()) / len(counts))
+
+
 def cube_interval_stats(compact: CompactImageTimings) -> CubeIntervalStats | None:
     """Summary statistics (mean/min/max/std) of the dataset's time between
     consecutive cubes, in seconds - `None` if fewer than two cubes have

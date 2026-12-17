@@ -110,7 +110,7 @@ class SlideshowModeButton(QToolButton):
         self._actions[mode].setChecked(True)
         self.setIcon(mode_icon(mode))
         label, description = _TEXT[mode]
-        self.setToolTip(f"Play and the wheel step through: {label}. {description} Click to choose.")
+        self.setToolTip(f"Play steps through: {label}. {description} Click to choose.")
 
     def refresh_theme(self) -> None:
         theme = get_active_theme()
@@ -135,7 +135,9 @@ class SlideshowSpeedButton(QToolButton):
         self.setFixedWidth(max(_BUTTON_SIZE, self.fontMetrics().horizontalAdvance("20x") + 14))
         self.setToolTip(
             "Speed. Click: the next speed, from the fastest back to 1x. Scroll: faster (up) or slower (down), "
-            "it stops at both ends. 1x is the average time between two wavelengths in the experiment data, or 0.5 s without it."
+            "it stops at both ends. 1x is the experiment's own time: in the Wavelengths mode the average time between two "
+            "wavelengths, in the other modes (a step is a cube) the time one cube's wavelengths took. Without timing data "
+            "a step lasts 0.5 s."
         )
         self._speed = SPEEDS[0]
         self._wheel_remainder = 0

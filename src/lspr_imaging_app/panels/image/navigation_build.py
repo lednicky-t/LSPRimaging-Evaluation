@@ -69,7 +69,7 @@ def build_navigation_bar(panel: ImagePanel) -> None:
 
     panel._cube_title = cube_title = QLabel(panel._cube_display.axis_title(), panel)
     cube_title.setStyleSheet(_slider_axis_title_style(get_active_theme().text_muted))
-    cube_title.setToolTip("Double-click to switch between cube number and start time.")
+    cube_title.setToolTip("Double-click to switch between cube number and start time (start time needs per-image timing data).")
     cube_title.installEventFilter(panel)
     cube_row =QHBoxLayout()
     cube_row.setContentsMargins(0, 0, 0, 0)
@@ -95,7 +95,10 @@ def build_navigation_bar(panel: ImagePanel) -> None:
     # ROI layout changes (`timeline_strip.py`). Its title takes the width of the other rows' titles (below),
     # so the strip's ticks line up with the Cube slider's.
     panel._roi_strip = TimelineStrip(panel)
+    # A click on a mark lands exactly on it; a click or drag on empty row space moves like a drag on the slider above it (Range, Skip;
+    # 2026-12-17, maintainer), so the two strips one above the other behave the same.
     panel._roi_strip.index_requested.connect(panel._cube_slider.setValue)
+    panel._roi_strip.position_requested.connect(panel._cube_slider.request_position)
     # One zoom window for the Cube slider and the ROI row (their marks must stay under their ticks); λ has its own.
     panel._roi_strip.set_window(panel._cube_slider.axis_window())
     roi_title = QLabel("ROIs", panel)
@@ -124,7 +127,9 @@ def build_navigation_bar(panel: ImagePanel) -> None:
         auto_mask=lambda records: panel._mask_tab.auto_controls.start(records),
     )
     panel._mask_rows.cube_strip.index_requested.connect(panel._cube_slider.setValue)
+    panel._mask_rows.cube_strip.position_requested.connect(panel._cube_slider.request_position)
     panel._mask_rows.wavelength_strip.index_requested.connect(panel._wavelength_slider.setValue)
+    panel._mask_rows.wavelength_strip.position_requested.connect(panel._wavelength_slider.request_position)
 
     # All the rows' titles share one width (2026-09-30, maintainer request) -
     # without this, "Cube" and "λ (nm)" size to their own text, so the two
@@ -220,6 +225,7 @@ def build_navigation_bar(panel: ImagePanel) -> None:
     panel._slider_ribbon.settings_changed.connect(panel._apply_play_outline)
     panel._slider_ribbon.settings_changed.connect(panel._on_slideshow_speed_for_stats)  # after set_settings: new interval
     panel._slideshow.playing_changed.connect(panel._slider_ribbon.set_playing)
+    panel._slideshow.refused.connect(panel._on_tool_status)  # Play with nothing to show says why
     # A Play frame that arrives just before the next step waits for it: image and step reach the screen in one repaint
     # (`SlideshowController.hold_frame_s`).
     panel._held_result: RenderResult | None = None

@@ -13,8 +13,10 @@ Two parts:
 
 Settings (``SlideshowSettings``):
 
-- **speed**: 1x, 2x, 5x, 10x, 20x. 1x is the dataset's average time between two
-  consecutive wavelengths when it has acquisition timing, else 0.5 s.
+- **speed**: 1x, 2x, 5x, 10x, 20x. 1x is the experiment's own time when the dataset has acquisition timing: in the
+  Wavelengths mode the average time between two consecutive wavelengths, in the modes that step through cubes the average
+  time one cube's wavelengths take (2026-12-17, maintainer: a cube step at 1x lasts as long as the Wavelengths mode takes to
+  play that cube). Without timing a step lasts 0.5 s in every mode.
 - **mode** ``MODE_ALL``: every wavelength of a cube, then the next cube.
   ``MODE_ONE_WAVELENGTH``: stay on the wavelength shown and step through the
   cubes (a cube that lacks that wavelength is skipped).
@@ -36,9 +38,13 @@ layout at the first cube and every change of the ROI layout), staying on the wav
 mode. The controller is handed those cubes (``state_cubes``) and the pure functions treat them as the cube list; the
 current cube need not be one of them (a step goes to the next state after it / the last one before it).
 
-**Manual steps** (``SlideshowController.step``, the Previous / Next buttons and the wheel over the ROI row): one frame
-back or forward in the order of the chosen mode, with the same skip rules; never wrapping and ignoring End, since the
-user is the one deciding where to stop. They do not touch the Playing / Paused state.
+**Manual steps** (``SlideshowController.step``: the wheel over the ROI row and the Mask row, and the wheel turned past an end of the
+wavelength slider): one frame back or forward in the order of the mode the caller names, with the same skip rules; never wrapping
+and ignoring End, since the user is the one deciding where to stop. They do not touch the Playing / Paused state. (The Previous /
+Next buttons that stepped in the chosen mode were removed 2026-10-18.)
+
+**Nothing to play** (2026-12-17): Play that finds no frame to show leaves the state Paused and says why (`refused`), for the
+status bar.
 """
 
 from __future__ import annotations
@@ -216,6 +222,7 @@ class _LazyWavelengths:
 
 class SlideshowController(QObject):
     playing_changed = pyqtSignal(bool)
+    refused = pyqtSignal(str)  # Play found nothing to show: why, for the status bar
     step_made = pyqtSignal(float)  # seconds the selection signal handlers took (for the playback stats)
 
     def __init__(
@@ -261,8 +268,12 @@ class SlideshowController(QObject):
         return self._playing  # not the timer: it is inactive while a step's handlers run
 
     def interval_seconds(self) -> float:
-        """Time between two steps at the current speed."""
-        base = self._dataset.mean_frame_interval_seconds() or DEFAULT_INTERVAL_S
+        """Time between two steps at the current speed. 1x is the experiment's time: between two wavelengths in the Wavelengths
+        mode, one cube's wavelengths together in the modes that step through cubes (the module docstring)."""
+        if self._settings.mode == MODE_ALL:
+            base = self._dataset.mean_frame_interval_seconds() or DEFAULT_INTERVAL_S
+        else:
+            base = self._dataset.mean_cube_sweep_seconds() or DEFAULT_INTERVAL_S
         return max(base / max(self._settings.speed, 1), MIN_INTERVAL_S)
 
     # -- commands -----------------------------------------------------------------
@@ -301,13 +312,28 @@ class SlideshowController(QObject):
         if next_frame(cubes, by_cube, current, self._settings, self._is_skipped) is None:
             start = first_frame(cubes, by_cube, current, self._settings, self._is_skipped)
             if start is None or start == current:
-                return  # nothing (else) to show
+                self.refused.emit(self._nothing_to_play(cubes, start))
+                return
             self._show(start)
         self._playing = True
         self._awaiting_since = None
         self._step_due = False
         self._timer.start(round(self.interval_seconds() * 1000))
         self.playing_changed.emit(True)
+
+    def _nothing_to_play(self, cubes: Sequence[int], start: Frame | None) -> str:
+        """Why Play has nothing to show, in words for the status bar."""
+        mode = self._settings.mode
+        if mode in STATE_MODES and not cubes:
+            what = {
+                MODE_ROI_STATES: "no ROI layout changes",
+                MODE_MASK_STATES: "no Mask changes",
+                MODE_EVENTS: "no scan pointers",
+            }.get(mode, "no marks")
+            return f"Play: there are {what} to step through."
+        if start is not None:
+            return "Play: this is the only frame to show; the others are skipped (slideshow settings) or outside the Range."
+        return "Play: nothing to show; every frame is skipped (slideshow settings) or outside the Range."
 
     def stop(self) -> None:
         was_playing = self._playing

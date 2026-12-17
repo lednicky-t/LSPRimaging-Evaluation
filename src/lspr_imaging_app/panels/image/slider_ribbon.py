@@ -1,10 +1,10 @@
 """``SliderRibbon`` - the small tool ribbon above the Cube / Wavelength sliders
 (2026-10-13, maintainer request; also called the dataset preview ribbon).
 
-Left to right: the frame icon controls (`FrameToolsWidget`, inline: unit,
-Reference, Ignore, Dark background), the "Range" section (a menu with the cube and wavelength From - To, `range_controls.py`), Play-Pause, the mode menu (what the show steps through: cubes,
-wavelengths, ROI changes, Mask changes, scan pointers; the wheel at a slider's end steps through the same thing), the
-speed as text (1x ... 20x; both in `slideshow_ribbon_controls.py`), a settings pop-out for the rest of the slideshow
+Left to right: the frame icon controls (`FrameToolsWidget`, inline: Reference, Ignore, Dark background; the unit toggle
+is only in the slider right-click menu), the "Range" section (a menu with the cube and wavelength From - To,
+`range_controls.py`), Play-Pause, the mode menu (what Play steps through: cubes, wavelengths, ROI changes, Mask changes,
+scan pointers; only Play: each slider and row wheels through its own axis or marks), the speed as text (1x ... 20x; both in `slideshow_ribbon_controls.py`), a settings pop-out for the rest of the slideshow
 (end, skip, faster, repeat), the "ROIs"
 section (show the ROIs row under the Cube slider, only the selected ROIs; the row's
 marks are always the theme's blue) and the "Mask" section (show the two Mask rows, under the
@@ -199,6 +199,10 @@ class SliderRibbon(QWidget):
     def set_playing(self, playing: bool) -> None:
         self._playing = playing
         self._refresh_play()
+
+    def set_role_colors(self, ignored: str | None, dark: str | None) -> None:
+        """The slider colours of Ignored and Dark background, for the Skip icons of the settings pop-out."""
+        self._settings_panel.set_role_colors(ignored, dark)
 
     def set_enabled_for_dataset(self, enabled: bool) -> None:
         self._play.setEnabled(enabled)

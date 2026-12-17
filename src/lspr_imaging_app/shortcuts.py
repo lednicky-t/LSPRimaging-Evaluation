@@ -296,8 +296,28 @@ BINDINGS: tuple[Binding, ...] = (
     Binding("mouse.view.pan", "Mouse: image view", "Pan the image", gesture="Middle-drag", scope=_VIEW),
     Binding("mouse.slider.set", "Mouse: sliders", "Set the value", gesture="Click or drag", scope=_SLIDERS),
     Binding(
-        "mouse.slider.step", "Mouse: sliders", "Step the value; one more turn at the end goes on past that end", gesture="Wheel",
-        scope=_SLIDERS,
+        "mouse.slider.step", "Mouse: sliders",
+        "Step the value (leaves out what the slideshow skips, stays in the Range); on the wavelength slider one more turn at the end "
+        "goes on into the next / previous cube",
+        gesture="Wheel", scope=_SLIDERS,
+    ),
+    Binding(
+        "mouse.slider.keys", "Mouse: sliders", "Step the value, or go to the first / last (as the wheel: Skip and Range apply)",
+        gesture="Arrow keys, Page Up / Down, Home / End after a click on the slider", scope=_SLIDERS,
+    ),
+    Binding(
+        "mouse.slider.menu", "Mouse: sliders", "Frame icons (Reference, Ignore, Dark, cube unit) and the Range's start / end",
+        gesture="Right-click a slider", scope=_SLIDERS,
+    ),
+    Binding("mouse.slider.unit", "Mouse: sliders", "Show cubes by number or by start time", gesture="Double-click the Cube title", scope=_SLIDERS),
+    Binding(
+        "mouse.slider.ribbon_roll", "Mouse: sliders", "Roll the slider ribbon up (click its handle to roll it down again)",
+        gesture="Double-click empty space of the slider ribbon", scope=_SLIDERS,
+    ),
+    Binding(
+        "mouse.slider.row_go", "Mouse: sliders",
+        "ROI / Mask rows: go to a mark exactly; on empty space go there as a drag on the slider above would (Skip and Range apply)",
+        gesture="Click or drag", scope="Cube strip",
     ),
     Binding("mouse.slider.zoom", "Mouse: sliders", "Zoom the axis", gesture="Ctrl+wheel", scope=_SLIDERS),
     Binding("mouse.slider.pan_wheel", "Mouse: sliders", "Pan the zoomed axis", gesture="Shift+wheel or side wheel", scope=_SLIDERS),
