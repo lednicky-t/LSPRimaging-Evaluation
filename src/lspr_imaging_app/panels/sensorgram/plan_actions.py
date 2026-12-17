@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import QColorDialog, QMenu, QToolTip
 from ...plan.axis_map import AxisMap
 from ...plan.bar_model import boundary_readout, same_label_indices
 from ...plan.state import EvalPair
-from ...selection.experiment_plan_module import ExperimentPlanModule
+from ...selection.experiment_plan_module import REASON_DATASET, REASON_RESTORED, ExperimentPlanModule
 from ...undo import undo_manager
 from ..menu_icons import give_icon
 from .evaluation_group import MAX_PAIRS
@@ -61,6 +61,7 @@ class PlanAxisContext:
     axis: AxisMap  # time <-> x
     grid_unix_ms: np.ndarray  # where a dragged boundary may land (the plotted cubes' start times, and the end of the data)
     time_mode: bool  # the x axis is seconds (else the cube number)
+    x_zero: float = 0.0  # the drag readout prints x counted from this (the Steps menu's "Times from the x zero"; 0 = the data's own x)
 
 
 class PlanBarActions(QObject):
@@ -80,11 +81,13 @@ class PlanBarActions(QObject):
         self._move_x0 = 0.0  # Move mode: the data x of the press
         self._move_indices: tuple[int, ...] = ()  # ... and the steps that were selected then
         self._batch_open = False
+        self._editing_ref = None  # the step whose note the in-place editor is open for (by reference: its position can change while the editor is open)
         self._structure_tools = True  # remove / add / unify steps and the baseline / signal roles in the menu: on until the owner ties them to the Experimental plan tab
         # (2026-11-09) set by the Sensorgram panel: adds the Range baseline's anchor-step items at the top of a step's right-click menu and returns True
         # while that edit is on; adds nothing and returns False otherwise
         self.baseline_menu: Callable[[QMenu, list], bool] | None = None
         plan.notice.connect(self._say)
+        plan.steps_changed.connect(self._on_steps_changed)
         plot.plan_edge_drag_started.connect(self._drag_started)
         plot.plan_edge_dragged.connect(self._dragged)
         plot.plan_edge_drag_finished.connect(self._drag_finished)
@@ -117,7 +120,7 @@ class PlanBarActions(QObject):
         steps = self._plan.steps()
         if 0 <= index < len(steps):
             moved = steps[index].end_unix_ms if edge == "end" else steps[index].start_unix_ms
-            QToolTip.showText(QCursor.pos(), boundary_readout(context.axis.x_at(moved), context.time_mode), self._plot)
+            QToolTip.showText(QCursor.pos(), boundary_readout(context.axis.x_at(moved), context.time_mode, context.x_zero), self._plot)
 
     def _drag_finished(self) -> None:
         self._end_batch()
@@ -159,7 +162,7 @@ class PlanBarActions(QObject):
         steps = self._plan.steps()
         first = self._move_indices[0]
         if 0 <= first < len(steps):
-            QToolTip.showText(QCursor.pos(), f"start {boundary_readout(context.axis.x_at(steps[first].start_unix_ms), context.time_mode)}", self._plot)
+            QToolTip.showText(QCursor.pos(), f"start {boundary_readout(context.axis.x_at(steps[first].start_unix_ms), context.time_mode, context.x_zero)}", self._plot)
 
     def _move_finished(self) -> None:
         self._plan.end_move()
@@ -179,10 +182,29 @@ class PlanBarActions(QObject):
     def _edit_text(self, index: int) -> None:
         steps = self._plan.steps()
         if 0 <= index < len(steps):
+            self._editing_ref = steps[index].ref
             self._plot.open_plan_text_editor(index, steps[index].label)
 
-    def _text_committed(self, index: int, text: str) -> None:
-        self._plan.set_label(index, text)
+    def _text_committed(self, _index: int, text: str) -> None:
+        """The editor's text goes to the step it was opened for, found by reference: a step added, removed or moved in front of it meanwhile changes its position
+        (2026-12-17 audit, B3: the note went to whatever step was at the old position)."""
+        ref, self._editing_ref = self._editing_ref, None
+        step = self._plan.step_by_ref(ref)
+        if step is None:
+            self._say("The step whose note you edited is gone: the note was not saved.")
+            return
+        self._plan.set_label(step.order - 1, text)
+
+    def _on_steps_changed(self, reason: str = "") -> None:
+        """The editor closes without saving when its step is gone, or when another dataset or session replaced the steps; it stays open for any other change."""
+        if self._editing_ref is None or not self._plot.plan_text_editor_open():
+            return
+        replaced = reason in (REASON_DATASET, REASON_RESTORED)
+        if replaced or self._plan.step_by_ref(self._editing_ref) is None:
+            self._editing_ref = None
+            self._plot.close_plan_text_editor()
+            if not replaced:
+                self._say("The step whose note you were editing is gone: the editor was closed without saving.")
 
     # -- the right-click menu ---------------------------------------------------------------------------------------------------
 

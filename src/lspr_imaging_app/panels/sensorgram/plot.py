@@ -739,9 +739,11 @@ class SensorgramPlot(QWidget):
         if order.value == VALUE_MEAN:
             return [_finite_mean(s.y) for s in series]
         step = self._order_step
-        if step is None:
+        key = next((bar.key for bar in self._plan_bar.steps() if bar.index == step), None) if step is not None else None
+        if key is None:
             return None
-        return [float(s.step_values.mean[step]) if s.step_values is not None and 0 <= step < len(s.step_values.mean) else math.nan for s in series]
+        found = [None if s.step_values is None else s.step_values.at(key) for s in series]  # by the step, never by its position (2026-12-17 audit, B2)
+        return [math.nan if value is None else value.mean for value in found]
 
     def set_order_step(self, index: int | None) -> bool:
         """The step the "At step" order reads (the plan bar's one selected step, None: not exactly one); the legend rows are put in order again at once when that order is on.
@@ -938,7 +940,8 @@ class SensorgramPlot(QWidget):
 
     def step_guides(self, indices: Sequence[int]) -> list[Guide]:
         """A guide for each of the steps `indices` (the plan bar's `PlanBarStep.index`): at the mean of the plotted lines' means in the step, labelled with the step, writing its value. A step
-        no line has a number for gives none. Empty while the step table has not been computed (no line is drawn)."""
+        no line has a number for gives none, and an out-of-date number (its step was moved since it was computed) is not used: a guide is kept in the session.
+        Empty while the step table has not been computed (no line is drawn)."""
         table = self._stats.table()
         if table is None:
             return []
@@ -947,7 +950,10 @@ class SensorgramPlot(QWidget):
             column = next((c for c in table.columns if c.index == index), None)
             if column is None:
                 continue
-            means = [float(row.mean[index]) for row in table.lines if index < len(row.mean) and math.isfinite(float(row.mean[index]))]
+            means = [
+                float(row.mean[index]) for line, row in enumerate(table.lines)
+                if index < len(row.mean) and math.isfinite(float(row.mean[index])) and table.is_current(line, column)
+            ]
             if means:
                 out.append(Guide(rounded_for_span(float(np.mean(means)), self._guides.view_span()), column.title, None, "dash"))
         return out
@@ -981,7 +987,7 @@ class SensorgramPlot(QWidget):
         width = float(view_box.width())
         if left > 0.0 and width > 2.0 * left:
             low, high = view_box.viewRange()[0]
-            table = self._stats.table()
+            table = self._stats.drawn_table()  # the view is in drawn x
             low = min(low, table.columns[0].x_start) if table is not None and table.columns else low  # a first step that starts before the data has room too
             view_box.setXRange(low - (high - low) * left / (width - left), high, padding=0.0)
 
@@ -1077,6 +1083,13 @@ class SensorgramPlot(QWidget):
 
     def close_plan_text_editor(self) -> None:
         self._text_editor.close_without_saving()
+
+    def plan_text_editor_open(self) -> bool:
+        return self._text_editor.is_open()
+
+    def x_zero(self) -> float:
+        """The Plot menu's x zero: the data x the axis prints as 0 (0 when none is set)."""
+        return float(self._styler.axes().x.zero or 0.0)
 
     # -- axis breaks (2026-11-27) -------------------------------------------------------------------------------------------------
 

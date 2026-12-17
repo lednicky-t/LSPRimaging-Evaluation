@@ -91,15 +91,16 @@ def sensorgram_table(series: Sequence[object], x_label: str, cube_indices: Seque
 
 def step_stats_table(table: object | None) -> Table | None:
     """The step statistics table drawn on the Sensorgram (``plan.stats_table.StatsTable``), one row per line and step: the step's number and title,
-    where it starts and ends (in the plot's x), mean, SD and n. None when no table is drawn."""
+    where it starts and ends (in the plot's data x, never moved by axis breaks), mean, SD, n, and whether the number is up to date (False: the step was moved after it was
+    computed; the plot draws it dimmed). None when no table is drawn."""
     if table is None or not table.columns or not table.lines:
         return None
-    header = ("line", "step", "step_title", "step_start", "step_end", f"mean ({table.unit})", f"sd ({table.unit})", "n")
+    header = ("line", "step", "step_title", "step_start", "step_end", f"mean ({table.unit})", f"sd ({table.unit})", "n", "up_to_date")
     rows = []
     for line_index, line in enumerate(table.lines):
         for column in table.columns:
             mean, sd, n = table.value(line_index, column)
-            rows.append((line.label, column.index + 1, column.title, column.x_start, column.x_end, mean, sd, n))
+            rows.append((line.label, column.index + 1, column.title, column.x_start, column.x_end, mean, sd, n, table.is_current(line_index, column)))
     return Table(header, tuple(rows))
 
 

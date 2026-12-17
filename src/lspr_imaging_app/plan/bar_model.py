@@ -88,6 +88,8 @@ class PlanBarSettings:
     show_roles: bool = True
     roles_edge: str = ROLES_AUTO
     roles_side: str = SIDE_LEFT
+    # 2026-12-17 (audit D3): the step hover text and the drag readout print x counted from the Plot menu's x zero, like the axis; off = the data's own x (as before)
+    times_from_zero: bool = False
 
     @property
     def is_full(self) -> bool:
@@ -132,6 +134,7 @@ class PlanBarStep:
     edited: bool = False
     roles: tuple[str, ...] = ()  # "B1", "S1" ...: the evaluation roles this step plays, drawn as small chips on the bar
     added: bool = False  # a step the user made
+    key: tuple = ()  # the step's `EffectiveStep.extent_key`: what its numbers are looked up by (`step_stats.LineStepValues.at`)
 
 
 # -- the data inside a step -----------------------------------------------------------------------------------------------
@@ -250,8 +253,10 @@ def describe_devices(devices: Mapping[str, object] | None) -> list[str]:
     return lines
 
 
-def _tooltip(step: EffectiveStep, x_start: float, x_end: float, time_mode: bool, ri_line: str | None = None) -> str:
+def _tooltip(step: EffectiveStep, x_start: float, x_end: float, time_mode: bool, ri_line: str | None = None, x_zero: float = 0.0) -> str:
+    """The step's hover text. `x_zero`: subtracted from the printed start and end (the Steps menu's "Times from the x zero"; 0 = the data's own x)."""
     lines = [f"Step {step.order}: {step.label}" if step.label else f"Step {step.order}"]
+    x_start, x_end = x_start - x_zero, x_end - x_zero
     if time_mode:
         lines.append(f"{x_start:.1f} s to {x_end:.1f} s ({step.duration_text})")
     else:
@@ -290,10 +295,11 @@ def build_bar_steps(
     ri_text: Callable[[EffectiveStep], str | None] | None = None,
     ri_value: Callable[[EffectiveStep], float | None] | None = None,
     show_ri: bool = False,
+    x_zero: float = 0.0,
 ) -> list[PlanBarStep]:
     """The steps on the plot's x axis. `lines`: (x, y) of everything drawn, for the levels of the Data text mode. `ri_text`: the hover
     line naming a step's refractive index (2026-11-12; None: no such line). `ri_value` + `show_ri`: write that RI in ( ) after the step's
-    text (`with_ri`); a step with no RI keeps its text as it was."""
+    text (`with_ri`); a step with no RI keeps its text as it was. `x_zero`: the hover text prints x counted from it (0: the data's own x)."""
     colors = effective_colors(steps, separators)
     bounds = [(axis.x_at(step.start_unix_ms), axis.x_at(step.end_unix_ms)) for step in steps]
     levels = section_levels_per_step(lines, bounds)  # all steps in one pass over the lines (see there)
@@ -306,8 +312,8 @@ def build_bar_steps(
         out.append(
             PlanBarStep(
                 index=index, x_start=x_start, x_end=x_end, text=text,
-                color=colors[index], tooltip=_tooltip(step, x_start, x_end, time_mode, None if ri_text is None else ri_text(step)),
-                levels=levels[index], edited=step.edited, roles=step.roles, added=step.is_added,
+                color=colors[index], tooltip=_tooltip(step, x_start, x_end, time_mode, None if ri_text is None else ri_text(step), x_zero),
+                levels=levels[index], edited=step.edited, roles=step.roles, added=step.is_added, key=step.extent_key,
             )
         )
     return out
@@ -374,8 +380,10 @@ def grab_edge(steps: Sequence[PlanBarStep], selected: Collection[int], x: float,
     return step.index, edge, False
 
 
-def boundary_readout(x: float, time_mode: bool) -> str:
-    """What the small label shows while a boundary is dragged: seconds with one decimal, or the cube number (a whole number when it is on a cube)."""
+def boundary_readout(x: float, time_mode: bool, x_zero: float = 0.0) -> str:
+    """What the small label shows while a boundary is dragged: seconds with one decimal, or the cube number (a whole number when it is on a cube). `x_zero`: printed
+    counted from it (the Steps menu's "Times from the x zero"; 0 = the data's own x)."""
+    x = x - x_zero
     if time_mode:
         return f"{x:.1f} s"
     return "cube " + f"{x:.2f}".rstrip("0").rstrip(".")

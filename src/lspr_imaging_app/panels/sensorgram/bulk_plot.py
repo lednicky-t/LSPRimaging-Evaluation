@@ -478,12 +478,25 @@ class BulkPlotWindow(QWidget):
         self.closed.emit()
 
 
-def lines_from_series(series: Sequence[object], refs: Sequence[object]) -> list[BulkLine]:
-    """The Sensorgram's drawn lines as plot lines: each carries its mean / SD / n per step (`Series.step_values`, columns = the plan's steps in order)."""
+def lines_from_series(series: Sequence[object], steps: Sequence[tuple]) -> list[BulkLine]:
+    """The Sensorgram's drawn lines as plot lines, with their mean / SD / n in each of `steps` (the plan's steps in order, as `EffectiveStep.extent_key`s). A line's numbers
+    are looked up by the step they were computed for (`LineStepValues.at`), never by position, and only numbers computed for the step as it is now are used (a fit takes
+    them): a step added or moved since gets NaN until the Sensorgram's next computation (2026-12-17 audit, B2). A line with no number for any step is left out."""
+    refs = tuple(key[0] for key in steps)
     out = []
     for s in series:
         values = getattr(s, "step_values", None)
-        if values is None or len(values.mean) != len(refs):
+        if values is None:
             continue
-        out.append(BulkLine(s.label, s.color, RowNumbers(refs=tuple(refs), n=np.asarray(values.n), mean=np.asarray(values.mean), sd=np.asarray(values.sd)), short_label=getattr(s, "short_label", "")))
+        found = [values.at(key) for key in steps]
+        current = [value if value is not None and value.current else None for value in found]
+        if not any(value is not None for value in current):
+            continue
+        numbers = RowNumbers(
+            refs=refs,
+            n=np.array([0 if v is None else v.n for v in current], dtype=np.int64),
+            mean=np.array([np.nan if v is None else v.mean for v in current], dtype=np.float64),
+            sd=np.array([np.nan if v is None else v.sd for v in current], dtype=np.float64),
+        )
+        out.append(BulkLine(s.label, s.color, numbers, short_label=getattr(s, "short_label", "")))
     return out

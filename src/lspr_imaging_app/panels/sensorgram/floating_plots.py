@@ -31,10 +31,10 @@ def _groups(roi_toolbox: RoiToolbox) -> list:
     return [(g, tuple(sorted(int(r) for r in g.area_roi_ids))) for g in roi_toolbox.groups() if g.area_roi_ids]
 
 
-def _show_lines(plot, series, refs, y_label: str, roi_toolbox: RoiToolbox, step_table: StepTableModule) -> None:
+def _show_lines(plot, series, step_keys, y_label: str, roi_toolbox: RoiToolbox, step_table: StepTableModule) -> None:
     """The plot's lines: the Sensorgram's drawn lines, or one line per group from the step table's numbers."""
     if plot.lines_mode() == LINES_SENSORGRAM:
-        lines = lines_from_series(series, refs)
+        lines = lines_from_series(series, step_keys)
         note = "" if lines else ("The Sensorgram is calculating the step numbers of its lines..." if series else "Nothing is drawn on the Sensorgram.")
         plot.set_lines(lines, y_label=y_label, note=note)
         return
@@ -114,11 +114,11 @@ def wire_bulk_plot(
         ri_table = plan.ri_table()
         plot.set_steps(steps, None if ri_table is None else ri_table.wavelength_nm)
         plot.set_weighting(controls.weighting())
-        series, refs, y_label = overlays.bulk_inputs()
+        series, step_keys, y_label = overlays.bulk_inputs()
         if ri_table is None:
             plot.set_lines([], y_label=y_label, note="No refractive indices (File > Import > Refractive Indices, or type them in the Dataset Manager's table).")
             return
-        _show_lines(plot, series, refs, y_label, roi_toolbox, step_table)
+        _show_lines(plot, series, step_keys, y_label, roi_toolbox, step_table)
 
     _wire_window(plot, controls, overlays.set_numbers_for_plot, update, ui_state, export_context_args, roi_toolbox, step_table)
     for signal in (overlays.bulk_inputs_changed, plan.ri_changed, plan.steps_changed, controls.weighting_changed, step_table.numbers_changed,
@@ -147,8 +147,8 @@ def wire_lbl_plot(
         if not plot.isVisible():
             return
         plot.set_steps([LblStep(step.ref, step.order, solution_of(step.label)) for step in plan.lbl_steps()])
-        series, refs, y_label = overlays.bulk_inputs()
-        _show_lines(plot, series, refs, y_label, roi_toolbox, step_table)
+        series, step_keys, y_label = overlays.bulk_inputs()
+        _show_lines(plot, series, step_keys, y_label, roi_toolbox, step_table)
 
     _wire_window(plot, controls, overlays.set_numbers_for_lbl_plot, update, ui_state, export_context_args, roi_toolbox, step_table)
     for signal in (overlays.bulk_inputs_changed, step_table.numbers_changed, roi_toolbox.cosmetic_changed, plan.steps_changed):

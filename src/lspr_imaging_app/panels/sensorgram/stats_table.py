@@ -36,6 +36,7 @@ Z_VALUE = -15  # in front of the plan bar (-20), behind the bands of an average 
 _SIDE_MARGIN_PX = 3.0
 _FALLBACK_GAP_PX = 3.0  # between stacked rows when there is no legend to follow
 _EDGE_MARGIN_PX = 4.0
+OLD_ALPHA = 0.4  # an out-of-date number (its step was moved since it was computed) is drawn in its line's colour at this opacity
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class DrawnCell:
     text: str
     color: str
     pt: float  # the text size the whole table is drawn at: the size chosen in the size box
+    current: bool = True  # False: the step was moved after this number was computed, drawn dimmed (`OLD_ALPHA`)
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,7 @@ class _Slot:
     available: float
     variants: tuple[str, ...]
     color: str
+    current: bool
 
 
 class StepStatsItem(DeviceSpaceItem):
@@ -112,6 +115,11 @@ class StepStatsItem(DeviceSpaceItem):
         self.update()
 
     def table(self) -> StatsTable | None:
+        """The table in **data x** (what the export writes and what the steps are compared with). The drawn one, moved through the axis breaks, is `drawn_table`."""
+        return self._data_table
+
+    def drawn_table(self) -> StatsTable | None:
+        """The table as drawn: its columns at their drawn x (the same as `table` while the axis has no break). Only for placing things on the plot."""
         return self._table
 
     def settings(self) -> StatsTableSettings:
@@ -159,7 +167,9 @@ class StepStatsItem(DeviceSpaceItem):
             for index, line in enumerate(table.lines):
                 mean, sd, _n = table.value(index, column)
                 if math.isfinite(mean):
-                    slots.append(_Slot(index, column, left, right, right - left - 2.0 * _SIDE_MARGIN_PX, cell_variants(mean, sd, table.decimals), line.color))
+                    slots.append(_Slot(
+                        index, column, left, right, right - left - 2.0 * _SIDE_MARGIN_PX, cell_variants(mean, sd, table.decimals), line.color, table.is_current(index, column),
+                    ))
         # The size is the one in the size box, whatever the numbers: a step too narrow for it gets shorter text (`fit_variant`), never a smaller font. (Until 2026-10-26 the whole
         # table shrank to fit its narrowest step, so the same box value drew at 6 pt for one selection and 10 pt for another, depending on the digits and signs of the numbers.)
         pt = float(self._settings.text_pt)
@@ -168,7 +178,7 @@ class StepStatsItem(DeviceSpaceItem):
         return [
             DrawnCell(
                 s.line, s.column, QRectF(s.left, centers[s.line] - height / 2.0, s.right - s.left, height),
-                fit_variant(s.variants, s.available, metrics.horizontalAdvance) if s.available >= MIN_CELL_WIDTH_PX else "", s.color, pt,
+                fit_variant(s.variants, s.available, metrics.horizontalAdvance) if s.available >= MIN_CELL_WIDTH_PX else "", s.color, pt, s.current,
             )
             for s in slots
         ]
@@ -223,6 +233,9 @@ class StepStatsItem(DeviceSpaceItem):
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         painter.setFont(self.font(cells[0].pt))  # one size for the whole table
         for cell in cells:
-            painter.setPen(QColor(cell.color))
+            color = QColor(cell.color)
+            if not cell.current:
+                color.setAlphaF(OLD_ALPHA)  # its step was moved since: the old number, dimmed, until the new one comes
+            painter.setPen(color)
             painter.drawText(cell.rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter), cell.text)
         painter.restore()

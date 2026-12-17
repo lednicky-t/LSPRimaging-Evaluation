@@ -22,6 +22,7 @@ cache or the baseline: the panel gives it four callbacks (`drawn`, `x_axis`, `sc
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Sequence
 
 import numpy as np
@@ -86,11 +87,12 @@ class StepOverlays(QObject):
         defer: Callable[[], bool],
         on_steps_available: Callable[[bool], None],
         current_cube: Callable[[], int] | None = None,
+        x_zero: Callable[[], float] | None = None,
     ) -> None:
         """`drawn`: the scan and lines last drawn, None before the first draw or after a clear. `x_axis`: (label, x per cube of the file). `schedule_redraw`: ask the panel for a
         new request. `defer`: True while the panel is hidden (the overlays then skip drawing; the panel catches up when shown). `on_steps_available`: told, at every refresh, whether the
-        dataset has steps. `current_cube`: the cube the cursor stands on (without it no step can be added at the cursor). Without `experiment_plan` the two ribbon groups stay greyed
-        out and nothing is drawn."""
+        dataset has steps. `current_cube`: the cube the cursor stands on (without it no step can be added at the cursor). `x_zero`: the Plot menu's x zero (the Steps menu's
+        "Times from the x zero" prints the hover times from it; None: 0). Without `experiment_plan` the two ribbon groups stay greyed out and nothing is drawn."""
         super().__init__(parent)
         self._plan = experiment_plan
         self._plot = plot
@@ -103,6 +105,8 @@ class StepOverlays(QObject):
         self._defer = defer
         self._on_steps_available = on_steps_available
         self._current_cube = current_cube
+        self._x_zero = x_zero
+        self._stats_note = ""  # why the step table is not drawn now ("" = it is, or it is off): Save data says so (2026-12-17 audit, S1)
         self._request_used_steps = False  # the last request was made with pieces or numbers from the steps (`step_inputs`)
         self._edit_has_axis = False  # what the last full update of the Edit group found: traces drawn, so the plan has an axis
         self._edit_cursor_flags = (False, False)  # (the cursor is on the plot, it is inside a step) as the Edit group last showed them
@@ -235,9 +239,10 @@ class StepOverlays(QObject):
             self._plan.set_lbl(selected[0], period)
 
     def bulk_inputs(self) -> tuple[list, tuple, str]:
-        """(lines drawn, the plan's step references in order = the columns of their step numbers, the y-axis label) for the S_bulk plot."""
+        """(lines drawn, the plan's steps in order as `EffectiveStep.extent_key`s, the y-axis label) for the S_bulk and LbL plots. A line's numbers are looked up by
+        these keys (`bulk_plot.lines_from_series`), so a line computed before an edit of the steps never gives one step another step's numbers."""
         drawn = self._drawn()
-        steps = () if self._plan is None else tuple(step.ref for step in self._plan.steps())
+        steps = () if self._plan is None else tuple(step.extent_key for step in self._plan.steps())
         return ([] if drawn is None else list(drawn[1])), steps, self._plot._axis_labels[1]
 
     def step_inputs(self, stored: StoredScan) -> tuple[np.ndarray | None, StepMembership | None]:
@@ -317,7 +322,18 @@ class StepOverlays(QObject):
         if found is None:
             return None
         axis, cubes = found
-        return PlanAxisContext(axis, self._plan.snap_grid_unix_ms(cubes), self._cube_display.effective_mode() == MODE_TIME)
+        return PlanAxisContext(axis, self._plan.snap_grid_unix_ms(cubes), self._cube_display.effective_mode() == MODE_TIME, self.printed_x_zero())
+
+    def printed_x_zero(self) -> float:
+        """What the step hover text and the drag readout count x from: the Plot menu's x zero while the Steps menu's "Times from the x zero" is on, else 0 (the data's own x)."""
+        if self._x_zero is None or not self.plan_controls.settings().times_from_zero:
+            return 0.0
+        return float(self._x_zero())
+
+    def x_zero_changed(self) -> None:
+        """The Plot menu's x zero (or another axis option) changed: the steps' hover texts are made again when they print x from the zero."""
+        if self.plan_controls.settings().times_from_zero and not self._defer():
+            self.refresh()
 
     def _ri_text(self, step: EffectiveStep) -> str | None:
         """The hover line naming the step's refractive index (None without an imported RI table)."""
@@ -353,7 +369,7 @@ class StepOverlays(QObject):
         return build_bar_steps(
             steps, axis, lines, text_mode=settings.text_mode, separators=settings.separators,
             time_mode=self._cube_display.effective_mode() == MODE_TIME, ri_text=self._ri_text,
-            ri_value=self._ri_value, show_ri=settings.show_ri,
+            ri_value=self._ri_value, show_ri=settings.show_ri, x_zero=self.printed_x_zero(),
         )
 
     def refresh(self) -> None:
@@ -517,9 +533,16 @@ class StepOverlays(QObject):
         self.lbl.set_state(start_text, uses_text, has_single_selection=len(self.actions.selected_steps()) == 1, period=None if series is None else series.period)
         self.lbl.set_available(bool(self._plan.steps()))
 
+    def stats_table_note(self) -> str:
+        """Why the step table is on but not drawn now ("" = it is drawn, or it is off): Save data writes it into its record (2026-12-17 audit, S1)."""
+        return self._stats_note
+
     def show_stats_table(self, bars: Sequence[PlanBarStep], series: list[Series], has_steps: bool) -> None:
         """The table of mean +/- SD per step and line, from the numbers the lines carry (computed with them, in the worker), or none: no steps, nothing drawn, the numbers
-        not computed yet (a redraw is on its way), or too many lines for a legend (the rows are the legend's rows). Cheap: it only reshapes numbers already there."""
+        not computed yet (a redraw is on its way), or too many lines for a legend (the rows are the legend's rows). Cheap: it only reshapes numbers already there.
+
+        The numbers are matched to the bars by step (`LineStepValues.at` with `PlanBarStep.key`), never by position: after an edit and before the redraw comes, a moved step
+        keeps its old numbers, dimmed, and a new step has none (2026-12-17 audit, B2 / D1)."""
         stages = StageTimer()
         settings = self.stats_controls.settings()
         table, note = None, ""
@@ -529,15 +552,25 @@ class StepOverlays(QObject):
                     f"Not drawn now: the legend does not hold {len(series)} lines (it keeps at most {MAX_LEGEND_ENTRIES}, and more than {MAX_LEGEND_SERIES} only while it takes "
                     f"at most {round(100 * LEGEND_MAX_HEIGHT_FRACTION)} % of the plot height), and the rows are the legend's rows. Select fewer ROIs or groups, or make the panel taller."
                 )
-            elif all(s.step_values is not None and len(s.step_values.mean) >= len(bars) for s in series):
-                lines = [
-                    StatsLine(s.label, s.color, tuple(float(v) for v in s.step_values.mean), tuple(float(v) for v in s.step_values.sd),
-                              tuple(int(v) for v in s.step_values.n), s.step_values.between_rois)
-                    for s in series
-                ]
-                table = build_stats_table(bars, lines)
+            elif all(s.step_values is not None for s in series):
+                table = build_stats_table(bars, [stats_line_by_step(s, bars) for s in series])
+            else:
+                note = "Not drawn now: the numbers of the lines are being computed."
         stages.mark("build_table")
+        self._stats_note = note if settings.visible and has_steps and series else ""
         self.stats_controls.set_available(has_steps, note)
         self._plot.set_stats_table(table, settings)
         stages.mark("plot_set_table")
         stages.emit(logger, "sensorgram.stats_table", steps=len(bars), lines=len(series), shown=table is not None)
+
+
+def stats_line_by_step(series: Series, bars: Sequence[PlanBarStep]) -> StatsLine:
+    """One row of the step table: the line's numbers at each bar, looked up by the bar's step (NaN with n = 0 where it has none; `current` False where they are a moved
+    step's old numbers)."""
+    found = [series.step_values.at(bar.key) for bar in bars]
+    size = max((bar.index for bar in bars), default=-1) + 1
+    mean, sd, n, current = [math.nan] * size, [math.nan] * size, [0] * size, [True] * size
+    for bar, value in zip(bars, found):
+        if value is not None:
+            mean[bar.index], sd[bar.index], n[bar.index], current[bar.index] = value.mean, value.sd, value.n, value.current
+    return StatsLine(series.label, series.color, tuple(mean), tuple(sd), tuple(n), series.step_values.between_rois, tuple(current))

@@ -58,7 +58,8 @@ import logging
 import time
 import warnings
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 
@@ -277,18 +278,53 @@ class LineStepValues:
     sd: np.ndarray
     between_rois: bool
     noise: np.ndarray | None = None  # SD about the straight line through the step (`StepStats.noise`); the signal-to-noise column of the ROI table divides by it
+    # The `EffectiveStep.extent_key` of each column: the steps these numbers were computed for. A reader looks a step up with `at`, never by position
+    # (2026-12-17 audit, B2: after a step was removed or re-ordered, the position named another step until the next computation). Empty: not known (looked up by nothing).
+    step_keys: tuple = field(default=(), compare=False)
+
+    @cached_property
+    def _columns(self) -> tuple[dict, dict]:
+        """(extent key -> column, step ref -> column), built once per line (the table asks for every step of every line)."""
+        exact = {key: i for i, key in enumerate(self.step_keys)}
+        by_ref = {key[0]: i for i, key in enumerate(self.step_keys)}
+        return exact, by_ref
+
+    def at(self, key: tuple) -> StepValue | None:
+        """The numbers of the step whose `EffectiveStep.extent_key` is `key`. `current` is False when they were computed for the same step at another start or end
+        (it was moved since: its old numbers, until the next computation). None when they were computed without this step (it is new, or nothing was computed)."""
+        if not key:
+            return None
+        exact, by_ref = self._columns
+        column = exact.get(key)
+        current = column is not None
+        if column is None:
+            column = by_ref.get(key[0])
+            if column is None:
+                return None
+        return StepValue(float(self.mean[column]), float(self.sd[column]), int(self.n[column]), current)
+
+
+@dataclass(frozen=True)
+class StepValue:
+    """One line's numbers in one step (`LineStepValues.at`). `current` False: computed before the step was moved (out of date)."""
+
+    mean: float
+    sd: float
+    n: int
+    current: bool
 
 
 def line_step_values(stats: StepStats, members: Sequence[int], *, between_rois: bool) -> LineStepValues:
     """The values of the line made of the ROIs `members` (a single ROI when not `between_rois`). A line none of whose ROIs is in `stats` is all NaN with n = 0."""
-    empty = LineStepValues(np.zeros(len(stats.steps), dtype=np.int64), np.full(len(stats.steps), np.nan), np.full(len(stats.steps), np.nan), between_rois)
+    keys = tuple(step.extent_key for step in stats.steps)
+    empty = LineStepValues(np.zeros(len(stats.steps), dtype=np.int64), np.full(len(stats.steps), np.nan), np.full(len(stats.steps), np.nan), between_rois, step_keys=keys)
     if not between_rois:
         if not members or int(members[0]) not in stats.roi_ids:
             return empty
         row = stats.roi_ids.index(int(members[0]))
-        return LineStepValues(stats.n[row].copy(), stats.mean[row].copy(), stats.std[row].copy(), False, stats.noise[row].copy())
+        return LineStepValues(stats.n[row].copy(), stats.mean[row].copy(), stats.std[row].copy(), False, stats.noise[row].copy(), step_keys=keys)
     groups = group_statistics(stats, [("", members)])
-    return empty if not groups else LineStepValues(groups[0].n_roi, groups[0].mean, groups[0].std, True, groups[0].noise)
+    return empty if not groups else LineStepValues(groups[0].n_roi, groups[0].mean, groups[0].std, True, groups[0].noise, step_keys=keys)
 
 
 def trace_matrix(

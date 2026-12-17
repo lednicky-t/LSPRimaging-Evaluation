@@ -341,7 +341,7 @@ class SensorgramPanel(QWidget):
         self._steps = StepOverlays(
             self, experiment_plan=experiment_plan, plot=self._plot, dataset=dataset, settings=analysis_settings, cube_display=cube_display, drawn=self._drawn, x_axis=self._x_axis,
             schedule_redraw=self._schedule_redraw, defer=lambda: self._gate.defer(), on_steps_available=self._on_steps_available,  # the gate is made further down
-            current_cube=self._selection.current_cube,
+            current_cube=self._selection.current_cube, x_zero=self._plot.x_zero,
         )
         # The step names' and the stats numbers' text sizes can each be linked to the legend's (2026-11-13): a chain button in the Steps menu and one in the Stats menu, independent of each
         # other; the Legend's size is the one they follow (`text_link.py`).
@@ -430,6 +430,7 @@ class SensorgramPanel(QWidget):
         self._plot.guide_add_requested.connect(lambda y: self._guide_controls.add_guide(Guide(y)))
         self._plot.guides_add_requested.connect(self._guide_controls.add_guides)
         self._axis_controls.axes_changed.connect(lambda: self._plot.set_axes(self._axis_controls.axes()))
+        self._axis_controls.axes_changed.connect(self._steps.x_zero_changed)  # after the plot has the new zero: the steps' hover times may count from it
         self._plot.set_axes(self._axis_controls.axes())
         self._axis_controls.axes_changed.connect(self._sync_breaks_toggle)
         self._plot.breaks_changed.connect(self._axis_controls.set_x_breaks)  # a handle dragged, a span edited, a break added or removed: kept in the session, then set back on the plot
@@ -1048,6 +1049,7 @@ class SensorgramPanel(QWidget):
         steps = step_stats_table(stats_item.table()) if stats_item.is_shown() else None
         if steps is not None:
             tables["step_stats"] = steps
+        stats_note = self._steps.stats_table_note()  # the table is on but not drawn now: the export says why it has no step table (2026-12-17 audit, S1)
         request = job.request
         info = {
             "x_axis": label,
@@ -1063,6 +1065,8 @@ class SensorgramPanel(QWidget):
                 for s in series
             ],
         }
+        if steps is None and stats_note:
+            info["step_stats_note"] = f"No step statistics table in this export. {stats_note}"
         return ExportData(tables, info)
 
     def _drawn(self) -> tuple[StoredScan, list[Series]] | None:

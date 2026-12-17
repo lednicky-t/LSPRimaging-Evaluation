@@ -22,6 +22,7 @@ the bar as always. The place is turned into `PlanBarSettings.roles_edge` / `role
 - **refractive index** (2026-11-12): a checkbox; on, each step's RI (imported RIs.txt) is written in ( ) after its text. Off by default; a step with no RI keeps its text.
 - **text aligned to / text position**: a 5-stop slider (low to high). Aligned to the *bar* the stops are positions inside the bar; aligned to the *data* they are distances from
   the traces inside each step (far below ... far above). Each mode remembers its own stop.
+- **times from the x zero** (2026-12-17): a checkbox; on, a step's hover text and the drag readout count x from the Plot menu's x zero, as the axis does; off (default), the data's own x.
 - **text size**: in points, with a chain button that links it to the Legend menu's text size (`text_link.py`; the Stats menu has a button of its own).
 
 Every control is remembered (CLAUDE.md "Remembering UI state"): the toggle and the two number boxes by ``store.bind``, the rest by the rows in ``storage/ui_state_keys.py``.
@@ -80,6 +81,7 @@ HEIGHT_KEY = "sensorgram/plan_height"
 TEXT_PT_KEY = "sensorgram/plan_text_pt"
 LINK_KEY = "sensorgram/plan_text_size_linked"  # the chain beside the size: linked to the Legend's text size
 SHOW_RI_KEY = "sensorgram/plan_show_ri"
+TIMES_KEY = "sensorgram/plan_times_from_zero"  # 2026-12-17 (audit D3)
 
 MENU_TIP = (
     "Steps: show or hide the bar of experiment steps on the plot, its height, edge and transparency, and how the step labels are written "
@@ -121,6 +123,10 @@ SIZE_TIP = "Text size of the step labels, in points."
 RI_TIP = (
     "Write the step's refractive index in ( ) after its text, e.g. H2O (1.33300). The index is the one of the step's solution in the imported RIs table "
     "(File > Import > Refractive Indices); a step whose solution has none keeps its text as it is."
+)
+TIMES_TIP = (
+    "On: a step's hover text and the readout while you drag a boundary count x from the x zero set in the Plot menu, like the numbers on the axis. "
+    "Off: they show the data's own x (seconds from the start of the run, or the cube number), whatever zero the axis uses. Display only."
 )
 SEPARATORS_TIP = "Separators of the solution mode, divided by spaces. The text before the first one found in a note is its solution."
 
@@ -230,6 +236,9 @@ class PlanBarControls(QObject):
         self._show_ri = QCheckBox(parent)  # no text of its own: the row's caption "Refractive index" names it, the tool tip explains
         self._show_ri.setToolTip(RI_TIP)
 
+        self._times_from_zero = QCheckBox(parent)  # the row's caption names it, the tool tip explains
+        self._times_from_zero.setToolTip(TIMES_TIP)
+
         # every control lives in the one Steps menu (they are reparented into its panel)
         self.menu = GroupMenuButton(
             lambda color: plan_bar_icon(True, color, color),
@@ -239,6 +248,7 @@ class PlanBarControls(QObject):
                 ("Step labels", None),
                 ("Text", self._content), ("Refractive index", self._show_ri), ("Aligned to", self._align), ("Position", self._stop),
                 ("Size", widgets_row(parent, self._size, self.text_link)),
+                ("Times from x zero", self._times_from_zero),
             ),
             parent,
         )
@@ -252,7 +262,7 @@ class PlanBarControls(QObject):
             parent,
         )
         self._controls = (
-            self._show, self._height, self._position, self._alpha, self._content, self._show_ri, self._align, self._stop, self._size, self.text_link, self._show_roles,
+            self._show, self._height, self._position, self._alpha, self._content, self._show_ri, self._align, self._stop, self._size, self.text_link, self._show_roles, self._times_from_zero,
             *self._roles_place.buttons.values(),
         )  # greyed out together with the menu buttons when there are no steps
 
@@ -261,7 +271,7 @@ class PlanBarControls(QObject):
         for signal in (
             self._show.toggled, self._position.currentIndexChanged, self._height.valueChanged, self._alpha.valueChanged,
             self._content.currentIndexChanged, self._separators.editingFinished, self._size.valueChanged, self._show_ri.toggled,
-            self._show_roles.toggled, self._roles_place.changed,
+            self._show_roles.toggled, self._roles_place.changed, self._times_from_zero.toggled,
         ):
             signal.connect(self._changed)
         self._align.currentIndexChanged.connect(self._on_align_changed)
@@ -302,6 +312,7 @@ class PlanBarControls(QObject):
             show_roles=self._show_roles.isChecked(),
             roles_edge=roles_edge,
             roles_side=roles_side,
+            times_from_zero=self._times_from_zero.isChecked(),
         )
 
     def set_available(self, available: bool) -> None:
@@ -368,6 +379,7 @@ class PlanBarControls(QObject):
             store.bind(TEXT_PT_KEY, self._size)
             store.bind(LINK_KEY, self.text_link)
             store.bind(SHOW_RI_KEY, self._show_ri)
+            store.bind(TIMES_KEY, self._times_from_zero)
             store.bind(ROLES_KEY, self._show_roles)
             self._roles_place.set_place(str(read(store, SENSORGRAM_PLAN_ROLES_PLACE)))  # an unknown remembered place is ignored: the middle (auto) stays
             for menu, key in (
