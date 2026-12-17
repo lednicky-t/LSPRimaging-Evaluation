@@ -72,8 +72,9 @@ from .settings_dialog import Y_MODES, HistogramPlotSettingsDialog
 
 logger = logging.getLogger(__name__)
 
-_REDRAW_COALESCE_MS = 100  # sketch §8 - matches every other display panel
-_REDRAW_CALM_MS = 1000  # while the Image panel's slideshow plays with "calm histogram" on
+# 0: only merges the triggers of one pass of the event loop (a new frame and its ROI masks). The pace is set by the
+# worker instead ("update when ready", 2026-12-17): see `_schedule_redraw`.
+_REDRAW_COALESCE_MS = 0
 _JOIN_SECONDS = 5.0
 
 
@@ -182,7 +183,7 @@ class HistogramPanel(QWidget):
         self._log_y = bool(initial_log_y)
         self._settings_dialog: HistogramPlotSettingsDialog | None = None
         # Set only by `_on_settings_bin_width_changed`, consumed and cleared
-        # by `_redraw` once the (debounced) redraw it is waiting for
+        # by `_redraw` once the (scheduled) redraw it is waiting for
         # actually happens - see `_redraw`'s own comment for why the Y
         # refit can't just happen immediately in the settings handler.
         self._pending_y_refit = False
@@ -198,16 +199,16 @@ class HistogramPanel(QWidget):
         self._plot.set_log_y(self._log_y)
         self._follow_selection_colors()
 
-        self._calm = False
         self._gate = HiddenPanelGate(on_shown=self._schedule_redraw)  # no redraw while the dock is hidden
         self._redraw_timer = QTimer(self)
         self._redraw_timer.setSingleShot(True)
         self._redraw_timer.setInterval(_REDRAW_COALESCE_MS)
         self._redraw_timer.timeout.connect(self._redraw)
-        # The numbers of a redraw (~25 of its ~30 ms) are made on a plain thread (never a QThreadPool: CLAUDE.md),
-        # one job at a time, newest request wins; `_counts_ready` brings the result back to the GUI thread.
+        # The numbers of a redraw are made on a plain thread (never a QThreadPool: CLAUDE.md), one job at a time;
+        # `_counts_ready` brings the result back to the GUI thread.
         self._worker = AnalysisWorker()
-        self._queued_job: _RedrawJob | None = None
+        self._in_flight = False  # a job is on the worker and its result not yet delivered
+        self._dirty = False  # something changed since the inputs of the job in flight were captured
         self._generation = 0
         self._worker_stopped = False  # set by `_stop_worker` (quit / close): no new job may start after it
         self._counts_ready.connect(self._on_counts_ready)
@@ -272,7 +273,6 @@ class HistogramPanel(QWidget):
 
     def _connect_modules(self) -> None:
         self._image_panel.image_rendered.connect(self._on_image_rendered)
-        self._image_panel.calm_histogram_changed.connect(self.set_calm)
         self._image_panel.image_cleared.connect(self._on_image_cleared)
         self._highlight_range.range_changed.connect(self._on_highlight_range_changed)
         # Area selection (2026-10-03): the plot narrows to it, but only while the View controls are in front of the person (maintainer's spec: the
@@ -299,31 +299,31 @@ class HistogramPanel(QWidget):
         self._last_drawn = None
         self._last_submitted = None
         self._generation += 1  # a result still on its way belongs to the image that is gone
-        self._queued_job = None
+        self._dirty = False
         self._plot.clear()
 
     # -- redraw -----------------------------------------------------------------
 
     def set_panel_visible(self, visible: bool) -> None:
-        """Connected to the dock's `visibilityChanged`: hidden = no computing or drawing (a redraw is ~30 ms of GUI
-        time per frame); one catch-up redraw when it is shown again."""
+        """Connected to the dock's `visibilityChanged`: hidden = no computing or drawing (counting on the worker, drawing on the GUI
+        thread, every frame); one catch-up redraw when it is shown again."""
         self._gate.set_visible(visible)
 
     def _schedule_redraw(self) -> None:
+        """Something the plot shows changed. **Update when ready** (2026-12-17, replacing a 100 ms debounce and the
+        slideshow's "Calm histogram" option): with the worker free the count starts in this pass of the event loop;
+        while it counts, the change is only noted, and the newest state is counted the moment that result arrives
+        (`_on_counts_ready`). So the plot follows as fast as it can count and draw, skips the frames it cannot keep
+        up with, and never makes the Image panel wait.
+
+        The old debounce restarted on every trigger: while Play sent frames faster than its 100 ms, it never fired, and
+        the Histogram stood still until Play stopped (`docs/histogram_update_when_ready_2026-12-17.md`)."""
         if self._gate.defer():
             return
-        # Calm: a *throttle* (a running timer is left alone), never a restarting debounce, which would
-        # not fire at all while frames keep arriving faster than the interval.
-        if self._calm and self._redraw_timer.isActive():
-            return
-        self._redraw_timer.start()
-
-    def set_calm(self, calm: bool) -> None:
-        """While the slideshow plays with "calm histogram" on the plot updates at most once a second
-        (a redraw is ~30 ms of GUI time on a 1.2 MP image, every frame); when Play stops it catches up at once."""
-        self._calm = bool(calm)
-        self._redraw_timer.setInterval(_REDRAW_CALM_MS if self._calm else _REDRAW_COALESCE_MS)
-        if not self._calm:
+        self._dirty = True
+        if self._in_flight:
+            return  # counted when the job in flight is delivered
+        if not self._redraw_timer.isActive():  # never restarted: a stream of triggers must not hold it off
             self._redraw_timer.start()
 
     def _redraw(self) -> None:
@@ -335,11 +335,17 @@ class HistogramPanel(QWidget):
     def _redraw_now(self) -> None:
         """Start a redraw. The GUI thread only captures what it needs (cheap) and hands the heavy numbers to the
         worker thread (`compute.redraw_counts`); `_on_counts_ready` draws them. Measured 2026-10-14 on a 1.2 MP
-        frame: ~26 ms per redraw, of which ~24 ms was this numeric work and ~2-4 ms the plot drawing."""
+        frame: ~26 ms per redraw, of which ~24 ms was this numeric work and ~2-4 ms the plot drawing.
+
+        One job at a time: while one is in flight this only notes the change (`_on_counts_ready` counts the newest state
+        when that job is delivered), so the GUI thread never waits for the worker."""
+        if self._in_flight:
+            self._dirty = True
+            return
+        self._dirty = False
         if self._image is None or self._frame is None:
             self._plot.clear()
             self._pending_y_refit = False
-            self._queued_job = None
             self._last_drawn = None
             self._last_submitted = None
             return
@@ -370,15 +376,13 @@ class HistogramPanel(QWidget):
                 self._plot.refit_y()
             return
         self._last_submitted = job
-        if self._worker.is_running():
-            self._queued_job = job  # newest wins: started as soon as the running one has been delivered
-        else:
-            self._start_job(job)
+        self._start_job(job)
 
     def _start_job(self, job: _RedrawJob) -> None:
         if self._worker_stopped:  # the panel is shutting down: a thread started now could emit into a dead widget
             return
         self._worker.join(_JOIN_SECONDS)  # the previous task has already emitted and is just exiting
+        self._in_flight = True
 
         def task() -> None:
             try:
@@ -403,34 +407,35 @@ class HistogramPanel(QWidget):
         self._worker.submit(task)
 
     def _on_counts_ready(self, job: _RedrawJob, counts: "compute.RedrawCounts | None", step: int = 1) -> None:
-        """GUI thread: the worker finished `job`. Starts the newest job that arrived meanwhile (so the worker
-        keeps going while this draws), then draws this result unless the image was cleared in the meantime.
-        A camera value step that changes the bin width (a newly loaded 12-bit dataset) drops this result and counts again
-        with the rounded width: a curve with the wrong bins is never drawn."""
+        """GUI thread: the worker finished `job`. If anything changed meanwhile, the newest state is counted next, started
+        first so the worker counts while this result is drawn; then this result is drawn unless the image was cleared
+        in the meantime. A camera value step that changes the bin width (a newly loaded 12-bit dataset) drops this result
+        and counts again with the rounded width: a curve with the wrong bins is never drawn."""
+        self._in_flight = False
+        if self._worker_stopped:
+            return
         if self._set_value_step(step):
-            self._queued_job = None
             if self._last_submitted is job:
                 self._last_submitted = None
             self._pending_y_refit = True
             self._schedule_redraw()
             return
-        queued, self._queued_job = self._queued_job, None
-        if queued is not None and queued.generation == self._generation:
-            self._start_job(queued)
-        if counts is None or job.generation != self._generation or self._image is None or self._gate.defer():
+        drawn = not (counts is None or job.generation != self._generation or self._image is None or self._gate.defer())
+        if not drawn and self._last_submitted is job:
             # Not drawn (failed, the image is gone, or hidden meanwhile: one catch-up redraw when shown again), so a
             # redraw with the same inputs must really run.
-            if self._last_submitted is job:
-                self._last_submitted = None
-            return
-        with timed(logger, "histogram.draw"):
-            self._apply_counts(job, counts)
+            self._last_submitted = None
+        if self._dirty:
+            self._redraw()
+        if drawn:
+            with timed(logger, "histogram.draw"):
+                self._apply_counts(job, counts)
 
     def _stop_worker(self) -> None:
         """Cancel and wait for the worker (a thread must not emit into a Qt object that is being destroyed).
         After this the panel starts no more jobs (a redraw timer can still fire during shutdown)."""
         self._worker_stopped = True
-        self._queued_job = None
+        self._dirty = False
         self._worker.cancel()
         self._worker.join(_JOIN_SECONDS)
 
@@ -485,7 +490,7 @@ class HistogramPanel(QWidget):
             # area, it is stale"). Doing this here, after the real redraw
             # above, rather than immediately in `_on_settings_bin_width_
             # changed`, is what makes it fit the *new* data - that handler
-            # only schedules the redraw (debounced), it doesn't perform it.
+            # only schedules the redraw, it doesn't perform it.
             # (A result made with the old bin width does not count: the redraw for the new one is behind it.)
             self._pending_y_refit = False
             self._plot.refit_y()
@@ -732,8 +737,8 @@ class HistogramPanel(QWidget):
         # Coalesced, not immediate: a `QSpinBox` fires `valueChanged` on
         # every step of holding its arrow button or scrolling the mouse
         # wheel over it, same as any other redraw trigger this panel
-        # already debounces through `_schedule_redraw`. `_pending_y_refit`
-        # rides along with that same debounce - see `_redraw`'s comment for
+        # already coalesces through `_schedule_redraw`. `_pending_y_refit`
+        # rides along with that same redraw - see `_redraw`'s comment for
         # why the refit has to wait for the redraw it's attached to, rather
         # than happening here immediately (which would just fit Y to the
         # *old* bins, one redraw too early).

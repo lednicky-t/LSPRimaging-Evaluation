@@ -248,7 +248,6 @@ class ImagePanel(QWidget):
     # `RenderResult.request` carries the frame the array was really requested for (`_on_rendered`); this only forwards it.
     playback_changed = pyqtSignal(bool)  # the slideshow started (True) or stopped (False); other panels lighten their live updates
     roi_edit_running = pyqtSignal(bool)  # a drag that edits ROIs (move, resize, handle, border edge) started (True) or ended (False): the ROI table holds its rebuild in between
-    calm_histogram_changed = pyqtSignal(bool)  # Play is running with "calm histogram" on (True), or not (False)
     display_range_changed = pyqtSignal(bool, float, float)  # the user changed the View tab's Display range: (fixed, black, white)
     play_frame_showing = pyqtSignal(int)
     """While Play runs: the cube of the frame about to be put on screen, emitted FIRST, before anything of it is drawn (2026-11-11).
@@ -447,7 +446,6 @@ class ImagePanel(QWidget):
         self._latest_serial = 0
         self._last_shown_serial = 0
         self._no_data_shown: np.ndarray | None = None  # the checker currently uploaded to `_no_data_item`
-        self._calm_histogram = False
         self._roi_revision = 0  # bumped by every ROI-toolbox change; part of the ROI overlay's "unchanged" test
         self._roi_draw_key: tuple | None = None
         # (height, width) of the last successfully rendered plane - the
@@ -1297,7 +1295,6 @@ class ImagePanel(QWidget):
             "c_background": bool(self._background.settings().flatten_background_enabled),
             "c_bg_estimate": bool(self._show_background),
             "c_thin": bool(settings.thin_roi_outline),
-            "c_calm": bool(settings.calm_histogram),
             "c_ov_hits": self._roi_overlay.layers.hits,
             "c_ov_misses": self._roi_overlay.layers.misses,
             "c_ov_states": self._roi_overlay.layers.cached_states,
@@ -1313,15 +1310,12 @@ class ImagePanel(QWidget):
             self._redraw()
 
     def _apply_play_outline(self, *_args: object) -> None:
-        """The options that only apply while Play runs: ROI outlines 1.0 px thin (instead of 1.5 px), and the
-        Histogram updating at most once a second. Called when Play starts or stops and when an option changes."""
+        """The option that only applies while Play runs: ROI outlines 1.0 px thin (instead of 1.5 px). Called when Play
+        starts or stops and when an option changes. (The "Calm histogram" option was removed 2026-12-17: the Histogram
+        now keeps up by itself, `HistogramPanel._schedule_redraw`.)"""
         playing = self._slideshow.is_playing()
         settings = self._slideshow.settings()
         self._roi_overlay.set_sample_width(SAMPLE_WIDTH_FAST if playing and settings.thin_roi_outline else SAMPLE_WIDTH)
-        calm = playing and settings.calm_histogram
-        if calm != self._calm_histogram:
-            self._calm_histogram = calm
-            self.calm_histogram_changed.emit(calm)
 
     def _on_slideshow_speed_for_stats(self, _settings: object = None) -> None:
         """A speed change while Play runs: the "of N fps" in the status bar follows it (it was fixed at Play start)."""

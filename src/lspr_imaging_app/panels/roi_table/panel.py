@@ -459,9 +459,14 @@ class RoiTablePanel(QWidget):
 
     # -- refresh --------------------------------------------------------------------------
 
-    def _schedule_refresh(self, *_args: object) -> None:
+    def _schedule_refresh(self, *_args: object, follow: bool = False) -> None:
+        """Rebuild ~100 ms later. Edits restart the timer, so a burst (arrow-key nudges) ends in one rebuild. A cube step
+        (`follow=True`) never restarts a running timer (2026-12-17): Play steps faster than 100 ms, and a restarted timer
+        never ran out, so a table with per-cube ROI positions stood still until Play stopped."""
         self.column_plot_source.mark_stale()
         if self._gate.defer():
+            return
+        if follow and self._redraw_timer.isActive():
             return
         self._redraw_timer.start()
 
@@ -484,7 +489,7 @@ class RoiTablePanel(QWidget):
         # same for every cube, and rebuilding all of them on each cube change cost ~12 % of the GUI thread
         # while the slideshow stepped through cubes (measured 2026-10-14, 160 ROIs).
         if self._toolbox.has_timeline():
-            self._schedule_refresh()
+            self._schedule_refresh(follow=True)
 
     def refresh_now(self) -> None:
         """Rebuild the table from the toolbox now (normally done ~100 ms after

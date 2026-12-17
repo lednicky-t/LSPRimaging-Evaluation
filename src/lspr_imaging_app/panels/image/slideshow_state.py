@@ -8,7 +8,6 @@ uses them.
 from __future__ import annotations
 
 from ...storage.ui_state_keys import (
-    SLIDESHOW_CALM_HISTOGRAM,
     SLIDESHOW_END,
     SLIDESHOW_MODE,
     SLIDESHOW_REPEAT,
@@ -44,7 +43,6 @@ def restore_slideshow_settings(store: UiStateStore, slider_ribbon: SliderRibbon,
         skip_ignored=read(store, SLIDESHOW_SKIP_IGNORED),
         skip_dark=read(store, SLIDESHOW_SKIP_DARK),
         thin_roi_outline=read(store, SLIDESHOW_THIN_ROI_OUTLINE),
-        calm_histogram=read(store, SLIDESHOW_CALM_HISTOGRAM),
     )
     if (
         saved.speed not in SPEEDS
@@ -63,6 +61,5 @@ def restore_slideshow_settings(store: UiStateStore, slider_ribbon: SliderRibbon,
         store.set(SLIDESHOW_SKIP_IGNORED.key, settings.skip_ignored)
         store.set(SLIDESHOW_SKIP_DARK.key, settings.skip_dark)
         store.set(SLIDESHOW_THIN_ROI_OUTLINE.key, settings.thin_roi_outline)
-        store.set(SLIDESHOW_CALM_HISTOGRAM.key, settings.calm_histogram)
 
     slider_ribbon.settings_changed.connect(save)

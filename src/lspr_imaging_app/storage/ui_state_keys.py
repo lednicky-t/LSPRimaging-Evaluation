@@ -208,7 +208,6 @@ SLIDESHOW_REPEAT = UiKey("image/slideshow_repeat", False, bool)
 SLIDESHOW_SKIP_IGNORED = UiKey("image/slideshow_skip_ignored", True, bool)
 SLIDESHOW_SKIP_DARK = UiKey("image/slideshow_skip_dark", False, bool)
 SLIDESHOW_THIN_ROI_OUTLINE = UiKey("image/slideshow_thin_roi_outline", False, bool)
-SLIDESHOW_CALM_HISTOGRAM = UiKey("image/slideshow_calm_histogram", False, bool)
 SLIDESHOW_END = UiKey("image/slideshow_end", "dataset", str)  # "cube" | "dataset"
 # Colour of each mark on the Cube / Wavelength sliders (panels/image/slider_colors.py); None = the theme's colour
 SLIDER_COLOR_KEYS = {role: UiKey(f"image/slider_color_{role}", None, str) for role in ("dark", "reference", "ignored")}

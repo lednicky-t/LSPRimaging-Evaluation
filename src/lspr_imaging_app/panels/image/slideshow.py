@@ -79,7 +79,6 @@ class SlideshowSettings:
     skip_ignored: bool = True  # leave ignored frames out of the show
     skip_dark: bool = False  # leave the dark background frame (LED off) out of the show
     thin_roi_outline: bool = False  # draw ROI outlines 1.0 px thin while playing (about 5x faster to paint)
-    calm_histogram: bool = False  # update the Histogram at most once a second while playing (a redraw is ~30 ms of GUI time)
 
 
 Frame = tuple[int, float]

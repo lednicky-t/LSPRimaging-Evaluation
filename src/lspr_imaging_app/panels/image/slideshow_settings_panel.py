@@ -46,11 +46,6 @@ class SlideshowSettingsPanel(QWidget):
         self._skip_dark = self._button(
             True, "Skip the dark background frame (LED off): leave it out of the show and out of the Cube / wavelength sliders' scrolling."
         )
-        self._calm_histogram = self._button(
-            True,
-            "Calm histogram: update the Histogram at most once a second while playing "
-            "(each update costs ~30 ms of the app's GUI time); it catches up when Play stops.",
-        )
         self._thin_outline = self._button(
             True,
             "Fast ROI outlines: draw the ROI circles 1.0 px thin instead of 1.5 px while playing "
@@ -66,7 +61,6 @@ class SlideshowSettingsPanel(QWidget):
         self._skip_ignored.clicked.connect(lambda checked: self._change(skip_ignored=bool(checked)))
         self._skip_dark.clicked.connect(lambda checked: self._change(skip_dark=bool(checked)))
         self._thin_outline.clicked.connect(lambda checked: self._change(thin_roi_outline=bool(checked)))
-        self._calm_histogram.clicked.connect(lambda checked: self._change(calm_histogram=bool(checked)))
 
         grid = QGridLayout(self)
         grid.setContentsMargins(8, 6, 8, 6)
@@ -76,7 +70,7 @@ class SlideshowSettingsPanel(QWidget):
             (
                 ("End", (self._end_cube, self._end_dataset)),
                 ("Skip", (self._skip_ignored, self._skip_dark)),
-                ("Faster", (self._thin_outline, self._calm_histogram)),
+                ("Faster", (self._thin_outline,)),
                 ("Repeat", (self._repeat,)),
             )
         ):
@@ -104,7 +98,7 @@ class SlideshowSettingsPanel(QWidget):
     def _all_widgets(self) -> tuple[QWidget, ...]:
         return (
             self._end_cube, self._end_dataset,
-            self._repeat, self._skip_ignored, self._skip_dark, self._thin_outline, self._calm_histogram,
+            self._repeat, self._skip_ignored, self._skip_dark, self._thin_outline,
         )
 
     def settings(self) -> SlideshowSettings:
@@ -130,7 +124,6 @@ class SlideshowSettingsPanel(QWidget):
         self._skip_ignored.setChecked(settings.skip_ignored)
         self._skip_dark.setChecked(settings.skip_dark)
         self._thin_outline.setChecked(settings.thin_roi_outline)
-        self._calm_histogram.setChecked(settings.calm_histogram)
         for widget in self._all_widgets():
             widget.blockSignals(False)
 
@@ -154,11 +147,8 @@ class SlideshowSettingsPanel(QWidget):
         self._skip_ignored.setIcon(load_tabler_icon("eye-off", color=theme.accent_red if settings.skip_ignored else plain, size=_RENDER))
         self._skip_dark.setIcon(load_tabler_icon("moon", color=theme.accent_gold if settings.skip_dark else plain, size=_RENDER))
         self._thin_outline.setIcon(load_tabler_icon("circle", color=theme.accent_blue if settings.thin_roi_outline else plain, size=_RENDER))
-        self._calm_histogram.setIcon(
-            load_tabler_icon("chart-histogram", color=theme.accent_blue if settings.calm_histogram else plain, size=_RENDER)
-        )
         for button in (
             self._end_cube, self._end_dataset,
-            self._repeat, self._skip_ignored, self._skip_dark, self._thin_outline, self._calm_histogram,
+            self._repeat, self._skip_ignored, self._skip_dark, self._thin_outline,
         ):
             button.setStyleSheet(transparent_icon_button_stylesheet(hover=theme.control_bg_hover))

@@ -8,7 +8,7 @@ GUI (CLAUDE.md: "Don't mix scientific code with GUI code").
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
@@ -83,13 +83,86 @@ def counts_of_finite(finite_values: np.ndarray, edges: np.ndarray) -> np.ndarray
     return counts.astype(np.float64)
 
 
+_CODE_BLOCK_PIXELS = 32768
+"""Pixels per block in `bin_codes`: the block's float64 copy and its temporaries (~256 KB each) stay in the CPU cache.
+Measured 2026-12-17 (`docs/histogram_update_when_ready_2026-12-17.md`): the same work on the whole frame at once is
+about twice as slow, because every step then reads and writes main memory."""
+
+_EXACT_LIMIT = float(2**24)
+"""Edges and bin width at most this (and whole numbers) keep `bin_codes` exact; see there."""
+
+
+def bin_codes(image: np.ndarray, edges: np.ndarray) -> np.ndarray | None:
+    """Each pixel's bin, as a flat array of `image.size` codes: ``0 .. n - 1`` the bin (``n = edges.size - 1``), ``n``
+    a finite value outside the edges, ``n + 1`` no value (NaN or infinite). The same bins `np.histogram(values,
+    bins=edges)` gives, bin for bin: below the first edge and above the last are outside, the last bin includes its
+    right edge.
+
+    Why (2026-12-17): `np.histogram` with an array of edges sorts the pixels (O(n log n)) and every curve sorts its own
+    pixels again. The edges here are evenly spaced, so a pixel's bin is just ``floor((value - first edge) / width)``:
+    one pass, done once, and each curve is then a `np.bincount` of the codes it covers. 1.2 MP frame: 15.9 -> 7.4 ms,
+    bin width 1 40.7 -> 7.3 ms; 4 MP: 55 -> 25 ms (`docs/histogram_update_when_ready_2026-12-17.md`).
+
+    **Exact, not approximately equal**, when the conditions below hold (otherwise `None`: the caller sorts as before):
+
+    - float32 (or 8 / 16-bit integer) pixels: in float64 ``value - first edge`` is then exact, and a value just below
+      an edge differs from it by at least a float32 step, far more than the float64 rounding of the division, so the
+      floor never jumps to the next bin;
+    - whole-number, evenly spaced edges below 2**24 (the Histogram's own: `histogram_edges` with a whole bin width,
+      which `snap_bin_width` and the settings' whole-number spin box give).
+
+    Pinned against `np.histogram` by `tests/unit/test_lspri_histogram_redraw_counts.py`."""
+    if image.dtype not in (np.float32, np.uint8, np.int8, np.uint16, np.int16) or edges.size < 2:
+        return None
+    first, width = float(edges[0]), float(edges[1] - edges[0])
+    n = int(edges.size - 1)
+    last = float(edges[-1])
+    if (
+        width <= 0.0 or first != np.floor(first) or width != np.floor(width)
+        or max(abs(first), abs(last)) > _EXACT_LIMIT
+        or not np.array_equal(edges, first + width * np.arange(n + 1, dtype=np.float64))
+    ):
+        return None
+    flat = np.ascontiguousarray(image).reshape(-1)
+    codes = np.empty(flat.size, dtype=np.intp)  # intp: `np.bincount` would copy any other integer type first
+    for start in range(0, flat.size, _CODE_BLOCK_PIXELS):
+        stop = min(start + _CODE_BLOCK_PIXELS, flat.size)
+        values = flat[start:stop]  # the pixels' own type: the edges are whole numbers below 2**24, exact in float32 too
+        with np.errstate(invalid="ignore"):
+            if first == 0.0:
+                bins = np.divide(values, width, dtype=np.float64)
+            else:
+                bins = np.subtract(values, first, dtype=np.float64)
+                np.divide(bins, width, out=bins)
+            np.floor(bins, out=bins)
+            outside = (values < first) | (values > last)  # NaN is neither: it gets its own code just below
+        bins[outside] = n
+        bins[values == last] = n - 1  # the last bin includes its right edge
+        bins[~np.isfinite(values)] = n + 1
+        codes[start:stop] = bins  # whole numbers 0 .. n + 1 here: the cast to integers is exact
+    return codes
+
+
+def _bounding_box(region: np.ndarray) -> tuple[slice, slice] | None:
+    """The rows and columns `region` (a 2-D boolean map) touches, or `None` when it is empty."""
+    rows = np.flatnonzero(region.any(axis=1))
+    if rows.size == 0:
+        return None
+    columns = np.flatnonzero(region[rows[0] : rows[-1] + 1].any(axis=0))
+    return slice(int(rows[0]), int(rows[-1]) + 1), slice(int(columns[0]), int(columns[-1]) + 1)
+
+
+def _code_counts(codes: np.ndarray, n: int, where: np.ndarray | None) -> np.ndarray:
+    """`np.bincount` of the codes at `where` (a boolean map of the frame; `None` = every pixel): ``n + 2`` counts,
+    the bins, then "outside the edges", then "no value"."""
+    chosen = codes if where is None else codes[where.reshape(-1)]
+    return np.bincount(chosen, minlength=n + 2)
+
+
 @dataclass(frozen=True)
 class RedrawCounts:
     """What one Histogram redraw needs from the frame, worked out away from the GUI thread."""
 
-    image: np.ndarray
-    """The frame the curves are about: the input frame, with the pixels outside the area selection (if any)
-    set to NaN. Every curve here was counted from it."""
     total_pixels: int
     """Pixels with a value (finite) in `image`."""
     in_domain: int
@@ -119,7 +192,58 @@ def redraw_counts(
     `extra_regions` ({name: boolean map of `image`'s shape}) are counted *besides* the whole-frame curve, not instead of
     it: `region_counts[name]` holds the counts of the finite pixels inside that map (same bins, raw counts).
     `roi_masks` the same, into `roi_counts` (the ROI curves; they were counted on the GUI thread until 2026-12-16, up to
-    ~12 ms per curve on a 1.2 MP frame: `docs/histogram_perf_audit_2026-12-16.md`)."""
+    ~12 ms per curve on a 1.2 MP frame: `docs/histogram_perf_audit_2026-12-16.md`).
+
+    Counts through `bin_codes` when it is exact for these inputs (always, for the Histogram's own edges and frames), else
+    by sorting (`_redraw_counts_by_sorting`); both give the same numbers, bin for bin."""
+    n = int(edges.size - 1)
+    in_domain = int(np.count_nonzero(region)) if region is not None else int(image.size)
+    # With an area selection nothing outside it is counted, so only its bounding box is coded (a small selection costs
+    # little); every map is cut to the same box. Same counts: what is cut away lies outside the selection.
+    box = None if region is None or image.ndim != 2 else _bounding_box(region)
+    if region is not None and image.ndim == 2 and box is None:  # an empty selection: every curve is empty
+        box = (slice(0, 0), slice(0, 0))
+    if box is not None:
+        image, region = image[box], region[box]
+        ignore_mask = None if ignore_mask is None else ignore_mask[box]
+        extra_regions = {name: mask[box] for name, mask in (extra_regions or {}).items()}
+        roi_masks = {name: None if mask is None else mask[box] for name, mask in (roi_masks or {}).items()}
+    codes = bin_codes(image, edges)
+    if codes is None:
+        return replace(_redraw_counts_by_sorting(image, region, ignore_mask, edges, extra_regions, roi_masks), in_domain=in_domain)
+
+    def within(mask: np.ndarray | None) -> np.ndarray | None:
+        """Where a curve counts: its own map, inside the area selection when there is one (outside it is "no data")."""
+        if mask is None:
+            return region
+        return mask if region is None else mask & region
+
+    frame = _code_counts(codes, n, region)
+    return RedrawCounts(
+        total_pixels=int(frame[: n + 1].sum()),  # the finite pixels: in a bin or outside the edges
+        in_domain=in_domain,
+        all_counts=frame[:n].astype(np.float64),
+        ignore_counts=None if ignore_mask is None else _code_counts(codes, n, within(ignore_mask))[:n].astype(np.float64),
+        region_counts={
+            name: _code_counts(codes, n, within(mask))[:n].astype(np.float64) for name, mask in (extra_regions or {}).items()
+        },
+        roi_counts={
+            name: None if mask is None else _code_counts(codes, n, within(mask))[:n].astype(np.float64)
+            for name, mask in (roi_masks or {}).items()
+        },
+    )
+
+
+def _redraw_counts_by_sorting(
+    image: np.ndarray,
+    region: np.ndarray | None,
+    ignore_mask: np.ndarray | None,
+    edges: np.ndarray,
+    extra_regions: dict[str, np.ndarray] | None = None,
+    roi_masks: dict[str, np.ndarray | None] | None = None,
+) -> RedrawCounts:
+    """`redraw_counts` through `np.histogram` (which sorts the pixels): for edges or pixel types `bin_codes` cannot
+    count exactly, and the reference the fast path is tested against. Its numbers were the Histogram's until 2026-12-17."""
     if region is not None:
         image = np.where(region, image, np.float32(np.nan))
     finite = np.isfinite(image)
@@ -132,7 +256,7 @@ def redraw_counts(
         name: None if mask is None else counts_of_finite(image[finite & mask], edges) for name, mask in (roi_masks or {}).items()
     }
     return RedrawCounts(
-        image=image, total_pixels=total_pixels, in_domain=in_domain, all_counts=all_counts, ignore_counts=ignore_counts,
+        total_pixels=total_pixels, in_domain=in_domain, all_counts=all_counts, ignore_counts=ignore_counts,
         region_counts=region_counts, roi_counts=roi_counts,
     )
 

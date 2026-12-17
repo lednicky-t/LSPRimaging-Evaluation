@@ -431,7 +431,7 @@ class SpectraPanel(QWidget):
         self._plot.fit_window_changed.connect(self._on_window_dragged)
         self._plot.wavelength_dragged.connect(self._on_cursor_dragged)
 
-        self._selection.cube_changed.connect(lambda _cube: self._schedule_redraw())
+        self._selection.cube_changed.connect(lambda _cube: self._schedule_redraw(follow=True))
         self._selection.wavelength_changed.connect(lambda _wavelength: self._update_cursor())
         self._selection.roi_selection_changed.connect(lambda _ids: self._schedule_redraw())
         self._settings.settings_changed.connect(lambda _change: self._on_settings_changed())
@@ -703,8 +703,14 @@ class SpectraPanel(QWidget):
             self._dirty_while_paused = False
             self._schedule_redraw()
 
-    def _schedule_redraw(self) -> None:
+    def _schedule_redraw(self, *, follow: bool = False) -> None:
+        """Redraw ~100 ms later. Most triggers restart the timer (a burst of edits, e.g. scrolling a spin box, ends in
+        one redraw). A cube step (`follow=True`) never restarts a running timer (2026-12-17): Play steps faster than
+        100 ms, and a restarted timer never ran out, so the plot stood still until Play stopped. `_redraw` reads the
+        newest cube when it fires, and a computation still running takes the newest request when it is back."""
         if self._gate.defer() or self._held_by_pause():
+            return
+        if follow and self._redraw_timer.isActive():
             return
         self._redraw_timer.start()
 
