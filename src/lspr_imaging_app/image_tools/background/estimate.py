@@ -12,11 +12,16 @@ pre-split inline version); this only moves the "cheap formula" half into its
 own reusable function, per ``apply.py``'s docstring for why it isn't a
 cached "model" object.
 
-Note the ``mask_settings`` parameter below is ``AreaRoiDetectionSettings``
-(ROI's own ignored-pixel settings, via ``ignored_pixel_mask``) - not this
-app's ``image_tools.mask.MaskSettings``. Confusing, but that's the existing
-naming in the source this was ported from; preserved as-is rather than
-renamed during the port to keep the diff verbatim.
+The ``mask_settings`` parameter below (``AreaRoiDetectionSettings``) is **no longer read** (2026-12-16, Background tab audit B1):
+the ignore mask used to reach the estimate only when its ``ignore_marked_pixels`` field was on, a field nothing in the app sets, so
+the Background tab's "Exclude mask" did nothing. Now ``external_mask`` is excluded whenever it is given; the callers give it only with
+"Exclude mask" on (`preprocess.py`). The parameter is kept so the many callers need no change.
+
+**What is excluded (2026-12-16, audit B2 and S1).** Only *sample* ROIs: a reference ROI is clean substrate, and cutting it out made
+the estimate under it a guess from far away (synthetic, 150 px reference: ratio 0.776 instead of 0.797, truth 0.800). The exclusion
+dilatation grows the excluded zone by a true disk (every pixel whose centre is within N px of an excluded pixel's centre), measured by
+an exact distance transform; before, `binary_dilation` grew a diamond (20 px along the axes, 14 px along the diagonals) and was redone
+for the whole mask on every frame. Both changed stored numbers: `analysis/scan_fingerprint.BACKGROUND_METHOD_VERSION`.
 
 No Qt import allowed in this file (CLAUDE.md testing rule).
 """
@@ -30,9 +35,8 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
-from scipy import ndimage
 
-from ...domain.ignored_pixels import ignored_pixel_mask
+from ...domain.roi_links import is_reference
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings
 from ...domain.roi_shapes import reach_radius
 from .apply import apply_background, apply_background_at
@@ -48,15 +52,16 @@ def flatten_background(
     external_mask: np.ndarray | None = None,
     region: tuple[int, int, int, int] | None = None,
     exclusion_dilation_px: int = 0,
-    roi_exclusion: np.ndarray | None = None,
+    roi_exclusion: "RoiExclusion | np.ndarray | None" = None,
     weights_cache: "BackgroundWeightsCache | None" = None,
 ) -> np.ndarray:
     """Background-flatten `image` (divide by the background estimate, see
     `apply.apply_background`).
 
-    `roi_exclusion`, if given, is the ROI part of the exclusion mask worked out beforehand with `roi_exclusion_mask`
-    (same shape as `image`); it replaces `rois`. Passing it gives the same result as passing the ROIs, without
-    rebuilding the mask for every frame. `weights_cache` (a `BackgroundWeightsCache`) reuses the part of the estimate
+    `roi_exclusion`, if given, is the ROI part of the exclusion mask worked out beforehand: a `RoiExclusion` from
+    `grown_roi_exclusion` (already grown by the dilatation, checked), or a plain array from `roi_exclusion_mask` (grown here,
+    every call). It replaces `rois`. Passing it gives the same result as passing the ROIs, without rebuilding the mask (and
+    its dilatation) for every frame. `weights_cache` (a `BackgroundWeightsCache`) reuses the part of the estimate
     that depends only on which pixels are valid; same result with or without it.
 
     The background estimate is always computed from the *whole* image (same
@@ -65,7 +70,7 @@ def flatten_background(
     flattened result is returned.
 
     `exclusion_dilation_px` grows the combined ROI/mask exclusion zone by that
-    many pixels (in the direction of more exclusion) before it's used to
+    many pixels (a disk: see the module docstring) before it's used to
     weight the background estimate. Exists because a mask or ROI boundary
     doesn't always land exactly on the true edge of the region it's meant to
     exclude (e.g. a hand-painted mask or a rotation-fill edge can have a
@@ -96,7 +101,7 @@ def flatten_background_at(
     mask_settings: AreaRoiDetectionSettings | None = None,
     external_mask: np.ndarray | None = None,
     exclusion_dilation_px: int = 0,
-    roi_exclusion: np.ndarray | None = None,
+    roi_exclusion: "RoiExclusion | np.ndarray | None" = None,
     weights_cache: "BackgroundWeightsCache | None" = None,
 ) -> np.ndarray:
     """`flatten_background(...)` at the pixels ``flat_index`` only (row-major indices): the estimate is still made from
@@ -267,14 +272,17 @@ def roi_exclusion_mask(
     image_shape: tuple[int, int],
     rois: list[AreaRoi] | None = None,
 ) -> np.ndarray:
-    """Pixels near any ROI's sample aperture that the background estimate must not use. Depends only on the ROI geometry
-    and the image shape (not on the pixel values or on the wavelength), so a run that analyses many frames can compute it
-    once and pass it to `flatten_background` / `apply_preprocessing` as ``roi_exclusion``."""
+    """Pixels near any **sample** ROI's aperture that the background estimate must not use (not grown by the dilatation).
+    Reference ROIs are left in: they are clean substrate, exactly what the estimate should read (2026-12-16, audit B2).
+    Depends only on the ROI geometry and roles and the image shape (not on the pixel values or on the wavelength), so a run
+    that analyses many frames can compute it once: see `grown_roi_exclusion`."""
     exclusion_mask = np.zeros(image_shape, dtype=bool)
     if not rois:
         return exclusion_mask
 
     for roi in rois:
+        if is_reference(roi):
+            continue
         sample_radius = reach_radius(roi.shape, roi.center_x, roi.center_y)
         exclusion_radius = max(sample_radius * 1.35, sample_radius + 2.0)
         radius_ceil = int(np.ceil(exclusion_radius))
@@ -293,6 +301,35 @@ def roi_exclusion_mask(
 _roi_exclusion_mask = roi_exclusion_mask  # the old private name, still used in docs and tools
 
 
+def grow_exclusion(mask: np.ndarray, dilation_px: int) -> np.ndarray:
+    """`mask` grown by a disk of `dilation_px`: every pixel whose centre is within `dilation_px` of a True pixel's centre. An exact
+    Euclidean distance transform (OpenCV's precise mask; equal to scipy's `distance_transform_edt`, pinned by a test), ~5 ms per
+    1 MP frame whatever the size. Growing a union equals the union of the grown parts, which is what lets the ROI part be grown once
+    per run (`grown_roi_exclusion`). Returns `mask` itself when there is nothing to grow."""
+    dilation = max(int(dilation_px), 0)
+    if dilation == 0 or not mask.any():
+        return mask
+    distance = cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    return distance <= float(dilation)
+
+
+@dataclass(frozen=True)
+class RoiExclusion:
+    """The ROI part of the exclusion mask, already grown by `dilation_px`, for a run that analyses many frames (made by
+    `grown_roi_exclusion`). Carries its dilatation so that a mask grown for other settings is refused, not silently used."""
+
+    mask: np.ndarray
+    dilation_px: int
+
+
+def grown_roi_exclusion(image_shape: tuple[int, int], rois: list[AreaRoi] | None, dilation_px: int) -> RoiExclusion:
+    """`roi_exclusion_mask` grown by the dilatation, once; pass it to `flatten_background` / `apply_preprocessing` as ``roi_exclusion``."""
+    dilation = max(int(dilation_px), 0)
+    mask = grow_exclusion(roi_exclusion_mask(image_shape, rois), dilation)
+    mask.setflags(write=False)  # shared between frames (and threads); the flatten never writes into it
+    return RoiExclusion(mask, dilation)
+
+
 def _combined_exclusion_mask(
     image: np.ndarray,
     *,
@@ -300,27 +337,33 @@ def _combined_exclusion_mask(
     mask_settings: AreaRoiDetectionSettings | None = None,
     external_mask: np.ndarray | None = None,
     dilation_px: int = 0,
-    roi_exclusion: np.ndarray | None = None,
+    roi_exclusion: RoiExclusion | np.ndarray | None = None,
 ) -> np.ndarray:
-    if roi_exclusion is not None:
-        # Already worked out by the caller (see `roi_exclusion_mask`); `rois` is then not looked at. A wrong-sized mask
-        # must fail loudly: broadcasting it silently would exclude the wrong pixels.
-        if roi_exclusion.shape != image.shape[:2]:
-            raise ValueError(f"roi_exclusion has shape {roi_exclusion.shape}, the image {image.shape[:2]}")
-        exclusion_mask = np.array(roi_exclusion, dtype=bool, copy=True)  # modified below, so never the caller's array
-    else:
-        exclusion_mask = roi_exclusion_mask(image.shape[:2], rois)
-    if mask_settings is not None:
-        exclusion_mask |= ignored_pixel_mask(
-            image.astype(np.float32, copy=False),
-            mask_settings,
-            external_mask=external_mask,
-        )
-    # Pixels with no measurement (NaN - e.g. created by rotation) are always
-    # excluded, independent of the toggles above: they carry no value, so
-    # they can neither pull on the local average nor be averaged into it.
-    exclusion_mask = exclusion_mask | ~np.isfinite(image)
+    """Every pixel the estimate must not use, grown by `dilation_px`: the sample ROIs, the ignore mask (`external_mask`, whenever given;
+    `mask_settings` is not read, see the module docstring) and the pixels with no value. The ROI part and the per-frame part are grown
+    separately (same result: growing distributes over a union), so the ROI part can come grown from the caller."""
     dilation = max(int(dilation_px), 0)
-    if dilation > 0 and np.any(exclusion_mask):
-        exclusion_mask = ndimage.binary_dilation(exclusion_mask, iterations=dilation)
-    return exclusion_mask
+    shape = image.shape[:2]
+    if isinstance(roi_exclusion, RoiExclusion):
+        # Worked out by the caller with `grown_roi_exclusion`; `rois` is then not looked at. A mask of another size or grown for another
+        # dilatation must fail loudly: using it would exclude the wrong pixels.
+        if roi_exclusion.mask.shape != shape:
+            raise ValueError(f"roi_exclusion has shape {roi_exclusion.mask.shape}, the image {shape}")
+        if roi_exclusion.dilation_px != dilation:
+            raise ValueError(f"roi_exclusion was grown by {roi_exclusion.dilation_px} px, the settings say {dilation} px")
+        roi_part = roi_exclusion.mask
+    elif roi_exclusion is not None:
+        if roi_exclusion.shape != shape:
+            raise ValueError(f"roi_exclusion has shape {roi_exclusion.shape}, the image {shape}")
+        roi_part = grow_exclusion(np.asarray(roi_exclusion, dtype=bool), dilation)
+    else:
+        roi_part = grow_exclusion(roi_exclusion_mask(shape, rois), dilation)
+    # Pixels with no measurement (NaN - e.g. created by rotation) are always
+    # excluded, independent of the toggles: they carry no value, so they can
+    # neither pull on the local average nor be averaged into it.
+    frame_part = ~np.isfinite(image)
+    if external_mask is not None:
+        candidate = np.asarray(external_mask, dtype=bool)
+        if candidate.shape == shape:  # a mask of another size is no mask of this frame (as `ignored_pixel_mask` always did)
+            frame_part = frame_part | candidate
+    return roi_part | grow_exclusion(frame_part, dilation)

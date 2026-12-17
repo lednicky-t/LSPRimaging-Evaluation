@@ -44,7 +44,9 @@ from PyQt6.QtWidgets import (
 from lspr_ui import GuiTheme, get_active_theme, load_tabler_icon
 
 from ...image_tools import BackgroundModule
+from ...undo import undo_manager
 from ...image_tools.background.model import BackgroundComputationalChange, BackgroundSettings, max_binning_for_sigma
+from ...image_tools.background.module import BACKGROUND_UNDO_LABEL
 from ..ribbon_fields import style_ribbon_combo, style_ribbon_number_field
 from ..ribbon_group import labeled_icon_group, ribbon_separator
 from .general_group import ICON_SIZE, style_general_icon_button
@@ -62,13 +64,16 @@ _FLASH_MAX_ALPHA = 0.45  # how strongly the accent tints the drop-down at the pe
 _EXCLUDE_COLOR = "#ef4444"  # red: this is being excluded from the estimate
 _ROI_COLOR = _EXCLUDE_COLOR  # red, like the mask: excluded from the estimate
 _ON_COLOR = "#22c55e"  # "excluded"/"applied" green, as the stable app's exclusion icons
+_STEP_MERGE_WINDOW_S = 1.5  # steps of one field closer than this are one undo step (as Rotate's nudges)
+_SIGMA_MERGE_KEY = "background.sigma"
+_DILATION_MERGE_KEY = "background.dilation"
 
 
 BACKGROUND_INFO_HTML = (
     "<b>How background removal works</b><br>"
     "The lamp does not light the field evenly: it acts as a gain that multiplies every pixel. "
     "For each frame the app estimates the <i>white level</i> at every position: a Gaussian-weighted "
-    "average (width = Sigma) of the nearby substrate pixels, skipping the ROI areas, the ignore mask "
+    "average (width = Sigma) of the nearby substrate pixels (reference ROIs included), skipping the sample ROI areas, the ignore mask "
     "and anything you grow around them. The frame is then divided by that estimate and rescaled to its "
     "typical level, so a sample and a reference at different positions see the same illumination. "
     "It is done separately for every wavelength and every cube (the illumination drifts during a run).<br><br>"
@@ -79,7 +84,7 @@ BACKGROUND_INFO_HTML = (
     "&bull; Ignored ROIs and masked pixels cannot pull the estimate.<br><br>"
     "<b>Drawbacks</b><br>"
     "&bull; <b>Time:</b> about 22&nbsp;ms per frame at 8x8 binning (30&nbsp;ms at 4x4, 50&nbsp;ms at 2x2, 270&nbsp;ms at 1x1) "
-    "for a 1269&times;742 image. Analysis repeats it for every wavelength and cube (and currently also for every ROI), "
+    "for a 1269&times;742 image. Analysis repeats it for every wavelength and cube, "
     "so large datasets add minutes.<br>"
     "&bull; Only smooth illumination (slower than Sigma) is corrected; a small Sigma follows finer structure "
     "but can start absorbing real signal.<br>"
@@ -130,7 +135,7 @@ class BackgroundTab(QWidget):
             "About the size of an ROI's excluded zone works best (roughly 25-50 px): much smaller cannot\n"
             "bridge the ROI, much larger cannot follow the illumination."
         )
-        self._sigma_spin.valueChanged.connect(self._push_settings)
+        self._sigma_spin.valueChanged.connect(lambda _value: self._push_settings(merge_key=_SIGMA_MERGE_KEY))
 
         self._binning_combo = QComboBox(self)
         self._binning_combo.addItem("1x1", 1)
@@ -150,10 +155,10 @@ class BackgroundTab(QWidget):
         self._dilation_spin.setSuffix(" px")
         self._dilation_spin.setKeyboardTracking(False)
         style_ribbon_number_field(self._dilation_spin, _DILATION_WIDEST_TEXT)
-        self._dilation_spin.setToolTip("Exclusion dilatation: grow the excluded zone by this many pixels before estimating.")
-        self._dilation_spin.valueChanged.connect(self._push_settings)
+        self._dilation_spin.setToolTip("Exclusion dilatation: grow the excluded zone (sample ROIs, mask) by this many pixels in every direction before estimating.")
+        self._dilation_spin.valueChanged.connect(lambda _value: self._push_settings(merge_key=_DILATION_MERGE_KEY))
 
-        self._ignore_roi_button = self._icon_button("Ignore the ROI areas while estimating the background.")
+        self._ignore_roi_button = self._icon_button("Ignore the sample ROI areas while estimating the background (reference ROIs are substrate and are used).")
         self._ignore_roi_button.toggled.connect(self._push_settings)
         self._ignore_mask_button = self._icon_button("Ignore masked pixels while estimating the background.")
         self._ignore_mask_button.toggled.connect(self._push_settings)
@@ -302,16 +307,26 @@ class BackgroundTab(QWidget):
         animation.finished.connect(lambda: widget.setStyleSheet(base_style))
         animation.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
 
-    def _push_settings(self, *_args: object) -> None:
+    def _push_settings(self, *_args: object, merge_key: object = None) -> None:
+        """Send the whole form to the module. `merge_key` (Sigma, dilatation): a run of steps of the same field less than
+        `_STEP_MERGE_WINDOW_S` apart (mouse-wheel notches, arrow keys) becomes one undo step (2026-12-16, audit B4). Safe: each
+        command sets the whole settings, never a delta (`UndoManager._RunCommand`). Not inside another open batch (it would raise)."""
         if self._syncing:
             return
         self._enforce_binning_limit()
         self._refresh_icons()
-        self._background.set_flatten_background_settings(
-            enabled=self._apply_button.isChecked(),
-            sigma_px=float(self._sigma_spin.value()),
-            binning=int(self._binning_combo.currentData()),
-            exclude_area_rois=self._ignore_roi_button.isChecked(),
-            exclude_mask=self._ignore_mask_button.isChecked(),
-            exclusion_dilation_px=self._dilation_spin.value(),
-        )
+        batch = merge_key is not None and not undo_manager.batch_open
+        if batch:
+            undo_manager.begin_batch(BACKGROUND_UNDO_LABEL, merge_key=merge_key, merge_window_s=_STEP_MERGE_WINDOW_S)
+        try:
+            self._background.set_flatten_background_settings(
+                enabled=self._apply_button.isChecked(),
+                sigma_px=float(self._sigma_spin.value()),
+                binning=int(self._binning_combo.currentData()),
+                exclude_area_rois=self._ignore_roi_button.isChecked(),
+                exclude_mask=self._ignore_mask_button.isChecked(),
+                exclusion_dilation_px=self._dilation_spin.value(),
+            )
+        finally:
+            if batch:
+                undo_manager.end_batch()

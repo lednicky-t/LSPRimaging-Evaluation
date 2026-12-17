@@ -325,7 +325,7 @@ it, via `background_exclusion_digest(...)`:
 | Recorded | When | Why that and not more |
 |---|---|---|
 | `"rois"` - each ROI's id, centre, `sample_radius_px` | flattening on **and** `flatten_background_exclude_area_rois` | exactly the three fields `_roi_exclusion_mask` reads; it works off the radius field and never consults `sample_diameter_px` or a sample mask, so recording those would invalidate cells on edits the estimate cannot see |
-| `"ignore_marked_pixels"` | flattening on **and** `flatten_background_exclude_mask` | the one `AreaRoiDetectionSettings` field that reaches the estimate (`ignored_pixel_mask` gates the whole external mask on it); flipping it changes the result while `BackgroundSettings` stays identical |
+| `"ignore_marked_pixels"` (**removed 2026-12-16**: the estimate no longer reads it, `background_tab_audit_2026-12-16.md` B1) | flattening on **and** `flatten_background_exclude_mask` | the one `AreaRoiDetectionSettings` field that reaches the estimate (`ignored_pixel_mask` gates the whole external mask on it); flipping it changes the result while `BackgroundSettings` stays identical |
 
 Two details worth keeping:
 

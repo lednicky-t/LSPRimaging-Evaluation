@@ -26,7 +26,8 @@ file (``scan_store``) are there so that a reader can compare by eye or by script
 Not in the hash, on purpose: the app version, the TIFF decoder choice (verified identical at run time), the worker count, and the detection
 settings that only matter to other steps (``formula_key``, ``reduction_method``, the array-detection fields): changing the formula must never
 make a stored scan stale (CLAUDE.md: formula, fit and metric are never stored). **Bump** :data:`SCAN_ALGORITHM_VERSION` whenever a change to
-``frame_reduce``, the background estimate, the rotation or the reduction can change a stored number; that makes every cell stale.
+``frame_reduce``, the rotation or the reduction can change a stored number; that makes every cell stale. A change to the background estimate
+alone bumps :data:`BACKGROUND_METHOD_VERSION` instead, which makes stale only the cells computed with removal on.
 
 Pure, no Qt. Cost on the real dataset: 8,164 frames and 411 ignore masks, a fraction of a second.
 """
@@ -55,6 +56,34 @@ SCAN_ALGORITHM_VERSION = 1
 """1 = analysis step 1 as built 2026-10-19..23: float64 mean via bincount, STD of the valid pixels, Lanczos4 rotation, divide-by-background
 at the ROI pixels, reference-ring exclusion of all sample apertures."""
 
+BACKGROUND_METHOD_VERSION = 2
+"""Recorded in the recipe **only while background removal is on**, so a change to the background estimate makes stale exactly the cells
+it can change (bump this, not `SCAN_ALGORITHM_VERSION`, for a change that only touches the estimate; a session with removal off keeps its
+cells). 1 = until 2026-12-16 (implicit: not recorded). 2 = 2026-12-16 Background tab audit: reference ROIs no longer excluded, "Exclude mask"
+no longer gated on `ignore_marked_pixels`, the dilatation grows a disk instead of a diamond."""
+
+BACKGROUND_OFF_RECIPE: dict = {
+    "flatten_background_enabled": False,
+    "flatten_background_sigma_px": 48.0,
+    "flatten_background_binning": 8,
+    "flatten_background_exclude_area_rois": True,
+    "flatten_background_exclude_mask": False,
+    "flatten_background_exclusion_dilation_px": 0,
+    "flatten_background_mode": "divide",
+}
+"""What the recipe records for the background **while removal is off**, whatever the other Background fields are (2026-12-16, audit B3):
+none of them can change a number then, so tuning Sigma or the exclusions (e.g. while viewing the estimate) must not make every cell stale.
+These are the values `asdict(BackgroundSettings())` gave on 2026-12-16, written out so that a later change of a default can never change
+the hash; a cell stored with removal off and default settings therefore kept its hash. Never edit."""
+
+
+def background_recipe(background: object) -> dict:
+    """The background part of the recipe: the fixed "off" record, or every setting plus `BACKGROUND_METHOD_VERSION`."""
+    if not background.flatten_background_enabled:
+        return dict(BACKGROUND_OFF_RECIPE)
+    return {**asdict(background), "method_version": BACKGROUND_METHOD_VERSION}
+
+
 DETECTION_FIELDS_NOT_IN_THE_SCAN = frozenset({"reduction_method", "formula_key", "array_rows", "array_cols", "array_spacing_px"})
 
 
@@ -63,7 +92,7 @@ def recipe_of(settings: ScanSettings) -> dict:
     return {
         "algorithm_version": SCAN_ALGORITHM_VERSION,
         "geometry": asdict(settings.geometry),
-        "background": asdict(settings.background),
+        "background": background_recipe(settings.background),
         "detection": {k: v for k, v in asdict(settings.detection).items() if k not in DETECTION_FIELDS_NOT_IN_THE_SCAN},
         "methods": list(settings.methods),
         "exclusion_mode": settings.exclusion_mode,

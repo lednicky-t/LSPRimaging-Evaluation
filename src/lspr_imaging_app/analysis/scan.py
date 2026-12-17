@@ -36,7 +36,7 @@ import numpy as np
 from lspr_core.perf import RunReport, get_runtime, lower_process_priority
 
 from .. import plane_reader
-from ..image_tools.background.estimate import BackgroundWeightsCache, roi_exclusion_mask
+from ..image_tools.background.estimate import BackgroundWeightsCache, RoiExclusion, grown_roi_exclusion
 from ..image_tools.background.model import BackgroundSettings
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.geometry.transform import spatial_transform_is_identity
@@ -224,7 +224,7 @@ class _Worker:
         self.settings = settings
         self.layouts = LayoutCache()
         self.weights = BackgroundWeightsCache()
-        self._exclusion: dict[tuple[str, tuple[int, int]], np.ndarray] = {}
+        self._exclusion: dict[tuple[str, tuple[int, int]], RoiExclusion] = {}
         self._processed_shape: dict[tuple[int, ...], tuple[int, int]] = {}
         self._subset_rois: dict[tuple[str, tuple[int, ...]], RoiSet] = {}
         # Chunk reads need the plane to be the processed frame as it is (no rotation / flip / crop) and no background estimate, which
@@ -292,10 +292,13 @@ class _Worker:
             self._processed_shape[key] = tuple(apply_spatial_preprocessing(raw, self.settings.geometry).shape[:2])
         return self._processed_shape[key]
 
-    def exclusion(self, rs: RoiSet, shape: tuple[int, int]) -> np.ndarray:
+    def exclusion(self, rs: RoiSet, shape: tuple[int, int]) -> RoiExclusion:
+        """The ROI part of the background exclusion, grown by the dilatation once per ROI set and shape (the settings are fixed for a
+        worker's run; the key's ROI set covers the roles, which decide what is excluded)."""
         key = (rs.key, shape)
         if key not in self._exclusion:
-            self._exclusion[key] = roi_exclusion_mask(shape, list(rs.rois))
+            dilation = int(self.settings.background.flatten_background_exclusion_dilation_px)
+            self._exclusion[key] = grown_roi_exclusion(shape, list(rs.rois), dilation)
         return self._exclusion[key]
 
     def subset_rois(self, rs: RoiSet, subset: tuple[int, ...]) -> RoiSet:

@@ -30,6 +30,7 @@ import numpy as np
 from ..frame_naming import FrameNamingScheme
 from ..image_tools.background.model import BackgroundSettings
 from ..domain.roi_model import AreaRoi, AreaRoiDetectionSettings
+from ..domain.roi_links import is_reference
 from ..domain.roi_shapes import Circle, Rectangle, reach_radius, shape_kind
 
 # -- versioning + dedup: sequential per-group counters, no hashing -----------
@@ -413,11 +414,14 @@ def background_exclusion_digest(
       it works off `sample_diameter_px` directly and never consults
       a sample mask, so recording that would
       invalidate cells on edits the background estimate cannot see.
-    - ``"ignore_marked_pixels"`` - the one `AreaRoiDetectionSettings` field
-      that reaches the background estimate (`domain/ignored_pixels.py`'s
-      `ignored_pixel_mask` gates the entire external mask on it). Flipping
-      it changes the estimate while `BackgroundSettings` stays identical,
-      so nothing else in the snapshot would notice.
+    - ``"ignore_marked_pixels"`` was recorded here until 2026-12-16: the
+      estimate no longer reads it (Background tab audit B1; "Exclude mask"
+      in `BackgroundSettings` alone decides, and the mask's content is in
+      the snapshot's `mask`). `detection_settings` is kept in the signature
+      for the callers and not read.
+
+    Only **sample** ROIs are recorded (2026-12-16, audit B2): reference ROIs
+    are no longer excluded from the estimate, so moving one cannot change it.
 
     **Computed from every ROI, never a selected subset** - same reasoning as
     `REFERENCE_EXCLUSION_MODES`, and the maintainer's explicit instruction
@@ -428,17 +432,16 @@ def background_exclusion_digest(
     if not background_settings.flatten_background_enabled:
         return None
     digest: dict = {}
-    if background_settings.flatten_background_exclude_area_rois and rois:
+    sample_rois = [roi for roi in rois if not is_reference(roi)]
+    if background_settings.flatten_background_exclude_area_rois and sample_rois:
         digest["rois"] = [
             {
                 "center_x": float(roi.center_x),
                 "center_y": float(roi.center_y),
                 "reach_radius_px": reach_radius(roi.shape, roi.center_x, roi.center_y),
             }
-            for roi in sorted(rois, key=_geometry_sort_key)
+            for roi in sorted(sample_rois, key=_geometry_sort_key)
         ]
-    if background_settings.flatten_background_exclude_mask and detection_settings is not None:
-        digest["ignore_marked_pixels"] = bool(detection_settings.ignore_marked_pixels)
     return digest or None
 
 

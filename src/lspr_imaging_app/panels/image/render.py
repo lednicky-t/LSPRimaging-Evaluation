@@ -43,7 +43,7 @@ from ...applog.events import emit_timing
 from ...plane_reader import use_fast_tiff_decoder
 from ...dataset.plane_cache import mark_read_ahead_thread
 from .display_picture import FrameDisplay, prepare_frame_display
-from ...image_tools.background.estimate import BackgroundWeightsCache, roi_exclusion_mask
+from ...image_tools.background.estimate import BackgroundWeightsCache, RoiExclusion, grown_roi_exclusion
 from ...image_tools.background.model import BackgroundSettings
 from ...image_tools.geometry.model import GeometrySettings
 from ...image_tools.geometry.transform import spatial_output_shape
@@ -214,7 +214,7 @@ class ImageRenderer(QObject):
         # Per-frame work that is the same for every frame of a Play (2026-10-21, see `_frame_caches`). Only the render
         # thread touches `_roi_exclusion_cache`; `BackgroundWeightsCache` has its own lock.
         self._weights_cache = BackgroundWeightsCache()
-        self._roi_exclusion_cache: tuple[tuple, np.ndarray] | None = None
+        self._roi_exclusion_cache: tuple[tuple, RoiExclusion] | None = None
         # The last processed frame and its (cube, wavelength) (render thread only): see `_reuse_if_unchanged`.
         self._last_processed: tuple[tuple[int, float], np.ndarray] | None = None
         self._thread = threading.Thread(target=self._loop, name="ImageRenderer", daemon=True)
@@ -396,8 +396,9 @@ class ImageRenderer(QObject):
         160 ROIs the flatten cost ~50 ms of every ~55 ms render, ~14 ms of it the ROI exclusion mask built by a
         Python loop over the ROIs and ~5 ms the valid-mask weights).
 
-        * `roi_exclusion`: the ROI part of the background's exclusion mask. It depends only on the ROIs'
-          centres/diameters and the processed image's shape, so it is rebuilt only when one of those changes.
+        * `roi_exclusion`: the ROI part of the background's exclusion mask, already grown by the dilatation. It depends only on
+          the ROIs' centres, shapes and roles (reference ROIs are not excluded), the dilatation and the processed image's shape,
+          so it is rebuilt only when one of those changes.
         * `weights_cache`: the valid-mask half of the estimate, keyed by the mask's content (see
           `BackgroundWeightsCache`), so a changed ignore mask can never reuse a stale entry.
 
@@ -409,12 +410,11 @@ class ImageRenderer(QObject):
         caches: dict = {"weights_cache": self._weights_cache}
         if background.flatten_background_exclude_area_rois and request.rois:
             shape = spatial_output_shape(raw_shape, request.geometry)
-            key = (shape, tuple((roi.center_x, roi.center_y, roi.shape) for roi in request.rois))
+            dilation = int(background.flatten_background_exclusion_dilation_px)
+            key = (shape, dilation, tuple((roi.center_x, roi.center_y, roi.shape, roi.role) for roi in request.rois))
             cached = self._roi_exclusion_cache
             if cached is None or cached[0] != key:
-                mask = roi_exclusion_mask(shape, list(request.rois))
-                mask.setflags(write=False)  # shared between frames; the flatten copies it before it adds to it
-                cached = (key, mask)
+                cached = (key, grown_roi_exclusion(shape, list(request.rois), dilation))  # read-only, shared between frames
                 self._roi_exclusion_cache = cached
             caches["roi_exclusion"] = cached[1]
         return caches

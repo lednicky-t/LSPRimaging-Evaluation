@@ -30,7 +30,13 @@ import cv2
 import numpy as np
 
 from ..domain.roi_model import AreaRoi, AreaRoiDetectionSettings
-from .background.estimate import BackgroundWeightsCache, estimate_background_profile, flatten_background, flatten_background_at
+from .background.estimate import (
+    BackgroundWeightsCache,
+    RoiExclusion,
+    estimate_background_profile,
+    flatten_background,
+    flatten_background_at,
+)
 from .background.model import BackgroundSettings
 from .chromatic.warp import warp_boolean_mask_affine
 from .geometry.model import GeometrySettings
@@ -272,7 +278,7 @@ def apply_preprocessing(
     region: tuple[int, int, int, int] | None = None,
     skip_crop: bool = False,
     log_stage_timing: bool = False,
-    roi_exclusion: np.ndarray | None = None,
+    roi_exclusion: RoiExclusion | np.ndarray | None = None,
     weights_cache: BackgroundWeightsCache | None = None,
     fast_rotation: bool = False,
 ) -> np.ndarray:
@@ -281,10 +287,11 @@ def apply_preprocessing(
     `fast_rotation` (display while the slideshow plays, nothing else): bilinear rotation
     instead of Lanczos4 (`geometry/transform.py` `apply_spatial_preprocessing`).
 
-    `roi_exclusion` (analysis runs): the ROI part of the background exclusion mask, built once with
-    `background.estimate.roi_exclusion_mask(processed_shape, rois)` instead of once per frame. It stands in for `rois`
-    (same result, 5-6 ms less per 1.2 MP frame) and is used under the same condition as `rois`: only when
-    `flatten_background_exclude_area_rois` is on. Its shape must be the processed (rotated, flipped, cropped) image's.
+    `roi_exclusion` (analysis runs, the display): the ROI part of the background exclusion mask, built and grown by the
+    dilatation once with `background.estimate.grown_roi_exclusion(processed_shape, rois, dilation_px)` instead of once per
+    frame. It stands in for `rois` (same result) and is used under the same condition as `rois`: only when
+    `flatten_background_exclude_area_rois` is on. Its shape must be the processed (rotated, flipped, cropped) image's, and its
+    dilatation the settings' (both checked).
     `weights_cache` (analysis runs): reuses the valid-mask part of the background estimate between frames; same result.
 
     **Never writes a number into a pixel it did not measure.** Pixels the
@@ -375,7 +382,7 @@ def apply_preprocessing_at(
     rois: list[AreaRoi] | None = None,
     mask_settings: AreaRoiDetectionSettings | None = None,
     external_mask: np.ndarray | None = None,
-    roi_exclusion: np.ndarray | None = None,
+    roi_exclusion: RoiExclusion | np.ndarray | None = None,
     weights_cache: BackgroundWeightsCache | None = None,
 ) -> np.ndarray:
     """`apply_preprocessing(...)` at the processed-image pixels ``flat_index`` only (row-major indices into the processed

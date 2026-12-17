@@ -45,13 +45,34 @@ are. Matched that shape - one command, one undo entry, same label.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ...diagnostics import instrumented
 from ...undo import FunctionCommand, undo_manager
-from .model import BackgroundComputationalChange, BackgroundSettings
+from .model import BINNING_OPTIONS, BackgroundComputationalChange, BackgroundSettings
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _binning_option(binning: object) -> int:
+    """A stored binning as one of `BINNING_OPTIONS` (2026-12-16, audit S4): the largest option not above it (1 for anything
+    smaller or unreadable). A session holding another value (hand-edited, e.g. 3) used to compute with it while the tab showed
+    "2x2"; now what is shown is what is computed, and the change is logged."""
+    try:
+        value = int(binning)
+    except (TypeError, ValueError):
+        value = 1
+    option = max([o for o in BINNING_OPTIONS if o <= value], default=1)
+    if option != binning:
+        _LOGGER.warning("Background binning %r in the session is not an option; using %dx%d", binning, option, option)
+    return option
+
+
+BACKGROUND_UNDO_LABEL = "Background removal settings"
+"""The undo step's label (was "Image processing", the old app's group name, until 2026-12-16)."""
 
 
 class BackgroundModule(QObject):
@@ -78,7 +99,7 @@ class BackgroundModule(QObject):
         """Replace this module's whole state as a session load, not a user
         edit - not undo-tracked, but does emit, for the same reasons
         `GeometryModule.restore_settings` documents."""
-        self._settings = replace(settings)
+        self._settings = replace(settings, flatten_background_binning=_binning_option(settings.flatten_background_binning))
         self.background_model_changed.emit(BackgroundComputationalChange(reason="session_restored"))
 
     # -- commands -----------------------------------------------------------
@@ -119,4 +140,4 @@ class BackgroundModule(QObject):
             self.background_model_changed.emit(BackgroundComputationalChange(reason="flatten_background_settings"))
 
         apply()
-        undo_manager.push(FunctionCommand("Image processing", undo_fn=revert, redo_fn=apply))
+        undo_manager.push(FunctionCommand(BACKGROUND_UNDO_LABEL, undo_fn=revert, redo_fn=apply))

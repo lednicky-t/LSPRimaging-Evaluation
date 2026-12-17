@@ -44,7 +44,7 @@ From real incidents (`docs/rewrite_feature_inventory_2026-09.md` §3).
 - **Masks are authored and stored in raw pixel space**, forward-warped at each use (`warp_mask()`).
 - **ROI coordinates are processed image space** (after rotate / flip / crop); say which space you're in (`docs/image_tools_coordinate_spaces.md`). Stored = pixel-index, canvas = view, 0.5 px apart (`lspri-roi-model.md`).
 - **Rotation resamples with Lanczos4** (bilinear moved ratios ~720 ppm); only Play preview uses bilinear (`docs/rotated_zarr_export_interpolation_2026-10-20.md`). Rotate / flip / crop resample the real pixel grid, deliberately.
-- **Bump `SCAN_ALGORITHM_VERSION` when a change can alter a stored number.**
+- **Bump `SCAN_ALGORITHM_VERSION` when a change can alter a stored number** (a change to the background estimate alone: `scan_fingerprint.BACKGROUND_METHOD_VERSION`, which makes stale only cells computed with removal on; with removal off the recipe holds the fixed `BACKGROUND_OFF_RECIPE`).
 - **ROI lists feeding a calculation come from `RoiToolbox.sample_ids(ids)`.**
 
 ## Modules
