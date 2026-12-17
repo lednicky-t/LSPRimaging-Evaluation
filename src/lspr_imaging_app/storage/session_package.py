@@ -48,7 +48,7 @@ from .package_files import (
     walk_files,
     write_manifest,
 )
-from .workspace import write_json_file
+from ..atomic_files import write_json_atomic
 
 FORMAT_NAME = "lspri_session_package"
 FORMAT_VERSION = "1.0"
@@ -165,7 +165,7 @@ def build_session_package(
             size, digest = copy_with_hash(source, partial / target, cancelled, advance)
             entries.append(FileEntry(target.as_posix(), size, digest, ROLE_METADATA_SOURCE))
         if metadata_payload is not None:
-            write_json_file(partial / METADATA_JSON, metadata_payload)
+            write_json_atomic(partial / METADATA_JSON, metadata_payload)
             size, digest = hash_file(partial / METADATA_JSON)
             entries.append(FileEntry(METADATA_JSON, size, digest, ROLE_METADATA))
         if cancelled is not None and cancelled():
@@ -250,7 +250,7 @@ def install_session_package(
         for entry in wanted:
             relative = Path(entry.path).relative_to(SESSION_FOLDER)
             copy_with_hash(package.folder / entry.path, session_dir / relative, cancelled, copy_step)
-        write_json_file(
+        write_json_atomic(
             session_dir / IMPORT_RECORD,
             {
                 "schema_name": "lspri_session_import",

@@ -15,12 +15,17 @@ read (411 PNGs: about 4 s after the decode got its thread pool), and the window 
    A load that fails or is cancelled leaves autosave off for that session (``ended`` says so), so the file on disk is never replaced
    by the blank state; the failure text is shown in the status bar (before this, a failed read was only written to the log).
 
+**Parts that could not be read** (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B3, maintainer D1): when the read left
+something out (`SessionState.load_notes`), this thread also copies the file as it was read (`session.keep_copy_as_read`) before
+anything can save over it, and ``completed`` carries the notes and the copy so the app can say what was left out and where the copy is.
+
 A second ``load`` while one is running stops the first and starts after it has ended; a result that belongs to a session that has
 been left since is dropped by `ThreadedTask` and never applied.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,7 +33,9 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..progress import throttled
 from ..threaded_task import ThreadedTask
-from .session import SessionState, load_session
+from .session import SessionState, keep_copy_as_read, load_session
+
+logger = logging.getLogger(__name__)
 
 TASK_ID = "session_load"
 TASK_LABEL = "Loading session"
@@ -38,6 +45,20 @@ TASK_LABEL = "Loading session"
 class LoadedSession:
     root: Path
     state: SessionState | None  # None: there was no session file after all
+    copy_as_read: Path | None = None  # the copy of a file that was read with parts left out (`keep_copy_as_read`); None: none made
+
+
+def _read(root: Path, progress, cancelled) -> tuple[SessionState | None, Path | None]:
+    """The worker's job: read the session and, when parts were left out, keep the file as read. A copy that cannot be made is logged
+    and said (no copy path): the load itself still counts."""
+    state = load_session(root, progress=progress, cancelled=cancelled)
+    copy = None
+    if state is not None and state.load_notes:
+        try:
+            copy = keep_copy_as_read(root)
+        except OSError:
+            logger.exception("Could not keep a copy of the session file of %s as it was read", root)
+    return state, copy
 
 
 class SessionLoadTask(ThreadedTask):
@@ -71,16 +92,18 @@ class SessionLoadTask(ThreadedTask):
     def _begin(self, root: Path) -> None:
         self._root = root
         self._begin_run()
-        self._start_thread(lambda: load_session(root, progress=throttled(self._emit_progress), cancelled=self._cancel_event.is_set))
+        self._start_thread(lambda: _read(root, throttled(self._emit_progress), self._cancel_event.is_set))
 
     def _failure_message(self, error: BaseException) -> str:
         return f"The session could not be read: {error}. Autosave is off for this session so its file is not overwritten."
 
     def _on_result(self, result: object) -> tuple[str, object]:
         assert self._root is not None
-        state = result if isinstance(result, SessionState) else None
+        state, copy = result  # from `_read`
         text = "no saved session" if state is None else f"{len(state.mask_changes)} masks, {len(state.rois)} ROIs"
-        return text, LoadedSession(self._root, state)
+        if state is not None and state.load_notes:
+            text += f"; {len(state.load_notes)} part(s) could not be read and were left out"
+        return text, LoadedSession(self._root, state, copy)
 
     def _report(self, outcome: str, message: str) -> None:
         if outcome == "cancelled" and not message:

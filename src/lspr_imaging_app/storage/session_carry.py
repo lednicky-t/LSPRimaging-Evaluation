@@ -60,7 +60,8 @@ from ..image_tools.mask.transient_detection import ContourMask
 from ..progress import StageProgress
 from ..domain.roi_model import AreaRoi, RoiArrayGroup, RoiMask
 from ..domain.roi_shapes import MaskShape, Rectangle, Shape, remap_rectangle
-from .session import SessionState, write_json_file
+from ..atomic_files import write_json_atomic
+from .session import SessionState
 
 logger = logging.getLogger(__name__)
 
@@ -590,7 +591,7 @@ def write_origin(
         "zarr": zarr_attributes,
     }
     path = origin_path(session_root)
-    write_json_file(path, payload)
+    write_json_atomic(path, payload)
     return path
 
 

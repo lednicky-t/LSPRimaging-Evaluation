@@ -767,6 +767,7 @@ class ImagePanel(QWidget):
         change and a recolor both just mean "redraw", and one 100ms-coalesced
         redraw is cheaper than the bookkeeping to distinguish them."""
         self._dataset.dataset_loaded.connect(self._on_dataset_loaded)
+        self._dataset.metadata_changed.connect(self._on_metadata_changed)
         self._dataset.dataset_cleared.connect(self._on_dataset_cleared)
         # Direct update, not `_schedule_redraw` - the preview only needs the
         # already-cached last render shape, so redrawing it shouldn't wait on
@@ -937,6 +938,13 @@ class ImagePanel(QWidget):
         self._decorations.invalidate_landmarks()
         self._refresh_navigation_ranges()
         self._refresh_frame_tools()
+        self._schedule_redraw()
+
+    def _on_metadata_changed(self, _dataset: object) -> None:
+        """New metadata for the same dataset (Import metadata): the frames' times shown and the Time-mode navigation may have changed;
+        nothing else of the view does."""
+        self._frame_text.forget_widest()
+        self._refresh_navigation_ranges()
         self._schedule_redraw()
 
     def _on_dataset_cleared(self) -> None:

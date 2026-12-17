@@ -84,10 +84,12 @@ import json
 import logging
 import os
 import re
-import tempfile
-from collections.abc import Callable, Mapping
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields, replace
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -100,7 +102,10 @@ from ..analysis.provenance import (
 )
 from ..analysis.settings import LEGACY_METRIC_DEFAULTS, MetricSettings, StatisticsSettings
 from ..applog import timed
+from ..atomic_files import write_bytes_atomic, write_json_atomic
 from ..frame_naming import FrameNamingScheme
+from ..version import APP_NAME, APP_VERSION
+from . import session_index
 from ..image_tools.background.model import BackgroundSettings
 from ..image_tools.chromatic.model import (
     ChromaticLandmarkObservation,
@@ -133,7 +138,12 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.22"
+SESSION_SCHEMA_VERSION = "1.23"
+# 1.23 (2026-12-17): which build wrote the file, and when (`docs/session_save_load_audit_2026-12-17.md` S3, maintainer D4; the Suite rule asks every file
+# for them): top-level "app_name", "app_version" (`version.py`), "created_at_utc" (when the session file was first written; kept on every later save,
+# read from the head of the file on disk) and "saved_at_utc" (this save), all right after "schema_version". A 1.22 (or older) file gets
+# "created_at_utc" from its session's record in sessions/index.json when that exists, else null (unknown); nothing else changes. Migration: none
+# needed, the keys are additive. An older build ignores them and refuses to save over the file (`refuse_to_overwrite_newer_session`).
 # 1.22 (2026-12-06): optional top-level "position_correction" block - the applied position correction (image_tools/corrections/): {"enabled": bool, "table": {"cubes",
 # "shift_x_px", "shift_y_px", "angle_rad" (one per cube, snapped), "shape", "reference_cube", "base_cube", "q_px", "engine_version", "measured_at_utc"} | null}
 # (`PositionTable.to_json`). Kept in the session because analysis/position.h5 is replaced by the next check while scan results depend on what was applied.
@@ -220,33 +230,6 @@ waiting on the disk, and this runs while the user is waiting for the window. The
 # Persisting them would put array data back into the JSON that decision
 # took out.
 _MASK_SETTINGS_SKIP_FIELDS = ("histogram_mask", "figure_mask")
-
-
-# -- atomic JSON write (ported verbatim from storage/workspace.py) ----------
-
-
-def write_json_file(path: Path, payload: dict) -> int:
-    """Write `payload` to `path` as JSON, atomically. Returns the number of characters written.
-
-    Ported from `storage/workspace.py`. This backs a session autosave that
-    can fire frequently during normal use: writing to a temp file in the
-    same directory and swapping it in with `os.replace()` (atomic on both
-    POSIX and Windows) means a crash or power loss mid-write leaves either
-    the old file or the new one intact, never a truncated one."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps(payload, indent=2)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(data)
-        os.replace(tmp_name, path)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    return len(data)
 
 
 # -- ROI encoding (ported from storage/workspace.py) ------------------------
@@ -581,6 +564,11 @@ class SessionState:
     """Only filled by `load_session`: which file version each mask change was read from, for
     `SessionWriter.seed`. Not part of the saved format, and empty in a state captured from the modules (it says
     "this writer knows nothing about what is on disk", which is where the writer starts anyway)."""
+    file_version: str | None = None
+    """Only filled by `load_session`: the ``schema_version`` of the file read (`is_newer_than_this_build` tells a file of a newer build)."""
+    load_notes: tuple[str, ...] = ()
+    """Only filled by `load_session`: what could not be read and was left out, one line each (the WARNINGs the decode logged, `LoadNotes`).
+    Empty when everything was read. Not saved; the app tells the user and keeps a copy of the file as read (`keep_copy_as_read`)."""
 
     def __post_init__(self) -> None:
         if not isinstance(self.chromatic_models, ModelTable):  # one record per frame (a test, an old caller): the same fits, as runs
@@ -600,7 +588,17 @@ class NewerSessionError(RuntimeError):
 
 
 _VERSION_IN_HEAD = re.compile(r'"schema_version"\s*:\s*"(\d+(?:\.\d+)*)"')
-_HEAD_BYTES = 4096  # "schema_version" is the second key `prepare_session` writes: always in the first few hundred bytes
+_CREATED_IN_HEAD = re.compile(r'"created_at_utc"\s*:\s*"([^"]+)"')
+_HEAD_BYTES = 4096  # "schema_version" and "created_at_utc" are among the first keys `prepare_session` writes: always in the first few hundred bytes
+
+
+def _file_head(path: Path) -> str | None:
+    """The first few KB of the file at ``path`` as text, or None when there is no file."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(_HEAD_BYTES).decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
 
 
 def _version_tuple(version: str) -> tuple[int, ...]:
@@ -611,10 +609,8 @@ def _version_tuple(version: str) -> tuple[int, ...]:
 def session_file_version(path: Path) -> str | None:
     """The ``schema_version`` written at the top of the session file at ``path``, or None (no file, or none found in its head).
     Reads only the first few KB: called before every save."""
-    try:
-        with open(path, "rb") as handle:
-            head = handle.read(_HEAD_BYTES).decode("utf-8", errors="replace")
-    except FileNotFoundError:
+    head = _file_head(path)
+    if head is None:
         return None
     match = _VERSION_IN_HEAD.search(head)
     return None if match is None else match.group(1)
@@ -718,6 +714,7 @@ class SessionWriter:
         (`refuse_to_overwrite_newer_session`)."""
         root = Path(root)
         refuse_to_overwrite_newer_session(session_path(root))
+        created_at_utc = _created_at_utc(root)
         with timed(logger, "session.write", root=root.name) as t:
             encoded, stats = self._encode_mask_changes(root, prepared.mask_changes, prepared.naming)
             self.last_stats = stats
@@ -725,11 +722,13 @@ class SessionWriter:
             # same key order as `prepared.payload`
             payload = {
                 **prepared.payload,
+                "created_at_utc": created_at_utc,
+                "saved_at_utc": _utc_now(),
                 "mask": mask_block,
                 "mask_pointers": mask_pointers_to_payload(prepared.mask_pointers),
             }
             path = session_path(root)
-            characters = write_json_file(path, payload)
+            characters = write_json_atomic(path, payload)
             t.set(
                 masks=stats.masks, reused=stats.reused, verified=stats.verified, written=stats.written,
                 json_kb=round(characters / 1024.0, 1),
@@ -785,6 +784,36 @@ class SessionWriter:
             })
         self._known = known
         return encoded, stats
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _created_at_utc(root: Path) -> str | None:
+    """The ``created_at_utc`` to write for the session at ``root`` (schema 1.23): the one already in its file; for a file of 1.22 or older,
+    the creation time of its record in sessions/index.json (None when there is none: unknown); for a session not yet written, now."""
+    head = _file_head(session_path(root))
+    if head is not None:
+        match = _CREATED_IN_HEAD.search(head)
+        if match is not None:
+            return match.group(1)
+    record_time = _index_created_at(root)
+    if record_time:
+        return record_time
+    return _utc_now() if head is None else None
+
+
+def _index_created_at(root: Path) -> str | None:
+    """When the session at ``root`` (``<home>/sessions/<id>``) was created, from its index record; None when the folder is not a listed
+    session (a test folder, an exported copy) or the index cannot be read (the save must not fail over a provenance field)."""
+    if root.parent.name != "sessions":
+        return None
+    try:
+        record = session_index.load_session_index(root.parent.parent).get(root.name)
+    except (OSError, ValueError):
+        return None
+    return None if record is None or not record.created_at_utc else str(record.created_at_utc)
 
 
 def _decode_mask_changes(
@@ -900,6 +929,10 @@ def prepare_session(state: SessionState, naming: FrameNamingScheme) -> PreparedS
     payload = {
         "schema_name": SESSION_SCHEMA_NAME,
         "schema_version": SESSION_SCHEMA_VERSION,
+        "app_name": APP_NAME,
+        "app_version": APP_VERSION,
+        "created_at_utc": None,  # filled in by `SessionWriter.write` (it knows what is on disk), schema 1.23
+        "saved_at_utc": None,  # likewise
         "frame_naming": {"cube_digits": naming.cube_digits, "wavelength_decimals": naming.wavelength_decimals},
         "geometry": asdict(state.geometry),
         "background": asdict(state.background),
@@ -994,6 +1027,19 @@ def load_session(
             "and it will not be saved over (refuse_to_overwrite_newer_session)", path, version, SESSION_SCHEMA_VERSION,
         )
 
+    with LoadNotes.collect() as notes:
+        state = _decode_payload(Path(root), payload, report, cancelled)
+    state.file_version = version
+    state.load_notes = tuple(notes.notes)
+    if state.load_notes:
+        logger.warning("%s: %d part(s) of the session could not be read and were left out", path, len(state.load_notes))
+    return state
+
+
+def _decode_payload(
+    root: Path, payload: dict, report: Callable[[float, str], None], cancelled: Callable[[], bool] | None
+) -> SessionState:
+    """Everything `load_session` reads after the header checks (the part whose WARNINGs are the load notes)."""
     naming_raw = payload.get("frame_naming") or {}
     naming = FrameNamingScheme(
         cube_digits=int(naming_raw.get("cube_digits", 1)),
@@ -1056,11 +1102,67 @@ def load_session(
     )
 
 
+class LoadNotes(logging.Handler):
+    """Collects the WARNINGs logged **by this thread** while a session is decoded (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B3).
+
+    The decoder is lenient on purpose: a ROI, mask, group, plan step or block it cannot read is left out with a WARNING, and the rest of the
+    session opens. Those WARNINGs used to reach only the log, and the next autosave then wrote the session without the parts left out. Every
+    lenient reader (here and in the modules' own ``from_payload``) already logs such a WARNING, so collecting them while the decode runs finds
+    every part left out, including those of a reader added later, without a counter threaded through each one. Only records of the decoding
+    thread count: another thread's warnings (a scan running meanwhile) are not about this file."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+        self._thread = threading.get_ident()
+        self.notes: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.thread == self._thread:
+            self.notes.append(record.getMessage())
+
+    @classmethod
+    @contextmanager
+    def collect(cls) -> Iterator["LoadNotes"]:
+        notes = cls()
+        package_logger = logging.getLogger(__name__.split(".")[0])  # lspr_imaging_app: every module's logger is below it
+        package_logger.addHandler(notes)
+        try:
+            yield notes
+        finally:
+            package_logger.removeHandler(notes)
+
+
+AS_READ_PREFIX = "session_as_read_"
+
+
+def keep_copy_as_read(root: Path) -> Path | None:
+    """Copy ``root``'s session file, as it is on disk, to ``session/session_as_read_<UTC time>.json`` beside it, and return the copy's path
+    (None: no file). Called after a load that left parts out (`SessionState.load_notes`), before anything can save over the file: the next
+    autosave writes the session *without* those parts, and this copy is how to get them back. The app never deletes it. The mask PNGs need no
+    copy: old versions are never deleted."""
+    source = session_path(root)
+    if not source.is_file():
+        return None
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M%S")
+    target = source.with_name(f"{AS_READ_PREFIX}{stamp}.json")
+    suffix = 2
+    while target.exists():
+        target = source.with_name(f"{AS_READ_PREFIX}{stamp}_{suffix}.json")
+        suffix += 1
+    write_bytes_atomic(target, source.read_bytes())
+    return target
+
+
 def _decode_line_order(raw: object) -> dict | None:
     """Lenient like the other optional blocks: a plot whose list is not a list of names is dropped (the module says so when it restores), the rest of the session still loads."""
     if not isinstance(raw, dict):
+        if raw is not None:
+            logger.warning("The session's plot_line_order block could not be read; it was left out")
         return None
-    return {str(plot): list(names) for plot, names in raw.items() if isinstance(names, list) and all(isinstance(k, str) for k in names)} or None
+    kept = {str(plot): list(names) for plot, names in raw.items() if isinstance(names, list) and all(isinstance(k, str) for k in names)}
+    for plot in raw.keys() - kept.keys():
+        logger.warning("The line order of the %s plot in the session file could not be read; it was left out", plot)
+    return kept or None
 
 
 def _decode_spectral_block(raw: object) -> dict | None:

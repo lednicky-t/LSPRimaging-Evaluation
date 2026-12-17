@@ -122,6 +122,8 @@ def to_payload(state: MaskPointersState) -> dict:
 def from_payload(payload: object) -> MaskPointersState:
     """The state in `payload` (a missing or unreadable block is an empty list, an unreadable event is skipped and logged)."""
     if not isinstance(payload, dict):
+        if payload is not None:
+            logger.warning("The session's mask pointers block could not be read; it was left out")
         return MaskPointersState()
     raw_info = payload.get("info")
     info = None

@@ -55,6 +55,7 @@ class CubeDisplayModule(QObject):
         # A different dataset may have no timing at all; Time mode on it would
         # silently show plain numbers, so the displays are told to re-read.
         dataset.dataset_loaded.connect(lambda _ds: self.mode_changed.emit(self.effective_mode()))
+        dataset.metadata_changed.connect(lambda _ds: self.mode_changed.emit(self.effective_mode()))  # timing may have come or gone
         dataset.dataset_cleared.connect(lambda: self.mode_changed.emit(self.effective_mode()))
 
     def mode(self) -> str:

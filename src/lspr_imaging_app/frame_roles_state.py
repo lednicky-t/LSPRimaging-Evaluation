@@ -8,7 +8,11 @@ reference - so reading it from a session and writing it back is one code path
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -53,4 +57,5 @@ class FrameRolesState:
                 reference_wavelength_nm=None if ref_wl is None else float(ref_wl),
             )
         except (TypeError, ValueError):
+            logger.warning("The session's frame roles (dark, ignored, reference frame) could not be read; they were left at their defaults", exc_info=True)
             return cls()

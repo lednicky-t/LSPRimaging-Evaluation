@@ -90,6 +90,7 @@ class DatasetSummarySection(QWidget):
         layout.addStretch(1)
 
         self._dataset_module.dataset_loaded.connect(self._on_dataset_loaded)
+        self._dataset_module.metadata_changed.connect(self._on_dataset_loaded)  # the summary shows metadata too
         self._dataset_module.dataset_cleared.connect(self._on_dataset_cleared)
         self._dataset_module.file_stats_ready.connect(self._on_file_stats_ready)  # size and date are counted in the background (2026-10-24)
         # No catch-up read of an already-loaded dataset: the Dataset Manager is built (hidden) with the window, before any

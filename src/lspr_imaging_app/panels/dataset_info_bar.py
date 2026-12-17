@@ -12,7 +12,7 @@ Layout (one line, in the menu bar, right of File / Edit / View / Help):
 - **Plan** (green ✓ / grey ✗): the acquisition metadata holds comment events, the pump-plan steps shown on the
   Dataset Manager's Experiment plan page.
 
-Display only: everything comes from `DatasetModule`, which also re-emits `dataset_loaded` after a metadata import, so
+Display only: everything comes from `DatasetModule`; it listens to `metadata_changed` too, so
 the checks follow an import. Placed by `attach_to_menu_bar`, which keeps the row as wide as the free space right of the
 menus so the path can use all of it.
 """
@@ -73,7 +73,8 @@ class DatasetInfoBar(QWidget):
         for label in (self._stats_label, self._time_label, self._plan_label):
             layout.addWidget(label, 0)
 
-        dataset.dataset_loaded.connect(self._on_loaded)  # also fires after a metadata import
+        dataset.dataset_loaded.connect(self._on_loaded)
+        dataset.metadata_changed.connect(self._on_loaded)  # a metadata import changes the time and plan shown
         dataset.dataset_cleared.connect(self._on_cleared)
         dataset.file_stats_ready.connect(self._on_file_stats_ready)  # the size is counted in the background (2026-10-24)
         self.refresh()

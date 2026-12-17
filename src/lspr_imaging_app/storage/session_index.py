@@ -51,11 +51,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .session import write_json_file
+from ..atomic_files import write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,17 @@ SESSION_INDEX_SCHEMA_NAME = "lspri_rewrite_session_index"
 SESSION_INDEX_SCHEMA_VERSION = "1.0"
 
 _ID_TIMESTAMP_FORMAT = "%Y-%m-%d_%H%M%S"
+_ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}(?:_\d+)?$")
+"""The only session ids this app makes (`_unique_session_id`). An id is used as a folder name, so anything else in an index (hand-edited, or
+written by another program) is refused: ``"../../x"`` would point outside the dataset (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` S5)."""
+
+
+class NewerIndexError(RuntimeError):
+    """The session index on disk was written by a newer build; this build does not save over it (it would drop what that build added)."""
+
+
+def is_valid_session_id(session_id: object) -> bool:
+    return isinstance(session_id, str) and _ID_RE.match(session_id) is not None
 
 
 @dataclass(frozen=True)
@@ -93,6 +105,8 @@ def index_path(home: Path) -> Path:
 
 
 def session_dir_for(home: Path, session_id: str) -> Path:
+    if not is_valid_session_id(session_id):
+        raise ValueError(f"{session_id!r} is not a session id")
     return sessions_root(home) / session_id
 
 
@@ -114,8 +128,8 @@ def _decode_records(raw: object) -> tuple[SessionRecord, ...]:
     known = {f.name for f in fields(SessionRecord)}
     decoded: list[SessionRecord] = []
     for entry in raw:
-        if not isinstance(entry, dict) or "session_id" not in entry:
-            logger.warning("Skipping an undecodable session record in the session index")
+        if not isinstance(entry, dict) or not is_valid_session_id(entry.get("session_id")):
+            logger.warning("Skipping an undecodable session record in the session index: %.120r", entry)
             continue
         kwargs = {key: value for key, value in entry.items() if key in known}
         decoded.append(SessionRecord(**kwargs))
@@ -146,15 +160,39 @@ def load_session_index(home: Path) -> SessionIndex:
             f"{path} is schema version {version}, which this build "
             f"(supporting {SESSION_INDEX_SCHEMA_VERSION}) cannot read"
         )
+    active = payload.get("active_session_id")
     return SessionIndex(
         sessions=_decode_records(payload.get("sessions")),
-        active_session_id=payload.get("active_session_id"),
+        active_session_id=active if is_valid_session_id(active) else None,
     )
 
 
-def save_session_index(home: Path, index: SessionIndex) -> Path:
+def _version_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def refuse_to_overwrite_newer_index(home: Path) -> None:
+    """Raise `NewerIndexError` when the index on disk was written by a newer build (2026-12-17, S6): its records hold keys this build drops,
+    so saving it back (a new session, a switch) would lose them. The same rule as `session.refuse_to_overwrite_newer_session`."""
     path = index_path(Path(home))
-    write_json_file(path, _encode(index))
+    try:
+        version = str(json.loads(path.read_text(encoding="utf-8")).get("schema_version", "0.0"))
+        newer = _version_tuple(version) > _version_tuple(SESSION_INDEX_SCHEMA_VERSION)
+    except (OSError, ValueError, AttributeError):
+        return  # no file, or not one this build reads: `load_session_index` says so where it matters
+    if newer:
+        raise NewerIndexError(
+            f"the list of sessions in {path.parent} was saved by a newer version of the app (format {version}; this version writes "
+            f"{SESSION_INDEX_SCHEMA_VERSION}). It is not changed here, so nothing the newer version stored is lost. Update the app to "
+            f"create or switch sessions in this dataset."
+        )
+
+
+def save_session_index(home: Path, index: SessionIndex) -> Path:
+    """Write the index. Raises `NewerIndexError` (writing nothing) when the index on disk is of a newer build."""
+    refuse_to_overwrite_newer_index(home)
+    path = index_path(Path(home))
+    write_json_atomic(path, _encode(index))
     return path
 
 

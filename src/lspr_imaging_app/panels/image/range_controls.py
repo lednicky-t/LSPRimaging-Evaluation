@@ -281,7 +281,7 @@ class RangeLink(QObject):
 
     def _dataset_loaded(self, dataset: object) -> None:
         folder = str(getattr(dataset, "folder", ""))
-        if folder != self._folder:  # new metadata re-announces the same dataset: its range stays
+        if folder != self._folder:  # the same dataset opened again keeps its range
             self._folder = folder
             self._panel._selection.clear_ranges()
         self._apply()

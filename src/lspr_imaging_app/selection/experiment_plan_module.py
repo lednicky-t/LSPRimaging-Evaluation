@@ -91,7 +91,8 @@ class ExperimentPlanModule(QObject):
         self._ri_file_changed = False
         self.ri_wavelength_nm: float | None = None
         """The refractometer's wavelength (Preferences; None: not given), stamped on a table when it is imported."""
-        dataset.dataset_loaded.connect(self._on_dataset_loaded)  # also fires when the metadata is replaced
+        dataset.dataset_loaded.connect(self._on_dataset_loaded)
+        dataset.metadata_changed.connect(self._on_dataset_loaded)  # the plan and its clock come from the metadata
         dataset.dataset_cleared.connect(self._on_dataset_cleared)
 
     # -- queries ------------------------------------------------------------------------------------------------------------

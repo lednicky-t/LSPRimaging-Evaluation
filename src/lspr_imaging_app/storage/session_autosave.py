@@ -183,6 +183,10 @@ class SessionAutosave(QObject):
     """
 
     save_failed = pyqtSignal(str)
+    not_saving_changed = pyqtSignal(str)
+    """Why this session is not being saved (a read that failed, a session open elsewhere, a newer build's file), or "" when it is
+    (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` S8). For a mark that stays on screen as long as it is true: before, the
+    user was told once and an hour of edits afterwards went unsaved without a sign."""
     _failure_pending = pyqtSignal()  # emitted by the worker thread, so Qt queues the delivery to the GUI thread
 
     def __init__(
@@ -203,6 +207,9 @@ class SessionAutosave(QObject):
         self._write = write if write is not None else self._writer.write
         self._root: Path | None = None
         self._enabled = True
+        self._not_saving_reason = ""  # `set_root(enabled=False, reason=...)`: why this root is not saved
+        self._discarded = False  # an edit arrived while this root is not saved (`has_unsaved_changes`)
+        self._last_failure = ""  # the last failed write's message for this root, "" after a good one
         self._dirty = False
         self._suspended = False
         self._busy: Callable[[], bool] | None = None  # `set_busy_check`
@@ -226,7 +233,7 @@ class SessionAutosave(QObject):
         is loaded and every `schedule()` is a no-op."""
         return self._root
 
-    def set_root(self, root: Path | None, *, enabled: bool = True) -> None:
+    def set_root(self, root: Path | None, *, enabled: bool = True, reason: str = "") -> None:
         """Point this at a dataset's folder, **handing over anything still
         pending for the previous one first** (it is written in the background, into the previous folder).
 
@@ -241,13 +248,39 @@ class SessionAutosave(QObject):
         modules are then sitting at defaults, which is *not* what that file
         describes, so autosaving would overwrite a recoverable file with
         blank state - the one genuinely destructive thing this class could
-        do."""
+        do.
+
+        `reason` says why (shown for as long as this root is not saved, `not_saving_changed`); it is required with ``enabled=False``. The
+        other cases since 2026-12-17: a session open in another copy of the app (read-only), and a file of a newer build."""
+        if root is not None and not enabled and not reason:
+            raise ValueError("a root that is not saved needs a reason the user can read")
         self._timer.stop()
         self._hold_timer.stop()
         self._save_now()
         self._root = None if root is None else Path(root)
         self._enabled = enabled
         self._dirty = False
+        self._discarded = False
+        self._last_failure = ""
+        reason = reason if root is not None and not enabled else ""
+        if reason != self._not_saving_reason:
+            self._not_saving_reason = reason
+            self.not_saving_changed.emit(reason)
+
+    def not_saving_reason(self) -> str:
+        """Why the current root is not saved, or "" (saved normally, or no root)."""
+        return self._not_saving_reason
+
+    def has_unsaved_changes(self) -> bool:
+        """True when an edit of the current root is not on disk and will not get there by itself: a write failed (`last_problem`), or the
+        root is not saved and was edited. For the check before the window closes (S7)."""
+        if self._root is None:
+            return False
+        return self._discarded or (self._dirty and bool(self._last_failure))
+
+    def last_problem(self) -> str:
+        """What keeps the current root's edits from disk, for the user: the not-saving reason or the last failed write's message."""
+        return self._not_saving_reason or self._last_failure
 
     def seed_mask_versions(self, root: Path, state: SessionState) -> None:
         """Tell the writer which mask file each change in `state` was loaded from, so the first save after a load
@@ -263,7 +296,10 @@ class SessionAutosave(QObject):
         """Note that something changed and (re)start the debounce. Takes
         `*_args` so it can be connected straight to any module's change
         signal without a lambda per connection."""
-        if self._suspended or self._root is None or not self._enabled:
+        if self._suspended or self._root is None:
+            return
+        if not self._enabled:
+            self._discarded = True  # not saved, and the user is about to lose it: the close check asks (`has_unsaved_changes`)
             return
         self._dirty = True
         self._hold_timer.stop()  # a new edit starts the debounce again; the wait for a task (if any) resumes when it elapses
@@ -299,10 +335,12 @@ class SessionAutosave(QObject):
             log_event(logger, "session.autosave_hold_expired", logging.INFO, max_hold_s=MAX_HOLD_S)  # saving while the task still runs
         self._save_now()
 
-    def flush(self) -> None:
+    def flush(self) -> bool:
         """Write now, if anything is pending, and **return once it is on disk**. Safe to call when nothing is
         loaded or nothing changed - both are no-ops, which is what makes it
-        safe to hang off `aboutToQuit` unconditionally."""
+        safe to hang off `aboutToQuit` unconditionally.
+
+        Returns True when nothing of the current root is left unsaved (`has_unsaved_changes`)."""
         started = time.perf_counter()
         self._timer.stop()
         self._hold_timer.stop()
@@ -311,6 +349,7 @@ class SessionAutosave(QObject):
         elapsed_ms = (time.perf_counter() - started) * 1000
         if elapsed_ms >= 50.0:  # at quit this is part of the close time (quit_timing.py); nothing is logged for the usual no-op
             log_event(logger, "session.autosave_flush", logging.INFO, dur_ms=round(elapsed_ms, 1))
+        return not self.has_unsaved_changes()
 
     def wait_until_written(self, root: Path | None = None, timeout_s: float = FLUSH_TIMEOUT_S) -> bool:
         """Block until every write already handed over is finished (those for *root* only, when given) and report any
@@ -353,8 +392,10 @@ class SessionAutosave(QObject):
     # -- the worker's results ----------------------------------------------
 
     def _on_write_done(self, root: Path, error: BaseException | None) -> None:
-        """Runs on the worker thread. A success needs no follow-up; a failure is queued for the GUI thread."""
+        """Runs on the worker thread. A success clears the last failure (a plain assignment of a str); a failure is queued for the GUI thread."""
         if error is None:
+            if root == self._root:
+                self._last_failure = ""
             return
         self._failures.append((root, error))
         try:
@@ -380,11 +421,13 @@ class SessionAutosave(QObject):
             logger.warning("Session autosave refused for %s: %s", root, error)
             if root == self._root:
                 self._dirty = True
+                self._last_failure = f"Session not saved: {error}"
             self.save_failed.emit(f"Session not saved: {error}")
             return
         logger.error("Session autosave failed for %s", root, exc_info=(type(error), error, error.__traceback__))
         if root == self._root:
             self._dirty = True
+            self._last_failure = f"Session not saved: {error}"
             self.save_failed.emit(f"Session not saved: {error} - will retry on the next change and when the app closes.")
         else:
             self.save_failed.emit(f"Session in {root.name} not saved: {error}")

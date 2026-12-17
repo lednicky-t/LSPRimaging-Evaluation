@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..atomic_files import write_bytes_atomic, write_json_atomic
 from ..frame_naming import FrameNamingScheme
 from ..image_tools.background.model import BackgroundSettings
 from ..domain.roi_model import AreaRoi, AreaRoiDetectionSettings
@@ -243,8 +244,13 @@ def persist_mask_snapshot_with_status(
     if is_new:
         import cv2
 
-        masks_dir.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(str(masks_dir / ref.filename(naming)), np.asarray(mask_8bit, dtype=np.uint8))
+        # Encoded in memory and written through `atomic_files` (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` S1): a power cut
+        # can then leave the old state or the complete PNG, never a half-written file under the mask's real name. Same encoder and
+        # bytes as the `cv2.imwrite` it replaces.
+        ok, encoded = cv2.imencode(".png", np.asarray(mask_8bit, dtype=np.uint8))
+        if not ok:
+            raise OSError(f"could not encode the mask {ref.filename(naming)} as PNG")
+        write_bytes_atomic(masks_dir / ref.filename(naming), encoded.tobytes())
     return ref, is_new
 
 
@@ -284,8 +290,7 @@ def persist_chromatic_snapshot(
     version, is_new = next_version(existing, payload, equal=_json_values_equal)
     ref = ChromaticSnapshotRef(cube_index=cube_index, wavelength_nm=wavelength_nm, version=version)
     if is_new:
-        chromatic_dir.mkdir(parents=True, exist_ok=True)
-        (chromatic_dir / ref.filename(naming)).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        write_json_atomic(chromatic_dir / ref.filename(naming), payload)
     return ref
 
 
@@ -547,8 +552,7 @@ def persist_settings_snapshot(settings_dir: Path, snapshot: SettingsSnapshot) ->
     existing = _existing_settings_versions(settings_dir)
     version, is_new = next_version(existing, payload, equal=_json_values_equal)
     if is_new:
-        settings_dir.mkdir(parents=True, exist_ok=True)
-        (settings_dir / f"settings_v{version}.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        write_json_atomic(settings_dir / f"settings_v{version}.json", payload)
     return version
 
 

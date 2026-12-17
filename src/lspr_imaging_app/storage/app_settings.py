@@ -37,7 +37,7 @@ from pathlib import Path
 
 from platformdirs import user_config_dir
 
-from .session import write_json_file
+from ..atomic_files import write_json_atomic
 from .ui_state_keys import migrate_legacy_fields
 
 logger = logging.getLogger(__name__)
@@ -140,7 +140,7 @@ def save_app_settings(state: AppSettings, path: Path | None = None) -> Path:
         "schema_version": APP_SETTINGS_SCHEMA_VERSION,
         **asdict(state),
     }
-    write_json_file(path, payload)
+    write_json_atomic(path, payload)
     return path
 
 

@@ -33,7 +33,7 @@ from lspr_ui import APP_ID_LSPRI_EVALUATION, app_icon, set_active_theme, set_win
 from .analysis import AnalysisSettingsModule
 from .app_wiring.dock_layout import DOCK_LAYOUT_STATE_VERSION, build_dock_layout, restore_window_state
 from .app_wiring.preferences import wire_preferences
-from .app_wiring.session import SessionParts, build_session_autosave, cached_frame_naming, capture_session, carried_parts, wire_session_coordinator
+from .app_wiring.session import SessionParts, SessionWiring, build_session_autosave, cached_frame_naming, capture_session, carried_parts, wire_session_coordinator
 from .app_wiring.theme_menu import wire_theme_menu
 from .analysis.frame_cache_warmer import FrameCacheWarmer
 from .analysis.scan_jobs import FrameTableCache, ScanSource, source_from_modules
@@ -113,6 +113,7 @@ from .panels.image.position_presenter import PositionPresenter
 from .panels.position_window import PositionWindow
 from .panels.sensorgram.checks_presenter import ChecksPresenter
 from .panels.sensorgram import SensorgramPanel
+from .panels.session_prompts import SessionPrompts
 from .panels.sensorgram.floating_plots import wire_bulk_plot, wire_lbl_plot
 from .panels.roi_table.panel import TASK_ID as ROI_TABLE_TASK_ID
 from .panels.sensorgram.panel import TASK_ID as SENSORGRAM_TASK_ID
@@ -352,6 +353,8 @@ class _Modules:
     position_check: PositionCheckModule  # the Image panel's position check
     signal_map: SignalMapModule  # the Image panel's signal map (ROIs coloured by the step table's numbers)
     session_parts: SessionParts  # the modules a session is made of, as the session wiring takes them (app_wiring/session.py)
+    session_wiring: SessionWiring  # what the session wiring leaves for later (the session lock, released at quit)
+    session_prompts: SessionPrompts  # the session's questions and messages, the editing pause while it loads, the "not saved" mark
     frame_cache: FrameTableCache | None = None  # the snapshot's per-frame tables, kept between snapshots (analysis/scan_jobs.py)
 
 
@@ -422,7 +425,14 @@ def _build_modules() -> _Modules:
     )
     session_autosave = build_session_autosave(dataset, session_parts)
     session_load = SessionLoadTask()
-    wire_session_coordinator(session_coordinator, session_autosave, session_parts, session_load=session_load, dataset_cubes=dataset.spectral_cubes)
+    session_prompts = SessionPrompts(session_autosave)  # attached to the window once it exists (build_main_window)
+    session_wiring = wire_session_coordinator(
+        session_coordinator, session_autosave, session_parts, session_load=session_load, dataset_cubes=dataset.spectral_cubes,
+        ask_when_locked=session_prompts.ask_when_locked, on_loading=session_prompts.set_loading, on_load_notes=session_prompts.show_load_notes,
+    )
+    session_coordinator.failed.connect(session_prompts.show_failure)
+    session_coordinator.notice.connect(session_prompts.show_notice)
+    session_coordinator.no_session_reason_changed.connect(session_prompts.set_no_session_reason)
     dataset.dataset_loaded.connect(lambda ds: session_coordinator.bind_dataset(ds.home))
 
     # An OME-Zarr export can take the session with it, moved into the exported pixels' coordinates (2026-10-22,
@@ -494,6 +504,8 @@ def _build_modules() -> _Modules:
         trace_store=trace_store, sensorgram_axis=sensorgram_axis, step_table=step_table, data_checks=data_checks, position_check=position_check,
         signal_map=SignalMapModule(step_table, roi_toolbox, experiment_plan),
         session_parts=session_parts,
+        session_wiring=session_wiring,
+        session_prompts=session_prompts,
         frame_cache=frame_cache,
     )
     modules_holder.append(modules)
@@ -1194,6 +1206,7 @@ def _wire_quit_persistence(
     if app is None:
         return
     app.aboutToQuit.connect(m.session_autosave.flush)
+    app.aboutToQuit.connect(m.session_wiring.release_lock)  # after the last save: another copy of the app may open the session now
 
     def _persist_on_quit() -> None:
         ui_state.flush()
@@ -1466,6 +1479,7 @@ def build_main_window(
     position = _wire_position_check(window, m, image_panel.position_group, ui_state, sensorgram_panel)
     check_presenters = (data_checks, position, position.effect)  # Estimate effect is a task of its own (status bar, Stop)
     _build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
+    m.session_prompts.attach(window, window.statusBar(), (menus.edit, file_actions.import_menu, file_actions.export_menu))  # menus that change a session
     _wire_analysis_scan(m, image_panel.analysis_tab, ui_state)
     _wire_session_carry_prompt(window, m)
     _wire_edit_menu(menus.edit, window)

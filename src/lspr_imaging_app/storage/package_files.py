@@ -22,7 +22,7 @@ from pathlib import Path, PureWindowsPath
 
 from ..progress import Cancelled
 from ..version import APP_NAME, APP_VERSION
-from .workspace import write_json_file
+from ..atomic_files import write_json_atomic
 
 MANIFEST_NAME = "package.json"
 PARTIAL_SUFFIX = ".partial"
@@ -81,7 +81,7 @@ def check_inside_path(path: str) -> str:
 
 
 def is_skipped(path: Path) -> bool:
-    """Caches and half-written temporary files (`write_json_file`'s `.<name>.tmp`) are never packed."""
+    """Caches and half-written temporary files (`atomic_files`' `.<name>.<random>.tmp`) are never packed."""
     name = path.name
     return name in CACHE_FILE_NAMES or name.endswith(".tmp") or name.startswith(".")
 
@@ -211,7 +211,7 @@ def write_manifest(folder: Path, format_name: str, format_version: str, files: l
     payload.update(fields)
     payload["files"] = [entry.as_json() for entry in files]
     path = Path(folder) / MANIFEST_NAME
-    write_json_file(path, payload)
+    write_json_atomic(path, payload)
     return path
 
 

@@ -1,7 +1,8 @@
 """``DatasetModule`` - the Dataset stage owner (sketch §7 "Dataset", §10).
 
 Owns the current :class:`~lspr_imaging_app.dataset.model.ImageDataset` and
-acquisition metadata. Emits ``dataset_loaded``/``dataset_cleared``; exposes a
+acquisition metadata. Emits ``dataset_loaded``/``dataset_cleared`` (and ``metadata_changed`` when only the metadata
+of the loaded dataset is replaced); exposes a
 read-only query interface. No other module may read dataset state any other
 way (CLAUDE.md, "Module boundaries").
 
@@ -127,6 +128,7 @@ class DatasetModule(QObject):
     """Owns dataset load/convert and acquisition metadata."""
 
     dataset_loaded = pyqtSignal(object)  # ImageDataset
+    metadata_changed = pyqtSignal(object)  # ImageDataset: the loaded dataset's acquisition metadata was replaced (Import metadata); NOT a new dataset
     dataset_cleared = pyqtSignal()
     # Both added 2026-09-24 alongside load_dataset_from_folder() - see that
     # method's docstring.
@@ -799,11 +801,10 @@ class DatasetModule(QObject):
         write is logged, not raised, matching the source's own
         non-fatal-warning treatment of the same failure.
 
-        Re-emits `dataset_loaded` rather than a new signal - every existing
-        subscriber (this module's own callers, `dataset_summary.py`'s
-        stats display, etc.) already reacts to that correctly, since the
-        dataset object is the same one, just mutated; a second signal
-        would only duplicate what subscribers already listen to."""
+        Emits `metadata_changed`, **not** `dataset_loaded` (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B2, maintainer D5).
+        Until then it re-emitted `dataset_loaded`, so everything that reacts to a newly opened dataset ran again for the same one: the
+        session was read back from disk (undo history lost) and a running scan was stopped. What depends on the metadata (the plan, the
+        times, the recording order, the info displays) listens to both signals."""
         if self._dataset is None:
             raise RuntimeError("No dataset is loaded.")
         self._dataset.acquisition_metadata = metadata
@@ -812,7 +813,7 @@ class DatasetModule(QObject):
             save_acquisition_metadata_sidecar(acquisition_metadata_sidecar_path(self._dataset.home), metadata)
         except OSError:
             logger.exception("Could not save the acquisition-metadata sidecar for %s", self._dataset.home)
-        self.dataset_loaded.emit(self._dataset)
+        self.metadata_changed.emit(self._dataset)
 
     @instrumented("DatasetModule.clear_dataset")
     def clear_dataset(self) -> None:

@@ -67,4 +67,5 @@ def follow_dataset(mask: object, dataset: object) -> None:
         mask.forget_wavelength_order()
 
     dataset.dataset_loaded.connect(forget)
+    dataset.metadata_changed.connect(forget)  # the recording order comes from the frames' times
     dataset.dataset_cleared.connect(forget)

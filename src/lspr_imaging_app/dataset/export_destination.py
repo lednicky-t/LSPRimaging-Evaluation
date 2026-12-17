@@ -24,11 +24,11 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..process_identity import CLOCK_SLACK_S, process_started_s
+
 _OME_ZARR = ".ome.zarr"
 _TEMP_RE = re.compile(r"^(?P<base>.+)\.exporting-(?:(?P<pid>\d+)-)?[0-9a-f]{8}(?P<ext>\.ome\.zarr|\.zarr)$")
 _BACKUP_RE = re.compile(r"^(?P<final>.+(?:\.ome\.zarr|\.zarr))\.replaced-tmp-[0-9a-f]{8}$")
-_CLOCK_SLACK_S = 2.0
-"""How much later than the folder a process may have started and still be its writer (file-system and process clocks differ slightly)."""
 
 KIND_PARTIAL = "partial"
 KIND_REPLACED = "replaced"
@@ -82,31 +82,19 @@ class Leftover:
         return self.kind != KIND_ONLY_COPY
 
 
-def _process_started_s(pid: int) -> float | None:
-    """When process ``pid`` started (seconds since the epoch); None when no such process runs."""
-    try:
-        import psutil
-    except ImportError:  # psutil is a dependency; without it nothing can be told apart, so every temporary folder counts as in use
-        return 0.0
-    try:
-        return float(psutil.Process(pid).create_time())
-    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, ValueError):
-        return None
-
-
 def _still_written(path: Path, pid: int | None) -> bool:
     if pid is None:
         return False
     if pid == os.getpid():
         return True  # this app: an export of its own may be running (the tab never offers a running export's folder anyway)
-    started = _process_started_s(pid)
+    started = process_started_s(pid)
     if started is None:
         return False
     try:
         made = path.stat().st_ctime  # creation time on Windows
     except OSError:
         return False
-    return started <= made + _CLOCK_SLACK_S
+    return started <= made + CLOCK_SLACK_S
 
 
 def folder_size(path: Path) -> int:

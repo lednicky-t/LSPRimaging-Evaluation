@@ -14,6 +14,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from PyQt6.QtCore import QTimer
+
 from ..analysis import AnalysisSettingsModule
 from ..dataset import DatasetModule
 from ..frame_naming import FrameNamingScheme
@@ -28,10 +30,12 @@ from ..selection.module import keep_on_a_cube
 from ..selection.plot_axes_module import PlotAxesModule
 from ..selection.plot_line_order_module import PlotLineOrderModule
 from ..selection.spectral_correction_module import SpectralCorrectionModule
-from ..storage.session import SessionState, session_path
+from ..storage import session_lock
+from ..storage.session import SESSION_SCHEMA_VERSION, SessionState, is_newer_than_this_build, session_path
 from ..storage.session_autosave import SessionAutosave
 from ..storage.session_coordinator import SessionCoordinator
 from ..storage.session_load_task import LoadedSession, SessionLoadTask
+from ..storage.session_lock import LOCKED_NEW, LOCKED_READ_ONLY, LOCKED_TAKE_OVER, LockHolder
 from ..undo import undo_manager
 
 logger = logging.getLogger(__name__)
@@ -230,6 +234,14 @@ def build_session_autosave(dataset: DatasetModule, parts: SessionParts) -> Sessi
     return autosave
 
 
+@dataclass
+class SessionWiring:
+    """What `wire_session_coordinator` leaves for the app to call later."""
+
+    release_lock: Callable[[], None]
+    """Give up the lock of the session in use (quit; after the last save)."""
+
+
 def wire_session_coordinator(
     coordinator: SessionCoordinator,
     autosave: SessionAutosave,
@@ -237,19 +249,47 @@ def wire_session_coordinator(
     *,
     session_load: SessionLoadTask | None = None,
     dataset_cubes: Callable[[], Sequence[int]] | None = None,
-) -> None:
+    ask_when_locked: Callable[[LockHolder], str] | None = None,
+    on_loading: Callable[[bool], None] | None = None,
+    on_load_notes: Callable[[Path, tuple[str, ...], Path | None], None] | None = None,
+) -> SessionWiring:
     """Restore into every module whenever the *active session* changes - on a dataset load, an explicit session switch, or a new
     session's creation (2026-09-26).
 
     Keyed off `SessionCoordinator.active_session_changed` rather than `DatasetModule.dataset_loaded`: a session switch has to run the
     exact same restore with no new dataset load involved, so the two triggers share one implementation. `dataset_cubes` gives the
-    loaded dataset's cubes, so the selection lands on one of them (an exported part may not start at cube 0)."""
+    loaded dataset's cubes, so the selection lands on one of them (an exported part may not start at cube 0).
+
+    Since 2026-12-17 (`docs/session_save_load_audit_2026-12-17.md`):
+
+    - **No session** (the dataset was cleared, or its index could not be read): the modules are blanked, so nothing of the previous
+      dataset's session stays in place (B1).
+    - **The session lock** (`storage/session_lock.py`, S2 / D3): a session another copy of the app holds asks ``ask_when_locked(holder)``
+      (default: read-only) - `LOCKED_NEW` creates a new session instead, `LOCKED_READ_ONLY` opens it with autosave off,
+      `LOCKED_TAKE_OVER` takes the lock.
+    - **While a session loads** ``on_loading(True)``, after it ``on_loading(False)``: the app pauses editing, because the modules are blank
+      meanwhile and the load replaces whatever was done to them (B4 / D2).
+    - **A file of a newer build** opens read-only (it was refused at every save before).
+    - **Parts left out by the read** are handed to ``on_load_notes(root, notes, copy_as_read)`` (B3 / D1)."""
 
     if session_load is None:
         session_load = SessionLoadTask()
     wanted: dict[str, Path | None] = {"root": None}  # the session whose load we are waiting for (None: none)
+    read_only: dict[Path, str] = {}  # session root -> why it is not saved (held by another copy of the app)
+    locked: dict[str, Path | None] = {"root": None}  # the session this process holds the lock of
 
-    def apply(state: SessionState | None, root: Path) -> None:
+    def set_loading(root: Path | None) -> None:
+        was_loading = wanted["root"] is not None
+        wanted["root"] = root
+        if on_loading is not None and was_loading != (root is not None):
+            on_loading(root is not None)
+
+    def release_lock() -> None:
+        if locked["root"] is not None:
+            session_lock.release(locked["root"])
+            locked["root"] = None
+
+    def apply(state: SessionState | None, root: Path | None) -> None:
         # `state or SessionState()`, never skipped on `None`: a session with no `session.json` yet is not only the harmless "first ever
         # load" case (modules already start out empty then) - it is also what a brand-new session created via
         # `SessionCoordinator.create_new()` looks like *while switching away from a session that had real in-memory state*. Skipping
@@ -263,47 +303,84 @@ def wire_session_coordinator(
             apply_session(state or SessionState(), parts)
             keep_on_a_cube(parts.selection, () if dataset_cubes is None else dataset_cubes())  # an exported part may not start at cube 0
 
+    def claim(root: Path) -> str | None:
+        """Take the session's lock. None: go on and load it. Otherwise what the user chose instead (`LOCKED_NEW`, `LOCKED_READ_ONLY`)."""
+        result = session_lock.acquire(root)
+        if result.acquired or result.holder is None:
+            locked["root"] = root if result.acquired else None
+            return None
+        holder = result.holder
+        logger.warning("The session %s is held by %s", root, holder.describe())
+        choice = LOCKED_READ_ONLY if ask_when_locked is None else ask_when_locked(holder)
+        if choice == LOCKED_TAKE_OVER:
+            if session_lock.take_over(root).acquired:
+                locked["root"] = root
+            return None
+        if choice == LOCKED_READ_ONLY:
+            read_only[root] = f"Session not saved: it is open in {holder.describe()}. Changes made here are not kept."
+        return choice
+
     def restore(root: Path | None) -> None:
         # A load still running belongs to the session being left: stop it, and drop its result if it arrives anyway.
         session_load.discard()
-        wanted["root"] = None
+        set_loading(None)
         # Flush whatever the *previous* session still had pending first, while its root is still the current one (a late-arriving
         # write must land in the session it belongs to, not the new one).
         autosave.set_root(None)
+        if locked["root"] is not None and locked["root"] != root:
+            release_lock()  # after the flush was handed over: a write still running only needs the folder, not the lock
         if root is None:
+            apply(None, None)  # no session: nothing of the previous one may stay in the modules (B1)
             return
         # The flush above is written in the background (2026-10-17). Reading `root` back before a write *to that same root* has landed
         # (reloading the session just edited) would restore the previous save; for any other root this returns at once.
         autosave.wait_until_written(root)
+        read_only.pop(root, None)  # opened again: the lock is asked again
+        choice = claim(root)
+        if choice == LOCKED_NEW:
+            apply(None, None)
+            # After this signal has been handled: creating the session emits `active_session_changed` again, which restores into it.
+            QTimer.singleShot(0, coordinator.create_new)
+            return
         if not session_path(root).is_file():
             # Nothing to read (a fresh dataset, a brand-new session): blank, and saving may start now.
             apply(None, root)
-            autosave.set_root(root)
-            check_ri_file()
+            start_saving(root, None)
             return
         # Reading the session takes seconds when it holds hundreds of masks, so it happens off the GUI thread (2026-10-22,
         # `storage/session_load_task.py`): the modules are blank for now, autosave stays OFF for this root (a blank state must never be
-        # written over the saved one), and `loaded` below fills everything in and switches autosave on.
+        # written over the saved one), editing is paused, and `loaded` below fills everything in and switches autosave on.
         apply(None, root)
-        wanted["root"] = root
+        set_loading(root)
         session_load.load(root)
+
+    def start_saving(root: Path, state: SessionState | None) -> None:
+        reason = read_only.get(root, "")
+        if not reason and state is not None and state.file_version is not None and is_newer_than_this_build(state.file_version):
+            reason = (
+                f"Session not saved: it was saved by a newer version of the app (session format {state.file_version}; this version "
+                f"writes {SESSION_SCHEMA_VERSION}). Changes made here are not kept; update the app to work on this session."
+            )
+        autosave.set_root(root, enabled=not reason, reason=reason)
+        check_ri_file()
 
     def loaded(result: LoadedSession) -> None:
         if result.root != wanted["root"]:  # the session was left meanwhile (the task drops those itself; belt and braces)
             return
-        wanted["root"] = None
+        set_loading(None)
         apply(result.state, result.root)
-        autosave.set_root(result.root)
+        start_saving(result.root, result.state)
         # The loaded masks are already on disk, in known file versions: hand those to the writer so the first save does not read every
         # PNG back to find that out (2026-10-21).
         if result.state is not None:
             autosave.seed_mask_versions(result.root, result.state)
-        check_ri_file()
+            if result.state.load_notes and on_load_notes is not None:
+                on_load_notes(result.root, result.state.load_notes, result.copy_as_read)
 
     def check_ri_file() -> None:
         # RIs.txt in the dataset folder: imported when the session has none, reported when changed since its import. Only once autosave
         # is on for the session (an import is saved; the blank state shown while a session loads never imports).
-        if parts.experiment_plan is not None:
+        if parts.experiment_plan is not None and autosave.not_saving_reason() == "":
             parts.experiment_plan.check_ri_file()
 
     def ended(root: Path, outcome: str) -> None:
@@ -312,11 +389,13 @@ def wire_session_coordinator(
         # `load_session` raises on a file it cannot read or does not recognise, deliberately (see its docstring) - starting from
         # defaults silently would look exactly like a session that was never set up. Autosave stays off for this root so the app cannot
         # overwrite a recoverable file with blank state; the status bar shows why (a cancel does the same).
-        wanted["root"] = None
+        set_loading(None)
         logger.warning("The session in %s was not loaded (%s); autosave is off for it", root, outcome)
-        autosave.set_root(root, enabled=False)
+        what = "could not be read" if outcome == "failed" else "was not loaded (cancelled)"
+        autosave.set_root(root, enabled=False, reason=f"Session not saved: its file {what}, so it is not written over. Changes made here are not kept.")
 
     session_load.completed.connect(loaded)
     session_load.ended.connect(ended)
 
     coordinator.active_session_changed.connect(restore)
+    return SessionWiring(release_lock=release_lock)

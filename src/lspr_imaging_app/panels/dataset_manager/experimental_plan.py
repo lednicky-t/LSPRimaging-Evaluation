@@ -253,6 +253,7 @@ class ExperimentalPlanSection(QWidget):
         layout.addStretch(1)
 
         self._dataset_module.dataset_loaded.connect(self._on_dataset_loaded)
+        self._dataset_module.metadata_changed.connect(self._on_dataset_loaded)  # this page shows the metadata
         self._dataset_module.dataset_cleared.connect(self._on_dataset_cleared)
         self._selection_module.cube_changed.connect(self._refresh_current_frame_preview)
         self._selection_module.wavelength_changed.connect(self._refresh_current_frame_preview)

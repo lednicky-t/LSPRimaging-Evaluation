@@ -121,6 +121,7 @@ class PositionCheckModule(QObject):
         experiment_plan.steps_changed.connect(lambda _reason: self._regroup_later.start())
         dataset.dataset_cleared.connect(self.clear)
         dataset.dataset_loaded.connect(lambda *_args: self._forget_order())
+        dataset.metadata_changed.connect(lambda *_args: self._forget_order())  # the order comes from the frames' times
         session_coordinator.active_session_changed.connect(self._on_session_changed)
         for changed in (geometry.geometry_changed, reference_frame.reference_frame_changed):
             changed.connect(lambda *_args: self.state_changed.emit())  # out of date, or another reference cube from now on

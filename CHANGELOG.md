@@ -4,7 +4,7 @@ This project follows a simple release log so format and workflow changes stay vi
 
 ## Unreleased
 
-Sessions are saved as schema **1.21**. Older sessions open unchanged (the same mask on every frame, no recalculation). The 0.5.0 build opens a 1.21 session with a warning, applies a mask that starts inside a cube from the start of that cube, and will not save over it.
+Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 1.22: the position correction; 1.23: which app version wrote the file, when the session was created and when it was last saved). Older sessions open unchanged (the same mask on every frame, no recalculation). The 0.5.0 build opens a 1.21 (or newer) session with a warning, applies a mask that starts inside a cube from the start of that cube, and will not save over it.
 
 ### Added
 
@@ -25,6 +25,16 @@ Sessions are saved as schema **1.21**. Older sessions open unchanged (the same m
 - The wavelength Mask row also marks where persistent masks start; its right-click menu converts both ways.
 
 ### Fixed
+
+- **A dataset whose list of sessions (`sessions/index.json`) could not be read opened with the previous dataset's ROIs, masks and settings still in place, and changes were saved into the previous dataset.** It now opens with no session, says why, and saves nothing until the file is repaired.
+- **File > Import metadata no longer reopens the session** (which cleared Undo and stopped a running scan).
+- **Parts of a session that cannot be read are no longer lost without a word.** A ROI, mask or other part the app cannot read is still left out so the rest opens, but a message lists them, and the file as it was read is kept beside it (`session/session_as_read_<time>.json`) before the next save writes the session without them.
+- **Editing is paused while a session loads** (the panels and the Edit, Import and Export menus are greyed for those seconds): anything done meanwhile used to vanish when the load finished.
+- **Two copies of the app on the same session no longer overwrite each other.** The second one is told who has the session open and offered a new session, or the session read-only (for a copy on another computer, which cannot be checked: also taking it over).
+- **A session that is not being saved now says so for as long as that is true** (a red "Session not saved" on the status bar, the reason in its tooltip): a session open elsewhere, one that could not be read, one saved by a newer version (now opened read-only).
+- **Closing the window when the session could not be saved now asks** (Retry / Close without saving / Cancel) instead of showing the failure on a closing window.
+- Session files, mask images, the list of sessions and settings are now flushed to the disk before they replace the old ones, so a power cut cannot leave them empty.
+- A list of sessions written by a newer version is no longer rewritten (and cut down) by this one; a list that marks no session as open opens the newest one instead of none.
 
 - **Export > Skip excl.** did nothing. It now leaves the cubes and wavelengths marked Ignore out of the export (a shorter stack that keeps its own cube numbers). If you had switched it on before, your exports get shorter now.
 - A session of an exported dataset whose cube numbers do not start at 0 opened on a cube that is not there.

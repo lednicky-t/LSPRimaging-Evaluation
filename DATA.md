@@ -21,6 +21,8 @@ The images are **never written**. Everything derived goes into a `sessions` fold
   sessions/index.json                          which sessions exist, which one is active
   sessions/<YYYY-MM-DD_HHMMSS>/session/session.json   ROIs, groups, masks list, image corrections, plan edits, plot settings
   sessions/<id>/session/masks/*.png            the mask pixels
+  sessions/<id>/session/session_as_read_<time>.json   only after a load that left parts out: the file as it was read (never deleted)
+  sessions/<id>/.session.lock                  which running copy of the app has the session open (removed at quit; never packed)
   sessions/<id>/analysis/scan.h5               the scan: per cube, ROI, wavelength and side the pixel mean, STD and counts
   sessions/<id>/analysis/scan.previous.h5      the one backup kept when a scan no longer fits the ROIs
   sessions/<id>/analysis/sensorgram_traces.npz the fitted Sensorgram traces (a start-up speed-up only; safe to delete)
