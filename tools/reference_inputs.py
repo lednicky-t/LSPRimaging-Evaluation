@@ -62,12 +62,12 @@ class ReferenceInputs:
                 frame = (int(cube_index), float(wavelength_nm))
                 # Only a mask authored at another frame is re-registered; affine_between would give the identity otherwise.
                 if mask_authored_frame != frame:
-                    mask_warp_affine = m.chromatic.affine_between(mask_authored_frame, frame)
+                    mask_warp_affine = m.corrections.affine_between(mask_authored_frame, frame)
             inputs[wavelength_nm] = WavelengthComputeInput(
                 wavelength_nm=wavelength_nm,
                 raw_image=m.dataset.load_plane(cube_index, wavelength_nm),
                 geometry_settings=geometry, background_settings=background,
-                chromatic_affine=m.chromatic.affine_for((cube_index, wavelength_nm)),
+                chromatic_affine=m.corrections.affine_for((cube_index, wavelength_nm)),  # the frame's whole transform, as the scan's (CorrectionsModule)
                 resolved_mask=resolved_mask, mask_authored_frame=mask_authored_frame, mask_scope=mask_scope,
                 mask_warp_affine=mask_warp_affine,
             )

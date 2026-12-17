@@ -35,6 +35,7 @@ from lspr_imaging_app.analysis.scan import scan_cubes  # noqa: E402
 from lspr_imaging_app.analysis.scan_jobs import build_scan_plan, source_from_modules  # noqa: E402
 from lspr_imaging_app.analysis.tasks import compute_cell  # noqa: E402
 from lspr_imaging_app.dataset import io  # noqa: E402
+from lspr_imaging_app.image_tools.corrections.position_table import build_table  # noqa: E402
 
 _QT_APP = None
 
@@ -65,6 +66,10 @@ def main() -> int:
     parser.add_argument("--synthetic-timeline", action="store_true",
                         help="in memory only (never saved): move every ROI from cube 100 on, and 20 ROIs on cube 200 alone, so the "
                              "ROI-timeline path is checked even when the session has no timeline")
+    parser.add_argument("--synthetic-position", action="store_true",
+                        help="in memory only (never saved): switch on a position correction that moves each cube by up to 1.2 px and "
+                             "turns it by up to 2 mrad, so the position-correction path (CorrectionsModule) is checked even when the "
+                             "session has none")
     args = parser.parse_args()
 
     _QT_APP = QApplication.instance() or QApplication([])
@@ -77,10 +82,21 @@ def main() -> int:
         for roi in list(toolbox.rois())[:20]:
             toolbox.move_roi(roi.area_roi_id, roi.center_x + 1.5, roi.center_y + 1.5, cube=200, scope="individual")
         print(f"NOTE: synthetic ROI timeline added in memory (not saved); has_timeline = {toolbox.has_timeline()}")
+    if args.synthetic_position:
+        cubes = np.array([int(c) for c in modules.dataset.spectral_cubes()])
+        phase = 2.0 * np.pi * np.arange(cubes.size) / max(cubes.size, 1)
+        shift = np.column_stack([1.2 * np.sin(phase), 0.9 * np.cos(phase)])  # whole-pixel mask offsets of 0 and +/-1 both occur
+        angle = 0.002 * np.sin(2.0 * phase)
+        # The table's shape only sets the rotation pivot; the raw plane's is used (scan and reference get the same transform either way).
+        table = build_table(cubes, shift, angle, dataset_cubes=tuple(int(c) for c in cubes), shape=tuple(modules.dataset.raw_plane_shape()),
+                            reference_cube=int(cubes[0]), q_px=0.05)
+        modules.corrections.restore_state(table, True)
+        offsets = {table.mask_offset(int(c)) for c in cubes}
+        print(f"NOTE: synthetic position correction on, in memory (not saved): {table.distinct_matrices()} distinct matrices, mask offsets {sorted(offsets)}")
     records = io.dataset_record_map(dataset)
     source = source_from_modules(
         dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox, geometry=modules.geometry,
-        background=modules.background, chromatic=modules.chromatic, mask=modules.mask, records=records,
+        background=modules.background, chromatic=modules.corrections, mask=modules.mask, records=records,
     )
     engine = modules.reference_inputs
     mode = engine.reference_exclusion_mode()

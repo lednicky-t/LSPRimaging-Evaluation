@@ -373,6 +373,11 @@ class PanelContainer(QDockWidget):
         self.setTitleBarWidget(self._build_title_bar(title, theme))
         self.topLevelChanged.connect(self._on_top_level_changed)
 
+    @property
+    def content(self) -> QWidget:
+        """The panel this dock holds (also while the dock is collapsed to a strip, when `widget()` is the strip)."""
+        return self._content
+
     def refresh_theme(self) -> None:
         """Rebuild the custom title bar with the currently active theme.
 

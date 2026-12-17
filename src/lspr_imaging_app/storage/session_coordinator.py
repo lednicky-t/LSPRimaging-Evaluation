@@ -14,7 +14,7 @@ touches (geometry, ROIs, masks, ...) - same reason ``SessionAutosave`` (and the 
 ``AnalysisEngine``) take callables instead of holding module references:
 ``app_rewrite.py`` stays the one place that knows about every module,
 subscribing to :attr:`active_session_changed` to actually run a restore
-(see ``_wire_session_coordinator``). This class only ever touches
+(see ``app_wiring/session.wire_session_coordinator``). This class only ever touches
 ``storage/session_index.py``'s plain-data functions and its own signals.
 
 **Sessions always start blank** (maintainer's explicit decision,

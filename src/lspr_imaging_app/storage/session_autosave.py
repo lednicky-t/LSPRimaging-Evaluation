@@ -62,7 +62,7 @@ reasoning:
    `flush()` (quit, tests) still means "on disk when I return" and waits.
    `set_root()` no longer waits: its flush is handed over and the root switches at
    once; whoever is about to *read* that root's session back calls
-   `wait_until_written(root)` first (`app_rewrite._wire_session_coordinator`).
+   `wait_until_written(root)` first (`app_wiring/session.wire_session_coordinator`).
 """
 
 from __future__ import annotations

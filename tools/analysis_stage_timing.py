@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -41,6 +42,7 @@ import numpy as np  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from lspr_imaging_app import app_rewrite  # noqa: E402
+from lspr_imaging_app.app_wiring.session import apply_session  # noqa: E402
 from lspr_imaging_app.analysis.tasks import compute_cell  # noqa: E402
 from lspr_imaging_app.dataset import io  # noqa: E402
 from lspr_imaging_app import plane_reader  # noqa: E402
@@ -106,10 +108,10 @@ def build_modules(dataset, session_root: Path):
     state = load_session(session_root)
     if state is None:
         raise SystemExit(f"No session found in {session_root}")
-    app_rewrite.apply_session(
-        state, modules.geometry, modules.mask, modules.chromatic, modules.background, modules.roi_toolbox,
-        modules.selection, modules.analysis_settings, modules.frame_roles, modules.mask_pointers,
-    )
+    # The whole session, as the app restores it (since 2026-12-17; before, the position correction was left out, so a session with it on
+    # was timed and checked without it). Only the spectral correction stays out: it changes no stored number (display only), and its table
+    # is read from the session folder on a thread of its own, which these read-only tools have no use for.
+    apply_session(state, replace(modules.session_parts, spectral=None))
     # A module reacting to the restore (e.g. ROI geometry sync) must not have moved a ROI: a different ROI position would
     # silently change every number below.
     moved = [
@@ -209,14 +211,14 @@ def time_zarr_scoped(dataset, cubes: list[int], modules, rois, geometry) -> dict
 def frame_inputs(modules, cube: int, wl: float):
     """What the analysis needs besides the pixels, resolved the way `ReferenceInputs.gather_wavelength_inputs` does."""
     resolved, t_mask = timed(modules.mask.resolve_mask_source, (cube, wl))
-    affine, t_affine = timed(modules.chromatic.affine_for, (cube, wl))
+    affine, t_affine = timed(modules.corrections.affine_for, (cube, wl))  # the app's transforms: chromatic + position correction
     warp = None
     mask_array = None
     t_between = 0.0
     if resolved is not None:
         authored_frame, mask_array, _scope = resolved
         if authored_frame != (cube, wl):
-            warp, t_between = timed(modules.chromatic.affine_between, authored_frame, (cube, wl))
+            warp, t_between = timed(modules.corrections.affine_between, authored_frame, (cube, wl))
     ignore, t_ignore = timed(pp.resolve_external_mask, mask_array, modules.geometry.settings(), warp)
     return affine, ignore, {"mask_lookup": t_mask, "affine_for": t_affine, "affine_between": t_between, "resolve_external_mask": t_ignore}
 

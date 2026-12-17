@@ -102,7 +102,7 @@ def main() -> int:
     modules, _ = st.build_modules(dataset, args.session)
     source = source_from_modules(
         dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox, geometry=modules.geometry,
-        background=modules.background, chromatic=modules.chromatic, mask=modules.mask, records=io.dataset_record_map(dataset),
+        background=modules.background, chromatic=modules.corrections, mask=modules.mask, records=io.dataset_record_map(dataset),
     )
     engine = modules.reference_inputs
     mode = engine.reference_exclusion_mode()

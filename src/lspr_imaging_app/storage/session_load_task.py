@@ -5,7 +5,7 @@ tasks (`task_progress`, `task_finished` for the status bar's task indicator).
 **Why** (maintainer rule, 2026-10-17: file I/O has no business on the GUI thread): a session with hundreds of masks takes seconds to
 read (411 PNGs: about 4 s after the decode got its thread pool), and the window was frozen for all of it each time a dataset opened.
 
-**When things happen** (`app_rewrite._wire_session_coordinator`)
+**When things happen** (`app_wiring/session.wire_session_coordinator`)
 
 1. The active session changes. The modules are reset to a blank session at once, so nothing of the previous session lingers, and
    **autosave stays off for the new root**: a blank state must never be written over the saved one.

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .export_tables import ascii_text
 from .step_diagnostics import INFO, OK, WARN, DiagnosticsReport, Finding, StepNumbers
 
 Cell = str | int | float
@@ -100,14 +101,17 @@ def to_text(report: CheckReport) -> str:
 
 
 def to_csv(report: CheckReport) -> str:
-    """The table, with the cells at full precision (empty when the report has none)."""
+    """The table, with the cells at full precision (empty when the report has none). Plain ASCII, as every exported CSV (`export_tables.ascii_text`)."""
     if report.table is None:
         return ""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(report.table.headers)
+    writer.writerow([ascii_text(str(h)) for h in report.table.headers])
     for row in report.table.rows:
-        writer.writerow(["" if isinstance(c, float) and math.isnan(c) else repr(c) if isinstance(c, float) else c for c in row])
+        writer.writerow([
+            "" if isinstance(c, float) and math.isnan(c) else repr(c) if isinstance(c, float) else ascii_text(c) if isinstance(c, str) else c
+            for c in row
+        ])
     return out.getvalue()
 
 

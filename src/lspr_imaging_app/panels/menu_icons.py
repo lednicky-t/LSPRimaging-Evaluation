@@ -13,7 +13,7 @@ Rules:
   simply has no icon, because a menu that fails to open is worse than a menu without an icon.
 * Context menus are built when they pop up, so they read the theme's colour then. A menu that lives as long as the window (the menu bar,
   the ROI table's header menu) registers its entries with ``give_persistent_icon`` and is recoloured by ``refresh_menu_icons`` when the theme
-  switches (``app_rewrite._wire_theme_menu``).
+  switches (``app_wiring/theme_menu.wire_theme_menu``).
 * A greyed-out entry gets Qt's own greyed-out version of its icon; nothing to do here.
 """
 

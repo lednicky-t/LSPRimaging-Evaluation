@@ -47,6 +47,7 @@ from ...analysis.signal_map import (
     SHOWS,
     Scheme,
 )
+from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit 2026-12-17 B1)
 from ..step_picker import StepPicker
 from ..ribbon_group import labeled_icon_group
 from .general_group import ICON_SIZE, style_general_icon_button
@@ -55,7 +56,6 @@ _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
 _ON_COLOR = "#38bdf8"  # the ribbon's tool blue
 _REFRESH_COLOR = "#f59e0b"  # amber: something to do
-MAX_PAIRS = 6
 CAPTION = "Signal map"
 _MAP_TIP = (
     "Signal map: colour every ROI by how much it changed (Settings: what is shown, which steps, colours). The numbers are the ROI / Groups table's step numbers, "

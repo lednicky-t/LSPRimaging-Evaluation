@@ -49,7 +49,7 @@ def main() -> None:
         roi_toolbox=modules.roi_toolbox,
         geometry=modules.geometry,
         background=modules.background,
-        chromatic=modules.chromatic,
+        chromatic=modules.corrections,
         mask=modules.mask,
         records=records,
     )

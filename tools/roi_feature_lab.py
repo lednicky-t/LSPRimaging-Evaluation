@@ -83,7 +83,7 @@ def main() -> int:
     records = io.dataset_record_map(dataset)
     raw = plane_reader.load_image_array_uncached(str(records[(cube, wavelength)].path))
     image = pp.apply_preprocessing(raw, geometry, background, rois=list(rois.values()), mask_settings=det, external_mask=None)
-    affine = modules.chromatic.affine_for((cube, wavelength))
+    affine = modules.corrections.affine_for((cube, wavelength))
     shape = image.shape[:2]
 
     started = time.perf_counter()

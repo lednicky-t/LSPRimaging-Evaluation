@@ -10,6 +10,7 @@ says what produced it.
 from __future__ import annotations
 
 import math
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -40,6 +41,29 @@ def cell(value: object) -> str:
         value = float(value)
         return "" if not math.isfinite(value) else repr(value)
     return str(value)
+
+
+_ASCII_SEQUENCES = (("⁻¹", "^-1"), ("⁻²", "^-2"))  # before the single characters below
+_ASCII_CHARACTERS = {
+    "−": "-", "–": "-", "—": "-", "‐": "-", "±": "+/-", "·": "*", "×": "x", "÷": "/", "²": "^2", "³": "^3", "°": "deg",
+    "µ": "u", "μ": "u", "σ": "sigma", "Σ": "Sum", "χ": "chi", "θ": "theta", "Δ": "delta", "δ": "delta", "λ": "lambda", "α": "alpha",
+    "β": "beta", "γ": "gamma", "ε": "epsilon", "η": "eta", "ν": "nu", "π": "pi", "ρ": "rho", "τ": "tau", "φ": "phi", "ω": "omega",
+    "Ω": "Ohm", "≈": "~", "≤": "<=", "≥": ">=", "≠": "!=", "→": "->", "←": "<-", "∞": "inf", "√": "sqrt", "…": "...",
+    "‘": "'", "’": "'", "“": '"', "”": '"', " ": " ", " ": " ",
+}
+
+
+def ascii_text(text: str) -> str:
+    """``text`` in plain ASCII, for exported CSV files (maintainer 2026-12-17: the app shows "S1 − B1" and "σ", an export says "S1 - B1" and
+    "sigma", so Excel and Origin read it whatever encoding they guess). Symbols get a spelled-out form; accented letters lose the accent
+    (ü -> u, Å -> A); anything else that is left becomes "?". Already-ASCII text comes back unchanged."""
+    if text.isascii():
+        return text
+    for sequence, plain in _ASCII_SEQUENCES:
+        text = text.replace(sequence, plain)
+    text = "".join(_ASCII_CHARACTERS.get(ch, ch) for ch in text)
+    text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+    return text.encode("ascii", "replace").decode("ascii")
 
 
 def sensorgram_table(series: Sequence[object], x_label: str, cube_indices: Sequence[int], stale: np.ndarray | None) -> Table:

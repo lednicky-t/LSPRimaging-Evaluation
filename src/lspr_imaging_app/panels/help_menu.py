@@ -2,14 +2,14 @@
 
 Moved here from `app_rewrite.py` (Keyboard shortcuts, written 2026-10-30; the file was at its size budget) so the Help entries that open a
 window have one home. The rest of the Help menu is wired where it was: Log Console / Open Log Folder (`app_rewrite._wire_log_console`) and About
-(`app_rewrite._wire_about`, the last entry).
+(`app_rewrite._wire_about`, the last entry). The Help menu is handed in (`app_rewrite.MenuBar`), never looked up by its title.
 """
 
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QMainWindow
+from PyQt6.QtWidgets import QMainWindow, QMenu
 
 from ..shortcuts import bind_action
 from .getting_started_dialog import GettingStartedDialog
@@ -18,24 +18,15 @@ from .shortcuts_dialog import ShortcutsDialog
 from .ui_state import UiStateStore
 
 
-def _help_menu(window: QMainWindow):
-    return next((action.menu() for action in window.menuBar().actions() if action.text() == "&Help"), None)
-
-
-def wire_help_menu(window: QMainWindow, ui_state: UiStateStore) -> None:
+def wire_help_menu(help_menu: QMenu, window: QMainWindow, ui_state: UiStateStore) -> None:
     """Add Help -> Getting started and Help -> Keyboard shortcuts (in that order). Call it before the Log Console is wired so they are
     the first entries of the menu."""
-    if _help_menu(window) is None:
-        return
-    _wire_getting_started(window)
-    _wire_shortcuts_dialog(window, ui_state)
+    _wire_getting_started(help_menu, window)
+    _wire_shortcuts_dialog(help_menu, window, ui_state)
 
 
-def _wire_getting_started(window: QMainWindow) -> QAction | None:
+def _wire_getting_started(help_menu: QMenu, window: QMainWindow) -> QAction:
     """Help -> Getting started: one non-modal window, kept and brought to the front again (it keeps the step the user was reading)."""
-    help_menu = _help_menu(window)
-    if help_menu is None:
-        return None
     holder: dict[str, GettingStartedDialog] = {}
     action = give_persistent_icon(help_menu.addAction("Getting started"), "getting_started")
     action.setToolTip("Step by step from opening a dataset to a result, and where to find each thing.")
@@ -52,12 +43,9 @@ def _wire_getting_started(window: QMainWindow) -> QAction | None:
     return action
 
 
-def _wire_shortcuts_dialog(window: QMainWindow, ui_state: UiStateStore) -> QAction | None:
+def _wire_shortcuts_dialog(help_menu: QMenu, window: QMainWindow, ui_state: UiStateStore) -> QAction:
     """Help -> Keyboard shortcuts (F1; 2026-10-30, `docs/keyboard_shortcut_registry_design_2026-10-30.md`). One non-modal dialog, kept
     and reused: F1 (or the menu entry) while it is open closes it, otherwise it opens with an empty search."""
-    help_menu = _help_menu(window)
-    if help_menu is None:
-        return None
     holder: dict[str, ShortcutsDialog] = {}
     action = give_persistent_icon(help_menu.addAction("Keyboard shortcuts"), "shortcuts")
     action.setToolTip("Every keyboard shortcut and mouse gesture of the app.")

@@ -8,7 +8,7 @@ layout behaviour, memory and speed. Further settings (image cache size, read-ahe
 separate tasks, see `docs/preferences_dialog_2026-10-19.md`.
 
 One page, no categories: three settings do not need a sidebar. The dialog is display only: it is given the
-current values, and `values()` returns what the user chose; `app_rewrite._wire_preferences` compares the two and
+current values, and `values()` returns what the user chose; `app_wiring/preferences.wire_preferences` compares the two and
 applies the differences through the same setters the menu used (`image_panel.set_overlay_cache_mb`, the
 settings writer). Nothing is applied before OK; Cancel changes nothing. (The "arrange the panels when the Workflow
 stage changes" option was removed with the Workflow panel, 2026-11-11.)

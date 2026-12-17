@@ -15,7 +15,7 @@ zarr, session = Path(sys.argv[1]), Path(sys.argv[2])
 dataset = st.load_one(zarr); modules, _ = st.build_modules(dataset, session)
 records = io.dataset_record_map(dataset)
 source = source_from_modules(dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox, geometry=modules.geometry,
-    background=modules.background, chromatic=modules.chromatic, mask=modules.mask, records=records)
+    background=modules.background, chromatic=modules.corrections, mask=modules.mask, records=records)
 e = modules.reference_inputs; snap = snapshot_source(source)
 calls = []
 orig = scan_jobs.resolve_external_mask

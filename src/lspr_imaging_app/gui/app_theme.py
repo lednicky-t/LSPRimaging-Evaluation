@@ -73,7 +73,7 @@ def dock_separator_stylesheet(theme: GuiTheme | None = None) -> str:
     # stock ``PM_DockWidgetSeparatorExtent`` was never actually necessary -
     # the "hard to resize" report that originally prompted widening it
     # turned out to be a dock-topology bug (addDockWidget vs
-    # splitDockWidget - see app_rewrite.py's ``_DOCK_LAYOUT_STATE_VERSION``),
+    # splitDockWidget - see ``app_wiring/dock_layout.DOCK_LAYOUT_STATE_VERSION``),
     # not grab precision.
     # Hover softened (2026-09-27, maintainer screenshot of VS Code's own
     # sash hover) - translucent instead of a flat opaque accent fill.

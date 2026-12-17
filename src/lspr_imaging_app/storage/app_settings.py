@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
@@ -141,3 +142,20 @@ def save_app_settings(state: AppSettings, path: Path | None = None) -> Path:
     }
     write_json_file(path, payload)
     return path
+
+
+class SettingsWriter:
+    """The one write path into `AppSettings` for app-level state (last dataset, theme, window and dock layout, Preferences). Everything
+    a panel's controls change goes through the `UiStateStore` instead (`panels/ui_state.py`), which batches its own writes.
+
+    `on_settings_changed` writes the settings out (the app passes `save_app_settings`); None keeps them in memory only (tests)."""
+
+    def __init__(self, settings: AppSettings, on_settings_changed: Callable[[AppSettings], None] | None) -> None:
+        self.settings = settings
+        self._on_settings_changed = on_settings_changed
+
+    def persist(self, **changes: object) -> None:
+        for key, value in changes.items():
+            setattr(self.settings, key, value)
+        if self._on_settings_changed is not None:
+            self._on_settings_changed(self.settings)

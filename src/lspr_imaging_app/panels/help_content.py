@@ -7,7 +7,7 @@ HTML only for bold and lists (`<b>`, `<ul>`, `<li>`, `<p>`); write `&gt;` for ">
 for that id ("Ctrl+O"), so the help cannot name a key the app does not use. An id that does not exist stays visible as ``[[id]]`` in the text
 and is logged as a warning (a help page that fails to open would be worse); `tests/unit/test_lspri_help_content.py` fails on it.
 
-Who shows it: `PanelContainer(help_text=...)` (the "?" button in a panel's header, `app_rewrite._build_dock_layout`) and
+Who shows it: `PanelContainer(help_text=...)` (the "?" button in a panel's header, `app_wiring/dock_layout.build_dock_layout`) and
 `getting_started_dialog.GettingStartedDialog` (Help > Getting started).
 """
 

@@ -48,7 +48,7 @@ dataset = st.load_one(zarr)
 modules, _ = st.build_modules(dataset, session)
 source = source_from_modules(
     dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox, geometry=modules.geometry,
-    background=modules.background, chromatic=modules.chromatic, mask=modules.mask, records=io.dataset_record_map(dataset),
+    background=modules.background, chromatic=modules.corrections, mask=modules.mask, records=io.dataset_record_map(dataset),
 )
 e = modules.reference_inputs
 mode, trimmed = e.reference_exclusion_mode(), e.trimmed_mean_fraction

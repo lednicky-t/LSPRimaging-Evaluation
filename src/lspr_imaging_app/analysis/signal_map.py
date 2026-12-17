@@ -196,6 +196,9 @@ class SignalMapView:
     stale: bool = False
     missing: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
+    no_value: Mapping[int, str] = field(default_factory=dict)
+    """ROIs whose numbers are calculated but give no value, with why (an S/N whose baseline step has too few cubes, a cube outside the scan):
+    grey like a missing ROI, but Refresh cannot help them (audit 2026-12-17 S1)."""
 
     def decimals(self) -> int:
         return 3 if self.unit else 2
@@ -209,7 +212,8 @@ class SignalMapView:
         source = self.source.get(roi_id, f"ROI {roi_id}")
         head = f"ROI {roi_id}" + (f" ({source})" if source != f"ROI {roi_id}" else "")
         if not math.isfinite(value):
-            return f"{head}\n{self.title}: no value yet"
+            why = self.no_value.get(roi_id)
+            return f"{head}\n{self.title}: no value ({why})" if why else f"{head}\n{self.title}: no value yet"
         text = f"{head}\n{self.title}: {value:.{d}f}{unit}"
         if math.isfinite(spread):
             text += f" (SD {spread:.{d}f}{unit})"

@@ -42,7 +42,7 @@ class Binding:
     scope: str = EVERYWHERE  # where it works; shown as "Where" in the dialog
 
 
-# Panels, in the order of the View menu (the dock titles are the keys: ``app_rewrite._build_dock_layout``).
+# Panels, in the order of the View menu (the dock titles are the keys: ``app_wiring/dock_layout.build_dock_layout``).
 # (The Workflow panel, Ctrl+1 until then, was retired 2026-11-11: Image moved up to Ctrl+1, the others by one.)
 PANEL_TOGGLE_IDS: dict[str, str] = {
     "Image": "panels.image",

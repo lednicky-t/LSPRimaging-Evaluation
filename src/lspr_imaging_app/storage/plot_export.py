@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..analysis.export_tables import EXPORT_FORMAT_NAME, EXPORT_FORMAT_VERSION, Table, cell
+from ..analysis.export_tables import EXPORT_FORMAT_NAME, EXPORT_FORMAT_VERSION, Table, ascii_text, cell
 from ..version import APP_NAME, APP_VERSION
 
 
@@ -57,15 +57,17 @@ def write_plot_export(csv_path: Path, tables: Mapping[str, Table], info: Mapping
         for name in names:
             table, path = tables[name], paths[name]
 
-            def write(handle, table=table) -> None:
+            header = [ascii_text(str(h)) for h in table.header]  # the CSV is plain ASCII (the app's own text keeps its symbols)
+
+            def write(handle, table=table, header=header) -> None:
                 writer = csv.writer(handle)
-                writer.writerow(table.header)
+                writer.writerow(header)
                 for row in table.rows:
-                    writer.writerow([cell(v) for v in row])
+                    writer.writerow([ascii_text(cell(v)) for v in row])
 
             _write_atomic(path, write)
             written.append(path)
-            files.append({"file": path.name, "table": name, "columns": list(table.header), "rows": len(table.rows)})
+            files.append({"file": path.name, "table": name, "columns": header, "rows": len(table.rows)})
         record = {
             "format_name": EXPORT_FORMAT_NAME,
             "format_version": EXPORT_FORMAT_VERSION,

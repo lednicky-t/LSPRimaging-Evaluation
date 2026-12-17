@@ -54,7 +54,7 @@ quietly destroy current session state.
 
 **No Qt in this file.** It takes and returns plain dataclasses; whoever owns
 the modules is responsible for reading state out of them and applying it
-back (`app_rewrite.capture_session`/`apply_session`).
+back (`app_wiring/session.capture_session`/`apply_session`).
 
 **Saving is two steps so that it can run off the GUI thread** (2026-10-17;
 `docs/session_autosave_blocking_analysis_2026-10-17.md`):
@@ -549,7 +549,7 @@ class SessionState:
 
     Deliberately *not* a reference to the modules themselves: this file
     stays Qt-free and testable, and whoever owns the modules does the
-    reading and applying (`app_rewrite.capture_session`/`apply_session`)."""
+    reading and applying (`app_wiring/session.capture_session`/`apply_session`)."""
 
     geometry: GeometrySettings = field(default_factory=GeometrySettings)
     background: BackgroundSettings = field(default_factory=BackgroundSettings)

@@ -85,7 +85,7 @@ def main() -> None:
     source = source_from_modules(
         dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox, geometry=modules.geometry,
         background=modules.background, chromatic=modules.chromatic, mask=modules.mask, records=io.dataset_record_map(dataset),
-    )
+    )  # CC only, on purpose: this bench composes its own PC variants on top (the docstring); never `modules.corrections` here
     eng = modules.reference_inputs
     mode, trimmed = eng.reference_exclusion_mode(), eng.trimmed_mean_fraction
     cc = modules.chromatic.settings()

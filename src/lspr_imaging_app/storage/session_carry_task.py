@@ -80,7 +80,7 @@ class SessionCarry(QObject):
         source: Callable[[], tuple[Path | None, str | None]],
         parent: QObject | None = None,
     ) -> None:
-        """`capture` reads the session from the modules (`app_rewrite.capture_session`), `naming` is the frame-tag scheme, `source`
+        """`capture` reads the session from the modules (`app_wiring/session.capture_session`), `naming` is the frame-tag scheme, `source`
         gives the source dataset's home folder and the active session id (for the provenance record). All three are called on
         the GUI thread, in `prepare`."""
         super().__init__(parent)

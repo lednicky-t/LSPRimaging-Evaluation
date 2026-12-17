@@ -511,7 +511,7 @@ class ScanTask(ThreadedTask):
         if s.limited_cubes:
             text += f"; limited to the {s.limited_cubes} cubes of the range"
         if s.cubes_current:
-            text += f"; {s.cubes_current} cubes were already current"
+            text += f"; {s.cubes_current} cubes were already current" + (" for the selection" if s.selected else "")  # audit 2026-12-17 S2
         if s.store_path is not None:
             text += f"; saved to {s.store_path.name} ({s.file_mb:.0f} MB)"
         text += _file_note(s)

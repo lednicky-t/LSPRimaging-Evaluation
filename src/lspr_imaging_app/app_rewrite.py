@@ -18,19 +18,23 @@ import base64
 import logging
 import sys
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
-from PyQt6.QtCore import Qt, QByteArray, QPoint, QTimer, QUrl
-from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QPixmapCache
+from PyQt6.QtCore import Qt, QPoint, QTimer, QUrl
+from PyQt6.QtGui import QAction, QDesktopServices, QPixmapCache
 from PyQt6.QtWidgets import QApplication, QDockWidget, QMainWindow, QMenu, QMessageBox, QStatusBar
 
 from lspr_core import ACKNOWLEDGEMENT_REQUEST, DISCLAIMER_POINTS, LICENSE_NAME, NOTICE_URL, citation_text
-from lspr_core.perf import get_runtime
 from lspr_ui import APP_ID_LSPRI_EVALUATION, app_icon, set_active_theme, set_windows_app_user_model_id, show_about_dialog
 
 from .analysis import AnalysisSettingsModule
+from .app_wiring.dock_layout import DOCK_LAYOUT_STATE_VERSION, build_dock_layout, restore_window_state
+from .app_wiring.preferences import wire_preferences
+from .app_wiring.session import SessionParts, build_session_autosave, cached_frame_naming, capture_session, carried_parts, wire_session_coordinator
+from .app_wiring.theme_menu import wire_theme_menu
 from .analysis.frame_cache_warmer import FrameCacheWarmer
 from .analysis.scan_jobs import FrameTableCache, ScanSource, source_from_modules
 from .analysis.live_state import AnalysisLiveModule
@@ -54,19 +58,10 @@ from .launch_wiring import hide_windows_when_quitting, start_gui_stall_watchdog,
 from .panels.image_first import ImageFirst
 from .quit_timing import QuitClock
 from .applog import current as current_log_system
-from .frame_naming import FrameNamingScheme
 from .dataset import DatasetModule
 from .gc_freeze import LongLivedObjects
 from .gil_tuning import apply_switch_interval
-from .display_options import (
-    RESOLUTION_FULL,
-    ResolutionSizes,
-    apply_saved_resolution,
-    format_size,
-    monitor_pixels,
-    resolution_sizes,
-    running_resolution,
-)
+from .display_options import apply_saved_resolution
 from .opengl_surface import configure_opengl_surface
 from .gui.app_theme import LSPRI_BRIGHT_THEME, LSPRI_DARK_THEME, apply_app_theme
 from .gui.windows_titlebar import apply_windows_titlebar_color
@@ -95,26 +90,20 @@ from .image_tools import (
     MaskModule,
     MaskScopeModule,
 )
-from .panels.dataset_info_bar import DatasetInfoBar, attach_to_menu_bar
-from .panels.dock_container import PanelContainer, TitleChoice
+from .panels.dataset_info_bar import attach_to_menu_bar
+from .panels.dock_container import PanelContainer
 from .panels.histogram import HistogramPanel
 from .panels.log import LogPanel
 from .panels.image import ImagePanel
 from .panels.plot_export_button import ExportData, PlotExportButton
 from .analysis.signal_map import signal_map_table
-from .panels.image.overlay_cache import environment_budget_mb
 from .panels.image.overlay_style import OverlayStyle
 from .panels.layout_presets import wire_view_menu
-from .panels.menu_icons import give_persistent_icon, refresh_menu_icons
+from .panels.menu_icons import give_persistent_icon
 from .panels.panel_visibility import ensure_floating_panels_on_screen, wire_panel_visibility_menu
-from .panels.preferences_dialog import Preferences, PreferencesDialog
-from .panels.help_content import help_for
 from .panels.help_menu import wire_help_menu
 from .perf_setup import apply_saved_preferences as apply_saved_perf_preferences
-from .perf_setup import saved_count as perf_saved_count
 from .perf_setup import install_runtime as install_perf_runtime
-from .perf_setup import status_text as perf_status_text
-from .perf_setup import write_perf_preferences
 from .panels.roi_table import RoiTablePanel
 from .panels.roi_table.column_plot_link import wire_column_plot
 from .panels.check_report_window import CheckReportWindow
@@ -124,6 +113,7 @@ from .panels.image.position_presenter import PositionPresenter
 from .panels.position_window import PositionWindow
 from .panels.sensorgram.checks_presenter import ChecksPresenter
 from .panels.sensorgram import SensorgramPanel
+from .panels.sensorgram.floating_plots import wire_bulk_plot, wire_lbl_plot
 from .panels.roi_table.panel import TASK_ID as ROI_TABLE_TASK_ID
 from .panels.sensorgram.panel import TASK_ID as SENSORGRAM_TASK_ID
 from .panels.spectra import SpectraPanel
@@ -147,9 +137,8 @@ from .selection import (
 )
 from .selection.frame_roles_module import FrameRolesModule
 from .selection.frame_range import in_bounds
-from .selection.module import keep_on_a_cube
 from .selection.reference_auto_task import TASK_ID as REFERENCE_TASK_ID, ReferenceAutoFind
-from .storage.app_settings import AppSettings, load_app_settings, save_app_settings
+from .storage.app_settings import AppSettings, SettingsWriter, load_app_settings, save_app_settings
 from .storage.ui_state_keys import (
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
@@ -172,7 +161,6 @@ from .storage.ui_state_keys import (
     CHROMATIC_SHOW_LANDMARKS,
     CHROMATIC_STRIDE,
     DISPLAY_RANGE,
-    DISPLAY_RESOLUTION,
     RI_AGE_WARNING_DAYS,
     RI_WAVELENGTH_NM,
     HIGHLIGHT_RANGE,
@@ -189,8 +177,7 @@ from .storage.ui_state_keys import (
     read_highlight_range,
     read_view_range,
 )
-from .storage.session import SessionState, session_path
-from .storage.session_load_task import TASK_ID as SESSION_LOAD_TASK_ID, LoadedSession, SessionLoadTask
+from .storage.session_load_task import TASK_ID as SESSION_LOAD_TASK_ID, SessionLoadTask
 from .dataset.session_search_task import TASK_ID as SESSION_SEARCH_TASK_ID
 from .storage.session_autosave import SessionAutosave
 from .storage.session_coordinator import SessionCoordinator
@@ -201,71 +188,30 @@ from .version import APP_NAME, APP_VERSION, version_string
 
 logger = logging.getLogger(__name__)
 
-# Bump this whenever a change reshapes the dock area *topology* - which
-# splitDockWidget/addDockWidget calls build the tree, not just panel
-# content (2026-09-27, found the hard way: reordering the Spectra/Image/
-# ROI-table split calls to fix a resize bug - see the comments around
-# those calls below - silently corrupted every existing saved layout.
-# QMainWindow.restoreState() maps a saved blob's per-node sizes onto the
-# *current* tree by position, not by identity; a differently-shaped tree
-# still "restores successfully" (returns True) but applies old sizes to
-# the wrong nodes - reproduced headlessly: one panel getting squeezed to
-# ~49px, doing effectively nothing, next to another ballooning to fill
-# the rest, which looks exactly like a stuck/unresizable dock, not like
-# what it actually is (a stale blob). Passing an explicit, mismatched
-# version to both saveState()/restoreState() makes Qt reject an
-# incompatible old blob outright (restoreState returns False, nothing is
-# applied) instead of silently mis-applying it - falls back to this
-# function's own fresh layout instead of a corrupted one.
-# Bumped to 2 (2026-09-27): tabifyDockWidget(spectra_dock, sensorgram_dock)
-# replaced with a plain splitDockWidget - a saved blob from before this
-# change still had Spectra/Sensorgram tabified, and restoreState() was
-# reapplying that tabbed grouping on every launch regardless of what this
-# function's own layout calls built, which is exactly the silent-stale-blob
-# failure mode this version guard exists to catch.
-# Bumped to 3 (2026-09-28): dragging one panel onto another to merge them
-# into a tab group was manually done at least once (Histogram onto Image)
-# before `window.setDockOptions(...)` below dropped AllowTabbedDocks and
-# removed that drop target - that manual tab group got saved under version
-# 2 and kept being treated as a valid, current-version blob on every
-# relaunch, restoring the same unwanted tab group even after the drop
-# target that created it was gone. This is the same silent-stale-blob
-# pattern as the version-2 bump above, just triggered by an interactive
-# drag instead of a code change - restoreState() reconstructs whatever
-# topology a saved blob describes (including tab groups) regardless of
-# what setDockOptions currently allows *creating* interactively.
-# Bumped to 4 (2026-10-18): Workflow moved from its own LeftDockWidgetArea into
-# the shared split tree (see `_build_dock_layout`). A version-3 blob puts it in
-# the left area; restoring that onto the new tree is exactly the silent
-# mis-mapping described above, so it is rejected instead. Cost, once: a window
-# layout and any custom layout presets saved before this are dropped (the
-# default layout is built, and a preset falls back to showing/hiding panels).
-# Bumped to 5 (2026-11-11): the Workflow dock was removed (its actions are in the File
-# menu, its displays in File -> Dataset Manager). A version-4 blob still holds a column
-# for it; same one-time cost as above.
-_DOCK_LAYOUT_STATE_VERSION = 5
-
 LAUNCH_POOL_FALLBACK_MS = 20_000
 """The scan's worker processes (kept ready between scans, analysis/scan_pool.py) start when the startup tracker says the app has loaded, or this
 long after launch if nothing was being loaded: seven processes importing at once would slow down the dataset that is still opening."""
 
-def _build_menu_bar(window: QMainWindow) -> tuple[QMenu, QMenu, QMenu]:
+
+class MenuBar(NamedTuple):
+    """The main window's four menus, made by `_build_menu_bar` and filled once the things they act on exist."""
+
+    file: QMenu
+    edit: QMenu
+    view: QMenu
+    help: QMenu
+
+
+def _build_menu_bar(window: QMainWindow) -> MenuBar:
     """Standard File/Edit/View/Help menus
     (``docs/rewrite_gui_shell_design_2026-09.md`` §2). File gets the dataset,
     session and metadata actions and Exit (`panels/file_menu.py`, 2026-11-11);
     View gets the panel toggles, layout presets and theme switching, Edit gets
-    undo/redo (`_wire_edit_menu`) and Preferences (`_wire_preferences`), Help
-    holds the Log Console and, last, About. (The Options menu was replaced by Edit ->
-    Preferences on 2026-10-19.)
-
-    Returns (File menu, Edit menu, View menu) so the caller can add the actions once the
-    things they act on exist."""
+    undo/redo (`_wire_edit_menu`) and Preferences (`app_wiring/preferences.py`), Help
+    holds Getting started, Keyboard shortcuts, the Log Console and, last, About. (The Options
+    menu was replaced by Edit -> Preferences on 2026-10-19.)"""
     menu_bar = window.menuBar()
-    file_menu = menu_bar.addMenu("&File")
-    edit_menu = menu_bar.addMenu("&Edit")
-    view_menu = menu_bar.addMenu("&View")
-    menu_bar.addMenu("&Help")
-    return file_menu, edit_menu, view_menu
+    return MenuBar(menu_bar.addMenu("&File"), menu_bar.addMenu("&Edit"), menu_bar.addMenu("&View"), menu_bar.addMenu("&Help"))
 
 
 def _wire_edit_menu(
@@ -324,91 +270,6 @@ def _wire_edit_menu(
     return undo_action, redo_action
 
 
-def _wire_theme_menu(
-    view_menu: QMenu,
-    window: QMainWindow,
-    image_panel: ImagePanel,
-    *,
-    initial_theme: str = "dark",
-    on_theme_changed: Callable[[str], None] | None = None,
-) -> None:
-    """View -> Theme: Dark / Bright, exclusive-checkable (design doc §6).
-
-    **Persisted since 2026-09-26** via `storage/app_settings.py` - the
-    caller applies `initial_theme` (a plain "dark"/"bright" string, matching
-    `AppSettings.theme`) *before* this function runs (see
-    `build_main_window`, which calls `set_active_theme`/`apply_app_theme`
-    at the very top, before any panel reads `get_active_theme()`); this
-    function only has to make the menu's checked action match that, and
-    report every future change back through `on_theme_changed` so the
-    caller can write it out. Every live theme switch has to explicitly
-    touch three kinds of chrome, in this order, matching the stable app's
-    own ``_apply_theme_styles``:
-
-    1. The QApplication-level palette/QSS (``apply_app_theme``) - covers
-       every standard Qt widget.
-    2. Every ``PanelContainer``'s title bar - baked-in per-widget
-       stylesheets at construction time, not QSS, so they don't pick up a
-       switch on their own (see ``PanelContainer.refresh_theme``'s own
-       docstring).
-    3. Pyqtgraph canvases - also don't respond to QSS (see
-       ``ImagePanel.refresh_theme``). Each panel that has a ``refresh_theme``
-       gets the call; ``getattr(..., None)`` guards each one, so a panel
-       without one is simply skipped.
-    """
-    view_menu.addSeparator()
-    theme_menu = give_persistent_icon(view_menu.addMenu("Theme"), "theme")
-    group = QActionGroup(window)
-    group.setExclusive(True)
-
-    dark_action = give_persistent_icon(theme_menu.addAction("Dark"), "theme_dark")
-    dark_action.setCheckable(True)
-    dark_action.setChecked(initial_theme != "bright")
-    group.addAction(dark_action)
-
-    bright_action = give_persistent_icon(theme_menu.addAction("Bright"), "theme_bright")
-    bright_action.setCheckable(True)
-    bright_action.setChecked(initial_theme == "bright")
-    group.addAction(bright_action)
-
-    def switch_theme(theme, name: str) -> None:
-        set_active_theme(theme)
-        app = QApplication.instance()
-        if app is not None:
-            apply_app_theme(app, theme)
-        refresh_menu_icons()  # the menus' icons are drawn in the theme's text colour (`panels/menu_icons.py`)
-        image_panel.refresh_theme()
-        for table in window.findChildren(RoiTablePanel):
-            table.refresh_theme()
-        for log_panel in window.findChildren(LogPanel):
-            log_panel.refresh_theme()
-        for spectra in window.findChildren(SpectraPanel):
-            spectra.refresh_theme()
-        for sensorgram in window.findChildren(SensorgramPanel):
-            sensorgram.refresh_theme()
-        for dock in window.findChildren(PanelContainer):
-            dock.refresh_theme()
-        for manager in window.findChildren(DatasetManagerDialog):
-            manager.refresh_theme()
-        for info_bar in window.findChildren(DatasetInfoBar):
-            info_bar.refresh()
-        bulk_plot = getattr(window, "bulk_plot", None)  # the floating S_bulk plot (2026-11-12)
-        if bulk_plot is not None:
-            bulk_plot.refresh_theme()
-        lbl_plot = getattr(window, "lbl_plot", None)  # the floating LbL plot (2026-11-22)
-        if lbl_plot is not None:
-            lbl_plot.refresh_theme()
-        column_plot = getattr(window, "column_plot", None)  # the ROI table's column plot (2026-12-03)
-        if column_plot is not None:
-            column_plot.refresh_theme()
-        apply_windows_titlebar_color(window, theme)
-        if on_theme_changed is not None:
-            on_theme_changed(name)
-
-    dark_action.triggered.connect(lambda checked: switch_theme(LSPRI_DARK_THEME, "dark") if checked else None)
-    bright_action.triggered.connect(lambda checked: switch_theme(LSPRI_BRIGHT_THEME, "bright") if checked else None)
-
-
 def _wire_check_follows_displays(scan_results: ScanResultsModule, docks: dict[str, QDockWidget]) -> None:
     """The out-of-date check runs only while a display that shows its answer is on screen (2026-11-23). Only the Spectra and Sensorgram panels draw
     the result (the grey diamonds), and both do nothing while hidden; the check, which belongs to no panel, kept running after every mask edit and
@@ -444,360 +305,6 @@ def _connect_roi_renumbering(roi_toolbox: RoiToolbox, selection: SelectionModule
     roi_toolbox.roi_ids_renumbered.connect(selection.remap_roi_ids)
     if analysis_settings is not None:
         roi_toolbox.roi_ids_renumbered.connect(analysis_settings.remap_roi_ids)
-
-
-def capture_session(
-    geometry: GeometryModule,
-    mask: MaskModule,
-    chromatic: ChromaticModule,
-    background: BackgroundModule,
-    roi_toolbox: RoiToolbox,
-    selection: SelectionModule,
-    analysis_settings: AnalysisSettingsModule,
-    frame_roles: FrameRolesModule | None = None,
-    mask_pointers: MaskPointersModule | None = None,
-    experiment_plan: ExperimentPlanModule | None = None,
-    spectral: SpectralCorrectionModule | None = None,
-    line_order: PlotLineOrderModule | None = None,
-    plot_axes: PlotAxesModule | None = None,
-    corrections: CorrectionsModule | None = None,
-) -> SessionState:
-    """Read every module's current state into a plain, Qt-free
-    :class:`SessionState` (2026-09-23).
-
-    Lives here because this is the one place that knows about every module, and keeping the knowledge
-    here leaves ``storage/session.py`` a pure data layer that a test can
-    drive with dataclasses and no Qt at all.
-
-    **Not every query below returns a copy** (corrected 2026-10-17): the
-    `settings()` queries do, but `rois()`, `groups()`, `array_groups()`
-    and `landmarks()` return the live, mutable objects (the chromatic models are an
-    immutable `ModelTable`, so they are shared as they are). The result is
-    therefore only safe to hand to another thread after
-    `storage.session.prepare_session` has copied it, which the autosave does on
-    the GUI thread before its writer runs."""
-    return SessionState(
-        geometry=geometry.settings(),
-        background=background.settings(),
-        mask_settings=mask.settings(),
-        mask_changes=mask.mask_changes(),
-        chromatic_settings=chromatic.settings(),
-        chromatic_models=chromatic.model_table(),  # immutable runs (26 on a large dataset): nothing to copy, nothing rebuilt per autosave (was `models()`: 69,030 records, 0.9 s + GC on the GUI thread)
-        chromatic_landmarks=chromatic.landmarks(),
-        detection_settings=roi_toolbox.detection_settings(),
-        metric_settings=analysis_settings.metric_settings(),
-        statistics_settings=analysis_settings.statistics_settings(),
-        rois=roi_toolbox.rois(),
-        groups=roi_toolbox.groups(),
-        arrays=roi_toolbox.array_groups(),
-        selected_cube=selection.current_cube(),
-        selected_wavelength=selection.current_wavelength(),
-        selected_roi_ids=tuple(sorted(selection.selected_roi_ids())),
-        selection_locked=selection.roi_selection_locked(),
-        **({} if frame_roles is None else {"frame_roles": frame_roles.state()}),
-        **({} if mask_pointers is None else {"mask_pointers": mask_pointers.state()}),
-        **({} if experiment_plan is None else {"plan_edits": experiment_plan.state(), "refractive_index": experiment_plan.ri_table()}),
-        **({} if spectral is None else {"spectral_correction": spectral.state()}),
-        **({} if line_order is None else {"plot_line_order": line_order.state()}),
-        **({} if plot_axes is None else {"plot_axes": plot_axes.state()}),
-        **({} if corrections is None else {"position_correction": corrections.state()}),
-    )
-
-
-def apply_session(
-    state: SessionState,
-    geometry: GeometryModule,
-    mask: MaskModule,
-    chromatic: ChromaticModule,
-    background: BackgroundModule,
-    roi_toolbox: RoiToolbox,
-    selection: SelectionModule,
-    analysis_settings: AnalysisSettingsModule,
-    frame_roles: FrameRolesModule | None = None,
-    mask_pointers: MaskPointersModule | None = None,
-    experiment_plan: ExperimentPlanModule | None = None,
-    spectral: SpectralCorrectionModule | None = None,
-    line_order: PlotLineOrderModule | None = None,
-    plot_axes: PlotAxesModule | None = None,
-    corrections: CorrectionsModule | None = None,
-) -> None:
-    """Push a loaded :class:`SessionState` into every module.
-
-    Uses each module's ``restore_*`` method rather than its command API:
-    those replace state wholesale, push nothing onto the undo stack, and
-    still emit, so panels redraw. **The undo stack is then cleared**, which
-    is the point of not tracking the restore - Ctrl+Z straight after
-    opening a dataset should do nothing at all, not rewind past the file
-    that was just opened into a half-restored state that never existed.
-
-    Selection is applied last, through its ordinary setters: it is not
-    undo-tracked in the first place (see ``selection/module.py``), and
-    setting it after the ROIs exist means the selected ids are real."""
-    geometry.restore_settings(state.geometry)
-    background.restore_settings(state.background)
-    mask.restore_state(state.mask_settings, state.mask_changes)
-    chromatic.restore_state(state.chromatic_settings, state.chromatic_models, state.chromatic_landmarks)
-    roi_toolbox.restore_state(state.detection_settings, state.rois, state.groups, state.arrays)
-    analysis_settings.restore_state(state.metric_settings, state.statistics_settings)
-    if frame_roles is not None:
-        frame_roles.restore_state(state.frame_roles)
-    if mask_pointers is not None:
-        mask_pointers.restore_state(state.mask_pointers)
-    if experiment_plan is not None:
-        experiment_plan.restore_state(state.plan_edits)
-        experiment_plan.restore_ri_table(state.refractive_index)
-    if spectral is not None:
-        spectral.restore_state(state.spectral_correction)  # reads its table back on a thread; the display has no correction until it is there
-    if line_order is not None:
-        line_order.restore_state(state.plot_line_order)  # the plots' manual stacking order (schema 1.16); a blank session has none
-    if plot_axes is not None:
-        plot_axes.restore_state(state.plot_axes)  # the plots' tick spacing, display range and grid (schema 1.17); a blank session has none
-    if corrections is not None:
-        corrections.restore_block(state.position_correction)  # the applied position correction (schema 1.22); a blank session: off, no table
-
-    selection.set_cube(state.selected_cube)
-    selection.set_wavelength(state.selected_wavelength)
-    selection.restore_roi_selection(set(state.selected_roi_ids))  # a session load passes the ROI selection lock (see SelectionModule)
-    selection.set_roi_selection_locked(state.selection_locked)  # and brings its own: a blank session is unlocked
-
-    undo_manager.clear()
-
-
-def _frame_naming(dataset: DatasetModule) -> FrameNamingScheme:
-    """The dataset's own frame-tag scheme, which saving and loading a
-    session must agree on or a mask PNG's filename won't be found again
-    (`storage/session.py`'s `save_session`).
-
-    Kept here rather than in ``DatasetModule`` because the dataset does not
-    know about sessions."""
-    cube_indices = list(dataset.spectral_cubes())
-    wavelengths: list[float] = []
-    for cube_index in cube_indices:
-        wavelengths.extend(dataset.wavelengths_for_cube(cube_index))
-    return FrameNamingScheme.for_dataset(cube_indices, wavelengths)
-
-
-def _cached_frame_naming(dataset: DatasetModule) -> Callable[[], FrameNamingScheme]:
-    """`_frame_naming`, worked out once per loaded dataset instead of on every save (2026-10-17): it walks every cube
-    (16 ms for 314 cubes), and the autosave asks for it on the GUI thread each time it saves. The scheme depends only on the
-    cubes and wavelengths, which cannot change while a dataset stays loaded; loading or clearing one forgets it."""
-    cache: list[FrameNamingScheme | None] = [None]
-
-    def forget(*_args: object) -> None:
-        cache[0] = None
-
-    dataset.dataset_loaded.connect(forget)
-    dataset.dataset_cleared.connect(forget)
-
-    def naming() -> FrameNamingScheme:
-        if cache[0] is None:
-            cache[0] = _frame_naming(dataset)
-        return cache[0]
-
-    return naming
-
-
-def _build_session_autosave(
-    dataset: DatasetModule,
-    geometry: GeometryModule,
-    mask: MaskModule,
-    chromatic: ChromaticModule,
-    background: BackgroundModule,
-    roi_toolbox: RoiToolbox,
-    selection: SelectionModule,
-    analysis_settings: AnalysisSettingsModule,
-    frame_roles: FrameRolesModule | None = None,
-    mask_pointers: MaskPointersModule | None = None,
-    experiment_plan: ExperimentPlanModule | None = None,
-    spectral: SpectralCorrectionModule | None = None,
-    line_order: PlotLineOrderModule | None = None,
-    plot_axes: PlotAxesModule | None = None,
-    corrections: CorrectionsModule | None = None,
-) -> SessionAutosave:
-    """Build the debounce, and wire every module's own change signal to
-    ``schedule()`` it (2026-09-23).
-
-    This is the one place that knows about every module, so the knowledge of *what
-    counts as a change* lives here rather than inside
-    ``storage/session_autosave.py``, which stays a pure debounce.
-
-    Every computational **and** cosmetic signal is connected. The
-    cosmetic/computational split exists to tell the analysis store what may
-    be stale (sketch §3); it says nothing about what is worth persisting,
-    and a relabelled or recoloured ROI is exactly as worth keeping as a
-    moved one.
-
-    **Does not itself decide *where* to save** (2026-09-26) - that used to
-    be `dataset_model.home` directly, wired here via a `dataset_loaded`
-    handler. Now that a dataset can hold several named sessions
-    (`storage/session_index.py`), *which* folder is active is
-    `SessionCoordinator`'s job, not this function's - see
-    `_wire_session_coordinator` below, which is what actually calls
-    `autosave.set_root()`."""
-    autosave = SessionAutosave(
-        capture=lambda: capture_session(
-            geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-            mask_pointers, experiment_plan, spectral, line_order, plot_axes, corrections,
-        ),
-        naming=_cached_frame_naming(dataset),
-    )
-
-    signals = [
-        geometry.geometry_changed, geometry.cosmetic_changed,
-        mask.mask_changed, mask.cosmetic_changed,
-        background.background_model_changed,
-        chromatic.chromatic_model_changed,
-        roi_toolbox.geometry_changed, roi_toolbox.cosmetic_changed,
-        roi_toolbox.roi_ids_renumbered,
-        # Neither cosmetic nor computational (see AnalysisSettingsChange) -
-        # but just as much part of the session: a baseline-corrected trace
-        # reads as relative shift rather than absolute value, so losing the
-        # setting changes what the plot means on the next open.
-        analysis_settings.settings_changed,
-        selection.cube_changed, selection.wavelength_changed, selection.roi_selection_changed, selection.roi_selection_lock_changed,
-    ]
-    if frame_roles is not None:
-        signals.append(frame_roles.roles_changed)
-    if mask_pointers is not None:
-        signals.append(mask_pointers.pointers_changed)  # cosmetic for the analysis, but part of the session
-    if experiment_plan is not None:
-        signals.append(experiment_plan.steps_changed)  # a dragged boundary, a retyped note, a colour: part of the session
-        signals.append(experiment_plan.ri_changed)  # an imported RI table (RIs.txt) is part of the session too
-    if spectral is not None:
-        signals.append(spectral.changed)  # the spectral-correction table and the mode are part of the session
-    if line_order is not None:
-        signals.append(line_order.changed)  # the plots' manual stacking order is part of the session
-    if plot_axes is not None:
-        signals.append(plot_axes.changed)  # so are their axis options
-    if corrections is not None:
-        signals.append(corrections.transform_changed)  # the position correction's table and switch (the chromatic part is also in `chromatic_model_changed`)
-    for signal in signals:
-        signal.connect(autosave.schedule)
-
-    return autosave
-
-
-def _wire_session_coordinator(
-    coordinator: SessionCoordinator,
-    autosave: SessionAutosave,
-    geometry: GeometryModule,
-    mask: MaskModule,
-    chromatic: ChromaticModule,
-    background: BackgroundModule,
-    roi_toolbox: RoiToolbox,
-    selection: SelectionModule,
-    analysis_settings: AnalysisSettingsModule,
-    frame_roles: FrameRolesModule | None = None,
-    mask_pointers: MaskPointersModule | None = None,
-    session_load: SessionLoadTask | None = None,
-    experiment_plan: ExperimentPlanModule | None = None,
-    spectral: SpectralCorrectionModule | None = None,
-    line_order: PlotLineOrderModule | None = None,
-    plot_axes: PlotAxesModule | None = None,
-    dataset_cubes: Callable[[], Sequence[int]] | None = None,
-    corrections: CorrectionsModule | None = None,
-) -> None:
-    """Restore into every module whenever the *active session* changes -
-    on a dataset load, an explicit session switch, or a new session's
-    creation (2026-09-26).
-
-    This is `restore_for`'s old body (see `_build_session_autosave`'s
-    2026-09-23 history), moved here and re-keyed off
-    `SessionCoordinator.active_session_changed` instead of
-    `DatasetModule.dataset_loaded` directly - a session switch has to run
-    the exact same restore with no new dataset load involved, so the two
-    triggers need to share one implementation rather than duplicate it.
-    """
-
-    if session_load is None:
-        session_load = SessionLoadTask()
-    wanted: dict[str, Path | None] = {"root": None}  # the session whose load we are waiting for (None: none)
-
-    def apply(state: SessionState | None, root: Path) -> None:
-        # `state or SessionState()`, never skipped on `None`: a session with
-        # no `session.json` yet is not only the harmless "first ever load"
-        # case (modules already start out empty then) - it is also what a
-        # brand-new session created via `SessionCoordinator.create_new()`
-        # looks like *while switching away from a session that had real
-        # in-memory state*. Skipping the apply there would leave the
-        # previous session's ROIs/masks/settings sitting in every module,
-        # silently bleeding into whatever gets saved to the new session's
-        # folder next - caught by
-        # `test_a_second_session_is_independent_of_the_first` (2026-09-26).
-        # Restoring emits from every module it touches; without the
-        # `suspended()` guard the restore would schedule a save of what was
-        # just loaded/reset.
-        if spectral is not None:
-            spectral.set_root(root)  # before the restore: its table is read from (and an import written into) this session's folder
-        with autosave.suspended():
-            apply_session(
-                state or SessionState(), geometry, mask, chromatic, background,
-                roi_toolbox, selection, analysis_settings, frame_roles, mask_pointers, experiment_plan, spectral, line_order, plot_axes,
-                corrections,
-            )
-            keep_on_a_cube(selection, () if dataset_cubes is None else dataset_cubes())  # an exported part may not start at cube 0
-
-    def restore(root: Path | None) -> None:
-        # A load still running belongs to the session being left: stop it, and drop its result if it arrives anyway.
-        session_load.discard()
-        wanted["root"] = None
-        # Flush whatever the *previous* session still had pending first,
-        # while its root is still the current one - matches the ordering
-        # `restore_for` used before sessions existed, for the same reason
-        # (a late-arriving write must land in the session it belongs to,
-        # not the new one).
-        autosave.set_root(None)
-        if root is None:
-            return
-        # The flush above is written in the background (2026-10-17). Reading `root` back before a write *to that same
-        # root* has landed (reloading the session just edited) would restore the previous save; for any other root this
-        # returns at once.
-        autosave.wait_until_written(root)
-        if not session_path(root).is_file():
-            # Nothing to read (a fresh dataset, a brand-new session): blank, and saving may start now.
-            apply(None, root)
-            autosave.set_root(root)
-            check_ri_file()
-            return
-        # Reading the session takes seconds when it holds hundreds of masks, so it happens off the GUI thread (2026-10-22,
-        # `storage/session_load_task.py`): the modules are blank for now, autosave stays OFF for this root (a blank state must
-        # never be written over the saved one), and `loaded` below fills everything in and switches autosave on.
-        apply(None, root)
-        wanted["root"] = root
-        session_load.load(root)
-
-    def loaded(result: LoadedSession) -> None:
-        if result.root != wanted["root"]:  # the session was left meanwhile (the task drops those itself; belt and braces)
-            return
-        wanted["root"] = None
-        apply(result.state, result.root)
-        autosave.set_root(result.root)
-        # The loaded masks are already on disk, in known file versions: hand those to the writer so the first
-        # save does not read every PNG back to find that out (2026-10-21).
-        if result.state is not None:
-            autosave.seed_mask_versions(result.root, result.state)
-        check_ri_file()
-
-    def check_ri_file() -> None:
-        # RIs.txt in the dataset folder: imported when the session has none, reported when changed since its import. Only once
-        # autosave is on for the session (an import is saved; the blank state shown while a session loads never imports).
-        if experiment_plan is not None:
-            experiment_plan.check_ri_file()
-
-    def ended(root: Path, outcome: str) -> None:
-        if outcome == "completed" or root != wanted["root"]:
-            return
-        # `load_session` raises on a file it cannot read or does not recognise, deliberately (see its docstring) - starting
-        # from defaults silently would look exactly like a session that was never set up. Autosave stays off for this root
-        # so the app cannot overwrite a recoverable file with blank state; the status bar shows why (a cancel does the same).
-        wanted["root"] = None
-        logger.warning("The session in %s was not loaded (%s); autosave is off for it", root, outcome)
-        autosave.set_root(root, enabled=False)
-
-    session_load.completed.connect(loaded)
-    session_load.ended.connect(ended)
-
-    coordinator.active_session_changed.connect(restore)
 
 
 @dataclass(frozen=True)
@@ -844,24 +351,8 @@ class _Modules:
     data_checks: DataChecksModule  # the Sensorgram's data-quality checks (report, run, whether it is current)
     position_check: PositionCheckModule  # the Image panel's position check
     signal_map: SignalMapModule  # the Image panel's signal map (ROIs coloured by the step table's numbers)
+    session_parts: SessionParts  # the modules a session is made of, as the session wiring takes them (app_wiring/session.py)
     frame_cache: FrameTableCache | None = None  # the snapshot's per-frame tables, kept between snapshots (analysis/scan_jobs.py)
-
-
-class _SettingsWriter:
-    """The one write path into `AppSettings` for app-level state (last
-    dataset, theme, window and dock layout). Everything
-    a panel's controls change goes through the `UiStateStore` instead
-    (`panels/ui_state.py`), which batches its own writes."""
-
-    def __init__(self, settings: AppSettings, on_settings_changed: Callable[[AppSettings], None] | None) -> None:
-        self.settings = settings
-        self._on_settings_changed = on_settings_changed
-
-    def persist(self, **changes: object) -> None:
-        for key, value in changes.items():
-            setattr(self.settings, key, value)
-        if self._on_settings_changed is not None:
-            self._on_settings_changed(self.settings)
 
 
 def _build_modules() -> _Modules:
@@ -877,9 +368,8 @@ def _build_modules() -> _Modules:
     active_tool = ActiveToolModule()
     mask = MaskModule()
     follow_frame_order(mask, dataset)  # "from this frame on" is recording order; connected before anything that reads masks on load
-    # Transient UI mode (which scope a *new* mask edit would land in) - shared
-    # between the Workflow panel's Mask section and the Image panel's own
-    # "Mask" tab; see image_tools/mask_scope.py's docstring.
+    # Transient UI mode (which scope a *new* mask edit would land in), shown on the
+    # Image panel's Mask tab; see image_tools/mask_scope.py's docstring.
     mask_scope = MaskScopeModule()
     chromatic = ChromaticModule()
     corrections = CorrectionsModule(chromatic)  # every frame's transform: chromatic + the optional position correction (the one surface for transforms)
@@ -925,27 +415,22 @@ def _build_modules() -> _Modules:
     # folder derived data is allowed to be written into, so a session never
     # lands inside a raw TIFF/OME-Zarr folder it doesn't own (see
     # ImageDataset.home).
-    session_autosave = _build_session_autosave(
-        dataset, geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-        mask_pointers, experiment_plan, spectral, line_order, plot_axes, corrections,
+    session_parts = SessionParts(
+        geometry=geometry, mask=mask, chromatic=chromatic, background=background, roi_toolbox=roi_toolbox, selection=selection,
+        analysis_settings=analysis_settings, frame_roles=frame_roles, mask_pointers=mask_pointers, experiment_plan=experiment_plan,
+        spectral=spectral, line_order=line_order, plot_axes=plot_axes, corrections=corrections,
     )
+    session_autosave = build_session_autosave(dataset, session_parts)
     session_load = SessionLoadTask()
-    _wire_session_coordinator(
-        session_coordinator, session_autosave,
-        geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles,
-        mask_pointers, session_load, experiment_plan, spectral, line_order, plot_axes, dataset.spectral_cubes, corrections,
-    )
+    wire_session_coordinator(session_coordinator, session_autosave, session_parts, session_load=session_load, dataset_cubes=dataset.spectral_cubes)
     dataset.dataset_loaded.connect(lambda ds: session_coordinator.bind_dataset(ds.home))
 
     # An OME-Zarr export can take the session with it, moved into the exported pixels' coordinates (2026-10-22,
     # `storage/session_carry.py`). The OME-Zarr tab calls `prepare` when the user starts an export; a finished export
-    # starts the carry, a failed or cancelled one drops it.
+    # starts the carry, a failed or cancelled one drops it. What it leaves out of the session, and why: `carried_parts`.
     session_carry = SessionCarry(
-        capture=lambda: capture_session(
-            geometry, mask, chromatic, background, roi_toolbox, selection, analysis_settings, frame_roles, mask_pointers,
-            experiment_plan, line_order=line_order, plot_axes=plot_axes,
-        ),
-        naming=_cached_frame_naming(dataset),
+        capture=lambda: capture_session(carried_parts(session_parts)),
+        naming=cached_frame_naming(dataset),
         source=lambda: (dataset.dataset_home(), session_coordinator.active_session_id()),
     )
     dataset.export_stats_ready.connect(session_carry.set_export_stats)  # emitted just before export_finished
@@ -977,7 +462,7 @@ def _build_modules() -> _Modules:
     cube_display = CubeDisplayModule(dataset)
     trace_store = TraceStore(scan_results)  # shut down after the panels (build_main_window), which may still be fitting
     sensorgram_axis = SensorgramAxis.of(scan_results, dataset, cube_display, analysis_settings)
-    step_table =StepTableModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store, sensorgram_axis)
+    step_table = StepTableModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store, sensorgram_axis)
     data_checks = DataChecksModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store)
     position_check = PositionCheckModule(dataset, experiment_plan, geometry, reference_frame, session_coordinator)
     if app is not None:
@@ -1008,6 +493,7 @@ def _build_modules() -> _Modules:
         cube_display=cube_display,
         trace_store=trace_store, sensorgram_axis=sensorgram_axis, step_table=step_table, data_checks=data_checks, position_check=position_check,
         signal_map=SignalMapModule(step_table, roi_toolbox, experiment_plan),
+        session_parts=session_parts,
         frame_cache=frame_cache,
     )
     modules_holder.append(modules)
@@ -1182,13 +668,13 @@ def _apply_ri_settings(m: _Modules, file_actions: FileMenu, wavelength_nm: float
         file_actions.manager.refractive.set_age_warning_days(int(age_warning_days))
 
 
-def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore, startup: StartupTracker | None = None) -> None:
+def _wire_analysis_scan(m: _Modules, row: AnalysisTab, ui_state: UiStateStore) -> None:
     """The Image panel's Analysis tab (Update / Complete scan / Scan file) and the scan task: the tab only emits requests and shows text; this
     decides where the file goes, starts the task on the GUI thread and turns its outcome into the tab's status line, and tells the Update button
     how many cubes are out of date for the selected ROIs (`ScanResultsModule.stale_cubes(roi_ids)`).
     The worker processes kept ready between scans (Performance mode, the only one since 2026-12-04) are switched on by `main()` and started by
     `_wire_startup_calculation` once the application has finished starting up; a bare window (tests) keeps Normal, so no processes start there.
-    `ui_state` remembers the menu tick "Follow the cube range"; `startup` is not read here any more (kept for the callers)."""
+    `ui_state` remembers the menu tick "Follow the cube range"."""
     row.set_follow_range(bool(read(ui_state, SCAN_FOLLOW_RANGE)))
     row.bind_live(m.analysis_live)  # not remembered: a pause is a working state, the app always starts live
     m.analysis_scan.pool_state_changed.connect(row.set_pool_state)  # a bound method of the tab: delivered on the GUI thread
@@ -1463,7 +949,7 @@ def _build_startup_tracker(
 
     tracker = StartupTracker([
         StartupStep("dataset", "opening the dataset", lambda: m.dataset.dataset_home() is not None and not m.dataset.is_loading()),
-        # The autosave root is set only once the session has been applied (or found not to exist), see _wire_session_coordinator.
+        # The autosave root is set only once the session has been applied (or found not to exist), see app_wiring/session.wire_session_coordinator.
         StartupStep("session", "reading the session", lambda: m.session_autosave.root() is not None and not m.session_load.is_running()),
         StartupStep("first image", "drawing the first image", lambda: first_image["drawn"]),
         StartupStep("scan results", "reading the scan results", scan_settled),
@@ -1482,10 +968,12 @@ def _wire_startup_calculation(startup: StartupTracker, roi_table_panel: RoiTable
 
     `start_pool` (the analysis scan's Performance-mode workers; does nothing in Normal mode or when they run) is called only once that calculation has ended, or at once
     when there is none: seven worker processes starting (~1,000 imports each, ~8 s) took the CPU from the fit helper, which runs at low priority, and the calculation
-    took 11 s instead of ~1.2 s (2026-11-11). The 20 s fallback for a launch that opens no dataset waits in the same way."""
+    took 11 s instead of ~1.2 s (2026-11-11). The 20 s fallback for a launch that opens no dataset waits in the same way, and also for a
+start-up that is still running at 20 s (a large dataset, a slow disk; until 2026-12-17 the fallback started the workers in the middle of it)."""
 
     def start_pool_when_free() -> None:
-        if not roi_table_panel.task.is_active():  # otherwise the calculation's `ended` calls this again
+        # Otherwise the start-up's `task_finished` or the calculation's `ended` calls this again.
+        if not startup.is_running() and not roi_table_panel.task.is_active():
             start_pool()
 
     def on_finished(_task_id: str, outcome: str, _message: str) -> None:
@@ -1687,299 +1175,10 @@ def _follow_plan_bar(sensorgram_panel: SensorgramPanel, step_table: StepTableMod
     step_table.set_bulk_weighting(bulk.weighting())
 
 
-def _wire_bulk_plot(m, window: QMainWindow, sensorgram_panel: SensorgramPanel, ui_state, export_context_args: tuple) -> None:
-    """The floating S_bulk plot (2026-11-12, `panels/sensorgram/bulk_plot.py`): opened from the Sensorgram's S_bulk pop-up; shows the Sensorgram's drawn lines or every
-    group (the ROI table's group rows). A child window of the main window, so it closes with the app. Updated only while it is shown."""
-    import math
-
-    from .analysis.step_table import GroupMembers
-    from .panels.sensorgram.bulk_plot import LINES_SENSORGRAM, BulkLine, BulkPlotWindow, PlotStep, lines_from_series
-    from .plan.refractive_index import solution_of
-
-    plot = BulkPlotWindow(window, line_order=m.line_order, plot_axes=m.plot_axes)
-    plot.restore_ui_state(ui_state)
-    plot.export_button.set_context(*export_context_args)
-    overlays, controls, plan, table = sensorgram_panel.bulk_overlays(), sensorgram_panel.bulk_controls(), m.experiment_plan, m.step_table
-
-    def groups() -> list:
-        return [(g, tuple(sorted(int(r) for r in g.area_roi_ids))) for g in m.roi_toolbox.groups() if g.area_roi_ids]
-
-    def update(*_args: object) -> None:
-        if not plot.isVisible():
-            return
-        in_set = {step.ref for step in plan.bulk_steps()}
-        steps = []
-        for step in plan.steps():
-            found = plan.ri_of_step(step)
-            if found is not None:
-                steps.append(PlotStep(step.ref, step.order, solution_of(step.label), found.ri, math.nan if found.std is None else found.std, step.ref in in_set))
-        ri_table = plan.ri_table()
-        plot.set_steps(steps, None if ri_table is None else ri_table.wavelength_nm)
-        plot.set_weighting(controls.weighting())
-        series, refs, y_label = overlays.bulk_inputs()
-        if ri_table is None:
-            plot.set_lines([], y_label=y_label, note="No refractive indices (File > Import > Refractive Indices, or type them in the Dataset Manager's table).")
-            return
-        if plot.lines_mode() == LINES_SENSORGRAM:
-            lines = lines_from_series(series, refs)
-            note = "" if lines else ("The Sensorgram is calculating the step numbers of its lines..." if series else "Nothing is drawn on the Sensorgram.")
-            plot.set_lines(lines, y_label=y_label, note=note)
-            return
-        lines, missing = [], 0
-        for group, members in groups():
-            found = table.group_numbers(group.group_id, members)
-            if found is None:
-                missing += 1
-                continue
-            lines.append(BulkLine(group.name, group.sample_color_hex, found[0], found[1]))
-        note = f"{missing} group{'s' if missing != 1 else ''} not calculated yet." if missing else ("" if lines else "There are no ROI groups.")
-        plot.set_lines(lines, y_label=y_label, note=note, need_calculation=bool(missing) or any(not line.current for line in lines))
-
-    def calculate() -> None:
-        table.recalculate([], [GroupMembers(group.group_id, members) for group, members in groups()])
-
-    def toggled(on: bool) -> None:
-        overlays.set_numbers_for_plot(on)
-        if on:
-            plot.show()
-            plot.raise_()
-            update()
-        else:
-            plot.close()
-
-    def closed() -> None:
-        controls.set_plot_shown(False)
-        overlays.set_numbers_for_plot(False)
-
-    controls.plot_toggled.connect(toggled)
-    plot.closed.connect(closed)
-    plot.calculate_requested.connect(calculate)
-    plot.lines_mode_changed.connect(update)
-    for signal in (overlays.bulk_inputs_changed, plan.ri_changed, controls.weighting_changed, table.numbers_changed, m.roi_toolbox.cosmetic_changed):
-        signal.connect(update)
-    plan.steps_changed.connect(update)
-    window.bulk_plot = plot  # (kept for tests and for the theme switch)
-
-
-def _wire_lbl_plot(m, window: QMainWindow, sensorgram_panel: SensorgramPanel, ui_state, export_context_args: tuple) -> None:
-    """The floating LbL plot (2026-11-22, `panels/sensorgram/lbl_plot.py`): opened from the Sensorgram's LbL pop-up; shows the shift of the Sensorgram's drawn lines (or of every
-    group, the ROI table's group rows) at each cycle of the LbL series. Built like `_wire_bulk_plot`; updated only while it is shown."""
-    from .analysis.step_table import GroupMembers
-    from .panels.sensorgram.bulk_plot import BulkLine, lines_from_series
-    from .panels.sensorgram.lbl_plot import LINES_SENSORGRAM, LblPlotWindow, LblStep
-    from .plan.refractive_index import solution_of
-
-    plot = LblPlotWindow(window, line_order=m.line_order, plot_axes=m.plot_axes)
-    plot.restore_ui_state(ui_state)
-    plot.export_button.set_context(*export_context_args)
-    overlays, controls, plan, table = sensorgram_panel.bulk_overlays(), sensorgram_panel.lbl_controls(), m.experiment_plan, m.step_table
-
-    def groups() -> list:
-        return [(g, tuple(sorted(int(r) for r in g.area_roi_ids))) for g in m.roi_toolbox.groups() if g.area_roi_ids]
-
-    def update(*_args: object) -> None:
-        if not plot.isVisible():
-            return
-        used = plan.lbl_steps()
-        plot.set_steps([LblStep(step.ref, step.order, solution_of(step.label)) for step in used])
-        series, refs, y_label = overlays.bulk_inputs()
-        if plot.lines_mode() == LINES_SENSORGRAM:
-            lines = lines_from_series(series, refs)
-            note = "" if lines else ("The Sensorgram is calculating the step numbers of its lines..." if series else "Nothing is drawn on the Sensorgram.")
-            plot.set_lines(lines, y_label=y_label, note=note)
-            return
-        lines, missing = [], 0
-        for group, members in groups():
-            found = table.group_numbers(group.group_id, members)
-            if found is None:
-                missing += 1
-                continue
-            lines.append(BulkLine(group.name, group.sample_color_hex, found[0], found[1]))
-        note = f"{missing} group{'s' if missing != 1 else ''} not calculated yet." if missing else ("" if lines else "There are no ROI groups.")
-        plot.set_lines(lines, y_label=y_label, note=note, need_calculation=bool(missing) or any(not line.current for line in lines))
-
-    def calculate() -> None:
-        table.recalculate([], [GroupMembers(group.group_id, members) for group, members in groups()])
-
-    def toggled(on: bool) -> None:
-        overlays.set_numbers_for_lbl_plot(on)
-        if on:
-            plot.show()
-            plot.raise_()
-            update()
-        else:
-            plot.close()
-
-    def closed() -> None:
-        controls.set_plot_shown(False)
-        overlays.set_numbers_for_lbl_plot(False)
-
-    controls.plot_toggled.connect(toggled)
-    plot.closed.connect(closed)
-    plot.calculate_requested.connect(calculate)
-    plot.lines_mode_changed.connect(update)
-    for signal in (overlays.bulk_inputs_changed, table.numbers_changed, m.roi_toolbox.cosmetic_changed, plan.steps_changed):
-        signal.connect(update)
-    window.lbl_plot = plot  # (kept for tests and for the theme switch)
-
-
-def _wire_roi_table_title(dock: PanelContainer, panel: RoiTablePanel) -> None:
-    """Make the "ROI / Groups" dock title the switch of the table's Groups-only view (2026-10-24): "Groups" highlighted = Groups-only
-    (double-click it); "ROI" = every ROI (click it).
-
-    The title must **start from the panel's real state**. The panel restores its saved Groups-only view before the dock exists, so a
-    title that started on "ROI" while the table was locked would ignore a click on "ROI" (already the current word) and a double
-    click on "Groups" would change nothing (the table is already in that view): the user was stuck (found 2026-11-05)."""
-    dock.set_title_choices(
-        (
-            TitleChoice("ROI", "Show the ROIs of every group (leaves the Groups-only view)."),
-            TitleChoice("Groups", "Groups-only view, every group stays collapsed."),
-        ),
-        current=1 if panel.group_only() else 0,
-    )
-    dock.title_choice_picked.connect(lambda index: panel.set_group_only(index == 1))
-    panel.group_only_changed.connect(lambda on: dock.set_title_current(1 if on else 0))
-
-
-def _build_dock_layout(
-    window: QMainWindow,
-    image_panel: ImagePanel,
-    histogram_panel: HistogramPanel,
-    roi_table_panel: RoiTablePanel,
-    spectra_panel: SpectraPanel,
-    sensorgram_panel: SensorgramPanel,
-) -> dict[str, PanelContainer]:
-    """Dock-wrap every panel and build the default arrangement. Returns the
-    docks by their panel name (the order is the View menu's order and its
-    Ctrl+1..6 order).
-
-    Each panel is dock-wrapped via the shared PanelContainer (undock/float/
-    maximize/close - see panels/dock_container.py), matching how the stable
-    app already docks every panel. This default arrangement is just a
-    starting point, not a preset: named, user-editable presets (design doc
-    §5) are applied on top of it.
-    (The Workflow dock, the left column until 2026-11-11, was retired: its
-    actions are in the File menu, its displays in File -> Dataset Manager.)"""
-    image_dock = PanelContainer("Image", image_panel, window, help_text=help_for("Image"))
-    histogram_dock = PanelContainer("Histogram", histogram_panel, window, help_text=help_for("Histogram"))
-    roi_table_dock = PanelContainer("ROI / Groups", roi_table_panel, window, help_text=help_for("ROI / Groups"))
-    _wire_roi_table_title(roi_table_dock, roi_table_panel)
-    # The counts (ROIs, groups, selected) and the panel's notices are fields of the dock's title bar, like the Image panel's frame
-    # status (2026-11-06, maintainer request: the row under the table is gone). Seeded once: the panel built its first fields before
-    # this connection existed.
-    roi_table_panel.title_columns_changed.connect(roi_table_dock.set_subtitle_columns)
-    roi_table_dock.set_subtitle_columns(roi_table_panel.title_columns())
-    spectra_dock = PanelContainer("Spectra", spectra_panel, window, help_text=help_for("Spectra"))
-    sensorgram_dock = PanelContainer("Sensorgram", sensorgram_panel, window, help_text=help_for("Sensorgram"))
-
-    # The frame status ("Cube X", "550 nm", time, comment) shown in the Image
-    # dock's own title bar (2026-09-30, maintainer request) rather than in a
-    # row under the canvas - see `ImagePanel.frame_status_changed`'s docstring
-    # for why render errors are deliberately not routed here too. Since
-    # 2026-10-16 as left-aligned fields at fixed places (`frame_columns_changed`
-    # -> `set_subtitle_columns`), so a role word or a comment appearing never
-    # shifts the others. Seeded once explicitly: `image_panel` already emitted
-    # its initial "No dataset loaded." during its own construction, before
-    # this connection existed to hear it.
-    image_panel.frame_columns_changed.connect(image_dock.set_subtitle_columns)
-    image_dock.set_subtitle_columns(image_panel.frame_columns())
-
-    # Every panel lives in ONE nested split tree inside RightDockWidgetArea
-    # (2026-10-18): inside the tree, a window resize is shared out among the
-    # panels, `resizeDocks` is exact, and every separator drags. A panel that
-    # owned an area of its own got 100% of any extra window width (measured
-    # with the old Workflow dock: a 1900 px window gave it 798 px).
-    window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, image_dock)
-    # Split order matters here, found 2026-09-27 debugging a "can't resize
-    # the docks' height" report: this establishes the top-row/Spectra
-    # split *before* subdividing the top row into columns, not after.
-    #
-    # The earlier version called `addDockWidget(Bottom, spectra_dock)`
-    # instead of a split, which looked equivalent (Spectra still ended up
-    # spanning the full width, visually) but isn't: it put Spectra in a
-    # *separate* outer Qt dock area (Bottom) from the nested split tree
-    # Image/Histogram/ROI table live in (built entirely from
-    # `splitDockWidget` calls anchored on image_dock). Confirmed headlessly
-    # (precise simulated mouse drags, not just reading the code) that a
-    # QMainWindowLayout separator sitting *between* two different outer
-    # areas - one of which contains further nested splits - resizes only
-    # one direction reliably: dragging to shrink the top row worked, but
-    # dragging to grow it (shrink Spectra) silently did nothing, even
-    # though Spectra had hundreds of spare pixels to give up.
-    #
-    # Splitting Spectra off image_dock instead makes it part of the same
-    # nested tree, which resizes correctly in both directions - *and*,
-    # done in this order (before roi_table_dock/histogram_dock split image_
-    # dock further), Spectra still ends up a sibling of the whole top-row
-    # group rather than nested inside just one of its columns, so it still
-    # spans the full width below Image *and* ROI table, not just below
-    # Image. Reordering the two splits below (roi_table_dock/histogram_dock
-    # first, this split after) reproduces the full-width look but brings
-    # back the one-directional resize bug - both properties depend on this
-    # exact order, confirmed by testing each ordering directly.
-    window.splitDockWidget(image_dock, spectra_dock, Qt.Orientation.Vertical)
-    window.splitDockWidget(image_dock, roi_table_dock, Qt.Orientation.Horizontal)
-    window.splitDockWidget(image_dock, histogram_dock, Qt.Orientation.Vertical)
-    # Spectra and Sensorgram were tabified here until 2026-09-27: Qt's own
-    # tabify mechanism draws the tab strip as a separate native QTabBar row
-    # sitting *above* each dock's own PanelContainer title bar, so a
-    # tabified pair always showed two stacked header rows (the native tab
-    # strip, then whichever panel's own title bar/buttons) - not fixable by
-    # styling alone, since Qt has no public way to put buttons inside its
-    # own tab strip. A plain vertical split keeps both panels permanently
-    # visible instead, each with its own single-row header exactly like
-    # every other panel here, at the cost of splitting height between them
-    # rather than only showing one at a time (maintainer's explicit choice
-    # over rebuilding this as one merged panel with a custom tab strip).
-    window.splitDockWidget(spectra_dock, sensorgram_dock, Qt.Orientation.Vertical)
-
-    # Order here fixes each panel's place in the View menu and its Ctrl+1..5
-    # shortcut (2026-10-19, maintainer: ROI / Groups sits right under
-    # Histogram; 2026-11-11: Workflow, Ctrl+1 until then, was retired).
-    return {
-        "Image": image_dock,
-        "Histogram": histogram_dock,
-        "ROI / Groups": roi_table_dock,
-        "Spectra": spectra_dock,
-        "Sensorgram": sensorgram_dock,
-    }
-
-
-def _restore_window_state(
-    window: QMainWindow,
-    settings: AppSettings,
-    panel_docks: dict[str, PanelContainer],
-    layout_preset_manager,
-) -> None:
-    if settings.layout_presets:
-        layout_preset_manager.load_custom_blobs({
-            name: QByteArray(base64.b64decode(blob))
-            for name, blob in settings.layout_presets.items()
-        })
-    if settings.main_window_geometry:
-        try:
-            window.restoreGeometry(QByteArray(base64.b64decode(settings.main_window_geometry)))
-        except Exception:
-            logger.exception("Could not restore the saved window geometry")
-    if settings.main_window_state:
-        try:
-            window.restoreState(
-                QByteArray(base64.b64decode(settings.main_window_state)), _DOCK_LAYOUT_STATE_VERSION
-            )
-        except Exception:
-            logger.exception("Could not restore the saved window layout")
-    # Must run after restoreState() (which is what applies a floating
-    # panel's saved geometry) - a panel left floating on a monitor that's
-    # since been unplugged/reordered would otherwise reopen off-screen and
-    # be unreachable, the second half of the "undocked and now I can't see
-    # it" report this module fixes (panels/panel_visibility.py).
-    ensure_floating_panels_on_screen(panel_docks, window)
-
-
 def _wire_quit_persistence(
     window: QMainWindow,
     m: _Modules,
-    writer: _SettingsWriter,
+    writer: SettingsWriter,
     ui_state: UiStateStore,
     layout_preset_manager,
 ) -> None:
@@ -2005,7 +1204,7 @@ def _wire_quit_persistence(
         writer.persist(
             main_window_geometry=base64.b64encode(bytes(window.saveGeometry())).decode("ascii"),
             main_window_state=base64.b64encode(
-                bytes(window.saveState(_DOCK_LAYOUT_STATE_VERSION))
+                bytes(window.saveState(DOCK_LAYOUT_STATE_VERSION))
             ).decode("ascii"),
             layout_presets={
                 name: base64.b64encode(bytes(blob)).decode("ascii")
@@ -2062,12 +1261,9 @@ def _log_ring() -> tuple[RingBufferHandler, LogSystem | None]:
 APP_TITLE = "LSPRimaging Evaluation"  # the name the About dialog and the citation use
 
 
-def _wire_about(window: QMainWindow) -> None:
+def _wire_about(window: QMainWindow, help_menu: QMenu) -> None:
     """Help -> About, the last Help entry: the version, how to cite the software and its licence. The dialog is shared by the apps
     (`lspr_ui.about_dialog`); the wording comes from `lspr_core.citation`."""
-    help_menu = next((action.menu() for action in window.menuBar().actions() if action.text() == "&Help"), None)
-    if help_menu is None:
-        return
     help_menu.addSeparator()
     give_persistent_icon(help_menu.addAction(f"&About {APP_TITLE}...", lambda: _show_about(window)), "about")
 
@@ -2086,7 +1282,7 @@ def _show_about(window: QMainWindow) -> None:
     )
 
 
-def _wire_log_console(window: QMainWindow, ui_state: UiStateStore, image_panel: ImagePanel | None = None) -> PanelContainer:
+def _wire_log_console(window: QMainWindow, help_menu: QMenu, ui_state: UiStateStore, image_panel: ImagePanel | None = None) -> PanelContainer:
     """Help -> Log Console (Ctrl+Shift+L) and Help -> Open Log Folder (2026-10-14,
     docs/logging_design_2026-10-14.md). The Log panel is a normal dock, created floating
     and hidden, and deliberately not part of the workspace panels: it is not among the View
@@ -2102,17 +1298,15 @@ def _wire_log_console(window: QMainWindow, ui_state: UiStateStore, image_panel: 
     dock.setFloating(True)
     dock.resize(1000, 460)
     dock.hide()
-    help_menu = next((action.menu() for action in window.menuBar().actions() if action.text() == "&Help"), None)
-    if help_menu is not None:
-        toggle = dock.toggleViewAction()
-        toggle.setText("Log Console")
-        give_persistent_icon(toggle, "log")
-        bind_action(toggle, "help.log_console", context=Qt.ShortcutContext.ApplicationShortcut)
-        toggle.setToolTip("Show the application log: messages, timings and errors.")
-        help_menu.addAction(toggle)
-        folder_action = give_persistent_icon(help_menu.addAction("Open Log Folder"), "folder")
-        folder_action.setEnabled(system is not None)
-        folder_action.triggered.connect(panel.open_log_folder)
+    toggle = dock.toggleViewAction()
+    toggle.setText("Log Console")
+    give_persistent_icon(toggle, "log")
+    bind_action(toggle, "help.log_console", context=Qt.ShortcutContext.ApplicationShortcut)
+    toggle.setToolTip("Show the application log: messages, timings and errors.")
+    help_menu.addAction(toggle)
+    folder_action = give_persistent_icon(help_menu.addAction("Open Log Folder"), "folder")
+    folder_action.setEnabled(system is not None)
+    folder_action.triggered.connect(panel.open_log_folder)
     return dock
 
 
@@ -2142,7 +1336,7 @@ def build_main_window(
     also timed (`app.build_stage` DEBUG events, `stages.done(...)` below): add a `done` after a new step that may be slow."""
     stages = StageClock(progress)
     settings = initial_settings if initial_settings is not None else AppSettings()
-    writer = _SettingsWriter(settings, on_settings_changed)
+    writer = SettingsWriter(settings, on_settings_changed)
 
     # Applied before any panel is constructed - several read `get_active_
     # theme()` at construction time (e.g. `DatasetFolderRow`), so the right
@@ -2165,8 +1359,7 @@ def build_main_window(
         m.cube_display.set_mode(str(saved_cube_mode))
     m.cube_display.mode_changed.connect(lambda _mode: ui_state.set(CUBE_DISPLAY_MODE.key, m.cube_display.mode()))
     # A Highlight range selected against one dataset's intensity scale is
-    # meaningless for whatever gets opened next - same reasoning as the
-    # reference-frame reset just above.
+    # meaningless for whatever gets opened next.
     m.dataset.dataset_cleared.connect(m.highlight_range.clear_range)
     # Remembers the last-opened dataset for the next launch's auto-reopen
     # (see the end of this function) - a dataset open is already a
@@ -2236,19 +1429,21 @@ def build_main_window(
     def remember_export_format(kind: str) -> None:
         ui_state.set(PLOT_EXPORT_FIGURE_FORMAT.key, kind)
 
+    # Every plot's export button gets the same context: where its dialog opens, what the record names, the remembered figure format.
+    plot_export_args = (export_context, remember_export_folder, lambda: str(read(ui_state, PLOT_EXPORT_FIGURE_FORMAT)), remember_export_format)
     signal_map_export = _wire_signal_map(m, image_panel, ui_state)
     for button in (sensorgram_panel.export_button, spectra_panel.export_button, histogram_panel.export_button(), roi_table_panel.export_button, signal_map_export):
-        button.set_context(
-            export_context, remember_export_folder, lambda: str(read(ui_state, PLOT_EXPORT_FIGURE_FORMAT)), remember_export_format
-        )
+        button.set_context(*plot_export_args)
     stages.done("ROI table, Spectra and Sensorgram panels", "Assembling the window...")
 
     window = QMainWindow()
     window.setWindowTitle(version_string())
     window.resize(1400, 900)
-    plot_export_args = (export_context, remember_export_folder, lambda: str(read(ui_state, PLOT_EXPORT_FIGURE_FORMAT)), remember_export_format)
-    _wire_bulk_plot(m, window, sensorgram_panel, ui_state, plot_export_args)
-    _wire_lbl_plot(m, window, sensorgram_panel, ui_state, plot_export_args)
+    plot_modules = {
+        "roi_toolbox": m.roi_toolbox, "experiment_plan": m.experiment_plan, "step_table": m.step_table, "line_order": m.line_order, "plot_axes": m.plot_axes,
+    }
+    window.bulk_plot = wire_bulk_plot(window, sensorgram_panel, ui_state, plot_export_args, **plot_modules)  # (kept for tests)
+    window.lbl_plot = wire_lbl_plot(window, sensorgram_panel, ui_state, plot_export_args, **plot_modules)
     window.column_plot = wire_column_plot(window, roi_table_panel, m.selection, m.step_table, m.line_order, m.plot_axes, ui_state, plot_export_args)  # the ROI table's selected columns as a graph
     # Qt's default dock options include AllowTabbedDocks, which is what let
     # a plain drag of one panel's title bar onto another's create a tab
@@ -2260,8 +1455,8 @@ def build_main_window(
     # AllowTabbedDocks out means dropping a panel onto another's center now
     # simply isn't offered as a target - only the split zones are.
     window.setDockOptions(QMainWindow.DockOption.AnimatedDocks | QMainWindow.DockOption.AllowNestedDocks)
-    file_menu, edit_menu, view_menu = _build_menu_bar(window)
-    file_actions = _wire_file_menu(file_menu, window, m, ui_state)
+    menus = _build_menu_bar(window)
+    file_actions = _wire_file_menu(menus.file, window, m, ui_state)
     sensorgram_panel.bulk_controls().ri_requested.connect(lambda: file_actions.manager.present("plan"))  # S_bulk pop-up's "Refractive indices..." link
     attach_to_menu_bar(window.menuBar(), m.dataset)  # dataset path, type / size / cubes, and the Time / Plan checks
     startup = _build_startup_tracker(m, image_panel, spectra_panel, sensorgram_panel)
@@ -2271,13 +1466,11 @@ def build_main_window(
     position = _wire_position_check(window, m, image_panel.position_group, ui_state, sensorgram_panel)
     check_presenters = (data_checks, position, position.effect)  # Estimate effect is a task of its own (status bar, Stop)
     _build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
-    _wire_analysis_scan(m, image_panel.analysis_tab, ui_state, startup)
+    _wire_analysis_scan(m, image_panel.analysis_tab, ui_state)
     _wire_session_carry_prompt(window, m)
-    _wire_edit_menu(edit_menu, window)
+    _wire_edit_menu(menus.edit, window)
     stages.done("menus and status bar")
-    panel_docks = _build_dock_layout(
-        window, image_panel, histogram_panel, roi_table_panel, spectra_panel, sensorgram_panel
-    )
+    panel_docks = build_dock_layout(window, image_panel, histogram_panel, roi_table_panel, spectra_panel, sensorgram_panel)
     stages.done("dock layout")
 
     def _open_zarr_export() -> None:  # File > Export > Dataset as OME-Zarr...: bring the Image panel forward on its OME-Zarr tab
@@ -2286,9 +1479,9 @@ def build_main_window(
         image_panel.open_export_tab()
 
     file_actions.export_zarr_action.triggered.connect(_open_zarr_export)
-    wire_help_menu(window, ui_state)  # Getting started, Keyboard shortcuts: the first Help entries
-    log_dock = _wire_log_console(window, ui_state, image_panel)
-    _wire_about(window)  # after the other Help entries: it is the last one
+    wire_help_menu(menus.help, window, ui_state)  # Getting started, Keyboard shortcuts: the first Help entries
+    log_dock = _wire_log_console(window, menus.help, ui_state, image_panel)
+    _wire_about(window, menus.help)  # after the other Help entries: it is the last one
     stages.done("Log console")
     # A display panel does no work while its dock is hidden (closed, behind a tab, window minimised) and
     # catches up once when it is shown again (panels/visibility_gate.py).
@@ -2304,37 +1497,28 @@ def build_main_window(
     # 2026-09-27: an undocked panel, once lost, had no fix short of
     # restarting) - then Panel Presets (wire_view_menu below), then Theme.
     # Until 2026-10-19 the panels sat in a "Panels" submenu under Theme.
-    wire_panel_visibility_menu(view_menu, panel_docks)
+    wire_panel_visibility_menu(menus.view, panel_docks)
 
     # Named panel presets (design doc §5). A never-customized preset is
     # not applied at startup - every dock stays visible until the user picks
     # one. A preset slot that *was* customized and saved does get its real
     # geometry back, but only via the raw `window.restoreState()` call in
-    # `_restore_window_state` (the most recent on-screen arrangement,
+    # `restore_window_state` (the most recent on-screen arrangement,
     # whichever preset produced it) - not by re-`apply()`-ing the preset
     # itself, which would restore that slot's own blob from whenever it was
     # last explicitly saved, possibly older. (Applying a preset when the
     # Workflow stage changed went with the Workflow panel, 2026-11-11.)
-    layout_preset_manager = wire_view_menu(
-        view_menu,
-        window,
-        dict(panel_docks),
-        state_version=_DOCK_LAYOUT_STATE_VERSION,
-    )
-    _wire_theme_menu(
-        view_menu, window, image_panel,
-        initial_theme=settings.theme,
-        on_theme_changed=lambda name: writer.persist(theme=name),
-    )
+    layout_preset_manager = wire_view_menu(menus.view, window, dict(panel_docks), state_version=DOCK_LAYOUT_STATE_VERSION)
+    wire_theme_menu(menus.view, window, initial_theme=settings.theme, on_theme_changed=lambda name: writer.persist(theme=name))
     stages.done("View menu and layout presets")
-    _restore_window_state(window, settings, panel_docks, layout_preset_manager)
+    restore_window_state(window, settings, panel_docks, layout_preset_manager)
     ensure_floating_panels_on_screen({"Log": log_dock}, window)
     stages.done("saved window layout")
 
     # Edit -> Preferences...: reopen-last-dataset, the overlay cache size and the rest of the app-wide settings (2026-10-19;
     # they were in the Options menu, which is gone).
-    _wire_preferences(
-        edit_menu, window, image_panel, writer, ui_state,
+    wire_preferences(
+        menus.edit, window, image_panel, writer, ui_state,
         apply_ri_settings=lambda wavelength_nm, age_days: _apply_ri_settings(m, file_actions, wavelength_nm, age_days),
     )
 
@@ -2347,141 +1531,6 @@ def build_main_window(
     stages.done("dataset reopen start and title bar")
     stages.finish()
     return window
-
-
-def _screen_resolution_sizes(window: QMainWindow) -> ResolutionSizes | None:
-    """The real and the reduced pixel size of the screen the window is on (Preferences -> Screen resolution), or None when not known.
-
-    The reduced size is Qt's size of the screen; the real one comes from Windows (a 96-dpi run cannot get it from Qt). Windows only.
-    """
-    screen = window.screen()
-    if screen is None:
-        return None
-    geometry = screen.geometry()
-    real = monitor_pixels(int(window.winId())) if QGuiApplication.platformName() == "windows" else None  # winId is no HWND on other platforms
-    return resolution_sizes(
-        (geometry.width(), geometry.height()), running_resolution(), screen.devicePixelRatio(), real
-    )
-
-
-def _wire_preferences(
-    edit_menu: QMenu,
-    window: QMainWindow,
-    image_panel: ImagePanel,
-    writer: _SettingsWriter,
-    ui_state: UiStateStore,
-    apply_ri_settings: Callable[[float, int], None] = lambda _wavelength_nm, _age_days: None,
-) -> QAction:
-    """Edit -> Preferences... (Ctrl+, anywhere in the app): the app-wide settings that belong to no panel
-    (`panels/preferences_dialog.py`; replaced the Options menu on 2026-10-19).
-
-    - The dialog is shown with `open()` (window-modal, does not block the event loop) and applies nothing until OK. OK
-      applies only what changed, through the setters the Options menu used: `AppSettings` via the writer (reopen last
-      dataset; the "arrange panels when the Workflow stage changes" toggle went with the Workflow panel, 2026-11-11) and
-      `ImagePanel.set_overlay_cache_mb` (applied at once, saved with the other UI state). The parallel-work choices
-      (2026-10-22) go to the `lspr_core.perf` runtime, which the next export or scan reads, and into the UI-state store.
-    - A second press of Ctrl+, while the dialog is open just brings it forward."""
-    edit_menu.addSeparator()
-    action = give_persistent_icon(edit_menu.addAction("Preferences..."), "settings")
-    bind_action(action, "edit.preferences", context=Qt.ShortcutContext.ApplicationShortcut)
-
-    def current() -> Preferences:
-        return Preferences(
-            reopen_last_dataset=bool(writer.settings.auto_reopen_last_dataset),
-            ri_wavelength_nm=float(read(ui_state, RI_WAVELENGTH_NM)),
-            ri_age_warning_days=int(read(ui_state, RI_AGE_WARNING_DAYS)),
-            overlay_cache_mb=image_panel.overlay_cache_mb,
-            gpu_drawing=image_panel.gpu_drawing,
-            screen_resolution=str(read(ui_state, DISPLAY_RESOLUTION)),  # the saved choice (applied at the next start)
-            perf=get_runtime().preferences,
-        )
-
-    def apply(old: Preferences, new: Preferences) -> None:
-        changed: list[str] = []
-        if new.reopen_last_dataset != old.reopen_last_dataset:
-            writer.persist(auto_reopen_last_dataset=new.reopen_last_dataset)
-            changed.append("reopen_last_dataset")
-        if (new.ri_wavelength_nm, new.ri_age_warning_days) != (old.ri_wavelength_nm, old.ri_age_warning_days):
-            ui_state.set(RI_WAVELENGTH_NM.key, float(new.ri_wavelength_nm))
-            ui_state.set(RI_AGE_WARNING_DAYS.key, int(new.ri_age_warning_days))
-            apply_ri_settings(new.ri_wavelength_nm, new.ri_age_warning_days)
-            changed.append("refractive_index")
-        if new.overlay_cache_mb != old.overlay_cache_mb:
-            image_panel.set_overlay_cache_mb(new.overlay_cache_mb)
-            changed.append("overlay_cache_mb")
-        restart_reasons: list[str] = []  # what only a new start completes: one box for all of them
-        if new.gpu_drawing != old.gpu_drawing:
-            image_panel.set_gpu_drawing(new.gpu_drawing)  # stays off (WARNING in the log) where OpenGL is not available
-            changed.append("gpu_drawing")
-            if not new.gpu_drawing:  # switching on works at once; off leaves the window an OpenGL window until the app starts again
-                restart_reasons.append(
-                    "Drawing the image with the processor is complete only after the app starts again "
-                    "(until then the window still goes through the graphics card)."
-                )
-        if new.screen_resolution != old.screen_resolution:
-            ui_state.set(DISPLAY_RESOLUTION.key, new.screen_resolution)  # read before the next start's QApplication (display_options.py)
-            changed.append("screen_resolution")
-            if new.screen_resolution != running_resolution():  # a choice that goes back to what this run already has needs no restart
-                sizes = _screen_resolution_sizes(window)
-                size_text = ""
-                if sizes is not None:
-                    size_text = f" ({format_size(sizes.full if new.screen_resolution == RESOLUTION_FULL else sizes.reduced)})"
-                restart_reasons.append(f"The new screen resolution{size_text} is used the next time the app starts.")
-        if new.perf != old.perf:
-            get_runtime().set_preferences(new.perf)  # takes effect for the next export or scan; a running one keeps its own
-            changed.extend(f"perf_{name}" for name in write_perf_preferences(ui_state, new.perf))
-        if changed:
-            log_event(logger, "app.preferences_changed", logging.INFO, changed=",".join(changed))
-        if restart_reasons:
-            ask_restart(restart_reasons)
-
-    def ask_restart(reasons: list[str]) -> None:
-        """Some choices are only complete after a new start (the screen resolution is fixed when the program starts, `display_options.py`;
-        switching the graphics card off leaves an OpenGL window, `gpu_view.py`): say which, and offer to close the app now.
-
-        Not a relaunch: the Suite launcher starts the app as a process it tracks (output, "already running", crash report), and a copy started
-        by the app itself would escape that. The person starts the app again as usual. Shown with `open()` (does not block the event loop).
-        """
-        text = "\n".join(reasons) + "\n\nClose the app now, then start it again?"
-        box = QMessageBox(QMessageBox.Icon.Question, "Restart needed", text, QMessageBox.StandardButton.NoButton, window)
-        close_button = box.addButton("Close the app now", QMessageBox.ButtonRole.AcceptRole)
-        later_button = box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(later_button)  # closing the app is the one choice that must be made on purpose
-        box.setEscapeButton(later_button)
-        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        close_button.clicked.connect(lambda: QTimer.singleShot(0, lambda: window.close()))  # after the box is gone; the normal close path
-        box.open()
-
-    def forget_saved_counts() -> None:
-        removed = get_runtime().forget_learned()
-        log_event(logger, "app.perf_saved_counts_forgotten", logging.INFO, removed=removed)
-
-    def open_dialog() -> None:
-        shown = window.findChild(PreferencesDialog)
-        if shown is not None and shown.isVisible():
-            shown.raise_()
-            shown.activateWindow()
-            return
-        old = current()
-        dialog = PreferencesDialog(
-            old,
-            overlay_cache_status=image_panel.overlay_cache_status(),
-            cache_set_by_environment=environment_budget_mb() is not None,
-            perf_status=perf_status_text(),
-            core_count=get_runtime().last_system().logical_cores,
-            perf_saved_count=perf_saved_count(),
-            running_resolution=running_resolution(),
-            resolution_sizes=_screen_resolution_sizes(window),
-            resolution_available=sys.platform == "win32",
-            parent=window,
-        )
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.accepted.connect(lambda: apply(old, dialog.values()))
-        dialog.accepted.connect(lambda: forget_saved_counts() if dialog.forget_saved_requested else None)
-        dialog.open()
-
-    action.triggered.connect(open_dialog)
-    return action
 
 
 _GC_SUMMARY_MS = 5000

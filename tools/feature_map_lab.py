@@ -84,12 +84,12 @@ def main() -> int:
     print(f"mean of {len(cubes)} cubes x {len(wls)} wavelengths: {time.perf_counter() - started:.0f} s", flush=True)
 
     # every wavelength onto the reference wavelength's pixels (chromatic correction)
-    affine_ref = modules.chromatic.affine_for((cubes[0], ref_wl))
+    affine_ref = modules.corrections.affine_for((cubes[0], ref_wl))
     to_ref = np.vstack([invert_affine_matrix(affine_ref), [0.0, 0.0, 1.0]])
     oy, ox = np.indices(shape, dtype=np.float64)
     logs = np.empty((len(wls), *shape), dtype=np.float32)
     for j, wl in enumerate(wls):
-        m = np.vstack([modules.chromatic.affine_for((cubes[0], wl)), [0.0, 0.0, 1.0]]) @ to_ref
+        m = np.vstack([modules.corrections.affine_for((cubes[0], wl)), [0.0, 0.0, 1.0]]) @ to_ref
         sx, sy = m[0, 0] * ox + m[0, 1] * oy + m[0, 2], m[1, 0] * ox + m[1, 1] * oy + m[1, 2]
         img = ndimage.map_coordinates(means[wl], [sy, sx], order=1, mode="constant", cval=np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):

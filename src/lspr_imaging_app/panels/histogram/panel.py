@@ -249,6 +249,11 @@ class HistogramPanel(QWidget):
         """The plot's export control (figure and data); the app tells it where to save (`PlotExportButton.set_context`)."""
         return self._plot.export_button
 
+    def refresh_theme(self) -> None:
+        """A live theme switch (View -> Theme, `app_wiring/theme_menu.py`): the plot's background, curves' readouts and buttons have styles
+        set at construction, which the application style sheet does not reach."""
+        self._plot.refresh_theme()
+
     # -- construction ---------------------------------------------------------
 
     def _build_ui(self) -> None:

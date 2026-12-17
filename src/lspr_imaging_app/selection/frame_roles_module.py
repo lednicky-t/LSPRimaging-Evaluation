@@ -27,7 +27,7 @@ dark or ignored.
 ask: "may this frame be a point in a spectrum?".
 
 Does not connect to `dataset_loaded` on purpose: the session restore
-(`app_rewrite.apply_session`) runs after every dataset load and calls
+(`app_wiring/session.apply_session`) runs after every dataset load and calls
 `restore_state`, and a second reset on the load signal could wipe what it just
 restored depending on connection order. `dataset_cleared` does reset.
 """

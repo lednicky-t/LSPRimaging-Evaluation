@@ -579,7 +579,7 @@ class SensorgramPanel(QWidget):
         return self._steps.bulk
 
     def lbl_controls(self):
-        """The LbL button of the Evaluation group (`lbl_group.LblControls`); the floating LbL plot is wired in `app_rewrite._wire_lbl_plot`."""
+        """The LbL button of the Evaluation group (`lbl_group.LblControls`); the floating LbL plot is wired in `panels/sensorgram/floating_plots.wire_lbl_plot`."""
         return self._steps.lbl
 
     def select_plan_steps(self, indices) -> None:

@@ -30,7 +30,7 @@ The rewrite replaced the original app on 2026-10-29 (tag `legacy-final`); large 
 - **Not built**: dark-current subtraction (decided 2026-12-04, design open: `docs/dark_frame_wavelength_zero_policy.md`); the background toggle; command line (work list: `docs/unfinished_ideas_plan_2026-12-04.md`). ROI position tuning was **retired** on 2026-11-30 (its empty ribbon section, `panels/image/tuning_tab.py`, is kept but no longer attached; see its docstring); the single-ROI tuning preview is shelved.
 - Much work since 2026-10-29 is **unseen by eye**.
 - "Ported from `gui/x.py`", "`develop`/`main`", "the stable app" in comments mean the original app (`git show legacy-final:src/lspr_imaging_app/gui/x.py`); removed rewrite files are before `a6411fd`. Leave history notes; fix comments naming a removed file as the current owner.
-- Entry: `src/main.py` (launch screen) -> `app_rewrite.main`; `app_rewrite.build_main_window` wires everything. `gui/`, `io/`, `processing/` hold a few shared modules under old names. Reachability: `python tools/import_reachability.py`.
+- Entry: `src/main.py` (launch screen) -> `app_rewrite.main`; `app_rewrite.build_main_window` wires everything, calling `app_wiring/` for one concern each (session, dock layout, Preferences, Theme menu); new wiring goes there, not into `app_rewrite.py`. `gui/`, `io/`, `processing/` hold a few shared modules under old names. Reachability: `python tools/import_reachability.py`.
 
 ## Non-negotiable invariants
 
@@ -53,7 +53,7 @@ From real incidents (`docs/rewrite_feature_inventory_2026-09.md` §3).
 - `roi/`: the ROI Toolbox, one command API behind several front doors. `analysis/`: scan, display queries, workers, reduction, reference `tasks.compute_cell`; computes only on explicit Scan.
 - `selection/`: the one shared state (cube, wavelength, ROI); don't add more. `panels/`: display only, no domain state, gestures become commands.
 - No module touches another's internal state; use a documented method or signal.
-- **Import layers (`lint-imports`, CI):** `app_rewrite` > `panels` > `selection` > `dataset` > `io` > `storage` > `analysis` > `roi` > `image_tools` > `plan` > helpers; import only downward. On failure move the thing down or pass it in; no exception without asking (`docs/import_layering_2026-11-02.md`).
+- **Import layers (`lint-imports`, CI):** `app_rewrite` > `app_wiring` > (`launch_wiring`, `perf_setup`, `gui`, ...) > `panels` > `selection` > `dataset` > `io` > `storage` > `analysis` > `roi` > `image_tools` > `plan` > helpers; import only downward. On failure move the thing down or pass it in; no exception without asking (`docs/import_layering_2026-11-02.md`).
 - **Size budgets** (`tests/unit/test_lspri_panel_size_budget.py`) gate `panels/image/panel.py`, `roi/toolbox.py`, `app_rewrite.py`, `panels/roi_table/panel.py`. Raise only on purpose, reason in the commit.
 
 ## Communication and heavy work

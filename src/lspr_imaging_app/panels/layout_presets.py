@@ -77,7 +77,7 @@ class LayoutPresetManager:
         # Passed through to every saveState()/restoreState() call below - a
         # saved preset blob is exactly as vulnerable to a dock-topology
         # change as the plain main-window layout state is (see
-        # app_rewrite.py's _DOCK_LAYOUT_STATE_VERSION docstring for the
+        # app_wiring/dock_layout.py's DOCK_LAYOUT_STATE_VERSION comment for the
         # full incident): restoreState() silently mis-applies an
         # old-topology blob's sizes onto the new tree's nodes rather than
         # rejecting it, which looks like a stuck/unresizable layout, not
@@ -94,7 +94,7 @@ class LayoutPresetManager:
         if blob is not None and not self._window.restoreState(blob, self._state_version):
             # Qt rejects a blob saved under another dock-layout version (the
             # panel arrangement changed since - app_rewrite's
-            # _DOCK_LAYOUT_STATE_VERSION) and applies nothing. Without this the
+            # DOCK_LAYOUT_STATE_VERSION) and applies nothing. Without this the
             # preset would silently do nothing; it can never restore again, so
             # drop it and show/hide the panels like a never-customized preset.
             logger.warning("Layout preset %r was saved with an older panel arrangement; resetting it", name)

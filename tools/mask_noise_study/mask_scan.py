@@ -59,7 +59,7 @@ def main() -> None:
     records = io.dataset_record_map(dataset)
     source = source_from_modules(
         dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox,
-        geometry=modules.geometry, background=modules.background, chromatic=modules.chromatic,
+        geometry=modules.geometry, background=modules.background, chromatic=modules.corrections,
         mask=modules.mask, records=records,
     )
     eng = modules.reference_inputs

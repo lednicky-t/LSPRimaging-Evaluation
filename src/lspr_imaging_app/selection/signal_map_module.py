@@ -256,8 +256,9 @@ class SignalMapModule(QObject):
             self._publish(self._make_view(values, {}, {}, "", "nm", stale=False, missing=len(roi_ids)))
             self._set_status(reason, False)
             return
-        title, unit, read = self._reader()
+        title, unit, read, why = self._reader()
         values: dict[int, float] = {}
+        no_value: dict[int, str] = {}  # calculated, but no value (Refresh cannot help): ROI -> why
         spreads: dict[int, float] = {}
         source: dict[int, str] = {}
         lines: list[np.ndarray] = []  # cube signal: every line used, for the whole-dataset colour range
@@ -275,6 +276,8 @@ class SignalMapModule(QObject):
                     if r in values:
                         continue
                     self._put(r, got, label, values, spreads, source)
+                    if got is not None and not math.isfinite(got[0]):
+                        no_value[r] = why
                 if got is None:
                     missing += len(row.roi_ids)
                 elif not got[2]:
@@ -283,6 +286,8 @@ class SignalMapModule(QObject):
             for r in roi_ids:
                 got = read(lambda ref, r=r: self._steps.roi_step_value(r, ref), lambda r=r: self._steps.roi_line(r), lines)
                 self._put(r, got, f"ROI {r}", values, spreads, source)
+                if got is not None and not math.isfinite(got[0]):
+                    no_value[r] = why
                 if got is None:
                     missing += 1
                 elif not got[2]:
@@ -292,9 +297,9 @@ class SignalMapModule(QObject):
         span = None
         if self._show == SHOW_CUBE:
             span = self._dataset_range(lines)
-            if self._steps.scan_position(self._cube) is None and lines:
-                notes = (f"Cube {self._cube} is not in the scan: no value.",)
-        view = self._make_view(values, spreads, source, title, unit, stale=stale, missing=missing, span=span, notes=notes)
+        if no_value:
+            notes = (f"{len(no_value)} ROIs have no value: {why}.",)
+        view = self._make_view(values, spreads, source, title, unit, stale=stale, missing=missing, span=span, notes=notes, no_value=no_value)
         self._publish(view)
         self._set_status(self._describe(view), self._needs_refresh)
 
@@ -318,7 +323,7 @@ class SignalMapModule(QObject):
         source[roi_id] = label
 
     def _reader(self):
-        """``(title, unit, read)``: ``read(lookup, line, lines)`` turns a row's numbers into ``(value, spread, current)``, or None when the row has no numbers for
+        """``(title, unit, read, why)``: ``why`` says why a row with numbers can still have no value (the hover and the status line). ``read(lookup, line, lines)`` turns a row's numbers into ``(value, spread, current)``, or None when the row has no numbers for
         what is shown. ``lookup(ref)`` = the step module's ``(StepValue, current)`` in a step, or None; ``line()`` = the row's line as drawn and whether it is
         current, or None; ``lines`` collects the lines used (cube signal: the colour range is taken over all of them)."""
         pair = self._pair
@@ -335,7 +340,8 @@ class SignalMapModule(QObject):
                 value = float(got[0][position]) if position is not None and position < len(got[0]) else math.nan
                 return value, math.nan, got[1]
 
-            return title, "nm", read_cube
+            why = f"cube {self._cube} is not in the scan" if position is None else "the line has no value at this cube"
+            return title, "nm", read_cube, why
         if self._show == SHOW_STEP:
             step = self._plan.step_by_ref(self._step_ref)  # type: ignore[arg-type]
             name = f"Step {step.order}" + (f" ({step.label})" if step and step.label else "") if step else "Step"
@@ -345,7 +351,7 @@ class SignalMapModule(QObject):
                 got = lookup(self._step_ref)
                 return None if got is None else (got[0].mean, got[0].sd, got[1])
 
-            return title, "nm", read_step
+            return title, "nm", read_step, "the step has no usable cubes"
         base, signal = self._plan.baseline_step(pair), self._plan.signal_step(pair)
         op = OP_SNR if self._show == SHOW_SNR else OP_DIFFERENCE
         title = f"(S{pair} − B{pair}) / σ_B{pair}" if op == OP_SNR else f"Shift S{pair} − B{pair}"
@@ -358,11 +364,15 @@ class SignalMapModule(QObject):
             _n, value, sd, _sem = compare_values(op, b[0], s[0])
             return value, sd, b[1] and s[1]
 
-        return title, unit, read_pair
+        why = (
+            f"S/N needs at least 3 usable cubes and some noise in the baseline step B{pair}" if op == OP_SNR
+            else f"B{pair} or S{pair} has no usable cubes"
+        )
+        return title, unit, read_pair, why
 
     def _make_view(
         self, values: dict, spreads: dict, source: dict, title: str, unit: str, *, stale: bool, missing: int,
-        span: tuple[float, float] | None = None, notes: tuple[str, ...] = (),
+        span: tuple[float, float] | None = None, notes: tuple[str, ...] = (), no_value: dict[int, str] | None = None,
     ) -> SignalMapView:
         """`span`: the colour range when it is not taken from these values (cube signal: over the whole dataset)."""
         ids = sorted(values)
@@ -372,6 +382,7 @@ class SignalMapModule(QObject):
         notes = (*notes, *((f"{missing} ROIs have no number yet.",) if missing else ()))
         return SignalMapView(
             self._revision, dict(zip(ids, colours)), values, spreads, source, title, unit, self._scheme, low, high, stale, missing, notes,
+            dict(no_value or {}),
         )
 
     def _publish(self, view: SignalMapView | None) -> None:
@@ -400,6 +411,9 @@ class SignalMapModule(QObject):
             text += f" {view.missing} ROIs have no number yet (grey): press Refresh."
         elif view.stale:
             text += " The numbers are out of date (faded): press Refresh."
+        if view.no_value:
+            reason = next(iter(view.no_value.values()))
+            text += f" {len(view.no_value)} ROIs have no value (grey): {reason}."
         return text
 
     def _set_status(self, text: str, needs_refresh: bool) -> None:
@@ -412,6 +426,7 @@ def _same(a: SignalMapView, b: SignalMapView) -> bool:
     """Equal in everything drawn or said (the revision aside). NaN != NaN, so the numbers are compared as text."""
     return (
         a.colors == b.colors and a.title == b.title and a.unit == b.unit and a.scheme == b.scheme and a.stale == b.stale and a.missing == b.missing
+        and a.no_value == b.no_value and a.notes == b.notes
         and repr((a.low, a.high, sorted(a.values.items()), sorted(a.spreads.items()), sorted(a.source.items()))) ==
         repr((b.low, b.high, sorted(b.values.items()), sorted(b.spreads.items()), sorted(b.source.items())))
     )

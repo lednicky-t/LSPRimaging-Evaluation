@@ -20,7 +20,7 @@ if __name__ == "__main__":
     modules, _ = st.build_modules(dataset, session)
     records = io.dataset_record_map(dataset)
     source = source_from_modules(dataset=modules.dataset, frame_roles=modules.frame_roles, roi_toolbox=modules.roi_toolbox, geometry=modules.geometry,
-        background=modules.background, chromatic=modules.chromatic, mask=modules.mask, records=records)
+        background=modules.background, chromatic=modules.corrections, mask=modules.mask, records=records)
     e = modules.reference_inputs
     plan = build_scan_plan(source, exclusion_mode=e.reference_exclusion_mode(), trimmed_fraction=e.trimmed_mean_fraction)
     sub = b.subset_of(k, len(plan.roi_ids))
