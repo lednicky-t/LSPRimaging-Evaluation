@@ -5,7 +5,6 @@ import re
 import shutil
 import threading
 import time
-import uuid
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -69,6 +68,7 @@ from lspr_imaging_app.image_tools.geometry.transform import (
 from lspr_imaging_app.applog.events import emit_timing, log_event
 from ..export_stats import ExportStats
 from ..progress import ProgressCallback, StageProgress
+from . import export_destination
 from .model import ImageDataset, ImageKey, ImageRecord, compact_dataset_image_timings, rehydrated_acquisition_metadata
 from .plane_cache import PlaneCache
 from .raw_stack import RAW_STACK_SOURCE_FORMAT, RawStackError, has_raw_stack, load_raw_stack_dataset
@@ -1050,19 +1050,19 @@ def export_ome_zarr_dataset(
     export_stats: ExportStats | None = None,
     only_spectral_cubes: Sequence[int] | None = None,
     only_wavelengths_nm: Sequence[float] | None = None,
+    replace_existing: bool = False,
 ) -> Path:
     """Export `dataset` to `destination` as OME-Zarr - see
     `_export_ome_zarr_dataset_to_path` for what actually writes it.
 
-    When `destination` already holds data (the GUI's "Replace" collision
-    choice), the new export is written to a temporary sibling directory
-    first and only swapped onto `destination` once it has fully succeeded -
-    the pre-existing export is never touched until the new one is confirmed
-    complete. Any failure (including cancellation) leaves the old export
-    exactly as it was and cleans up only the temp directory. Without this,
-    the old data was destroyed the instant the new export opened
-    `destination` in write mode, before a single shard of the replacement
-    was written - see whole_app_bug_audit_2026-09.md finding 1.1.
+    **Always written to a temporary sibling first** (`export_destination.temp_target`) and renamed to `destination` only once it has
+    fully succeeded, so a half-written export never carries the real name (2026-12-17, audit B2 of `docs/ome_zarr_tab_audit_2026-12-17.md`;
+    before, only a replacement went this way). Any failure, cancellation included, deletes the temporary folder; a killed app leaves it, and
+    `export_destination.find_interrupted` finds it.
+
+    **An existing `destination` is refused** (`FileExistsError`) unless `replace_existing` is True (the user chose Replace: the old export,
+    and the sessions inside it, are deleted). The old export is never touched until the new one is complete (whole_app_bug_audit_2026-09.md
+    finding 1.1).
 
     `export_stats`, when given, is filled in as the export runs (`dataset/export_stats.py`: images written, bytes on disk, workers);
     the caller times the whole run.
@@ -1096,26 +1096,19 @@ def export_ome_zarr_dataset(
         only_spectral_cubes=only_spectral_cubes,
         only_wavelengths_nm=only_wavelengths_nm,
     )
-    if not normalized_destination.exists():
-        return _export_ome_zarr_dataset_to_path(dataset, destination, **kwargs)
-
-    # The suffix must land at the very end of the name (not after it) -
-    # _export_ome_zarr_dataset_to_path re-normalizes any destination whose
-    # name doesn't already end in ".ome.zarr"/".zarr" by replacing its
-    # trailing suffix, which would otherwise silently rename this temp
-    # path out from under us mid-export.
-    normalized_name = normalized_destination.name
-    if normalized_name.endswith(".ome.zarr"):
-        base_stem, ome_zarr_ext = normalized_name[: -len(".ome.zarr")], ".ome.zarr"
-    else:
-        base_stem, ome_zarr_ext = normalized_name[: -len(".zarr")], ".zarr"
-    write_target = normalized_destination.with_name(f"{base_stem}.exporting-{uuid.uuid4().hex[:8]}{ome_zarr_ext}")
+    replacing = normalized_destination.exists()
+    if replacing and not replace_existing:
+        raise FileExistsError(f"{normalized_destination.name} already exists in {normalized_destination.parent}.")
+    write_target = export_destination.temp_target(normalized_destination)
     try:
         _export_ome_zarr_dataset_to_path(dataset, write_target, **kwargs)
     except BaseException:
         if write_target.exists():
             shutil.rmtree(write_target, ignore_errors=True)
         raise
+    if not replacing:
+        write_target.rename(normalized_destination)
+        return normalized_destination
 
     # The new export fully succeeded - only now does the old one get
     # replaced. Two plain renames (old -> a fresh backup name, new -> the
@@ -1126,8 +1119,9 @@ def export_ome_zarr_dataset(
     # rename on both platforms - and at every point in the sequence the old
     # export's data still exists on disk somewhere (nothing is deleted until
     # the very end), so a crash here loses nothing; at worst it leaves a
-    # "<name>.replaced-tmp-XXXXXXXX" folder next to the dataset to recover.
-    backup_path = normalized_destination.with_name(f"{normalized_destination.name}.replaced-tmp-{uuid.uuid4().hex[:8]}")
+    # "<name>.replaced-tmp-XXXXXXXX" folder next to the dataset, which
+    # `export_destination.find_interrupted` reports (and never offers to delete while it is the only copy).
+    backup_path = export_destination.backup_target(normalized_destination)
     normalized_destination.rename(backup_path)
     try:
         write_target.rename(normalized_destination)
@@ -1393,7 +1387,10 @@ def _export_ome_zarr_dataset_to_path(
         fill_pipeline()
         while pending:
             if cancel_event is not None and cancel_event.is_set():
-                executor.shutdown(wait=False, cancel_futures=True)
+                # Drop the queued shards and wait for the running ones (one shard each, short) in this same call: after a
+                # `shutdown(wait=False)` the pool forgets its manager thread, so the `shutdown(wait=True)` below could no longer wait, and the
+                # export returned while workers still wrote into the temporary folder that is deleted next (2026-12-17).
+                executor.shutdown(wait=True, cancel_futures=True)
                 raise RuntimeError("OME-Zarr export cancelled.")
             done, _ = wait(list(pending.keys()), return_when=FIRST_COMPLETED)
             for future in done:

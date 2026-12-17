@@ -12,6 +12,10 @@ it lives in (`docs/image_tools_coordinate_spaces.md`):
 - *ROIs and chromatic models / landmarks live in processed space.* The export's pixels **are** processed space, shifted by the
   frame origin, so they move by exactly that shift. The chromatic warp is applied after the rotation, so its affine is
   conjugated by the same translation: ``A'(q) = A(q + o) - o``. Nothing is refitted.
+- *The position correction lives in processed space too* (`image_tools/corrections/position_table.py`): each cube is turned about the
+  centre of the table's ``shape``, so the table is moved with `PositionTable.following_geometry` (shift by the frame origin, new shape = the
+  stored grid; exact, not snapped again). Copying it unchanged (until 2026-12-17) kept the old centre: up to 0.08 px off at 2 mrad
+  (`docs/ome_zarr_tab_audit_2026-12-17.md` B3).
 - *Masks (and mask pointers' contours) live in raw space.* They are resampled once, with the same nearest-neighbour warp the
   app already applies at every use (`apply_spatial_mask`), so the masked pixels are the ones the source session masked.
 - *Geometry becomes the identity* (rotation 0, no flip, no crop): that work is baked into the pixels. Calibration stays.
@@ -47,6 +51,7 @@ from ..image_tools.chromatic.model import (
     GridBoundsDefinition,
 )
 from ..image_tools.chromatic.model_table import ModelTable
+from ..image_tools.corrections.position_table import PositionTable
 from ..image_tools.geometry.model import CropDefinition, GeometrySettings
 from ..image_tools.geometry.transform import apply_spatial_mask, raw_to_processed_affine_xy, spatial_output_shape
 from ..image_tools.mask.mask_pointers_state import MaskPointer, MaskPointersState
@@ -61,7 +66,7 @@ logger = logging.getLogger(__name__)
 
 ORIGIN_FILE = "derived_from.json"
 ORIGIN_SCHEMA_NAME = "lspri_session_origin"
-ORIGIN_SCHEMA_VERSION = "1.0"
+ORIGIN_SCHEMA_VERSION = "1.1"  # 1.1 (2026-12-17): "carried" has "position_correction_cubes"
 
 _IDENTITY_TOLERANCE = 1e-9
 _CARRY_MASK_WORKERS_CAP = 8
@@ -216,12 +221,15 @@ class CarryReport:
     masks_emptied: int = 0  # carried, but nothing of the mask lies inside the stored grid any more
     pointers_carried: int = 0
     pointers_dropped: int = 0
+    position_correction_cubes: int = 0  # cubes of the carried position correction table (0: none)
     lossless: bool = True
 
     def summary(self) -> str:
         parts = [f"{self.rois} ROIs", f"{self.masks_carried} masks", f"{self.chromatic_models} chromatic models"]
         if self.pointers_carried:
             parts.append(f"{self.pointers_carried} mask pointers")
+        if self.position_correction_cubes:
+            parts.append(f"position correction of {self.position_correction_cubes} cubes")
         text = ", ".join(parts)
         lost = []
         if self.masks_dropped:
@@ -355,6 +363,26 @@ def _carry_chromatic(
     models = state.chromatic_models.mapped(lambda model: _carry_model(model, (ox, oy)))  # once per run of cubes: every cube of a run moves the same way
     landmarks = tuple(replace(lm, x_px=float(lm.x_px) - ox, y_px=float(lm.y_px) - oy) for lm in state.chromatic_landmarks)
     return settings, models, landmarks
+
+
+def carry_position_correction(block: dict | None, transform: ExportTransform) -> tuple[dict | None, int]:
+    """The session's position-correction block (`CorrectionsModule.state`) on the stored grid, and its number of cubes. The table is
+    moved exactly (`PositionTable.following_geometry`); the on / off switch is kept. A block without a table is copied. A table that cannot
+    be read is copied unchanged, as the session loader will refuse it the same way it would have in the source (never invent a correction)."""
+    if not block:
+        return (None if block is None else dict(block)), 0
+    carried = dict(block)
+    if carried.get("table") is None:
+        return carried, 0
+    try:
+        table = PositionTable.from_json(carried["table"])
+    except (KeyError, TypeError, ValueError):
+        logger.warning("The position correction could not be read; it is carried unchanged (the loader will leave it out)", exc_info=True)
+        return carried, 0
+    ox, oy = transform.origin
+    shift = np.array([[1.0, 0.0, -float(ox)], [0.0, 1.0, -float(oy)]])  # processed pixel -> stored pixel
+    carried["table"] = table.following_geometry(shift, transform.stored_shape).to_json()
+    return carried, int(table.cubes.size)
 
 
 def carry_masks(
@@ -497,6 +525,7 @@ def carry_session(
         state.mask_pointers, transform, lambda f, m: stages("pointers", f, m), cancelled
     )
     report.pointers_carried, report.pointers_dropped = pointer_report.pointers_carried, pointer_report.pointers_dropped
+    position_correction, report.position_correction_cubes = carry_position_correction(state.position_correction, transform)
 
     carried = replace(
         state,
@@ -510,6 +539,7 @@ def carry_session(
         mask_settings=replace(state.mask_settings, histogram_mask=None, figure_mask=None),
         mask_changes=mask_changes,
         mask_pointers=pointers,
+        position_correction=position_correction,
         mask_versions={},
     )
     return CarriedSession(carried, report)
@@ -554,6 +584,7 @@ def write_origin(
             "masks_empty_after_crop": report.masks_emptied,
             "mask_pointers": report.pointers_carried,
             "mask_pointers_left_out": report.pointers_dropped,
+            "position_correction_cubes": report.position_correction_cubes,
             "not_carried": ["analysis results", "undo history"],
         },
         "zarr": zarr_attributes,

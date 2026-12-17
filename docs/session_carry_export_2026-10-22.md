@@ -34,6 +34,7 @@ the five `session`-named tests in `tests/integration/test_lspri_rewrite_export_c
 | Masks | raw | resampled once with the app's own nearest-neighbour warp (`apply_spatial_mask`), then cut to / padded into the frame |
 | Mask pointers (centroid, box, contour) | raw | centroid through the raw -> stored affine; contour resampled like a mask, box re-tightened; dropped (and counted) if nothing is left in the frame |
 | Geometry | | rotation 0, no flip, no crop; calibration and display choices stay |
+| Position correction (per-cube shift + turn about the centre of its `shape`) | processed | moved exactly: `PositionTable.following_geometry` (shift by the frame origin, shape = the stored grid); copied unchanged until 2026-12-17 (`ome_zarr_tab_audit_2026-12-17.md` B3) |
 | Background, mask, detection, metric, statistics settings; frame roles; selection | independent of position | copied |
 | Analysis results (`analysis/data.h5`) | | **not carried**: a cell's input pixels changed by interpolation and by rounding onto the camera step, so every cell would be recomputed anyway; the rewrite does not produce results yet |
 | Undo history | | not carried |

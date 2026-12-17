@@ -108,6 +108,7 @@ from ..frame_naming import FrameNamingScheme
 from ..image_tools.background.model import BackgroundSettings
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.preprocess import apply_preprocessing, resolve_external_mask
+from ..domain.roi_links import is_reference
 from ..domain.roi_model import AreaRoi, AreaRoiDetectionSettings
 from ..domain.roi_shapes import Border
 from ..roi.rasterize import rasterize_reference, rasterize_sample
@@ -123,7 +124,7 @@ from .provenance import (
     roi_geometry_fingerprint_fields,
     sample_exclusion_digest,
 )
-from .reduction import reduce_sample_and_reference
+from .reduction import reduce_mean, reduce_median, reduce_sample_and_reference, reduce_trimmed_mean
 
 logger = logging.getLogger(__name__)
 
@@ -267,7 +268,10 @@ def _coverage(
     reference_nominal: np.ndarray,
     reference_valid: np.ndarray,
     thresholds: CoverageThresholds,
+    *,
+    region_only: bool = False,
 ) -> WavelengthCoverage:
+    """``region_only``: a reference ROI, which has no ring - only its region (the sample side) is judged."""
     n_sample_nominal = int(np.count_nonzero(sample_nominal))
     n_sample_valid = int(np.count_nonzero(sample_valid))
     n_reference_nominal = int(np.count_nonzero(reference_nominal))
@@ -275,12 +279,12 @@ def _coverage(
     sample_fraction = n_sample_valid / n_sample_nominal if n_sample_nominal else 0.0
     reference_fraction = n_reference_valid / n_reference_nominal if n_reference_nominal else 0.0
     sector_fraction = _min_sector_fraction(reference_nominal, reference_valid)
-    insufficient = (
-        n_sample_valid == 0
-        or n_reference_valid == 0
-        or sample_fraction < thresholds.min_sample_valid_fraction
-        or reference_fraction < thresholds.min_reference_valid_fraction
-        or sector_fraction < thresholds.min_reference_sector_fraction
+    insufficient = n_sample_valid == 0 or sample_fraction < thresholds.min_sample_valid_fraction or (
+        not region_only and (
+            n_reference_valid == 0
+            or reference_fraction < thresholds.min_reference_valid_fraction
+            or sector_fraction < thresholds.min_reference_sector_fraction
+        )
     )
     return WavelengthCoverage(
         n_sample_nominal=n_sample_nominal, n_sample_valid=n_sample_valid, sample_valid_fraction=sample_fraction,
@@ -313,9 +317,13 @@ def _sample_exclusion_union(
     image_shape: tuple[int, int],
     affine_matrix: np.ndarray,
 ) -> np.ndarray:
-    """Union of every ROI's sample-aperture mask at this wavelength's
-    geometry - the thing a reference ring subtracts in
-    `"exclude_all_sample_rois"` mode.
+    """Union of every **sample** ROI's sample-aperture mask at this
+    wavelength's geometry - the thing a reference ring (and a reference
+    ROI's region) subtracts in `"exclude_all_sample_rois"` mode.
+
+    A reference ROI's region is not in the union: it takes pixels from
+    nobody (plan `docs/roi_shapes_and_linking_plan_2026-11-18.md`, the same
+    rule as the scan's `frame_reduce._exclude_sample_discs`).
 
     **Includes the ROI's own sample aperture, not just its neighbours'** -
     a deliberate, small difference from the old app, which skipped the
@@ -329,7 +337,8 @@ def _sample_exclusion_union(
     """
     union = np.zeros(image_shape, dtype=bool)
     for other in all_rois:
-        union |= rasterize_sample(other, image_shape, affine_matrix)
+        if not is_reference(other):
+            union |= rasterize_sample(other, image_shape, affine_matrix)
     return union
 
 
@@ -370,6 +379,13 @@ def compute_cell(
     cell's value never depends on what else happened to be selected when
     it was computed (the old app's `all_selected_sample_mask` did depend
     on that; see `provenance.REFERENCE_EXCLUSION_MODES`' docstring).
+
+    A **reference ROI** (`roi_links.is_reference`) is one region, as the
+    scan treats it (`frame_reduce` module docstring): no ring, its region
+    loses every sample ROI's aperture in `"exclude_all_sample_rois"` mode,
+    its value is the sample side and its reference value stays NaN; only
+    its region is judged for coverage. Which reference a sample uses is
+    decided afterwards on stored numbers (`reference_pairing.py`).
 
     `detection_settings` (`RoiToolbox.detection_settings()`) is passed
     straight through to `apply_preprocessing` as its `mask_settings`, which
@@ -413,6 +429,7 @@ def compute_cell(
     coverages: dict[float, WavelengthCoverage] = {}
     stage_seconds = {"preprocess": 0.0, "rasterize": 0.0, "reduce": 0.0}
     cell_started = time.perf_counter()
+    region_only = is_reference(roi)
 
     for wavelength_nm in wavelengths:
         if cancel_event is not None and cancel_event.is_set():
@@ -448,10 +465,13 @@ def compute_cell(
         t0 = time.perf_counter()
         image_shape = processed.shape[:2]
         sample_mask = rasterize_sample(roi, image_shape, wl_input.chromatic_affine)
-        reference_mask = rasterize_reference(
-            roi, image_shape, wl_input.chromatic_affine,
-            default_border=default_border,
-        )
+        if region_only:  # a reference ROI is one region: no ring of its own
+            reference_mask = np.zeros(image_shape, dtype=bool)
+        else:
+            reference_mask = rasterize_reference(
+                roi, image_shape, wl_input.chromatic_affine,
+                default_border=default_border,
+            )
         if reference_exclusion_mode == "exclude_all_sample_rois" and all_rois:
             cache_key = (int(cube_index), float(wavelength_nm))
             union = None if sample_exclusion_cache is None else sample_exclusion_cache.get(cache_key)
@@ -463,6 +483,8 @@ def compute_cell(
             # counted normally (the maintainer's explicit framing of this
             # mode; see REFERENCE_EXCLUSION_MODES).
             reference_mask = reference_mask & ~union
+            if region_only:  # its region loses every sample ROI's aperture, as a ring does
+                sample_mask = sample_mask & ~union
         # The ignore mask is a selection, not a data edit: `processed` still
         # holds the real values under it, so those pixels are dropped here
         # (same shape guard as apply_preprocessing's background exclusion, so
@@ -477,12 +499,23 @@ def compute_cell(
         valid = np.isfinite(processed)
         sample_valid = sample_mask & valid
         reference_valid = reference_mask & valid
-        coverage = _coverage(sample_mask, sample_valid, reference_mask, reference_valid, coverage_thresholds)
+        coverage = _coverage(sample_mask, sample_valid, reference_mask, reference_valid, coverage_thresholds, region_only=region_only)
         stage_seconds["rasterize"] += time.perf_counter() - t0
 
         t0 = time.perf_counter()
         if coverage.flag == COVERAGE_FLAG_INSUFFICIENT:
             sample_value = reference_value = float("nan")
+        elif region_only:
+            # The region alone, reduced as the sample side of the method is (plane_fit's sample side is a plain
+            # mean); the reference value stays NaN - which reference a sample uses is decided later, on stored numbers.
+            region = processed[sample_valid]
+            method = str(reduction_method).strip().lower()
+            sample_value = (
+                reduce_median(region) if method == "median"
+                else reduce_trimmed_mean(region, trimmed_mean_fraction) if method == "trimmed_mean"
+                else reduce_mean(region)
+            )
+            reference_value = float("nan")
         else:
             sample_pixels = processed[sample_valid]
             reference_pixels = processed[reference_valid]

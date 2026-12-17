@@ -145,3 +145,11 @@ covered the position-correction path; with the correction off the two give the s
   3 cubes x count and mean). Since 2026-11-18 the scan measures a reference ROI as one region with no ring (`lspri-scan.md`); the
   reference implementation `compute_cell` still gives it a ring. Every sample ROI agrees. The golden check should learn the
   reference-ROI rule (or `compute_cell` should); a decision for the maintainer, since it touches the reference implementation.
+- **Fixed 2026-12-17 (later the same day): `compute_cell` learned the reference-ROI rule** (`analysis/tasks.py`): a reference ROI has no
+  ring, its region loses every sample ROI's aperture in `exclude_all_sample_rois` mode, its value is the sample side (the reference side
+  stays NaN), only its region is judged for coverage, and the exclusion union is made of sample ROIs only (a reference ROI's region takes
+  nothing from a ring). The reference implementation now states the same rule as `frame_reduce`, so no checker special-cases it.
+  `compute_cell` stores nothing in the app (reference only), so no `SCAN_ALGORITHM_VERSION` bump. Pinned by
+  `tests/unit/test_lspri_compute_cell_reference_roi.py` (fails on the old code). Golden check, same LbL session: **936 / 936 counts,
+  5.80e-08, MATCH**; with `--synthetic-position`: 936 / 936, 5.39e-08, MATCH. The 78 values not compared are the reference ROI's empty
+  reference side.

@@ -46,15 +46,19 @@ the warnings (`chunk_plan.chunk_warnings`: chunks that will not compress or are 
 tooltip and the panel's "i" icon (`info_html`), and the fields turn amber while a warning applies. One-off
 messages (a chunk style without ROIs, an export that cannot start) go to the panel's status (`status` callback).
 
-Scoped down from the stable
-app, flagged rather than silently dropped: no name prompt (the dataset's folder name), no destination-collision
-dialog (`export_ome_zarr_dataset` writes to a temp sibling and swaps in only on success), no plan confirmation.
+**Destination (2026-12-17, `docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2):** the export is always written to a temporary folder and
+renamed when finished. Before it starts, the chosen folder is searched for exports that were interrupted (app killed, power lost) and the
+user may delete them (`export_destination_dialogs.ask_leftovers`, deleted on a thread). When the export's name is already used, the user
+picks Keep both (a free `_2` name) or Replace (the old export and its sessions are deleted once the new one is complete); never silently.
+
+Scoped down from the stable app, flagged rather than silently dropped: no name prompt (the dataset's folder name), no plan confirmation.
 """
 
 from __future__ import annotations
 
 import html
 import logging
+import shutil
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -67,6 +71,7 @@ from PyQt6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QSp
 from lspr_ui import get_active_theme, load_tabler_icon
 
 from ...dataset import DatasetModule
+from ...dataset import export_destination as ed
 from ...dataset import chunk_plan as cp
 from ...dataset.io import build_ome_zarr_export_folder_name, probe_ome_zarr_export_shape, sanitize_ome_zarr_export_name
 from ...dataset.model import ImageDataset, is_dark_frame_wavelength
@@ -79,6 +84,7 @@ from ...storage.ui_state_keys import EXPORT_SHARD, read
 from ..ribbon_fields import style_ribbon_number_field
 from ..ribbon_group import labeled_icon_group, ribbon_separator
 from ..ui_state import UiStateStore
+from . import export_destination_dialogs as dest_dialogs
 from . import export_preflight
 from .chunk_style_picker import ChunkStylePicker, style_icon
 from .export_roi_layout import ExportRoiLayout, gather_export_roi_layout
@@ -159,6 +165,7 @@ class ExportTab(QWidget):
     chunk_grid_icon_refreshed = pyqtSignal()
     """The grid button's icon was redrawn (on / off, theme): the View tab's copy of it (in the chunk icon's right-click menu) follows."""
     _probed = pyqtSignal(object, object)  # (dataset, (height, width, dtype) | None): thread -> GUI thread hand-off of the shape probe
+    _leftovers_deleted = pyqtSignal(int, int, int)  # (folders deleted, folders that could not be, bytes freed): thread -> GUI thread
 
     def __init__(
         self,
@@ -198,6 +205,7 @@ class ExportTab(QWidget):
         self._has_dataset = False
         self._probe_for: object | None = None  # the dataset whose shape is being probed on a thread (a result for another one is dropped)
         self._probed.connect(self._on_probed)
+        self._leftovers_deleted.connect(self._on_leftovers_deleted)
         self._roi_layout: ExportRoiLayout | None = None  # cached; dropped when ROIs/geometry/chromatic change
         # The chromatic `(shift, stretch)` the read boxes are widened by: measured from the fitted models, which
         # a ROI move does not touch, so it is kept until the correction itself changes (`_on_chromatic_changed`).
@@ -355,6 +363,8 @@ class ExportTab(QWidget):
             "Grid icon: show the chunk grid on the image. Magnifier menu: set the chunk to hold 1 ROI, a column or a row of ROIs. "
             "The grid is always aligned to the ROIs (the left/top edge is padded with empty pixels). "
             "Shard: images per file on disk. "
+            "An export whose name is already used is never replaced without asking (Keep both or Replace); exports that were "
+            "interrupted in the chosen folder are offered for deletion. "
             "Session icon: take the session along - ROIs, masks, chromatic correction and mask pointers are moved into the "
             "exported pixels' coordinates and saved as a session of the exported dataset (nothing is recalculated)."
         ]
@@ -616,8 +626,8 @@ class ExportTab(QWidget):
                 self._layout_text = (f"Grid aligned to the ROIs: pads {-frame.origin_x} px left, {-frame.origin_y} px "
                                      f"top (stored {frame.width} x {frame.height} px, nothing lost).")
             images = self._image_count
-            if self._exported_part() is not None:
-                cubes, wavelengths = self.export_axes()
+            cubes, wavelengths = self.export_axes()
+            if self._exported_part(cubes, wavelengths) is not None:
                 images = min(images, len(cubes) * len(wavelengths))
             self._estimate_text = f"-> {per_plane} chunks/plane, {per_plane * images:,} chunks total ({images:,} images)"
         self._refresh_fields()
@@ -736,9 +746,8 @@ class ExportTab(QWidget):
             cubes, wavelengths, *(bounds or (None, None)), always=dark, skip_cubes=skip_cubes, skip_wavelengths=skip_wavelengths,
         )
 
-    def _exported_part(self) -> dict | None:
-        """The export's arguments that cut it to a part of the dataset; None = every cube and wavelength."""
-        cubes, wavelengths = self.export_axes()
+    def _exported_part(self, cubes: list[int], wavelengths: list[float]) -> dict | None:
+        """The export's arguments that cut ``export_axes()`` to a part of the dataset; None = every cube and wavelength."""
         if cubes == list(self._dataset_module.spectral_cubes()) and wavelengths == list(self._dataset_module.wavelengths()):
             return None
         return {"only_spectral_cubes": cubes, "only_wavelengths_nm": wavelengths}
@@ -767,20 +776,26 @@ class ExportTab(QWidget):
             self._dataset_module.cancel_export()
             self._report("Cancelling the export...")
             return
+        # Worked out once per click (the Range and the Ignore marks cannot change while the dialogs below are open: all on this thread).
+        cubes, wavelengths = self.export_axes()
+        if not cubes or not wavelengths:  # before any dialog: nothing to choose a folder for
+            self._report("Export: no images are left. Check the Range and the Ignore marks, or switch Range / Skip excl. off.")
+            return
         home = self._dataset_module.dataset_home()
         parent_dir = QFileDialog.getExistingDirectory(
-            self, "Choose export location for Stack to Zarr", str(home) if home is not None else ""
+            self, "Export the dataset as OME-Zarr: choose a folder", str(home) if home is not None else ""
         )
         if not parent_dir:
             return
-        if not self._check_layout_for_drive(Path(parent_dir)):  # before the folder name: it says which layout the export uses
+        parent = Path(parent_dir)
+        if not self._offer_to_delete_interrupted(parent):
             return
-        cubes, wavelengths = self.export_axes()
-        if not cubes or not wavelengths:
-            self._report("Export: no images are left. Check the Range and the Ignore marks, or switch Range / Skip excl. off.")
+        if not self._check_layout_for_drive(parent, cubes, wavelengths):  # before the folder name: it says which layout the export uses
             return
-        part = self._exported_part() or {}
-        destination = Path(parent_dir) / self._build_export_folder_name(home)
+        destination, replace = self._choose_destination(parent, self._build_export_folder_name(home, cubes, wavelengths))
+        if destination is None:
+            return
+        part = self._exported_part(cubes, wavelengths) or {}
         layout, _roi_layout = self.current_layout()
         frame = self._current_frame()
         carrying = self._prepare_session_carry(frame)
@@ -794,6 +809,7 @@ class ExportTab(QWidget):
                 shard_mode=self._shard_button.mode(),
                 pixel_size_um=self._calibrated_pixel_size_um(),
                 preprocessing=self._geometry.settings() if self._applies_image_tools() else None,
+                replace_existing=replace,
                 **part,
             )
         except RuntimeError as exc:
@@ -803,7 +819,60 @@ class ExportTab(QWidget):
             return
         self._set_exporting(True)
 
-    def _check_layout_for_drive(self, parent_dir: Path) -> bool:
+    def _choose_destination(self, parent: Path, name: str) -> tuple[Path | None, bool]:
+        """(destination, replace the existing export there). A free name goes ahead at once; a used one is never replaced without
+        asking (B1): Keep both = the first free ``_2`` name, Replace = that name, the old export deleted when the new one is done."""
+        destination = parent / name
+        if not destination.exists():
+            return destination, False
+        free = ed.free_name(parent, name)
+        choice = dest_dialogs.ask_name_taken(self, name, str(parent), free, ed.session_count(destination))
+        if choice == dest_dialogs.KEEP_BOTH:
+            return parent / free, False
+        if choice == dest_dialogs.REPLACE:
+            return destination, True
+        self._report("Export cancelled: the name is already used.")
+        return None, False
+
+    def _offer_to_delete_interrupted(self, parent: Path) -> bool:
+        """Exports interrupted in ``parent`` (app killed, power lost; B2) are listed, and deleted on a thread if the user says so. False =
+        the user cancelled the export. Looking costs one folder listing, plus a walk of each leftover for its size (rare)."""
+        leftovers = ed.find_interrupted(parent)
+        if not leftovers:
+            return True
+        choice = dest_dialogs.ask_leftovers(self, leftovers)
+        if choice is None:
+            self._report("Export cancelled.")
+            return False
+        if choice == dest_dialogs.DELETE:
+            doomed = [item for item in leftovers if item.deletable]
+            threading.Thread(target=self._delete_leftovers, args=(doomed,), name="export-leftover-delete", daemon=True).start()
+        return True
+
+    def _delete_leftovers(self, doomed: list) -> None:
+        """Worker thread: delete the folders; the result goes back to the GUI thread as a signal."""
+        deleted = failed = freed = 0
+        for item in doomed:
+            try:
+                shutil.rmtree(item.path)
+                deleted += 1
+                freed += int(item.size_bytes)
+                logger.info("Deleted the interrupted export folder %s", item.path)
+            except OSError:
+                failed += 1
+                logger.warning("Could not delete the interrupted export folder %s", item.path, exc_info=True)
+        try:
+            self._leftovers_deleted.emit(deleted, failed, freed)
+        except RuntimeError:  # the tab was deleted (app closing) meanwhile
+            pass
+
+    def _on_leftovers_deleted(self, deleted: int, failed: int, freed: int) -> None:
+        text = f"Deleted {deleted} interrupted export folder{'s' if deleted != 1 else ''} ({ed.describe_size(freed)})."
+        if failed:
+            text += f" {failed} could not be deleted (in use?); see the log."
+        self._report(text)
+
+    def _check_layout_for_drive(self, parent_dir: Path, cubes: list[int], wavelengths: list[float]) -> bool:
         """The check before a long export (2026-11-20, `export_preflight.py`): will it fit on the chosen drive, is its file layout
         slow there? A dialog appears only when there is something to say. False = the user cancelled. The Cube answer is put on
         the Shard control, so what is exported is what the control says."""
@@ -815,8 +884,8 @@ class ExportTab(QWidget):
         layout, _roi_layout = self.current_layout()
         pre = export_preflight.assess(
             parent_dir,
-            n_cubes=len(self.export_axes()[0]),
-            n_wavelengths=len(self.export_axes()[1]),
+            n_cubes=len(cubes),
+            n_wavelengths=len(wavelengths),
             height=int(height), width=int(width), itemsize=int(self._image_dtype.itemsize),
             chunk_h=layout.chunk_h, chunk_w=layout.chunk_w,
             shard_mode=self._shard_button.mode(), compressed=self._compression_button.isChecked(),
@@ -863,7 +932,7 @@ class ExportTab(QWidget):
         settings = self._geometry.settings()
         return float(settings.microns_per_pixel_x), float(settings.microns_per_pixel_y)
 
-    def _build_export_folder_name(self, home: Path | None) -> str:
+    def _build_export_folder_name(self, home: Path | None, cubes: list[int], wavelengths: list[float]) -> str:
         default_name = home.name if home is not None else "export"
         if self._image_width is None or self._image_height is None or self._image_dtype is None:
             # No successful plane probe - a plain sanitized name is still a valid destination.
@@ -875,8 +944,8 @@ class ExportTab(QWidget):
             default_name,
             width=width,
             height=height,
-            spectral_cube_count=len(self.export_axes()[0]),
-            wavelength_count=len(self.export_axes()[1]),
+            spectral_cube_count=len(cubes),
+            wavelength_count=len(wavelengths),
             chunk_size_px=self._chunk_spin.value(),
             shard_mode=self._shard_button.mode(),
             compression_enabled=self._compression_button.isChecked(),
