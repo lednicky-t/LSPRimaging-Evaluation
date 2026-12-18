@@ -270,6 +270,8 @@ STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): th
     "references": UiKey("stripes/references", "both", str),
     "height_tol": UiKey("stripes/height_tolerance", 0.25, float),
     "level_tol": UiKey("stripes/level_tolerance", 0.15, float),
+    "use_cut": UiKey("stripes/use_cut_bands", False, bool),
+    "cut_share": UiKey("stripes/cut_min_share", 0.5, float),
     "advanced": UiKey("stripes/advanced_open", False, bool),
     "number_by": UiKey("stripes/number_by", "rows", str),
     "number_x": UiKey("stripes/number_start_x", 0.0, float),

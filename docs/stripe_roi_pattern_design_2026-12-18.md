@@ -98,3 +98,19 @@ Rules worth knowing:
 - Real frame, defaults (20 px columns): 13 stripes x 65 columns = 845 sample + 845 reference ROIs, found in ~0.2 s.
 
 Open: never seen by eye; the ROI table / Scan with ~1,700 ROIs not measured; a ROI on a scratch is not dropped by the tool (delete it, undoable).
+
+## Stripes touching the region's edge (2026-12-19, maintainer report)
+
+A stripe that touches the edge of the searched region (the image border, or the area selection) was always **cut**: left out, because its other edge is
+not seen. With *Skip edge stripes* on, the clean stripe beside it then counted as the first usable one and was skipped too, so two stripes were lost per
+side. New option **Use bands cut by the edge** (`StripeSettings.use_cut_bands`, default off, saved as `stripes/use_cut_bands`):
+
+- A cut band is used from its **visible part** when that is at least `cut_min_share` (default 50 %, Advanced "Cut band ≥") of the typical height of its kind and
+  not more than `height_tolerance` above it (a 50 px dark band at the border is a seal, not a stripe: stays cut). Its level must pass the same `level_tolerance`.
+- The side the region cuts needs **no edge margin** and holds no rows past the region; the other side keeps the margin. Fixed height is clipped to the region.
+- Works for gaps too (a reference gap at the border). The result says how many bands are used cut (`StripeResult.cut_stripe_count`, a warning line).
+- *Skip edge stripes* is unchanged: it skips the outermost **used** stripe, so with cut bands on, the cut stripe is the first and the clean one beside it is kept.
+  (Making a cut band count as "the edge stripe" by itself would have kept the stripe beside a seal, which the 2026-12-18 decision Q4 wants skipped.)
+- Period comes from the complete stripes only (a cut stripe has no centre).
+
+Not built, asked: a stripe **count** control (Auto / N) that widens the search toward the user's geometry.

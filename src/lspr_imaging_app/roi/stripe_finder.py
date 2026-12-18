@@ -16,7 +16,9 @@ Steps:
    than `MIN_BAND_PX` join their neighbours; each edge is the sub-pixel crossing of the threshold.
 3. **Odd bands** are not used: a band cut by the region's edge, or one whose height or level is far from the typical band of its kind
    (``height_tolerance`` as a share of the typical height, ``level_tolerance`` as a share of the stripe / gap contrast). That keeps out a ruler sitting in
-   a gap and the seal at the edge of the chip. *Skip edge stripes* also leaves out the first and the last usable stripe.
+   a gap and the seal at the edge of the chip. *Skip edge stripes* also leaves out the first and the last usable stripe. A band cut by the region's
+   edge is left out too, unless ``use_cut_bands`` is on: then its visible part is used when that is a fair share of a typical band (``cut_min_share``,
+   and not longer than the others), measured only from the edge that is really there (the region's edge needs no margin).
 4. **Columns** along the stripes: as many of ``column_width_px`` (``column_gap_px`` apart) as fit in the region, centred in it.
 5. **Each column finds its own edges**: the column's median profile, its own threshold (halfway between its stripe and gap levels), the crossing
    nearest the global edge. So a small tilt or bow of the stripes is followed with upright rectangles. An edge the column cannot find keeps the global
@@ -87,6 +89,10 @@ class StripeSettings:
     references: str = "both"
     height_tolerance: float = 0.25
     level_tolerance: float = 0.15
+    use_cut_bands: bool = False
+    """Use a band the region's edge cuts (a stripe touching the image border) from its visible part, when it is at least `cut_min_share` of a typical band."""
+    cut_min_share: float = 0.5
+    """Cut bands only: the smallest visible part, as a share of the typical height of its kind."""
 
     def validate(self) -> None:
         """Raises `StripeError` for a value the finder cannot use."""
@@ -104,6 +110,8 @@ class StripeSettings:
             raise StripeError("A fixed height must be at least 1 px.")
         if not (float(self.height_tolerance) > 0.0 and float(self.level_tolerance) > 0.0):
             raise StripeError("The odd-band tolerances must be above 0.")
+        if not (0.0 < float(self.cut_min_share) <= 1.0):
+            raise StripeError("The smallest visible share of a cut band must be above 0 and at most 100 %.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +178,11 @@ class StripeResult:
     def reference_count(self) -> int:
         return int(self.reference_boxes.shape[0] * self.reference_boxes.shape[1])
 
+    @property
+    def cut_stripe_count(self) -> int:
+        """How many of the sample stripes are cut by the region's edge (used from their visible part only)."""
+        return sum(1 for i in self.sample_bands if self.bands[i].is_cut)
+
     def counts(self) -> dict[str, int]:
         """How many bands of each status (`Band.status`), stripes and gaps together."""
         out: dict[str, int] = {}
@@ -220,7 +233,8 @@ def find_stripes(
     _check_contrast(profile, bands_raw, levels)
 
     # -- which bands are usable -------------------------------------------------------------------------------------------
-    status, reasons = _classify(bands_raw, levels, settings)
+    length_across = len(profile)
+    status, reasons = _classify(bands_raw, levels, settings, length_across)
     stripes = [i for i, (kind, _s, _e) in enumerate(bands_raw) if kind == STRIPE and status[i] == SAMPLE]
     if not stripes:
         found = sum(1 for i, (kind, _s, _e) in enumerate(bands_raw) if kind == STRIPE and status[i] in (SAMPLE, EDGE))
@@ -240,7 +254,13 @@ def find_stripes(
     gaps = sorted(used_gaps)
     gap_row = {j: row for row, j in enumerate(gaps)}
     warnings_out: list[str] = []
-    _check_heights(bands_raw, stripes, gaps, settings, warnings_out)
+    # A band the region cuts has its visible part from here on: the region's edge stands in for the missing edge.
+    region_start, region_end = -0.5, length_across - 0.5
+    eff = [(kind, region_start if math.isnan(s) else s, region_end if math.isnan(e) else e) for kind, s, e in bands_raw]
+    cut_used = sum(1 for i in stripes + gaps if _cut(bands_raw[i][1], bands_raw[i][2]))
+    if cut_used:
+        warnings_out.append(f"{cut_used} band{'s' if cut_used != 1 else ''} cut by the region's edge: only the visible part is used.")
+    _check_heights(eff, bands_raw, stripes, gaps, settings, warnings_out)
 
     # -- columns along the stripes -------------------------------------------------------------------------------------------
     length = signed.shape[1]
@@ -252,11 +272,12 @@ def find_stripes(
     starts = [offset + k * (width + gap) for k in range(count)]
 
     # -- each column's own edges, then the rectangles ---------------------------------------------------------------------------
-    needed = sorted({b for i in stripes + gaps for b in (i - 1, i)})  # boundary b lies between band b and band b + 1
+    last_boundary = len(bands_raw) - 1
+    needed = sorted({b for i in stripes + gaps for b in (i - 1, i) if 0 <= b < last_boundary})  # boundary b lies between band b and band b + 1
     global_edge = {b: bands_raw[b][2] for b in needed}
-    window = {b: max(1.5, min(_height(bands_raw[b]), _height(bands_raw[b + 1])) / 3.0) for b in needed}
-    stripe_cores = [_middle(bands_raw[i]) for i, (k, s, e) in enumerate(bands_raw) if k == STRIPE and status[i] in (SAMPLE, EDGE)]
-    gap_cores = [_middle(bands_raw[j]) for j, (k, s, e) in enumerate(bands_raw) if k == GAP and status[j] in (REFERENCE, SPARE)]
+    window = {b: max(1.5, min(_height(eff[b]), _height(eff[b + 1])) / 3.0) for b in needed}
+    stripe_cores = [_middle(eff[i]) for i, (k, s, e) in enumerate(bands_raw) if k == STRIPE and status[i] in (SAMPLE, EDGE)]
+    gap_cores = [_middle(eff[j]) for j, (k, s, e) in enumerate(bands_raw) if k == GAP and status[j] in (REFERENCE, SPARE)]
     profile_median = float(np.median(profile))
     sample_boxes = np.zeros((len(stripes), count, 4))
     reference_boxes = np.zeros((len(gaps), count, 4))
@@ -265,7 +286,7 @@ def find_stripes(
         report(0.1 + 0.85 * k / count, f"Stripes: column {k + 1} of {count}...")
         column = _fill_nan(_median_rows(signed[:, start : start + width], has_nan))
         local = _local_threshold(column, stripe_cores, gap_cores, threshold + float(np.median(column)) - profile_median)
-        edges: dict[int, float] = {}
+        edges: dict[int, float] = {-1: region_start, last_boundary: region_end}  # the region's own edges: no crossing to find
         for b in needed:
             found = _crossing(column, local, global_edge[b], window[b])
             if math.isnan(found):
@@ -281,7 +302,7 @@ def find_stripes(
         warnings_out.append(f"{unrefined} band edge{'s' if unrefined != 1 else ''} could not be found in its column and kept the edge of the whole region.")
     report(1.0, "Stripes: done.")
 
-    centres = [(bands_raw[i][1] + bands_raw[i][2]) / 2.0 for i in stripes]
+    centres = [(bands_raw[i][1] + bands_raw[i][2]) / 2.0 for i in stripes if not _cut(bands_raw[i][1], bands_raw[i][2])]
     period = float(np.median(np.diff(centres))) if len(centres) > 1 else math.nan
     bands = tuple(
         Band(kind, _image_across(s, across_origin), _image_across(e, across_origin), float(levels[i] * sign), status[i], reasons[i])
@@ -453,8 +474,8 @@ def _check_contrast(profile: np.ndarray, bands: list[tuple[str, float, float]], 
         raise StripeError(f"No clear stripes: stripes and gaps differ by {contrast:.3g}, only {contrast / noise:.1f} times the noise.")
 
 
-def _classify(bands: list[tuple[str, float, float]], levels: list[float], settings: StripeSettings) -> tuple[list[str], list[str]]:
-    """Status and reason of each band (before the reference choice: a usable gap is `REFERENCE` here)."""
+def _classify(bands: list[tuple[str, float, float]], levels: list[float], settings: StripeSettings, length: int) -> tuple[list[str], list[str]]:
+    """Status and reason of each band (before the reference choice: a usable gap is `REFERENCE` here). ``length``: rows across the region."""
     status = [""] * len(bands)
     reasons = [""] * len(bands)
     complete = [i for i, (_k, s, e) in enumerate(bands) if not _cut(s, e)]
@@ -469,7 +490,9 @@ def _classify(bands: list[tuple[str, float, float]], levels: list[float], settin
     for i, (kind, start, end) in enumerate(bands):
         used = SAMPLE if kind == STRIPE else REFERENCE
         if _cut(start, end):
-            status[i], reasons[i] = CUT, "cut by the edge of the region"
+            status[i], reasons[i] = _classify_cut(kind, start, end, levels[i], typical.get(kind), contrast, settings, length)
+            if status[i] == SAMPLE and kind == GAP:
+                status[i] = REFERENCE
             continue
         height, level = typical[kind]
         if abs(_height(bands[i]) - height) > settings.height_tolerance * height:
@@ -485,15 +508,42 @@ def _classify(bands: list[tuple[str, float, float]], levels: list[float], settin
     return status, reasons
 
 
-def _check_heights(bands, stripes: list[int], gaps: list[int], settings: StripeSettings, out: list[str]) -> None:
+def _classify_cut(kind: str, start: float, end: float, level: float, typical: tuple[float, float] | None, contrast: float, settings: StripeSettings,
+                  length: int) -> tuple[str, str]:
+    """Status and reason of a band the region's edge cuts: `CUT` (not used), or `SAMPLE` (used from its visible part; the caller turns a gap into `REFERENCE`)."""
+    if not settings.use_cut_bands:
+        return CUT, "cut by the edge of the region"
+    if math.isnan(start) and math.isnan(end):
+        return CUT, "fills the whole region"
+    if typical is None:
+        return CUT, "cut by the edge of the region, and no complete band of its kind to compare it with"
+    height, typical_level = typical
+    visible = (length - 0.5 if math.isnan(end) else end) - (-0.5 if math.isnan(start) else start)
+    real_edges = 1  # the one side the region does not cut
+    inside = visible - (float(settings.edge_margin_px) * real_edges if settings.height_mode == "measured" else 0.0)
+    if visible < settings.cut_min_share * height:
+        return CUT, f"cut by the edge of the region: {visible:.1f} px visible, less than {settings.cut_min_share:.0%} of the others' {height:.1f} px"
+    if visible > height * (1.0 + settings.height_tolerance):
+        return CUT, f"cut by the edge of the region and {visible:.1f} px high, the others {height:.1f} px (a wide band, not a stripe)"
+    if inside < 1.0:
+        return CUT, f"cut by the edge of the region: nothing is left of the {visible:.1f} px visible after the edge margin"
+    if contrast > 0 and abs(level - typical_level) > settings.level_tolerance * contrast:
+        return CUT, f"cut by the edge of the region and its level is {abs(level - typical_level) / contrast:.0%} of the contrast away from the others"
+    return SAMPLE, f"cut by the edge of the region: its {visible:.1f} px visible are used"
+
+
+def _check_heights(bands, raw, stripes: list[int], gaps: list[int], settings: StripeSettings, out: list[str]) -> None:
+    """Refuse an edge margin that leaves nothing of a band, and warn about a fixed height taller than the lowest band. Only complete bands count: a band the
+    region cuts was already judged by `_classify_cut` (its visible part, one margin), and its low height is the region's edge, not the stripe's."""
     margin = float(settings.edge_margin_px)
     for indices, what, fixed in ((stripes, "stripe", settings.sample_height_px), (gaps, "gap", settings.reference_height_px)):
-        for i in indices:
+        complete = [i for i in indices if not _cut(raw[i][1], raw[i][2])]
+        for i in complete:
             height = _height(bands[i])
             if settings.height_mode == "measured" and height - 2.0 * margin < 1.0:
                 raise StripeError(f"The edge margin ({margin:g} px on each side) leaves nothing of a {what} {height:.1f} px high: make it smaller.")
-        if settings.height_mode == "fixed" and indices:
-            low = min(_height(bands[i]) for i in indices)
+        if settings.height_mode == "fixed" and complete:
+            low = min(_height(bands[i]) for i in complete)
             if fixed > low:
                 out.append(f"The fixed {what} height ({fixed} px) is more than the lowest {what} ({low:.1f} px): those ROIs reach past its edges.")
 
@@ -511,16 +561,25 @@ def _place(boxes: np.ndarray, row: int, k: int, start: float, end: float, band, 
            across_origin: int, width: int, horizontal: bool) -> int:
     """Write one rectangle (whole pixels across) into ``boxes[row, k]``; returns 1 when the column's edges left no row and the band's global edges were used."""
     fallback = 0
+    # The region's own edge (a cut band's missing side) needs no margin and holds no rows past it.
+    margin_before = 0.0 if math.isnan(band[1]) else float(settings.edge_margin_px)
+    margin_after = 0.0 if math.isnan(band[2]) else float(settings.edge_margin_px)
     if settings.height_mode == "measured":
-        margin = float(settings.edge_margin_px)
-        first, last = int(math.ceil(start + margin - 1e-9)), int(math.floor(end - margin + 1e-9))
+        first, last = int(math.ceil(start + margin_before - 1e-9)), int(math.floor(end - margin_after + 1e-9))
         if last < first:  # this column's edges came out too close: the band's own edges (checked to leave at least one row)
             fallback = 1
-            first, last = int(math.ceil(band[1] + margin - 1e-9)), int(math.floor(band[2] - margin + 1e-9))
+            own_start, own_end = (start if math.isnan(band[1]) else band[1]), (end if math.isnan(band[2]) else band[2])
+            first, last = int(math.ceil(own_start + margin_before - 1e-9)), int(math.floor(own_end - margin_after + 1e-9))
     else:
         centre = (start + end) / 2.0
         first = int(math.floor(centre - (fixed_px - 1) / 2.0 + 0.5))
         last = first + int(fixed_px) - 1
+        if math.isnan(band[1]):
+            first = max(first, int(math.ceil(start)))  # a cut band's rows stay inside the region
+            last = max(last, first)
+        if math.isnan(band[2]):
+            last = min(last, int(math.floor(end)))
+            first = min(first, last)
     across_centre = across_origin + (first + last) / 2.0
     size = float(last - first + 1)
     if horizontal:

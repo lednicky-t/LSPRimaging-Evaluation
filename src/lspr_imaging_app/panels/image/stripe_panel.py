@@ -11,9 +11,9 @@ Layout (a panel inside the app window; `stripe_find.py` owns it, the search, the
     Height [Measured band v]      Edge margin [4 px]
     Sample height [18 px]         Reference height [18 px]          (used with Fixed height)
     Reference ROIs [Both neighbours v]
-    [x] Skip edge stripes
+    [x] Skip edge stripes     [ ] Use bands cut by the edge
     Numbering (reading path over nine dots)
-    Advanced v       Height ± / Level ± (when a band counts as odd)
+    Advanced v       Height ± / Level ± (when a band counts as odd), Cut band ≥ (smallest visible part of a band the edge cuts)
     Stripes / Period / Columns / ROIs (what was found)
     message (what to be careful about; what is wrong)
     count                                                                                     (cross = cancel) (tick = apply)
@@ -65,6 +65,10 @@ _TIPS = {
     "references": "Which gaps each sample is measured against. Both neighbours: the gap before and after it in the same column; one gap between two stripes is one "
     "reference ROI that both share (scanned once). A gap that is not usable (the ruler, a cut band) is left out.",
     "skip_edge": "Skip edge stripes: leave out the first and the last usable stripe (next to the seal or the edge of the chip).",
+    "use_cut": "Use bands cut by the edge: a stripe that touches the edge of the searched region (the image border, or the area selection) is normally left out, "
+    "because its real height is not known. On: its visible part is used when it is a fair share of a typical stripe (Cut band ≥) and not longer than the others. "
+    "The side the region cuts needs no edge margin. Skip edge stripes still applies to the outermost stripe, cut or not.",
+    "cut_share": "Cut band ≥: the smallest visible part of a band the region's edge cuts, as a share of a typical band's height. Smaller parts stay left out.",
     "height_tol": "Height ±: a band whose height differs from its kind's typical height by more than this share is odd and not used.",
     "level_tol": "Level ±: a band whose brightness is farther than this share of the stripe / gap contrast from its kind's typical level is odd and not used "
     "(the ruler in a gap, the seal).",
@@ -126,6 +130,10 @@ class StripePanel(QWidget):
         self.skip_edge.setChecked(defaults.skip_edge_stripes)
         self.skip_edge.setToolTip(_TIPS["skip_edge"])
         self.skip_edge.toggled.connect(self._on_edited)
+        self.use_cut = QCheckBox("Use bands cut by the edge", self)
+        self.use_cut.setChecked(defaults.use_cut_bands)
+        self.use_cut.setToolTip(_TIPS["use_cut"])
+        self.use_cut.toggled.connect(self._on_edited)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
@@ -139,7 +147,8 @@ class StripePanel(QWidget):
         self._row(grid, 3, 0, "Sample height", "sample_height", self.sample_height)
         self._row(grid, 3, 2, "Ref. height", "reference_height", self.reference_height)
         self._row(grid, 4, 0, "Reference ROIs", "references", self.references, span=3)
-        grid.addWidget(self.skip_edge, 5, 0, 1, 4)
+        grid.addWidget(self.skip_edge, 5, 0, 1, 2)
+        grid.addWidget(self.use_cut, 5, 2, 1, 3)
         grid.setColumnStretch(4, 1)
 
         self.numbering = NumberingPicker(self)
@@ -159,7 +168,7 @@ class StripePanel(QWidget):
         self._advanced_toggle.setAutoRaise(True)
         self._advanced_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._advanced_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._advanced_toggle.setToolTip("Show or hide when a band counts as odd (and is not used).")
+        self._advanced_toggle.setToolTip("Show or hide when a band counts as odd (and is not used), and how much of a band the edge cuts is enough.")
         self._advanced = QFrame(self)
         self._advanced.setStyleSheet("QFrame { background: transparent; border: none; }")
         advanced = QGridLayout(self._advanced)
@@ -169,6 +178,8 @@ class StripePanel(QWidget):
         self.level_tolerance = self._percent("level_tol", defaults.level_tolerance)
         self._row(advanced, 0, 0, "Height ±", "height_tol", self.height_tolerance)
         self._row(advanced, 0, 2, "Level ±", "level_tol", self.level_tolerance)
+        self.cut_share = self._percent("cut_share", defaults.cut_min_share)
+        self._row(advanced, 1, 0, "Cut band ≥", "cut_share", self.cut_share)
         advanced.setColumnStretch(4, 1)
         self._advanced.setVisible(False)
         self._advanced_toggle.toggled.connect(self._on_advanced_toggled)
@@ -264,12 +275,13 @@ class StripePanel(QWidget):
             column_gap_px=self.column_gap.value(), edge_margin_px=self.edge_margin.value(), height_mode=str(self.height_mode.currentData()),
             sample_height_px=self.sample_height.value(), reference_height_px=self.reference_height.value(), skip_edge_stripes=self.skip_edge.isChecked(),
             references=str(self.references.currentData()), height_tolerance=self.height_tolerance.value() / 100.0, level_tolerance=self.level_tolerance.value() / 100.0,
+            use_cut_bands=self.use_cut.isChecked(), cut_min_share=self.cut_share.value() / 100.0,
         )
 
     def set_settings(self, settings: StripeSettings) -> None:
         """Show ``settings`` without reporting each change (the owner asks for the settings once afterwards)."""
         widgets = (self.orientation, self.samples, self.column_width, self.column_gap, self.edge_margin, self.height_mode, self.sample_height,
-                   self.reference_height, self.skip_edge, self.references, self.height_tolerance, self.level_tolerance)
+                   self.reference_height, self.skip_edge, self.references, self.height_tolerance, self.level_tolerance, self.use_cut, self.cut_share)
         blocked = [w.blockSignals(True) for w in widgets]
         try:
             for box, value in ((self.orientation, settings.orientation), (self.samples, bool(settings.sample_dark)), (self.height_mode, settings.height_mode),
@@ -285,6 +297,8 @@ class StripePanel(QWidget):
             self.skip_edge.setChecked(bool(settings.skip_edge_stripes))
             self.height_tolerance.setValue(float(settings.height_tolerance) * 100.0)
             self.level_tolerance.setValue(float(settings.level_tolerance) * 100.0)
+            self.use_cut.setChecked(bool(settings.use_cut_bands))
+            self.cut_share.setValue(float(settings.cut_min_share) * 100.0)
         finally:
             for widget, was in zip(widgets, blocked, strict=True):
                 widget.blockSignals(was)
@@ -316,7 +330,7 @@ class StripePanel(QWidget):
         counts = result.counts()
         left_out = [f"{counts[s]} {name}" for s, name in ((EDGE, "edge"), (ODD, "odd"), (CUT, "cut")) if counts.get(s)]
         values = {
-            "stripes": f"{result.stripe_count} used" + (f"  ·  left out: {', '.join(left_out)}" if left_out else "") + f"  ({result.orientation})",
+            "stripes": f"{result.stripe_count} used" + (f" ({result.cut_stripe_count} cut by the edge)" if result.cut_stripe_count else "") + (f"  ·  left out: {', '.join(left_out)}" if left_out else "") + f"  ({result.orientation})",
             "period": f"{result.period_px:.2f} px" if math.isfinite(result.period_px) else "one stripe",
             "columns": f"{result.column_count} × {self.column_width.value()} px, gap {self.column_gap.value()} px",
             "rois": f"{result.sample_count} sample, {result.reference_count} reference",

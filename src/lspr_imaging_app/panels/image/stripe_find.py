@@ -367,6 +367,7 @@ class StripeFindController(QObject):
                 edge_margin_px=float(v["edge_margin"]), height_mode=str(v["height_mode"]), sample_height_px=int(v["sample_height"]),  # type: ignore[arg-type]
                 reference_height_px=int(v["reference_height"]), skip_edge_stripes=bool(v["skip_edge"]), references=str(v["references"]),  # type: ignore[arg-type]
                 height_tolerance=float(v["height_tol"]), level_tolerance=float(v["level_tol"]),  # type: ignore[arg-type]
+                use_cut_bands=bool(v["use_cut"]), cut_min_share=float(v["cut_share"]),  # type: ignore[arg-type]
             )
             settings.validate()
         except ValueError:
@@ -389,7 +390,8 @@ class StripeFindController(QObject):
         values = {
             "orientation": s.orientation, "sample_dark": s.sample_dark, "column_width": s.column_width_px, "column_gap": s.column_gap_px, "edge_margin": s.edge_margin_px,
             "height_mode": s.height_mode, "sample_height": s.sample_height_px, "reference_height": s.reference_height_px, "skip_edge": s.skip_edge_stripes,
-            "references": s.references, "height_tol": s.height_tolerance, "level_tol": s.level_tolerance, "advanced": p.is_advanced_open(),
+            "references": s.references, "height_tol": s.height_tolerance, "level_tol": s.level_tolerance, "use_cut": s.use_cut_bands, "cut_share": s.cut_min_share,
+            "advanced": p.is_advanced_open(),
             "number_by": p.numbering.by(), "number_x": start[0], "number_y": start[1], "opacity": p.opacity(),
         }
         for name, value in values.items():
