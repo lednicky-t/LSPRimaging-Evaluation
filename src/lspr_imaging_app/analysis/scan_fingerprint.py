@@ -52,9 +52,11 @@ from .scan_jobs import ScanPlan
 
 logger = logging.getLogger(__name__)
 
-SCAN_ALGORITHM_VERSION = 1
+SCAN_ALGORITHM_VERSION = 2
 """1 = analysis step 1 as built 2026-10-19..23: float64 mean via bincount, STD of the valid pixels, Lanczos4 rotation, divide-by-background
-at the ROI pixels, reference-ring exclusion of all sample apertures."""
+at the ROI pixels, reference-ring exclusion of all sample apertures.
+2 = 2026-12-18: a sample with no ring pixels keeps its own value (it was stored as NaN, so a rim-less sample linked to a reference ROI had
+no spectrum, `frame_reduce._stored_means`). Cells of ROIs with a ring and valid ring pixels hold the same numbers as under 1."""
 
 BACKGROUND_METHOD_VERSION = 3
 """Recorded in the recipe **only while background removal is on**, so a change to the background estimate makes stale exactly the cells

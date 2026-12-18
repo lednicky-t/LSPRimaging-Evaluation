@@ -387,6 +387,21 @@ def roi_window_boxes(rs: RoiSet, affine: np.ndarray, shape: tuple[int, int], mar
     return y0, y1, x0, x1, np.ones(n, dtype=bool)
 
 
+def _stored_means(n_valid: np.ndarray, s_mean: np.ndarray, r_mean: np.ndarray) -> np.ndarray:
+    """The ``[n, 2]`` (SAMPLE, REFERENCE) means that are stored for the ``mean`` method, one rule for both reduce paths.
+
+    A ROI's own value is stored whenever it has valid pixels: a reference ROI is one region, and **a sample with no ring** (a rim-less sample whose
+    reference is a linked ROI, `reference_pairing.py`, or a sample with no reference at all) is still the mean of its own region. Until 2026-12-18
+    such a sample's value was dropped together with its empty ring, so every rim-less sample had no spectrum (`SCAN_ALGORITHM_VERSION` 2). The
+    REFERENCE column holds the ring's mean and stays NaN without valid ring pixels (or without valid sample pixels, as always)."""
+    out = np.full((len(s_mean), 2), np.nan)
+    has_sample = n_valid[:, SAMPLE] > 0
+    out[has_sample, SAMPLE] = s_mean[has_sample]
+    with_ring = has_sample & (n_valid[:, REFERENCE] > 0)
+    out[with_ring, REFERENCE] = r_mean[with_ring]
+    return out
+
+
 def group_mean_std(values: np.ndarray, roi: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     """Mean and sample standard deviation (ddof=1) of the values of each ROI (``roi[k]`` is the ROI of ``values[k]``), for
     ``n`` ROIs at once, **accumulated in float64** (the pixels are float32). Mean is NaN for a ROI without values, standard
@@ -564,11 +579,7 @@ def _reduce_mean_from_layout(
     r_mean, r_std = _mean_std_in_blocks(r64, r_roi, layout.ring_count, n_valid[:, REFERENCE], n, dev[:r64.size], r_drop, whole_counts)
     std = np.stack((s_std, r_std), axis=1)
     t3 = clock()
-    out = np.full((n, 2), np.nan)
-    # a reference ROI is one region: its value needs only its own pixels (its REFERENCE column stays NaN, it has no ring)
-    both = (n_valid[:, SAMPLE] > 0) & ((n_valid[:, REFERENCE] > 0) | rs.is_ref)
-    out[both, SAMPLE] = s_mean[both]
-    out[both, REFERENCE] = r_mean[both]
+    out = _stored_means(n_valid, s_mean, r_mean)
     t4 = clock()
     if timers is not None:
         for key, seconds in (
@@ -889,23 +900,18 @@ def reduce_frame(
     for method in methods:
         out = values[method]
         if method == "mean":  # float64, all ROIs at once (see the module docstring); no per-ROI loop
-            # a reference ROI is one region: its value needs only its own pixels (its REFERENCE column stays NaN, it has no ring)
-            both = (n_valid[:, SAMPLE] > 0) & ((n_valid[:, REFERENCE] > 0) | rs.is_ref)
-            out[both, SAMPLE] = s_mean[both]
-            out[both, REFERENCE] = r_mean[both]
+            out[:] = _stored_means(n_valid, s_mean, r_mean)
             continue
         for i in range(n):
             if n_valid[i, SAMPLE] == 0:
                 continue
             a0, a1, b0, b1 = s_off[i], s_off[i + 1], r_off[i], r_off[i + 1]
-            if rs.is_ref[i]:  # the region alone, reduced as the sample side of that method is (plane_fit's sample side is a plain mean)
+            if rs.is_ref[i] or n_valid[i, REFERENCE] == 0:  # the region alone (a reference ROI, or a sample with no ring pixels: its reference comes from a link, or it has none), reduced as the sample side of that method is (plane_fit's sample side is a plain mean)
                 region = s_val[a0:a1]
                 out[i, SAMPLE] = (
                     reduce_median(region) if method == "median" else reduce_trimmed_mean(region, trimmed_fraction) if method == "trimmed_mean"
                     else reduce_mean(region)
                 )
-                continue
-            if n_valid[i, REFERENCE] == 0:
                 continue
             sample_value, reference_value = reduce_sample_and_reference(
                 s_val[a0:a1], r_val[b0:b1], method, trimmed_mean_fraction=trimmed_fraction,
