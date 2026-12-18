@@ -32,8 +32,8 @@ list across experiments is still later work.
 ## Reproducibility
 
 The session stores a copy of the whole file (every row), its SHA-256, the import time and the wavelength. When the
-session opens, `check_ri_file` (called by `_wire_session_coordinator` once autosave is on) imports `RIs.txt` from the
-dataset folder only if the session has no table; if it has one and the file's checksum differs, the change is
+session opens, `check_ri_file` (called by `_wire_session_coordinator` once autosave is on) starts the look for `RIs.txt` in the dataset folder
+(a status-bar task off the GUI thread since 2026-12-18, `dataset_open_freeze_ri_file_2026-12-18.md`); its answer imports the file only if the session has no table; if it has one and the file's checksum differs, the change is
 **reported** (status bar + amber line on the page) and the stored values stay until the user imports again.
 
 File format: tab-separated, header with Sample and RI (required), Std, Temp, N, Date (optional, any order). Dates

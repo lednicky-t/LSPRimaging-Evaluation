@@ -177,6 +177,7 @@ from .storage.ui_state_keys import (
     read_highlight_range,
     read_view_range,
 )
+from .selection.ri_file_look_task import TASK_ID as RI_FILE_LOOK_TASK_ID
 from .storage.session_load_task import TASK_ID as SESSION_LOAD_TASK_ID, SessionLoadTask
 from .dataset.session_search_task import TASK_ID as SESSION_SEARCH_TASK_ID
 from .storage.session_autosave import SessionAutosave
@@ -1047,6 +1048,9 @@ def _build_status_bar(
     m.session_carry.task_finished.connect(task_indicator.finish)
     m.session_load.task_progress.connect(task_indicator.report)  # reading the session when a dataset opens
     m.session_load.task_finished.connect(task_indicator.finish)
+    m.experiment_plan.ri_look.task_progress.connect(task_indicator.report)  # the look for RIs.txt in the dataset folder
+    m.experiment_plan.ri_look.task_finished.connect(task_indicator.finish)
+    QApplication.instance().aboutToQuit.connect(m.experiment_plan.ri_look.shutdown)
     session_search = file_actions.session_extras.search_task  # File -> Session -> Find Sessions
     session_search.task_progress.connect(task_indicator.report)
     session_search.task_finished.connect(task_indicator.finish)
@@ -1074,6 +1078,7 @@ def _build_status_bar(
         SENSORGRAM_TASK_ID: sensorgram_panel.cancel,
         ROI_TABLE_TASK_ID: roi_table_panel.cancel,
         SESSION_LOAD_TASK_ID: m.session_load.cancel,
+        RI_FILE_LOOK_TASK_ID: m.experiment_plan.ri_look.cancel,
         SESSION_SEARCH_TASK_ID: session_search.cancel,
         ZARR_EXPORT_TASK_ID: m.dataset.cancel_export,
         DATASET_LOAD_TASK_ID: m.dataset.cancel_load,  # ends at the load's next step

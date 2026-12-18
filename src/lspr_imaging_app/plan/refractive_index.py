@@ -52,6 +52,7 @@ from functools import cached_property
 from datetime import date, datetime
 from pathlib import Path
 
+from ..progress import Cancelled
 from .label_rule import DEFAULT_SEPARATORS, MODE_SOLUTION, shown_label
 from .state import StepRef, ref_from_payload, ref_to_payload
 
@@ -420,12 +421,44 @@ def checksum(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def find_ri_file(folder: Path | None) -> Path | None:
-    """``RIs.txt`` directly in `folder`, its name matched ignoring case; None when there is none (or no folder)."""
+_CANCEL_CHECK_EVERY = 1000  # directory entries between two looks at `cancelled` (a stack folder holds tens of thousands)
+
+
+def find_ri_file(folder: Path | None, cancelled: Callable[[], bool] | None = None) -> Path | None:
+    """``RIs.txt`` directly in `folder`, its name matched ignoring case; None when there is none (or no folder). ``cancelled`` is asked every
+    `_CANCEL_CHECK_EVERY` entries; when it says yes, `Cancelled` is raised."""
     if folder is None or not folder.is_dir():
         return None
     wanted = RI_FILE_NAME.casefold()
-    return next((path for path in folder.iterdir() if path.is_file() and path.name.casefold() == wanted), None)
+    # The name first, `is_file()` (a disk call per entry) only on a name that matches: an image-stack folder holds tens of thousands of files and on a
+    # slow drive a stat each took ~30 min and froze the window (2026-12-18, the same mistake as `legacy_metadata._find_case_insensitive`, 2026-11-20).
+    for count, path in enumerate(folder.iterdir()):
+        if cancelled is not None and count % _CANCEL_CHECK_EVERY == 0 and cancelled():
+            raise Cancelled
+        if path.name.casefold() == wanted and path.is_file():
+            return path
+    return None
+
+
+@dataclass(frozen=True)
+class RiFileLook:
+    """What a look into the dataset folder found (`look_for_ri_file`): the file and its bytes, nothing found (``path`` None), or a file that could not be read."""
+
+    path: Path | None
+    data: bytes | None = None
+    error: str = ""  # why the file could not be read ("" when it was)
+
+
+def look_for_ri_file(folder: Path | None, cancelled: Callable[[], bool] | None = None) -> RiFileLook:
+    """Find ``RIs.txt`` in `folder` and read it. All the disk work of the check, so it runs on a worker (`selection/ri_file_look_task.py`); it touches no
+    table and no module. Raises `Cancelled` when ``cancelled()`` says yes while the folder is listed."""
+    path = find_ri_file(folder, cancelled)
+    if path is None:
+        return RiFileLook(None)
+    try:
+        return RiFileLook(path, path.read_bytes())
+    except OSError as exc:
+        return RiFileLook(path, None, str(exc))
 
 
 def age_days(measured_on: date | None, experiment_day: date | None) -> int | None:

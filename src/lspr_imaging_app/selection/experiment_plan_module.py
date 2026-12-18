@@ -27,9 +27,10 @@ commands below; they keep no step state of their own.
 - **Refractive indices (2026-11-12)**: the second saved value, `ri_table()` (the session's ``"refractive_index"`` block; `plan/refractive_index.py`),
   one RI per solution, given to every step whose first note name is that solution (`ri_usage`). `import_ri_file` replaces it (not undoable, like a
   metadata import; the table is a copy, so later edits of the file change nothing until it is imported again). `check_ri_file`, called by the session
-  wiring once autosave is on for the session, imports ``RIs.txt`` from the dataset folder when the session has no table, and only *reports* a file that
+  wiring once autosave is on for the session, starts the look, and its answer (`_apply_ri_file_look`) imports ``RIs.txt`` from the dataset folder when the session has no table, and only *reports* a file that
   changed since its import (`ri_file_changed`): new values are never taken in silently. `ri_changed` / `ri_notice(text)` tell the views and the status bar.
-  The file is ~1 KB, read on the GUI thread (a user's import, or once per session opened).
+  The look (list the dataset folder, read the file) runs off the GUI thread (`ri_look`, `ri_file_look_task.py`, 2026-12-18: a stat per file of a 79,000-file
+  folder froze the window for ~30 minutes); only a user's import reads the ~1 KB file on the GUI thread.
 - **Editing the refractive indices (2026-11-13)**: the imported table is never changed; the user's edits are a *working table* on top of it (`RiTable.rows`, same session
   block, schema 1.9). `ri_edit` (one cell), `ri_set_steps` (assign a row to steps by hand, or back to "by its name"), `ri_add_row` / `ri_add_row_for`, `ri_remove_row`,
   `ri_revert_row`, `ri_restore_removed`, `ri_revert_all` each make one undo step and emit `ri_changed`, so everything that reads `ri_table()` / `ri_of_step` (the S_bulk
@@ -61,6 +62,7 @@ from ..plan.edits import AppliedPlan, Edge, EffectiveStep, Reach, Role, Side
 from ..plan.lbl import lbl_indices
 from ..plan.state import LblSeries, PlanEditsState, StepRef
 from ..undo import FunctionCommand, undo_manager
+from .ri_file_look_task import RiFileLookTask
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +96,8 @@ class ExperimentPlanModule(QObject):
         dataset.dataset_loaded.connect(self._on_dataset_loaded)
         dataset.metadata_changed.connect(self._on_dataset_loaded)  # the plan and its clock come from the metadata
         dataset.dataset_cleared.connect(self._on_dataset_cleared)
+        self.ri_look = RiFileLookTask(self)  # the look for RIs.txt in the dataset folder (off the GUI thread); the app shows it in the status bar
+        self.ri_look.completed.connect(self._apply_ri_file_look)
 
     # -- queries ------------------------------------------------------------------------------------------------------------
 
@@ -227,6 +231,7 @@ class ExperimentPlanModule(QObject):
     def _on_dataset_cleared(self) -> None:
         self._clock = None
         self._state = PlanEditsState()
+        self.ri_look.discard()
         self.steps_changed.emit(REASON_DATASET)
         self._set_ri_table(None, changed_file=False)
 
@@ -279,27 +284,35 @@ class ExperimentPlanModule(QObject):
     @instrumented("ExperimentPlanModule.import_ri_file")
     def import_ri_file(self, path: Path) -> ri.RiTable:
         """Read `path` and make it the table (replacing any). Raises `RiFileError` / `OSError`, leaving the old table as it was."""
-        table = ri.table_from_bytes(
-            Path(path).read_bytes(), Path(path).name, wavelength_nm=self.ri_wavelength_nm, now_utc=datetime.now(timezone.utc)
-        )
+        return self._import_ri_bytes(Path(path).read_bytes(), Path(path))
+
+    def _import_ri_bytes(self, data: bytes, path: Path) -> ri.RiTable:
+        table = ri.table_from_bytes(data, path.name, wavelength_nm=self.ri_wavelength_nm, now_utc=datetime.now(timezone.utc))
         self._set_ri_table(table, changed_file=False)
         logger.info("Refractive indices imported from %s: %d solutions, wavelength %s nm", path, len(table.solutions), self.ri_wavelength_nm)
         return table
 
     def check_ri_file(self) -> None:
-        """Look for RIs.txt in the dataset folder: import it when the session has no table, report it when it changed since the import.
-        A file that cannot be read is reported, not imported."""
-        path = ri.find_ri_file(self._dataset.dataset_home())
+        """Start the look for RIs.txt in the dataset folder (off the GUI thread; the answer comes to `_apply_ri_file_look`): imported when the session
+        has no table, reported when it changed since the import. A file that cannot be read is reported, not imported."""
+        self.ri_look.look(self._dataset.dataset_home())
+
+    def stop_ri_file_look(self) -> None:
+        """The session is being left: a look still running is cancelled and its answer dropped."""
+        self.ri_look.discard()
+
+    def _apply_ri_file_look(self, look: ri.RiFileLook) -> None:
+        """GUI thread: what the look found (`RiFileLook`). Nothing found is nothing to say."""
+        path = look.path
         if path is None:
             return
-        try:
-            data = path.read_bytes()
-        except OSError as exc:
-            self.ri_notice.emit(f"{path.name} could not be read: {exc}")
+        if look.data is None:
+            self.ri_notice.emit(f"{path.name} could not be read: {look.error}")
             return
+        data = look.data
         if self._ri_table is None:
             try:
-                self.import_ri_file(path)
+                self._import_ri_bytes(data, path)
             except (ri.RiFileError, OSError) as exc:
                 self.ri_notice.emit(f"{path.name} in the dataset folder was not imported: {exc}")
                 return

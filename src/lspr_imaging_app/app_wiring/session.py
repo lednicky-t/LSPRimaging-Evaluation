@@ -323,6 +323,8 @@ def wire_session_coordinator(
     def restore(root: Path | None) -> None:
         # A load still running belongs to the session being left: stop it, and drop its result if it arrives anyway.
         session_load.discard()
+        if parts.experiment_plan is not None:
+            parts.experiment_plan.stop_ri_file_look()  # the same for the look for RIs.txt (off the GUI thread, `selection/ri_file_look_task.py`)
         set_loading(None)
         # Flush whatever the *previous* session still had pending first, while its root is still the current one (a late-arriving
         # write must land in the session it belongs to, not the new one).
