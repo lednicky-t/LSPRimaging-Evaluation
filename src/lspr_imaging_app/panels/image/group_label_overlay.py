@@ -5,7 +5,8 @@ Like the ROI labels (`roi_label_overlay.py`) one item paints every label in scre
 or corner: `label_placement.py`), the text may be turned in 45-degree steps (`GroupLabelSettings.angle`),
 and it is kept from running into the next group's labels by a **box**: the longest a label may be, set as a
 percent of the distance to the nearest other group's label **along the direction the text runs** (default 90 %, so two
-neighbouring labels just do not meet). Where no other group's label lies along that direction (e.g. row labels of an
+neighbouring labels just do not meet), counting only labels close enough sideways to touch it (`along_text_spacings`).
+Where no other group's label is in the way (e.g. row labels of an
 array, written along the rows), the distance between neighbouring ROIs of the label's own group is used, as it always
 was. Until 2026-12-18 that in-group distance was the only rule: for columns of tall stripe rectangles it is the pitch
 down the column, while the next column's label is a few pixels to the side, so labels ran over several columns. A name that does not fit on one line is first shrunk, down to the smallest
@@ -139,10 +140,18 @@ def label_rect(
     return QRectF(left, top, width, height)
 
 
-def along_text_spacings(anchors_px: np.ndarray, angle_deg: float) -> np.ndarray:
+def along_text_spacings(anchors_px: np.ndarray, angle_deg: float, clearance_px: float) -> np.ndarray:
     """For each label anchor (``[n, 2]`` screen pixels, y down), the distance along the text direction (``angle_deg``
-    counter-clockwise on screen) to the nearest other anchor that lies within 45 degrees of that direction, either way;
-    ``inf`` where none does. Those are the labels a label written at this angle could run into."""
+    counter-clockwise on screen) to the nearest other anchor whose label it could run into; ``inf`` where none could.
+
+    Labels at the same angle and placement are parallel strips, shifted from each other just as their anchors are.
+    Two strips can meet only if they are closer **sideways** (across the text) than ``clearance_px`` (the text
+    height plus halo); then the label may be no longer than the distance between them **along** the text. A
+    neighbour farther away sideways never meets it, however long the labels are.
+
+    Until 2026-12-18 the test was "within 45 degrees of the text direction". At 45-degree text a row of column
+    labels lies exactly on that edge, so sub-pixel wobble in the anchors decided label by label whether a neighbour
+    counted, and the labels came out a random mix of tiny and long ones."""
     points = np.asarray(anchors_px, dtype=np.float64).reshape(-1, 2)
     n = len(points)
     if n < 2:
@@ -153,8 +162,18 @@ def along_text_spacings(anchors_px: np.ndarray, angle_deg: float) -> np.ndarray:
     dy = points[None, :, 1] - points[:, None, 1]
     along = np.abs(dx * ux + dy * uy)
     across = np.abs(dx * uy - dy * ux)
-    candidate = (along > across) & (along > 0.0)
+    candidate = (across < float(clearance_px)) & (along > 0.0)
     return np.where(candidate, along, np.inf).min(axis=1)
+
+
+def label_clearance_px() -> float:
+    """How far apart sideways two labels must be never to touch: the height of one line at the normal (largest)
+    size plus the 1 px halo on each side. Fixed, so a label's box does not depend on how its own text was fitted
+    (a wrapped label of several lines is taller and may still touch a close neighbour sideways)."""
+    font = QFont()
+    font.setBold(True)
+    font.setPointSizeF(_POINT_SIZE)
+    return QFontMetricsF(font).height() + 2.0
 
 
 def wrap_text(text: str, width_of: Callable[[str], float], box_px: float, max_lines: int = _MAX_LINES) -> list[str]:
@@ -303,5 +322,5 @@ class GroupLabelItem(pg.GraphicsObject):
                 transform.m11() * data[:, 0] + transform.m21() * data[:, 1],
                 transform.m12() * data[:, 0] + transform.m22() * data[:, 1],
             ))  # (the translation drops out of the distances)
-            self._spacings = (key, along_text_spacings(screen, angle))
+            self._spacings = (key, along_text_spacings(screen, angle, label_clearance_px()))
         return self._spacings[1]

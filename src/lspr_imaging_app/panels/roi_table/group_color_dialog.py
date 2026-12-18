@@ -2,6 +2,10 @@
 
 Colours many groups at once, either from a palette (each group its own colour, members in shades of it) or along a
 gradient (a colour scheme run across the groups in the order they lie on the image, members in the group's colour).
+"Reference ROIs too" (off by default) decides whether a group's reference ROIs show the group's colour or the
+Reference colour. It is a display switch (`RoiDisplayStyle.references_take_group_color`, rule in `roi/color_rule.py`),
+so it holds for every way a group is coloured (Set color…, a new group, this window) and follows role changes; the
+stored member colours are the same either way. Remembered with the window's options and restored at start.
 The colours themselves are worked out by `roi/group_coloring.py` (pure); this window only collects the options,
 shows a preview strip and hands the result to `RoiToolbox.recolor_groups` (one undo step per Apply / OK). The last
 options are remembered (`ROI_TABLE_GROUP_COLORING`).
@@ -48,6 +52,7 @@ from ...roi.group_coloring import (
     group_colors,
     visiting_order,
 )
+from ...roi.display_style import RoiDisplayStyle
 from ...roi.palette import PALETTES
 from ...storage.ui_state_keys import ROI_TABLE_GROUP_COLORING
 from ..gradient_swatch import SWATCH_SIZE, scheme_swatch
@@ -71,14 +76,14 @@ def _combo(parent: QWidget, entries: Sequence[tuple[str, str]], current: str) ->
 
 class GroupColorDialog(QDialog):
     """``targets``: the groups the window can colour, as ``(label, [(group_id, position), ...])`` choices for "Apply
-    to" (e.g. the selected groups, all groups); ``apply(colors, member_shades)`` runs the command."""
+    to" (e.g. the selected groups, all groups); ``apply(colors, member_shades, include_references)`` runs the command."""
 
     def __init__(
         self,
         parent: QWidget | None,
         targets: Sequence[tuple[str, Sequence[tuple[str, Position]]]],
         options: GroupColoring,
-        apply: Callable[[dict[str, str], bool], None],
+        apply: Callable[[dict[str, str], bool, bool], None],
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Color groups")
@@ -146,6 +151,14 @@ class GroupColorDialog(QDialog):
         self._members = _combo(self, _MEMBERS, options.members)
         self._members.setToolTip("The ROIs inside each group. Any colour set on a ROI by hand is replaced.")
         form.addRow("ROIs in a group", self._members)
+        self._references = QCheckBox("Reference ROIs too", self)
+        self._references.setChecked(options.include_references)
+        self._references.setToolTip(
+            "On: a group's reference ROIs show the group's colour like its samples. "
+            "Off: they show the Reference colour (as set on the ribbon), so a reference stays recognisable. "
+            "Holds for every group, also one coloured with Set color… or newly made."
+        )
+        form.addRow("", self._references)
 
         self._preview = QLabel(self)
         self._preview.setFixedSize(_PREVIEW_WIDTH, _PREVIEW_HEIGHT)
@@ -184,6 +197,7 @@ class GroupColorDialog(QDialog):
             end=self._end.value() / 100.0,
             repeats=self._repeats.value(),
             members=str(self._members.currentData()),
+            include_references=self._references.isChecked(),
         )
 
     def colors(self) -> dict[str, str]:
@@ -230,7 +244,8 @@ class GroupColorDialog(QDialog):
     def _run(self) -> None:
         colors = self.colors()
         if colors:
-            self._apply(colors, self.options().members == MEMBERS_SHADES)
+            options = self.options()
+            self._apply(colors, options.members == MEMBERS_SHADES, options.include_references)
 
     def _ok(self) -> None:
         self._run()
@@ -247,6 +262,12 @@ def group_positions(toolbox: RoiToolbox, cube: int | None) -> dict[str, Position
     return out
 
 
+def restore_reference_coloring(store: UiStateStore, display_style: RoiDisplayStyle | None) -> None:
+    """At start: the "Reference ROIs too" switch as last left (it is kept with the window's options)."""
+    if display_style is not None:
+        display_style.set_references_take_group_color(GroupColoring.from_payload(store.get(ROI_TABLE_GROUP_COLORING)).include_references)
+
+
 def open_group_coloring(
     parent: QWidget,
     toolbox: RoiToolbox,
@@ -254,6 +275,7 @@ def open_group_coloring(
     selected_group_ids: Sequence[str],
     store: UiStateStore | None,
     guarded: Callable[[str, Callable[[], None]], bool],
+    display_style: RoiDisplayStyle | None = None,
 ) -> None:
     """Show the window for the selected groups (when two or more) or all groups; remember its options on OK / Apply."""
     positions = group_positions(toolbox, cube)
@@ -265,9 +287,11 @@ def open_group_coloring(
     targets.append((f"All groups ({len(order)})", [(gid, positions[gid]) for gid in order]))
     options = GroupColoring.from_payload(store.get(ROI_TABLE_GROUP_COLORING) if store is not None else None)
 
-    def apply(colors: dict[str, str], member_shades: bool) -> None:
+    def apply(colors: dict[str, str], member_shades: bool, include_references: bool) -> None:
         if store is not None:
             store.set(ROI_TABLE_GROUP_COLORING, dialog.options().to_payload())
+        if display_style is not None:
+            display_style.set_references_take_group_color(include_references)
         guarded("Color groups", lambda: toolbox.recolor_groups(colors, member_shades=member_shades))
 
     dialog = GroupColorDialog(parent, targets, options, apply)

@@ -10,7 +10,8 @@ Two ways, chosen in the window:
 
 Options: which way runs first (``order`` / ``reverse``), whether the gradient is stepped evenly or by the groups'
 distances on the image (``spacing``), which part of the scheme is used (``start`` / ``end``) and how many times it is
-run through (``repeats``: neighbouring groups differ more). Only display colours change: they are stored per group and
+run through (``repeats``: neighbouring groups differ more). ``include_references`` is remembered here but is a display
+switch (`roi/color_rule.py`): off (default), a group's reference ROIs show the Reference colour. Only display colours change: they are stored per group and
 per ROI as before.
 """
 
@@ -51,6 +52,7 @@ class GroupColoring:
     end: float = 1.0
     repeats: int = 1
     members: str = MEMBERS_SHADES
+    include_references: bool = False  # off: a group's reference ROIs show the Reference colour (`RoiDisplayStyle.references_take_group_color`)
 
     def to_payload(self) -> dict:
         return asdict(self)
@@ -83,6 +85,7 @@ class GroupColoring:
             end=fraction("end"),
             repeats=min(MAX_REPEATS, max(1, repeats)) if isinstance(repeats, int) and not isinstance(repeats, bool) else 1,
             members=pick("members", (MEMBERS_SHADES, MEMBERS_SAME)),
+            include_references=payload.get("include_references") is True,
         )
 
 

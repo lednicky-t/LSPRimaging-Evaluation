@@ -5,7 +5,8 @@ ribbon controls through `set`. Display-only (cosmetic): it never changes a ROI o
 restarts by the Image panel (`restore_ui_state`), which fills this object once at start.
 
 ``sample.color`` is the colour of a ROI that has **no colour of its own** (a ROI in a group, or one coloured by
-hand, keeps its own `AreaRoi.sample_color_hex`).
+hand, keeps its own `AreaRoi.sample_color_hex`). Which colour a ROI is shown in is `color_rule()` (`roi/color_rule.py`):
+a reference ROI in a group wears ``reference.color`` unless ``references_take_group_color`` is on.
 """
 
 from __future__ import annotations
@@ -14,8 +15,11 @@ from dataclasses import dataclass
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-DEFAULT_SAMPLE_COLOR = "#f59e0b"
-DEFAULT_REFERENCE_COLOR = "#38bdf8"
+from .color_rule import DEFAULT_REFERENCE_COLOR_HEX, RoiColorRule
+from .palette import DEFAULT_ROI_COLOR_HEX
+
+DEFAULT_SAMPLE_COLOR = DEFAULT_ROI_COLOR_HEX
+DEFAULT_REFERENCE_COLOR = DEFAULT_REFERENCE_COLOR_HEX
 
 _FIELDS = ("visible", "color", "alpha")
 
@@ -34,6 +38,17 @@ class RoiDisplayStyle(QObject):
         super().__init__(parent)
         self.sample = RoiCircleStyle(True, DEFAULT_SAMPLE_COLOR, 1.0)
         self.reference = RoiCircleStyle(True, DEFAULT_REFERENCE_COLOR, 1.0)
+        self.references_take_group_color = False  # the Color groups… window's "Reference ROIs too"
+
+    def color_rule(self) -> RoiColorRule:
+        """The colour rule with the colours as they are now."""
+        return RoiColorRule(self.sample.color, self.reference.color, self.references_take_group_color)
+
+    def set_references_take_group_color(self, on: bool) -> None:
+        """Whether a group's reference ROIs show the group's colour (on) or the Reference colour (off)."""
+        if bool(on) != self.references_take_group_color:
+            self.references_take_group_color = bool(on)
+            self.changed.emit("reference")
 
     def style(self, kind: str) -> RoiCircleStyle:
         """The style of ``"sample"`` or ``"reference"``."""

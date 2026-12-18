@@ -119,3 +119,21 @@ itself shifts T by about -1,500 .. -2,600 ppm (median) on this sample, either wa
 sample rectangle's edge and the film's edge (the Stripes tool's edge margin, blurred film) is now read by the estimate,
 which the old circle happened to hide. With local references in the neighbouring gaps, background removal may not be
 needed on such a sample at all; otherwise "Exclude mask" with a mask over the film keeps it out.
+
+## Label box: sideways clearance instead of the 45-degree cone (2026-12-18, later)
+
+Seen by the maintainer: at 45-degree text, the stripe column labels came out a random mix of tiny wrapped labels and long ones, in a wave. Cause: `along_text_spacings` counted a neighbour when it lay "within 45 degrees of the text direction". A row of labels is exactly 45 degrees away from 45-degree text, so sub-pixel wobble in the anchors decided label by label (measured: boxes 8.5 .. 110 px for one row).
+
+Now (`group_label_overlay.along_text_spacings(..., clearance_px)`): labels at one angle are parallel strips, so a neighbour limits the length only if it is closer sideways than `label_clearance_px()` (one line at the normal 9 pt bold, plus the 2 px halo); the box is still the distance along the text. Every label of a row gets the same box at any angle. Limit: a label wrapped onto several lines is taller than that clearance and can still touch a close neighbour sideways (kept fixed so the box does not depend on its own fit). Pinned by `test_a_row_with_sub_pixel_wobble_gives_every_label_the_same_box_at_any_angle`.
+
+## Reference ROIs in groups: a display switch (2026-12-18, later)
+
+Maintainer: colouring groups should be able to leave reference ROIs in the reference colour, as an option. Built as a **display rule**, not a change to stored colours: `roi/color_rule.py` `RoiColorRule.shown(own, reference=, grouped=)` is the one rule the Image panel overlay (`roi_overlay.draw`) and the ROI table's dots (`rows.build_roi_rows`) both use. A reference ROI in a group shows the Reference colour unless `RoiDisplayStyle.references_take_group_color` is on; a reference with no colour of its own always shows the Reference colour; anything else shows its own colour or the Sample colour.
+
+The switch is "Reference ROIs too" in the Color groups… window (off by default), kept in that window's remembered options (`GroupColoring.include_references`) and put back at start by the ROI table panel (`restore_reference_coloring`). Being display-only it holds for every way a group gets coloured (Set color…, a new group, Add to group, this window), follows a later role change, and needs no undo step; the member shades stay stored, so switching it on shows them again. The Image panel now redraws on `RoiDisplayStyle.changed` (was: only after its own ribbon controls), so a change from either panel reaches both.
+
+Tried first and dropped the same day: clearing the references' stored colour inside `recolor_groups`. It covered only that one command, would have needed the same in group creation, Add to group, Set color… and role changes, and the toolbox is 23 lines under its size budget.
+
+Fixed with it (was there before): the ROI table's dot of a reference ROI with no colour of its own showed the Sample colour while the image showed the Reference colour.
+
+Limits: a colour set by hand on a reference ROI **inside a group** is not shown while the switch is off. The Groups table's header colour and the group label keep the group / middle member colour.

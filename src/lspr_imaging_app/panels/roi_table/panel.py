@@ -97,7 +97,7 @@ from ..unit_toggle import UnitToggle
 from .cell_clipboard import MIME_TYPE, CellBlock, block_from_payload, block_to_payload, block_to_text, names_of, plan_paste
 from .delegate import RoiTableDelegate
 from .dialogs import ShiftDialog
-from .group_color_dialog import open_group_coloring
+from .group_color_dialog import open_group_coloring, restore_reference_coloring
 from .column_display import ColumnDisplayMenu
 from .column_plot_source import ColumnPlotSource
 from .freeze import FreezeColumns
@@ -224,6 +224,7 @@ class RoiTablePanel(QWidget):
         last left, and keep saving them (see `panels/ui_state.py`). Called once
         by the app shell."""
         self._store = store
+        restore_reference_coloring(store, self._display_style)
         saved_mode = store.get(ROI_TABLE_VIEW_MODE)
         if saved_mode in VIEW_MODES:
             self._apply_view_mode(str(saved_mode))
@@ -374,7 +375,7 @@ class RoiTablePanel(QWidget):
         self._toolbox.cosmetic_changed.connect(self._schedule_refresh)
         self._geometry.display_changed.connect(self._schedule_refresh)  # display unit, calibration
         if self._display_style is not None:
-            self._display_style.changed.connect(self._schedule_refresh)  # the Sample colour of a ROI with none
+            self._display_style.changed.connect(self._schedule_refresh)  # the dots' colours (`RoiDisplayStyle.color_rule`)
         self._selection.cube_changed.connect(self._on_cube_changed)  # the geometry shown is the one valid on this cube
         self._selection.roi_selection_changed.connect(self._on_selection_changed_elsewhere)
         self._model.cell_edited.connect(self._on_cell_edited)
@@ -503,7 +504,7 @@ class RoiTablePanel(QWidget):
                 self._toolbox.groups(),
                 self._toolbox.detection_settings(),
                 self._unit(),
-                None if self._display_style is None else self._display_style.sample.color,
+                None if self._display_style is None else self._display_style.color_rule(),
             )
         )
         self.column_plot_source.mark_fresh()
@@ -1477,7 +1478,7 @@ class RoiTablePanel(QWidget):
         give_icon(menu.addAction("Set color…", lambda: self._recolor_groups(targets)), "colour")
         if len(order) >= 2:  # a palette or gradient over the selected groups, or all (`group_color_dialog.py`)
             give_icon(menu.addAction("Color groups…", lambda: open_group_coloring(
-                self, self._toolbox, self._selection.current_cube(), targets, self._store, self._guarded)), "colour_groups")
+                self, self._toolbox, self._selection.current_cube(), targets, self._store, self._guarded, self._display_style)), "colour_groups")
         menu.addSeparator()
         moves = []  # (text, icon, handler) of the moves that would change something
         if not at_top:

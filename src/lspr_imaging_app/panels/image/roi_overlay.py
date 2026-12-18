@@ -214,6 +214,7 @@ class RoiOverlay:
         shared = display_style if display_style is not None else RoiDisplayStyle()
         self.sample = shared.sample
         self.reference = shared.reference
+        self._display = shared  # for `color_rule()`: which colour each ROI is shown in
         self.labels_visible = False
         self.label_placement = DEFAULT_ROI_PLACEMENT  # where the ROI labels sit around their circles (label_placement.py)
         self.label_point_size = DEFAULT_POINT_SIZE  # the ROI labels' text size, pt
@@ -306,7 +307,7 @@ class RoiOverlay:
         group = self.group_labels
         return (
             self.sample.visible, self.sample.color, self.sample.alpha,
-            self.reference.visible, self.reference.color, self.reference.alpha,
+            self.reference.visible, self.reference.color, self.reference.alpha, self._display.references_take_group_color,
             self.labels_visible, self.label_placement, self.label_point_size, self.sample_circles.width,
             group.visible, group.angle, group.position, group.side, group.box_percent, group.min_point_size,
         )
@@ -485,16 +486,17 @@ class RoiOverlay:
                 np.fromiter((roi.shape.diameter_px for roi in part_rois), dtype=np.float64, count=len(part_rois)) if circles_only else np.empty(0)
             )
             is_selected = np.fromiter((roi.area_roi_id in selected_ids for roi in part_rois), dtype=bool, count=len(part_rois))
-            # One colour per ROI. Checking a colour string builds a QColor, so each
+            # One colour per ROI (`roi/color_rule.py`, shared with the ROI table). Checking a colour string builds a QColor, so each
             # distinct string is resolved once, not once per ROI.
             resolved: dict[str | None, str] = {}
             sample_colors: list[str] = []
+            rule = self._display.color_rule()
+            grouped = {roi_id for group in groups for roi_id in group.area_roi_ids}
             for roi in part_rois:
-                key = roi.sample_color_hex
-                if color_override is not None:
-                    key = color_override.get(roi.area_roi_id, key)
-                if key is None and is_reference(roi):  # one meaning for one colour: a reference ROI wears the reference colour
-                    key = self.reference.color
+                if color_override is not None and roi.area_roi_id in color_override:  # the signal map's colour wins
+                    key = color_override[roi.area_roi_id]
+                else:
+                    key = rule.shown(roi.sample_color_hex, reference=is_reference(roi), grouped=roi.area_roi_id in grouped)
                 if key not in resolved:
                     resolved[key] = roi_overlay_color(key, self.sample.color)
                 sample_colors.append(resolved[key])

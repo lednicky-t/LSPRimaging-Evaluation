@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings, AreaRoiGroup
 from ...domain.roi_shapes import Border, Circle, MaskShape, Rectangle, Shape, effective_border, shape_area_px
+from ...roi.color_rule import DEFAULT_COLOR_RULE, RoiColorRule
 from ...roi.palette import DEFAULT_ROI_COLOR_HEX
 from .number_format import ColumnDisplay, format_value
 
@@ -354,9 +355,10 @@ def build_roi_rows(
     rois: Sequence[AreaRoi],
     groups: Sequence[AreaRoiGroup],
     defaults: AreaRoiDetectionSettings,
-    default_color_hex: str = DEFAULT_ROI_COLOR_HEX,
+    colors: RoiColorRule = DEFAULT_COLOR_RULE,
 ) -> list[RoiRow]:
-    """``default_color_hex``: the colour of a ROI with none of its own, as the Image panel draws it (the Sample swatch)."""
+    """``colors``: which colour each ROI's dot shows, the same rule the Image panel draws with (`roi/color_rule.py`):
+    e.g. a reference ROI with no colour of its own shows the Reference swatch, not the Sample one."""
     group_of = {roi_id: group.group_id for group in groups for roi_id in group.area_roi_ids}
     rows = []
     default_border = defaults.default_border()
@@ -374,7 +376,7 @@ def build_roi_rows(
                 roi_id=roi.area_roi_id,
                 label=roi.label or "",
                 group_id=group_of.get(roi.area_roi_id),
-                color_hex=roi.sample_color_hex or default_color_hex,
+                color_hex=colors.shown(roi.sample_color_hex, reference=roi.role == "reference", grouped=roi.area_roi_id in group_of),
                 has_own_color=roi.sample_color_hex is not None,
                 x=roi.center_x,
                 y=roi.center_y,

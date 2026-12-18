@@ -653,6 +653,7 @@ class ImagePanel(QWidget):
         # The selection toolbar beside the image, its tools and their right-drag gestures (`selection_tools.py`).
         self.layers, self._image_cover = build_layers(self)  # Image / ROI / Ignore mask layers, the active one is what the wand reads (layers.py)
         display = self._roi_display
+        display.changed.connect(lambda _kind: self._apply_roi_overlay_style())  # a change from any control (ribbon, Color groups… window) redraws once
         self._selection_tools = SelectionTools(
             self, mask=self._mask, geometry=self._geometry, highlight_range=self._highlight_range, preview=self._mask_tab.edit_preview,
             area_selection=self._area_selection, active_tool=self._active_tool, area_tool=self._area_tool, plot=self._plot, view=self._view,
@@ -1695,8 +1696,7 @@ class ImagePanel(QWidget):
     def _on_roi_overlay_changed(self, kind: str, field: str, value: object) -> None:
         """A ROI display control changed: ``kind`` is "sample" or "reference",
         ``field`` "visible", "color" (a ``#rrggbb`` string) or "alpha"."""
-        self._roi_display.set(kind, field, value)  # the one shared style; the overlay and the ROI table both read it
-        self._apply_roi_overlay_style()
+        self._roi_display.set(kind, field, value)  # the one shared style; the overlay and the ROI table both read it (its `changed` redraws)
         if self._roi_overlay_store is not None:
             self._roi_overlay_store.set(ROI_OVERLAY_KEYS[kind][field].key, value)
 

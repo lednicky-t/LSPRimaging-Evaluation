@@ -23,7 +23,7 @@ from PyQt6.QtGui import QColor
 from ...applog import StageTimer
 from ...selection.step_table_module import StepColumn
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings, AreaRoiGroup
-from ...roi.palette import DEFAULT_ROI_COLOR_HEX
+from ...roi.color_rule import RoiColorRule
 from .rows import (
     COLUMN_ANGLE,
     COLUMN_AREA,
@@ -211,7 +211,7 @@ class RoiTreeModel(QAbstractItemModel):
         self._rois: tuple[AreaRoi, ...] = ()
         self._groups: tuple[AreaRoiGroup, ...] = ()
         self._defaults = AreaRoiDetectionSettings()
-        self._default_color_hex = DEFAULT_ROI_COLOR_HEX
+        self._color_rule = RoiColorRule()  # which colour each ROI's dot shows (`roi/color_rule.py`, as the Image panel)
         self._selected: frozenset[int] = frozenset()
         self._grouped = False
         self._linked = False  # the Linked view (`rows.build_linked_sections`): the tree has headers but they are not groups
@@ -237,11 +237,11 @@ class RoiTreeModel(QAbstractItemModel):
         groups: Sequence[AreaRoiGroup],
         defaults: AreaRoiDetectionSettings,
         unit: LengthUnit,
-        default_color_hex: str | None = None,
+        color_rule: RoiColorRule | None = None,
     ) -> None:
         self._rois, self._groups, self._defaults, self._unit = tuple(rois), tuple(groups), defaults, unit
-        if default_color_hex:
-            self._default_color_hex = default_color_hex
+        if color_rule is not None:
+            self._color_rule = color_rule
         self._rebuild()
 
     def set_sort(self, column: int, descending: bool) -> None:
@@ -558,7 +558,7 @@ class RoiTreeModel(QAbstractItemModel):
 
     def _rebuild(self) -> None:
         stages = self._stages = StageTimer()
-        self._rows = build_roi_rows(self._rois, self._groups, self._defaults, self._default_color_hex)
+        self._rows = build_roi_rows(self._rois, self._groups, self._defaults, self._color_rule)
         stages.mark("rows")
         self._grouped = bool(self._groups) or self._linked
         if self._step_columns:
@@ -568,11 +568,11 @@ class RoiTreeModel(QAbstractItemModel):
         if self._grouped:
             colors = {group.group_id: group.sample_color_hex for group in self._groups}
             sections = (
-                build_linked_sections(self._rows, self._rois, self._default_color_hex)
+                build_linked_sections(self._rows, self._rois, self._color_rule.sample)
                 if self._linked
                 else build_sections(
                     self._rows, self._groups, colors, sort_column=self._sort_column, descending=self._descending,
-                    ungrouped_color_hex=self._default_color_hex, step_sort=self._step_sort(),
+                    ungrouped_color_hex=self._color_rule.sample, step_sort=self._step_sort(),
                 )
             )
             for section in sections:
@@ -625,7 +625,7 @@ class RoiTreeModel(QAbstractItemModel):
     def _cells_context(self) -> tuple:
         """Everything besides a row's or a header's own content that decides what a cell says: the step numbers' version and decimals, the display mode, the step columns, the length unit, the
         colours, the user's number formats. Two adoptions with an equal context differ only where a row or header differs (`_adopt`)."""
-        return (self._numbers_version, self._decimals, self._display, self._step_columns, self._unit, self._default_color_hex, self._tint_alpha, self._display_of, id(self._cells))
+        return (self._numbers_version, self._decimals, self._display, self._step_columns, self._unit, self._color_rule, self._tint_alpha, self._display_of, id(self._cells))
 
     def _adopt(self, root: _Node) -> None:
         """``root`` lists the same rows in the same groups as the tree on show: put its rows and headers into the old nodes and say which cells changed. Every index, the view's
