@@ -108,6 +108,7 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`auto_crop_lattice_2026-10-21.md`](auto_crop_lattice_2026-10-21.md): Auto crop to the ROI lattice (2026-10-21)
 - [`roi_layout_row_2026-10-16.md`](roi_layout_row_2026-10-16.md): ROI layout row under the Cube slider (2026-10-16)
 - [`roi_feature_detection_2026-10-29.md`](roi_feature_detection_2026-10-29.md): Finding small features on ROIs, from the image alone (2026-10-29)
+- [`feature_map_sample_models_design_2026-12-18.md`](feature_map_sample_models_design_2026-12-18.md): Feature map on any sample: spots, stripes, or the sample ROIs as the clean model (proposal, 2026-12-18)
 - [`feature_map_as_selection_2026-11-23.md`](feature_map_as_selection_2026-11-23.md): the Feature map makes a selection (no eye, no Apply), decisions (2026-11-23)
 - [`roi_tuning_objective_vs_blob_2026-11-30.md`](roi_tuning_objective_vs_blob_2026-11-30.md): **why ROI position tuning was retired** (real-data study: S/N picks not reproducible, ROIs already on their blobs, amplitude adds nothing over the image, Find* seed-size offset)
 - [`roi_position_tuning_plan_2026-10-28.md`](roi_position_tuning_plan_2026-10-28.md): ROI position tuning: build plan (2026-10-28) (retired)
