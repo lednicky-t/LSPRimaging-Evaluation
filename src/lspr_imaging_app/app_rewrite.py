@@ -79,7 +79,6 @@ from .image_tools.mask_export_task import TASK_ID as MASK_EXPORT_TASK_ID
 from .panels.feature_map_task import TASK_ID as FEATURE_MAP_TASK_ID
 from .dataset.module import EXPORT_TASK_ID as ZARR_EXPORT_TASK_ID, LOAD_TASK_ID as DATASET_LOAD_TASK_ID
 from .image_tools.mask_scan_task import TASK_ID as SCAN_TASK_ID, TransientScanTask
-from .roi.array_find_task import TASK_ID as ARRAY_FIND_TASK_ID
 from .panels.image.auto_transforms import TASK_ID as AUTO_ROTATE_TASK_ID
 from .panels.image.chromatic_tab import ChromaticUiValues
 from .image_tools import (
@@ -1039,8 +1038,9 @@ def _build_status_bar(
     image_panel.feature_map.task_finished.connect(task_indicator.finish)
     image_panel.auto_transforms.task_progress.connect(task_indicator.report)
     image_panel.auto_transforms.task_finished.connect(task_indicator.finish)
-    image_panel.array_find_task.task_progress.connect(task_indicator.report)
-    image_panel.array_find_task.task_finished.connect(task_indicator.finish)
+    for roi_tool_task in image_panel.roi_tool_tasks().values():  # the ROIs tab's Find* and Stripes
+        roi_tool_task.task_progress.connect(task_indicator.report)
+        roi_tool_task.task_finished.connect(task_indicator.finish)
     m.dataset.task_progress.connect(task_indicator.report)  # OME-Zarr export (Image panel, OME-Zarr tab) and "Open dataset" (which step of the load)
     m.dataset.task_finished.connect(task_indicator.finish)
     m.session_carry.task_progress.connect(task_indicator.report)  # the session that goes with that export
@@ -1086,7 +1086,7 @@ def _build_status_bar(
         MASK_EXPORT_TASK_ID: image_panel.mask_export.cancel,
         FEATURE_MAP_TASK_ID: image_panel.feature_map.cancel,
         AUTO_ROTATE_TASK_ID: image_panel.auto_transforms.cancel,
-        ARRAY_FIND_TASK_ID: image_panel.array_find_task.cancel,
+        **{task_id: task.cancel for task_id, task in image_panel.roi_tool_tasks().items()},
         REFERENCE_TASK_ID: m.reference_auto.cancel,
         **{presenter.task.task_id: presenter.cancel for presenter in check_presenters},
     }

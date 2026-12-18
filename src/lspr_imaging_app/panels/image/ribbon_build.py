@@ -30,6 +30,7 @@ from .canvas_tools import style_bar_icon_button
 from .general_group import style_general_icon_button
 from .mask_tab import MaskTab
 from .array_find import ArrayFindController
+from .stripe_find import StripeFindController
 from .array_reorder_preview import ArrayReorderPreview
 from .auto_transforms import AutoTransforms
 from .array import ArrayController
@@ -94,7 +95,7 @@ def build_mask_tab(panel: ImagePanel) -> QWidget:
 
 def build_roi_tab(panel: ImagePanel) -> QWidget:
     """Moved out of `ImagePanel._build_roi_tab` (2026-11-15). On the panel it
-    creates: `_roi_tab`, `_array`, `_array_find`, `_reorder_preview`, `_auto_transforms`
+    creates: `_roi_tab`, `_array`, `_array_find`, `_stripes`, `_reorder_preview`, `_auto_transforms`
     reads: `_background`, `_chromatic`, `_dataset`, `_geometry`, `_roi_overlay`, `_roi_scope`,
     `_roi_toolbox`, `_selection`, `_transforms_section`
     calls its methods: `_on_auto_crop_readiness`, `_resolve_reference_frame`, `_draw_roi_overlay` and connects the handlers `_on_roi_overlay_changed`,
@@ -123,7 +124,15 @@ def build_roi_tab(panel: ImagePanel) -> QWidget:
         load_plane=panel._dataset.load_plane, has_dataset=lambda: bool(panel._dataset.spectral_cubes()), host=panel, parent=panel,
     )
     panel._array_find.status.connect(panel._on_tool_status)
-    panel._roi_tab.add_array(panel._array, panel._array_find)
+    # Stripes (sample + reference rectangles on a striped sample, next to Find*): same place, its own pop-out, the same reference-wavelength image.
+    panel._stripes = StripeFindController(
+        plot=panel._plot, toolbox=panel._roi_toolbox, selection=panel._selection, area_selection=panel._area_selection, image_shape=lambda: panel._last_image_shape,
+        chromatic=panel._transforms, geometry=panel._geometry, background=panel._background, task=panel._stripe_task,
+        current_frame=lambda: (panel._current_cube(), panel._current_wavelength()), resolve_reference=panel._resolve_reference_frame,
+        load_plane=panel._dataset.load_plane, has_dataset=lambda: bool(panel._dataset.spectral_cubes()), host=panel, parent=panel,
+    )
+    panel._stripes.status.connect(panel._on_tool_status)
+    panel._roi_tab.add_array(panel._array, panel._array_find, panel._stripes)
     # Reorder (the third icon of that section): while its pick-up is open the canvas shows the numbers the ROIs would get.
     panel._reorder_preview = ArrayReorderPreview(
         plot=panel._plot, overlay=panel._roi_overlay, toolbox=panel._roi_toolbox, selection=panel._selection,

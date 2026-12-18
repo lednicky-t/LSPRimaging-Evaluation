@@ -129,7 +129,10 @@ from ...image_tools.mask_export_task import MaskExportTask
 from ...image_tools.mask_scan_task import TransientScanTask
 from ..feature_map_task import FeatureMapTask
 from ...storage.session_carry_task import SessionCarry
+from ...roi.array_find_task import TASK_ID as ARRAY_FIND_TASK_ID
 from ...roi.array_find_task import ArrayFindTask
+from ...roi.stripe_find_task import TASK_ID as STRIPE_TASK_ID
+from ...roi.stripe_find_task import StripeFindTask
 from ...roi.display_style import RoiDisplayStyle
 from ...roi.scope import RoiEditTarget, RoiScopeModule
 from .background_tab import BACKGROUND_INFO_HTML
@@ -368,6 +371,7 @@ class ImagePanel(QWidget):
             geometry, self._transforms, dataset, None if frame_roles is None else frame_roles.is_spectral, self
         )
         self._array_find_task = ArrayFindTask(self)  # ROIs tab, Array section, Find* (panels/image/array_find.py)
+        self._stripe_task = StripeFindTask(self)  # ... and Stripes (panels/image/stripe_find.py)
         # Persistent / Individual ROI edit scope, shared with the ROI table (optional so tests build the panel alone).
         self._roi_scope = roi_scope if roi_scope is not None else RoiScopeModule(self)
         # The one place the ROI display style (Sample / Reference colour, transparency, visibility) lives.
@@ -471,6 +475,7 @@ class ImagePanel(QWidget):
             app.aboutToQuit.connect(self._mask_auto.shutdown)
             app.aboutToQuit.connect(self._feature_map.shutdown)
             app.aboutToQuit.connect(self._array_find_task.shutdown)
+            app.aboutToQuit.connect(self._stripe_task.shutdown)
             app.aboutToQuit.connect(self._tints.shutdown)  # a highlight build must not outlive the tint it shows
 
         self._redraw_timer = QTimer(self)
@@ -591,10 +596,9 @@ class ImagePanel(QWidget):
         """Auto rotate and Auto crop (the app shell connects its Auto rotate search to the task indicator)."""
         return self._auto_transforms
 
-    @property
-    def array_find_task(self) -> ArrayFindTask:
-        """The array finder's background task (the app shell connects it to the task indicator)."""
-        return self._array_find_task
+    def roi_tool_tasks(self) -> dict[str, ArrayFindTask | StripeFindTask]:
+        """The background tasks of the ROIs tab's tools (Find*, Stripes), by task id: the app shell joins each to the task indicator and its Cancel."""
+        return {ARRAY_FIND_TASK_ID: self._array_find_task, STRIPE_TASK_ID: self._stripe_task}
 
     # -- display range (2026-10-14) -----------------------------------------------------
 
@@ -1604,6 +1608,7 @@ class ImagePanel(QWidget):
         affine = self._transforms.affine_for(frame)
         self._array.on_frame()  # the Array preview (a no-op while its pop-out is closed)
         self._array_find.on_frame()  # the Find* preview (the same)
+        self._stripes.on_frame()  # the Stripes preview (the same)
         # `only_if_changed` (the per-frame redraw, i.e. every wavelength step): ~40 ms of the GUI thread
         # per frame on 100+ ROIs (measured 2026-10-14), and nothing the overlay draws changes between two
         # wavelengths unless the ROIs, the selection, the cube or this frame's chromatic shift did. Every

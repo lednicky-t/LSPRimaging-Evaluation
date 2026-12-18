@@ -104,6 +104,7 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`array_spot_size_scan_2026-10-20.md`](array_spot_size_scan_2026-10-20.md): Array detection: spot-size scan (2026-10-20) *(the scan itself is still used by Find* and Auto rotate; "Detect" in the text is the retired old detector)*
 - [`array_finder_design_2026-11-25.md`](array_finder_design_2026-11-25.md): Array finder (Find*): design, what exists, and the old-Detect-vs-Find* comparison on real images (2026-11-25)
 - [`array_manual_array_2026-11-25.md`](array_manual_array_2026-11-25.md): Array manual array from the selection (2026-11-25)
+- [`stripe_roi_pattern_design_2026-12-18.md`](stripe_roi_pattern_design_2026-12-18.md): Stripes: sample + shared reference rectangles on a striped sample; the dataset it was made for, decisions, what exists (2026-12-18)
 - [`auto_crop_lattice_2026-10-21.md`](auto_crop_lattice_2026-10-21.md): Auto crop to the ROI lattice (2026-10-21)
 - [`roi_layout_row_2026-10-16.md`](roi_layout_row_2026-10-16.md): ROI layout row under the Cube slider (2026-10-16)
 - [`roi_feature_detection_2026-10-29.md`](roi_feature_detection_2026-10-29.md): Finding small features on ROIs, from the image alone (2026-10-29)

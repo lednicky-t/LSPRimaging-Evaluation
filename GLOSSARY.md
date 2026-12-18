@@ -50,6 +50,9 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
 - **Group**: a user-made set of ROIs whose results are averaged (average of each ROI's fitted values, never of raw spectra).
 - **Array**: a regular lattice of ROIs (rectangular, triangular, oblique, or one row). **Find\*** finds an array from the image;
   **manual Array** places one from a typed pitch and count.
+- **Stripes** (tool): a 2D array of sample and reference rectangles on a striped sample. A **stripe** is a band of the sample kind (film, darker by default),
+  a **gap** the band between two stripes (bare substrate: the reference ROIs); **band** means either. A **column** is one piece along the stripes; every
+  (stripe, column) is one sample ROI, every used (gap, column) one reference ROI shared by the stripes on both sides.
 - **Ghosts**: preview outlines of ROIs a tool would create, before Apply.
 - **Area selection**: a temporary set of selected pixels on the image. Becomes a mask or a ROI only through an explicit Add.
 

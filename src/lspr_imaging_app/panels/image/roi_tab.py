@@ -43,6 +43,7 @@ from ...shortcuts import display
 from ..ribbon_group import group_label_style, labeled_icon_group, ribbon_separator
 from ..ui_state import UiStateStore
 from .array_find import ArrayFindController
+from .stripe_find import StripeFindController
 from .array_reorder import ArrayReorderButton, reorder_roi_numbers
 from .array import ArrayController
 from .general_group import ICON_SIZE as _RIBBON_ICON_SIZE
@@ -83,6 +84,7 @@ class RoiTab(QWidget):
         super().__init__(parent)
         self._array: ArrayController | None = None  # added by `add_array`
         self._array_find: ArrayFindController | None = None  # the Find* button beside it
+        self._stripes: StripeFindController | None = None  # the Stripes button beside that
         self._sample_controls = RoiOverlayControls(
             "sample", visible=overlay.sample.visible, color=QColor(overlay.sample.color),
             alpha=overlay.sample.alpha, parent=self,
@@ -198,11 +200,12 @@ class RoiTab(QWidget):
         self.layout().insertWidget(at, separator)
         self.layout().insertWidget(at + 1, tuning)
 
-    def add_array(self, controller: ArrayController, finder: ArrayFindController | None = None) -> None:
+    def add_array(self, controller: ArrayController, finder: ArrayFindController | None = None, stripes: StripeFindController | None = None) -> None:
         """The "Array" section (2026-11-25), after Array: a button that opens the manual-array pop-out, and beside it (``finder``) the Find* button that opens the
-        array finder's. The controllers are built by `ribbon_build` (they need the canvas); this tab only gives them a place and keeps them styled."""
+        array finder's, and (``stripes``) the Stripes button (sample and reference ROIs on a striped sample). The controllers are built by `ribbon_build` (they need the canvas); this tab only gives them a place and keeps them styled."""
         self._array = controller
         self._array_find = finder
+        self._stripes = stripes
         row = QWidget(self)
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
@@ -210,6 +213,8 @@ class RoiTab(QWidget):
         row_layout.addWidget(controller.button)
         if finder is not None:
             row_layout.addWidget(finder.button)
+        if stripes is not None:
+            row_layout.addWidget(stripes.button)
         row_layout.addWidget(self._reorder_button)
         group, self._array_caption = labeled_icon_group(self, row, "Array")
         separator = ribbon_separator(self)
@@ -301,6 +306,8 @@ class RoiTab(QWidget):
             self._array.bind_ui_state(store)
         if self._array_find is not None:
             self._array_find.bind_ui_state(store)
+        if self._stripes is not None:
+            self._stripes.bind_ui_state(store)
         self._label_placement_picker.bind_ui_state(store, "image/roi_label_placement")
         store.bind("image/roi_label_point_size", self._label_size_box)
         self._group_controls.label_menu.bind_ui_state(store)
@@ -376,6 +383,8 @@ class RoiTab(QWidget):
             self._array.refresh_theme()
         if self._array_find is not None:
             self._array_find.refresh_theme()
+        if self._stripes is not None:
+            self._stripes.refresh_theme()
             self._array_caption.setStyleSheet(group_label_style())
         self._scope_toggle.refresh_theme(theme)
         for separator in self._separators:

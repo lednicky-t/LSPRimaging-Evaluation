@@ -163,6 +163,8 @@ from .array_layout import ArraySpec
 from .array_finder import FinderResult, FinderSettings
 from .array_found_plan import plan_found
 from .array_stamp import plan_stamp
+from .stripe_finder import StripeResult
+from .stripe_plan import plan_stripes
 from .clipboard import ClippedRoi, RoiClip
 from .mask_regions import mask_regions
 from .ordering import move_block, renumbering
@@ -725,6 +727,16 @@ class RoiToolbox(QObject):
         )
         return self._commit_array_plan(plan.new_rois, plan.recipe, plan.seed_ids, plan.id_map, first_id, label)
 
+    @instrumented("RoiToolbox.place_stripe_array")
+    def place_stripe_array(self, result: StripeResult, numbering: ArraySpec, *, label: str = "Stripes") -> tuple[int, ...]:
+        """Stripes: rim-less sample rectangles on every (stripe, column) and shared reference rectangles on every used (gap, column), each sample linked to the
+        gaps beside it (`roi/stripe_plan.py`), plus one `RoiArrayGroup` recipe. One undo step, one signal. Returns the new ids (samples first).
+
+        Raises ``ValueError`` (nothing changed) for a result with no sample."""
+        array_id, first_id = self._next_array_slot(())
+        plan = plan_stripes(result, numbering, first_id=first_id, array_id=array_id, label=label)
+        return self._commit_array_plan(plan.new_rois, plan.recipe, (), {}, first_id, label)
+
     def _next_array_slot(self, seed_ids: Collection[int]) -> tuple[str, int]:
         """``(id of the next array, id of the next ROI)``; raises ``ValueError`` when a seed already belongs to an array (it would silently leave it)."""
         taken = [i for i in seed_ids if self._rois[i].array_id]
@@ -734,8 +746,8 @@ class RoiToolbox(QObject):
         return f"array_{max(numbers, default=0) + 1}", self._next_roi_id()
 
     def _commit_array_plan(self, new_rois: Sequence[AreaRoi], recipe: RoiArrayGroup, seed_ids: Collection[int], id_map: dict[int, int], first_id: int, label: str) -> tuple[int, ...]:
-        """Store a planned array (the new ROIs, its recipe, the renumbering) as one undo step and one signal; the seeds join it. Shared by `stamp_array` and
-        `place_found_array`. Returns the new ids as numbered now."""
+        """Store a planned array (the new ROIs, its recipe, the renumbering) as one undo step and one signal; the seeds join it. Shared by `stamp_array`,
+        `place_found_array` and `place_stripe_array`. Returns the new ids as numbered now."""
         array_id = recipe.array_id
         new_ids = tuple(roi.area_roi_id for roi in new_rois)
         linked = tuple(roi.area_roi_id for roi in new_rois if roi.reference_roi_ids)

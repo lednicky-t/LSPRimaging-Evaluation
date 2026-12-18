@@ -257,6 +257,25 @@ ARRAY_FIND_KEYS = {  # ROIs tab, "Find*" pop-out (panels/image/array_find.py): t
     "number_y": UiKey("array_find/number_start_y", 0.0, float),
     "opacity": UiKey("array_find/preview_opacity", 0.5, float),
 }
+STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): the stripe array's settings; lengths in pixels
+    "orientation": UiKey("stripes/orientation", "auto", str),
+    "sample_dark": UiKey("stripes/sample_dark", True, bool),
+    "column_width": UiKey("stripes/column_width_px", 20, int),
+    "column_gap": UiKey("stripes/column_gap_px", 0, int),
+    "edge_margin": UiKey("stripes/edge_margin_px", 4.0, float),
+    "height_mode": UiKey("stripes/height_mode", "measured", str),
+    "sample_height": UiKey("stripes/sample_height_px", 18, int),
+    "reference_height": UiKey("stripes/reference_height_px", 18, int),
+    "skip_edge": UiKey("stripes/skip_edge_stripes", True, bool),
+    "references": UiKey("stripes/references", "both", str),
+    "height_tol": UiKey("stripes/height_tolerance", 0.25, float),
+    "level_tol": UiKey("stripes/level_tolerance", 0.15, float),
+    "advanced": UiKey("stripes/advanced_open", False, bool),
+    "number_by": UiKey("stripes/number_by", "rows", str),
+    "number_x": UiKey("stripes/number_start_x", 0.0, float),
+    "number_y": UiKey("stripes/number_start_y", 0.0, float),
+    "opacity": UiKey("stripes/preview_opacity", 0.5, float),
+}
 HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT,
     IMAGE_SCALE_BAR_COLOR, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
@@ -264,7 +283,7 @@ HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),
     *(key for keys_for_role in SELECTION_STYLE_KEYS.values() for key in keys_for_role.values()),
     CUBE_DISPLAY_MODE, MASK_SCOPE, ROI_SCOPE, ROI_ROW_VISIBLE, ROI_ROW_SELECTED_ONLY, MASK_ROWS_VISIBLE, EXPORT_SHARD,
-    *ARRAY_KEYS.values(), *ARRAY_FIND_KEYS.values(), *SLIDER_COLOR_KEYS.values(), CHROMATIC_CHECK_STABILITY,
+    *ARRAY_KEYS.values(), *ARRAY_FIND_KEYS.values(), *STRIPE_KEYS.values(), *SLIDER_COLOR_KEYS.values(), CHROMATIC_CHECK_STABILITY,
 )
 
 ALL_KEYS: tuple[UiKey, ...] = (
