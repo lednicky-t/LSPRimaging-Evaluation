@@ -33,6 +33,10 @@ from __future__ import annotations
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..diagnostics import instrumented
+from ..undo import FunctionCommand, undo_manager
+
+# (mode, manual cube, manual wavelength)
+_Stored = tuple[str, "int | None", "float | None"]
 
 MODE_AUTO = "auto"
 MODE_MANUAL = "manual"
@@ -94,28 +98,57 @@ class ReferenceFrameModule(QObject):
             return None
         return (self._manual_cube, self._manual_wavelength)
 
+    # -- commands (undoable, 2026-12-18) -------------------------------------------
+    # What a command changes is exactly (mode, manual cube, manual wavelength); the Auto cache is a
+    # computed value, not a choice, so undo leaves it alone. A session load goes through `restore`,
+    # which is not a step.
+
+    def _stored(self) -> _Stored:
+        return (self._mode, self._manual_cube, self._manual_wavelength)
+
+    def _set_stored(self, stored: _Stored) -> None:
+        self._mode, self._manual_cube, self._manual_wavelength = stored
+        self.reference_frame_changed.emit()
+
+    def _commit(self, label: str, new: _Stored, *, always_emit: bool = False) -> None:
+        old = self._stored()
+        if old == new:
+            if always_emit:
+                self.reference_frame_changed.emit()
+            return
+        self._set_stored(new)
+        undo_manager.push(FunctionCommand(label, undo_fn=lambda: self._set_stored(old), redo_fn=lambda: self._set_stored(new)))
+
     @instrumented("ReferenceFrameModule.set_mode")
     def set_mode(self, mode: str) -> None:
         if mode not in _MODES:
             raise ValueError(f"mode must be one of {_MODES}, got {mode!r}")
         if mode == self._mode:
             return
-        self._mode = mode
-        self.reference_frame_changed.emit()
+        _mode, cube, wavelength = self._stored()
+        self._commit("Reference frame mode", (mode, cube, wavelength))
 
     @instrumented("ReferenceFrameModule.set_manual_frame")
-    def set_manual_frame(self, cube_index: int, wavelength: float) -> None:
+    def set_manual_frame(self, cube_index: int, wavelength: float, *, label: str = "Set reference frame") -> None:
         """Switches to manual mode (if not already) and snapshots
         `(cube_index, wavelength)` as the manual reference - matches the
         source's Manual button, which is a "store the current view" action,
-        not just a mode switch. Always re-snapshots, even if already in
+        not just a mode switch. Always re-snapshots (and emits), even if already in
         manual mode with the same values, so re-clicking Manual after
-        navigating elsewhere reliably updates the stored frame."""
-        cube_index = int(cube_index)
-        wavelength = float(wavelength)
-        self._mode = MODE_MANUAL
-        self._manual_cube = cube_index
-        self._manual_wavelength = wavelength
+        navigating elsewhere reliably updates the stored frame. One undo step,
+        unless nothing changed."""
+        self._commit(label, (MODE_MANUAL, int(cube_index), float(wavelength)), always_emit=True)
+
+    @instrumented("ReferenceFrameModule.restore")
+    def restore(self, mode: str, cube_index: int | None, wavelength: float | None) -> None:
+        """Replace the whole choice as a session load does (the Auto cache is dropped too).
+        **Not an undo step.** Emits once."""
+        if mode not in _MODES:
+            raise ValueError(f"mode must be one of {_MODES}, got {mode!r}")
+        self._auto_wavelengths.clear()
+        self._mode = mode
+        self._manual_cube = None if cube_index is None else int(cube_index)
+        self._manual_wavelength = None if wavelength is None else float(wavelength)
         self.reference_frame_changed.emit()
 
     @instrumented("ReferenceFrameModule.reset")

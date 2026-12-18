@@ -146,4 +146,4 @@ class ReferenceAutoFind(QObject):
         self.task_finished.emit(TASK_ID, "completed", f"Cube {cube}: reference {float(best):.0f} nm")
         log_event(logger, "reference.find", logging.INFO, cube=cube, wl=float(best), planes=len(self._last_candidates))
         # A fixed reference, the same as Set reference: it does not change when other cubes are viewed.
-        self._reference_frame.set_manual_frame(cube, float(best))
+        self._reference_frame.set_manual_frame(cube, float(best), label="Find reference")

@@ -126,11 +126,12 @@ class FrameRolesModule(QObject):
             self._dark = None if state.dark_wavelength_nm is None else float(state.dark_wavelength_nm)
         else:
             self._dark = self._auto_dark()
-        self._reference.reset()
-        if state.reference_cube is not None and state.reference_wavelength_nm is not None:
-            self._reference.set_manual_frame(state.reference_cube, state.reference_wavelength_nm)
-            if state.reference_mode == MODE_AUTO:
-                self._reference.set_mode(MODE_AUTO)
+        has_frame = state.reference_cube is not None and state.reference_wavelength_nm is not None
+        if has_frame:
+            mode = MODE_AUTO if state.reference_mode == MODE_AUTO else MODE_MANUAL
+            self._reference.restore(mode, state.reference_cube, state.reference_wavelength_nm)
+        else:
+            self._reference.reset()
         self.roles_changed.emit()
 
     def _auto_dark(self) -> float | None:

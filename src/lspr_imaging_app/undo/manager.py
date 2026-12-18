@@ -43,7 +43,7 @@ so a pair of closures there is simpler than a family of dataclasses that
 would need back-references into that same private state anyway. Modules
 that push commands this way: `RoiToolbox`, `GeometryModule`,
 `ChromaticModule`, `BackgroundModule`, `AreaSelectionModule`, `MaskModule`,
-`FrameRolesModule`, `ExperimentPlanModule` (some gestures batch from the panels:
+`FrameRolesModule`, `ReferenceFrameModule`, `ExperimentPlanModule` (some gestures batch from the panels:
 ROI drags, crop / rotate tools, plan-step drags). The list is kept in
 `.claude/rules/lspri-sessions-undo-state.md`.
 
