@@ -76,6 +76,7 @@ class SpectraPlot(QWidget):
     fit_window_changed = pyqtSignal(float, float)
     wavelength_dragged = pyqtSignal(float)  # nm under the pointer while the cursor circle is dragged (the panel snaps it to a scanned wavelength)
     x_unit_changed = pyqtSignal(str)  # "nm" | "ev", after a double-click on the x axis label
+    roi_clicked = pyqtSignal(int, bool)  # ROI id, additive (Ctrl / Shift): a click on that ROI's metric marker
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -215,7 +216,7 @@ class SpectraPlot(QWidget):
         if self._legend is not None:
             self._legend.clear()
         fit_width = FIT_WIDTH if len(entries) <= FIT_WIDE_MAX_ROIS else 1.0
-        markers: list[tuple[float, float, object, int]] = []
+        markers: list[tuple[float, float, object, int, int]] = []  # (x, y, brush, alpha, ROI id)
         if len(entries) <= MAX_LEGEND_ROIS and self._legend is None:
             self._legend = self._item.addLegend(offset=(8, 8))
         for name, color_hex, spectrum in entries:
@@ -253,16 +254,33 @@ class SpectraPlot(QWidget):
                 if legend_name is not None and not data_drawn:
                     self._legend.addItem(fit, legend_name)
             if spectrum.metric_wavelength_nm is not None and spectrum.metric_value is not None:
-                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, pg.mkBrush(color), alpha))
+                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, pg.mkBrush(color), alpha, int(spectrum.roi_id)))
         if markers:  # one item for every ROI's marker, on top (one item per ROI cost ~0.4 ms each in pyqtgraph's bookkeeping)
-            marker = pool.take("marker", pg.ScatterPlotItem, z=1.0)
+            marker = pool.take("marker", self._new_marker_item, z=1.0)
             self._svg_parts.append(SvgPart("Metric markers", "Markers", marker))
             marker.setData(
                 [m[0] for m in markers], [m[1] for m in markers], symbol="d", size=11, brush=[m[2] for m in markers],
-                pen=_marker_pens([m[3] for m in markers]),
+                pen=_marker_pens([m[3] for m in markers]), data=[m[4] for m in markers],  # each point remembers its ROI: a click selects it
             )
         pool.end()
         self._item.getViewBox().autoRange()
+
+    def _new_marker_item(self) -> pg.ScatterPlotItem:
+        """The one item that draws every metric marker; made once (the pool reuses it), so the click is connected once."""
+        item = pg.ScatterPlotItem()
+        item.sigClicked.connect(self._on_marker_clicked)
+        return item
+
+    def _on_marker_clicked(self, _item, points, event) -> None:
+        """A click on a metric marker names its ROI (``roi_clicked``; ``additive`` = Ctrl or Shift held). Only the marker on top when several
+        overlap. The event is accepted by the marker, so the click does not also move the wavelength cursor."""
+        if not points:
+            return
+        roi_id = points[-1].data()
+        if roi_id is None:
+            return
+        additive = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
+        self.roi_clicked.emit(int(roi_id), additive)
 
     # -- the cursor and the fit window ---------------------------------------------------------------------------------------------------------
 

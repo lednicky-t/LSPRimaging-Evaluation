@@ -817,6 +817,9 @@ class ImagePanel(QWidget):
         # Which ROIs are selected changes their outline, never a pixel: the background estimate's exclusion uses
         # *every* ROI (`_redraw`'s request), not the selection, so this one is always overlay-only.
         self._selection.roi_selection_changed.connect(self._schedule_overlay_redraw)
+        # A locked ROI selection draws no resize / turn handles (they hide a small ROI's colour); unlocking brings them back. Two slots, called in this order.
+        self._selection.roi_selection_lock_changed.connect(lambda locked: self._roi_overlay.set_selection_marks_shown(not locked))
+        self._selection.roi_selection_lock_changed.connect(self._schedule_overlay_redraw)
 
         # These keep the navigation widgets truthful for *any* source of a selection change, not just this panel's own slider handlers (the "jump to reference" button,
         # another panel calling `SelectionModule.set_cube` / `set_wavelength`): the panel's rule "redraw because the module emitted a change", applied to the nav widgets.

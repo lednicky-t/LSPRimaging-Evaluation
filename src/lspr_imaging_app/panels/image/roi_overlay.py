@@ -250,6 +250,7 @@ class RoiOverlay:
         self.rect_handles = RectangleHandlesItem()
         plot.addItem(self.rect_handles)
         self.rect_handles.setVisible(self._roi_part_visible())
+        self.selection_marks_shown = True  # False while the ROI selection is locked: no white outline or resize / turn handles (`set_selection_marks_shown`)
         self.label_item: RoiLabelItem | None = None
         self.group_label_item: GroupLabelItem | None = None
         self.group_labels = GroupLabelSettings()
@@ -260,6 +261,11 @@ class RoiOverlay:
             self.layers.adopt_data(item)  # in the stacking order they were created in (the fill sits under its curve)
         self._sample_drawn = False  # does the sample / reference part currently hold geometry? (a hidden part is not computed)
         self._reference_drawn = False
+
+    def set_selection_marks_shown(self, shown: bool) -> None:
+        """Show or hide what marks the selected ROIs: their white outline and the rectangles' resize / turn handles. Hidden while the ROI selection
+        is locked (they cover a small ROI's colour). Takes effect at the next `draw`, which the panel asks for."""
+        self.selection_marks_shown = bool(shown)
 
     def _roi_part_visible(self) -> bool:
         """The sample / reference-ROI items are shown when either switch is on; `draw` puts in them only the ROIs whose own switch is on."""
@@ -308,7 +314,7 @@ class RoiOverlay:
         return (
             self.sample.visible, self.sample.color, self.sample.alpha,
             self.reference.visible, self.reference.color, self.reference.alpha, self._display.references_take_group_color,
-            self.labels_visible, self.label_placement, self.label_point_size, self.sample_circles.width,
+            self.labels_visible, self.label_placement, self.label_point_size, self.sample_circles.width, self.selection_marks_shown,
             group.visible, group.angle, group.position, group.side, group.box_percent, group.min_point_size,
         )
 
@@ -486,6 +492,8 @@ class RoiOverlay:
                 np.fromiter((roi.shape.diameter_px for roi in part_rois), dtype=np.float64, count=len(part_rois)) if circles_only else np.empty(0)
             )
             is_selected = np.fromiter((roi.area_roi_id in selected_ids for roi in part_rois), dtype=bool, count=len(part_rois))
+            if not self.selection_marks_shown:  # a locked selection: no white outline, no handles, so a small ROI's own colour shows
+                is_selected = np.zeros_like(is_selected)
             # One colour per ROI (`roi/color_rule.py`, shared with the ROI table). Checking a colour string builds a QColor, so each
             # distinct string is resolved once, not once per ROI.
             resolved: dict[str | None, str] = {}

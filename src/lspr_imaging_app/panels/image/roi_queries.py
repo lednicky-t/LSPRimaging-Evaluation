@@ -224,7 +224,8 @@ class RoiQueries:
                     _border_zone_finder(roi, centre, frame_for_handles, default_border) for roi, centre in zip(chosen, centers, strict=True)
                 )
                 borders = found if any(finder is not None for finder in found) else None
-            handles = tuple(
+            # No handle is drawn while the ROI selection is locked (`RoiOverlay.set_selection_marks_shown`), so none can be grabbed: a drag there moves the ROI
+            handles = None if self._selection.roi_selection_locked() else tuple(
                 None if not isinstance(roi.shape, Rectangle)
                 else (
                     lambda x, y, tolerance, knob, roi=roi, centre=centre: rectangle_handle_zone(

@@ -430,6 +430,7 @@ class SpectraPanel(QWidget):
         self._line_style.style_changed.connect(self._on_line_style_chosen)
         self._plot.fit_window_changed.connect(self._on_window_dragged)
         self._plot.wavelength_dragged.connect(self._on_cursor_dragged)
+        self._plot.roi_clicked.connect(self._on_marker_clicked)
 
         self._selection.cube_changed.connect(lambda _cube: self._schedule_redraw(follow=True))
         self._selection.wavelength_changed.connect(lambda _wavelength: self._update_cursor())
@@ -686,6 +687,16 @@ class SpectraPanel(QWidget):
         if stored is None or not stored.wavelength_nm:
             return
         self._selection.set_wavelength(min(stored.wavelength_nm, key=lambda wl: abs(wl - wavelength_nm)))
+
+    def _on_marker_clicked(self, roi_id: int, additive: bool) -> None:
+        """A click on a ROI's metric marker selects that ROI (the same rule as a click on the image: plain = only it, Ctrl / Shift = add it or
+        take it out). A locked ROI selection refuses and says so itself."""
+        now = set(self._selection.selected_roi_ids())
+        if additive:
+            now.symmetric_difference_update({roi_id})
+            self._selection.set_roi_selection(now)
+        else:
+            self._selection.set_roi_selection({roi_id})
 
     # -- computing off the GUI thread --------------------------------------------------------------------------------------------
 
