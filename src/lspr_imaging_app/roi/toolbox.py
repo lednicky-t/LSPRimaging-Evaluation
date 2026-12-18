@@ -170,7 +170,7 @@ from .mask_regions import mask_regions
 from .ordering import move_block, renumbering
 from .rasterize import rasterize_reference, rasterize_sample
 from .rim_area import equal_area_thickness
-from .palette import first_free_tint_index, gradient_tints, next_group_color, normalize_hex, tint_color
+from .palette import first_free_tint_index, gradient_tints, member_colors, next_group_color, normalize_hex, tint_color
 
 logger = logging.getLogger(__name__)
 
@@ -2198,15 +2198,33 @@ class RoiToolbox(QObject):
         members = self._require_rois(group.area_roi_ids)
 
         def mutate() -> None:
-            group.sample_color_hex = base
             if reference is not None:
                 group.reference_color_hex = reference
+            group.sample_color_hex = base
             if repaint_members:
                 ordered = sorted(members, key=lambda roi: roi.area_roi_id)
-                for roi, color in zip(ordered, gradient_tints(base, len(ordered))):
+                for roi, color in zip(ordered, member_colors(base, len(ordered), shades=True)):
                     roi.sample_color_hex = color
 
         self._grouping_command("Recolor group", members, "recolor", mutate)
+
+    @instrumented("RoiToolbox.recolor_groups")
+    def recolor_groups(self, colors: Mapping[str, str], *, member_shades: bool = True) -> None:
+        """Give each group in ``colors`` (group id -> ``#rrggbb``) its colour, in one undo step (the "Color groups…"
+        window, `roi/group_coloring.py`). Every member is repainted, **replacing any colour set on a member by hand**:
+        with ``member_shades`` shades of the group's colour in order of id (as `recolor_group`), without it the
+        group's colour itself."""
+        plan = [(self._require_group(gid), normalize_hex(color)) for gid, color in colors.items()]
+        members = {gid: self._require_rois(self._groups[gid].area_roi_ids) for gid in colors}
+
+        def mutate() -> None:
+            for group, base in plan:
+                group.sample_color_hex = base
+                ordered = sorted(members[group.group_id], key=lambda roi: roi.area_roi_id)
+                for roi, color in zip(ordered, member_colors(base, len(ordered), shades=member_shades)):
+                    roi.sample_color_hex = color
+
+        self._grouping_command("Recolor groups", [roi for rois in members.values() for roi in rois], "recolor", mutate)
 
     @instrumented("RoiToolbox.set_roi_colors")
     def set_roi_colors(self, roi_ids: Collection[int], sample_color_hex: str | None) -> None:

@@ -37,50 +37,55 @@ def renumbering(new_order: Sequence[int], slots: Sequence[int]) -> dict[int, int
 
 
 def grid_lines(
-    ids: Sequence[int], xy: Sequence[tuple[float, float]], band_px: float, *, column_major: bool = False
+    ids: Sequence[int], xy: Sequence[tuple[float, float]], bands_px: Sequence[float], *, column_major: bool = False
 ) -> list[list[int]]:
     """The rows of an array (or, with ``column_major``, its columns), each as a list of ids in reading order:
     rows left to right and top row first, columns top to bottom and left column first.
 
-    ``xy[i]`` is the position of ``ids[i]`` (pixels, y pointing down). Rows (columns) are found by grouping ROIs
-    whose y (x) lies within ``band_px`` of the group's mean, so a slightly uneven array still sorts into its
-    rows; ``band_px`` should be less than the pitch and more than the position scatter (about 0.75 of a disk
-    diameter works for a regular array)."""
-    if len(ids) != len(xy):
-        raise ValueError("ids and xy must be the same length")
+    ``xy[i]`` is the position of ``ids[i]`` (pixels, y pointing down) and ``bands_px[i]`` its own tolerance
+    (`grid_bands_px`: about 0.75 of the ROI's width across the line). A ROI joins the row (column) whose mean y (x)
+    lies within the mean of its own band and the line's band, so a slightly uneven array still sorts into its rows.
+    Per ROI (2026-12-18), not one band for all: a narrow, tall stripe rectangle is far narrower across a column than
+    its diagonal, and thin reference rectangles in the gaps between stripes must not join the stripe next to them."""
+    if not (len(ids) == len(xy) == len(bands_px)):
+        raise ValueError("ids, xy and bands_px must be the same length")
     major, minor = (0, 1) if column_major else (1, 0)  # row-major groups by y, orders inside by x
-    entries = sorted(zip(ids, xy), key=lambda e: (e[1][major], e[1][minor], e[0]))
-    groups: list[list[tuple[int, tuple[float, float]]]] = []
+    entries = sorted(zip(ids, xy, (float(b) for b in bands_px)), key=lambda e: (e[1][major], e[1][minor], e[0]))
+    groups: list[list[tuple[int, tuple[float, float], float]]] = []
     centres: list[float] = []
+    bands: list[float] = []
     for entry in entries:
-        value = float(entry[1][major])
+        value, band = float(entry[1][major]), entry[2]
         best, best_distance = -1, float("inf")
         for index, centre in enumerate(centres):
             distance = abs(value - centre)
             if distance < best_distance:
                 best, best_distance = index, distance
-        if best >= 0 and best_distance <= band_px:
-            groups[best].append(entry)
-            centres[best] = sum(float(e[1][major]) for e in groups[best]) / len(groups[best])
+        if best >= 0 and best_distance <= 0.5 * (band + bands[best]):
+            line = groups[best]
+            line.append(entry)
+            centres[best] = sum(float(e[1][major]) for e in line) / len(line)
+            bands[best] = sum(e[2] for e in line) / len(line)
         else:
             groups.append([entry])
             centres.append(value)
+            bands.append(band)
     order = sorted(range(len(groups)), key=lambda i: centres[i])
-    return [[roi_id for roi_id, _ in sorted(groups[i], key=lambda e: (e[1][minor], e[0]))] for i in order]
+    return [[roi_id for roi_id, _xy, _band in sorted(groups[i], key=lambda e: (e[1][minor], e[0]))] for i in order]
 
 
 def order_by_grid(
-    ids: Sequence[int], xy: Sequence[tuple[float, float]], band_px: float, *, column_major: bool = False
+    ids: Sequence[int], xy: Sequence[tuple[float, float]], bands_px: Sequence[float], *, column_major: bool = False
 ) -> list[int]:
     """``ids`` in reading order of an array (see `grid_lines`): row by row, or column by column. The first id is
     always the top-left ROI."""
-    return [roi_id for line in grid_lines(ids, xy, band_px, column_major=column_major) for roi_id in line]
+    return [roi_id for line in grid_lines(ids, xy, bands_px, column_major=column_major) for roi_id in line]
 
 
 def order_by_grid_from_corner(
     ids: Sequence[int],
     xy: Sequence[tuple[float, float]],
-    band_px: float,
+    bands_px: Sequence[float],
     *,
     by: str = "rows",
     from_right: bool = False,
@@ -92,7 +97,7 @@ def order_by_grid_from_corner(
     if by not in ("rows", "columns"):
         raise ValueError(f"numbering is by 'rows' or 'columns', not {by!r}")
     columns = by == "columns"
-    lines = grid_lines(ids, xy, band_px, column_major=columns)  # rows: top row first, each left to right; columns: left column first, each top to bottom
+    lines = grid_lines(ids, xy, bands_px, column_major=columns)  # rows: top row first, each left to right; columns: left column first, each top to bottom
     reverse_lines, reverse_within = (from_right, from_bottom) if columns else (from_bottom, from_right)
     if reverse_lines:
         lines = lines[::-1]
@@ -101,11 +106,8 @@ def order_by_grid_from_corner(
     return [roi_id for line in lines for roi_id in line]
 
 
-def grid_band_px(diameters_px: Sequence[float]) -> float:
-    """The ``band_px`` for `grid_lines`: 0.75 of the median disk diameter, at least 5 px."""
-    sizes = sorted(float(d) for d in diameters_px if d)
-    if not sizes:
-        return 5.0
-    middle = len(sizes) // 2
-    median = sizes[middle] if len(sizes) % 2 else 0.5 * (sizes[middle - 1] + sizes[middle])
-    return max(0.75 * median, 5.0)
+def grid_bands_px(widths_px: Sequence[float]) -> list[float]:
+    """The ``bands_px`` for `grid_lines`: 0.75 of each ROI's width across the line (`roi_shapes.axis_extent`: its
+    width in x when finding columns, its height in y when finding rows; a circle's diameter either way), at least
+    5 px. 0.75 stays under the pitch of touching ROIs and above the scatter of a slightly uneven array."""
+    return [max(0.75 * float(width), 5.0) if width else 5.0 for width in widths_px]

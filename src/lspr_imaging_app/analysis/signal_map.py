@@ -25,6 +25,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..colour_schemes import SCHEMES as ALL_SCHEMES
+from ..colour_schemes import Scheme
+from ..colour_schemes import scheme as colour_scheme
 from .export_tables import Table
 
 SHOW_SHIFT = "shift"
@@ -66,40 +69,15 @@ _FADE_GREY = (128, 128, 128)
 FADE_FRACTION = 0.5  # an out-of-date map: colours mixed this far towards grey
 
 
-@dataclass(frozen=True)
-class Scheme:
-    key: str
-    label: str
-    diverging: bool
-    stops: tuple[tuple[float, tuple[int, int, int]], ...]
-
-
-SCHEMES: tuple[Scheme, ...] = (
-    Scheme("rdbu", "Blue – white – red", True, (
-        (0.0, (33, 102, 172)), (0.25, (103, 169, 207)), (0.5, (247, 247, 247)), (0.75, (239, 138, 98)), (1.0, (178, 24, 43)),
-    )),
-    Scheme("puor", "Purple – white – orange", True, (
-        (0.0, (84, 39, 136)), (0.25, (153, 142, 195)), (0.5, (247, 247, 247)), (0.75, (241, 163, 64)), (1.0, (179, 88, 6)),
-    )),
-    Scheme("viridis", "Viridis", False, (
-        (0.0, (68, 1, 84)), (0.25, (59, 82, 139)), (0.5, (33, 144, 141)), (0.75, (93, 200, 99)), (1.0, (253, 231, 37)),
-    )),
-    Scheme("cividis", "Cividis", False, (
-        (0.0, (0, 34, 78)), (0.25, (64, 77, 107)), (0.5, (124, 123, 120)), (0.75, (188, 175, 111)), (1.0, (254, 232, 56)),
-    )),
-    Scheme("magma", "Magma", False, (
-        (0.0, (0, 0, 4)), (0.25, (81, 18, 124)), (0.5, (183, 55, 121)), (0.75, (252, 137, 97)), (1.0, (252, 253, 191)),
-    )),
-    Scheme("inferno", "Inferno", False, (
-        (0.0, (0, 0, 4)), (0.25, (87, 16, 110)), (0.5, (188, 55, 84)), (0.75, (249, 142, 9)), (1.0, (252, 255, 164)),
-    )),
-)
+SIGNAL_MAP_SCHEME_KEYS = ("rdbu", "puor", "viridis", "cividis", "magma", "inferno")
+"""The schemes the Signal map offers (their stops live in `colour_schemes.py`, shared with the group colouring)."""
+SCHEMES: tuple[Scheme, ...] = tuple(s for key in SIGNAL_MAP_SCHEME_KEYS for s in ALL_SCHEMES if s.key == key)
 DEFAULT_SCHEME = "rdbu"
 
 
 def scheme(key: str) -> Scheme:
     """The scheme named ``key``; the default one for an unknown key (a remembered key from a later version)."""
-    return next((s for s in SCHEMES if s.key == key), next(s for s in SCHEMES if s.key == DEFAULT_SCHEME))
+    return next((s for s in SCHEMES if s.key == key), colour_scheme(DEFAULT_SCHEME, DEFAULT_SCHEME))
 
 
 def scheme_rgb(fractions: np.ndarray, key: str) -> np.ndarray:

@@ -18,9 +18,9 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QToolButton, QWidget, QW
 
 from lspr_ui import get_active_theme, load_tabler_icon
 
-from ...domain.roi_shapes import nominal_diameter
+from ...domain.roi_shapes import axis_extent
 from ...roi import RoiToolbox
-from ...roi.ordering import grid_band_px, order_by_grid_from_corner
+from ...roi.ordering import grid_bands_px, order_by_grid_from_corner
 from ...selection import SelectionModule
 from .array_pictograms import FlatIconButton, pictogram_icon
 from .array_picker import NumberingPicker
@@ -49,7 +49,7 @@ def plan_reorder(toolbox: RoiToolbox, selection: SelectionModule, by: str, start
     return order_by_grid_from_corner(
         [roi.area_roi_id for roi in rois],
         [(float(roi.center_x), float(roi.center_y)) for roi in rois],
-        grid_band_px([nominal_diameter(roi.shape, roi.center_x, roi.center_y) for roi in rois]),
+        grid_bands_px([axis_extent(roi.shape, along_x=by == "columns") for roi in rois]),
         by=by,
         from_right=bool(start_x),
         from_bottom=bool(start_y),

@@ -20,6 +20,7 @@ call (~1100 Qt calls for 160 labels, 10-16 ms of GUI time per repaint, i.e. per 
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 import pyqtgraph as pg
@@ -48,15 +49,26 @@ def label_text(roi_id: int, name: str | None, *, reference: bool = False) -> str
     return f"R{text}" if reference else text
 
 
+class RoiLabel(NamedTuple):
+    """One ROI label, in image (data) coordinates: the ROI's display centre, its outline (`roi_shapes.label_outline`) and the text."""
+
+    x: float
+    y: float
+    half_width: float
+    half_height: float
+    box: bool
+    text: str
+
+
 class RoiLabelItem(pg.GraphicsObject):
     def __init__(self, view_box: pg.ViewBox) -> None:
         super().__init__()
         self._vb = view_box
         self.setParentItem(view_box)
         self.setZValue(900)
-        self._entries: list[tuple[float, float, float, str]] = []
-        self._centres = np.empty((0, 2))  # the entries' (x, y) and radius as arrays, made once per `set_labels`, not per paint
-        self._radii = np.empty(0)
+        self._entries: list[RoiLabel] = []
+        self._centres = np.empty((0, 2))  # the entries' (x, y) and half sizes as arrays, made once per `set_labels`, not per paint
+        self._halves = np.empty((0, 2))
         self._font = QFont()
         self._font.setPointSizeF(DEFAULT_POINT_SIZE)
         self._font.setBold(True)
@@ -141,16 +153,15 @@ class RoiLabelItem(pg.GraphicsObject):
             self._bitmaps[key] = bitmap
         return bitmap
 
-    def set_labels(self, entries: list[tuple[float, float, float, str]]) -> None:
-        """``(x, y, radius, text)`` per ROI, in image (data) coordinates;
-        empty hides the item."""
+    def set_labels(self, entries: list[RoiLabel]) -> None:
+        """One `RoiLabel` per ROI; empty hides the item."""
         self._entries = list(entries)
-        self._centres = np.asarray([(x, y) for x, y, _radius, _text in self._entries], dtype=np.float64).reshape(-1, 2)
-        self._radii = np.asarray([radius for _x, _y, radius, _text in self._entries], dtype=np.float64)
+        self._centres = np.asarray([(e.x, e.y) for e in self._entries], dtype=np.float64).reshape(-1, 2)
+        self._halves = np.asarray([(e.half_width, e.half_height) for e in self._entries], dtype=np.float64).reshape(-1, 2)
         self.setVisible(bool(self._entries))
         self.update()
 
-    def labels(self) -> list[tuple[float, float, float, str]]:
+    def labels(self) -> list[RoiLabel]:
         return list(self._entries)
 
     def boundingRect(self) -> QRectF:
@@ -162,13 +173,14 @@ class RoiLabelItem(pg.GraphicsObject):
         # (Not cut to the exposed area like the circles: a label anchored outside a repainted strip can reach into it, so that would need
         # each label's own box, the per-label work this paint keeps small. The labels are a few ms even at 1000 ROIs.)
         view = self._vb.boundingRect()
-        # All circle centres (and their radii, in screen px) through the view transform in one go.
+        # All ROI centres (and their half sizes, in screen px) through the view transform in one go.
         transform = self._vb.childTransform()
         data = self._centres
         screen_x = transform.m11() * data[:, 0] + transform.m21() * data[:, 1] + transform.dx()
         screen_y = transform.m12() * data[:, 0] + transform.m22() * data[:, 1] + transform.dy()
         pixels_per_unit = math.hypot(transform.m11(), transform.m12())
-        radius_px = self._radii * pixels_per_unit
+        halves_px = self._halves * pixels_per_unit
+        radius_px = halves_px.max(axis=1) if len(halves_px) else np.empty(0)  # for the cull margin only
         # A label may reach in from beyond the edge (its text can be long), so the cull margin is generous.
         inside = (
             (screen_x >= view.left() - _MARGIN_X_PX - radius_px) & (screen_x <= view.right() + _MARGIN_X_PX + radius_px)
@@ -180,10 +192,12 @@ class RoiLabelItem(pg.GraphicsObject):
         for index in np.flatnonzero(inside):
             if self._muted and int(index) in self._muted:
                 continue
-            text = self._entries[int(index)][3]
+            entry = self._entries[int(index)]
+            text = entry.text
             # The text box is `advance` wide and `ascent` tall (digits and capitals; descenders hang into the gap).
             left, top = placement_origin(
-                float(screen_x[index]), float(screen_y[index]), float(radius_px[index]), placement, self._advance(text), ascent, _GAP_PX
+                float(screen_x[index]), float(screen_y[index]), float(halves_px[index, 0]), float(halves_px[index, 1]), entry.box,
+                placement, self._advance(text), ascent, _GAP_PX,
             )
             # The baseline sits 1 px above the box's bottom (what keeps digits optically centred beside the circle);
             # the bitmap's own baseline is (pad, pad + ascent) from its top left.

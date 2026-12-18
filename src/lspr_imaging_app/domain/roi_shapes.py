@@ -225,6 +225,54 @@ def nominal_diameter(shape: Shape, center_x: float, center_y: float) -> float:
     return 2.0 * reach_radius(shape, center_x, center_y)
 
 
+def axis_extent(shape: Shape, *, along_x: bool) -> float:
+    """The ROI's width in x (``along_x``) or its height in y, in px: a circle's diameter, a turned rectangle's
+    bounding-box side, a mask's bounding-box side. For telling rows / columns of ROIs apart (`roi/ordering.grid_bands_px`),
+    where a long, thin rectangle is narrow across its column even though its diagonal is long."""
+    if isinstance(shape, Circle):
+        return float(shape.diameter_px)
+    if isinstance(shape, Rectangle):
+        angle = math.radians(float(shape.angle_deg))
+        cos, sin = abs(math.cos(angle)), abs(math.sin(angle))
+        width, height = float(shape.width_px), float(shape.height_px)
+        return width * cos + height * sin if along_x else width * sin + height * cos
+    rows, columns = shape.mask.mask.shape[:2]
+    return float(columns if along_x else rows)
+
+
+def rectangle_signed_distance(sx: np.ndarray, sy: np.ndarray, cx: float, cy: float, rect: Rectangle) -> np.ndarray:
+    """Distance of the points from the rectangle's edge, outwards positive (0 on the edge, negative inside). Exact: the outside part is the
+    Euclidean distance to the rectangle, so its outer corners are rounded. (Moved from `roi/rasterize.py` on 2026-12-18 so the background
+    estimate's exclusion, which may not import `roi`, uses the very same shape.)"""
+    angle = np.deg2rad(float(rect.angle_deg))
+    cos, sin = np.cos(angle), np.sin(angle)
+    dx, dy = sx - cx, sy - cy
+    u = dx * cos + dy * sin  # along the rectangle's own x axis
+    v = dy * cos - dx * sin
+    qx = np.abs(u) - float(rect.width_px) / 2.0
+    qy = np.abs(v) - float(rect.height_px) / 2.0
+    return np.hypot(np.maximum(qx, 0.0), np.maximum(qy, 0.0)) + np.minimum(np.maximum(qx, qy), 0.0)
+
+
+def label_outline(shape: Shape, center_x: float, center_y: float) -> tuple[float, float, bool]:
+    """What a label is placed around (`panels/image/label_placement.py`): ``(half_width, half_height, is_box)`` about the centre. A circle
+    is itself (radius, radius, not a box); a rectangle its bounding box (a turned one's too); a mask the box about its centre that holds
+    its bounding box (the centre is its label point, not always the middle). Until 2026-12-18 labels went around the circle of the
+    reach, so beside a tall, narrow stripe rectangle a label sat half the rectangle's height away, several columns over."""
+    if isinstance(shape, Circle):
+        radius = float(shape.diameter_px) / 2.0
+        return radius, radius, False
+    if isinstance(shape, Rectangle):
+        return axis_extent(shape, along_x=True) / 2.0, axis_extent(shape, along_x=False) / 2.0, True
+    rows, columns = shape.mask.mask.shape[:2]
+    left, top = float(shape.mask.x0) - 0.5, float(shape.mask.y0) - 0.5
+    return (
+        max(abs(left - center_x), abs(left + columns - center_x)),
+        max(abs(top - center_y), abs(top + rows - center_y)),
+        True,
+    )
+
+
 def shape_area_px(shape: Shape) -> float:
     """The area of a ROI's own region in px^2, for display (the ROI table's Area column): a circle's ``pi (D / 2)^2``, a rectangle's ``W x H`` (turning it changes
     nothing), a mask's number of pixels (exact). A circle's or rectangle's *measured* pixel count is a whole number that can differ from this by a pixel or two

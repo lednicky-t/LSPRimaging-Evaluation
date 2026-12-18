@@ -201,6 +201,7 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "rename": "pencil",  # Rename, Edit text
     "colour": "droplet",
     "colour_clear": "droplet-off",  # Clear colour, Default colour
+    "colour_groups": "palette",  # ROI / Groups table: "Color groups…" (palette or gradient over many groups)
     "guide_add": "plus",  # Sensorgram: "Add guide here" (a reference line at the pointer's y)
     "guide_from_step": "ruler-measure",  # plan bar: "Add guide from step" (at the step's mean)
     "reset": "reload",  # back to the measured / default value

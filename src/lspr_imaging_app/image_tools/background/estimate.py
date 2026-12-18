@@ -38,7 +38,7 @@ import numpy as np
 
 from ...domain.roi_links import is_reference
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings
-from ...domain.roi_shapes import reach_radius
+from ...domain.roi_shapes import Circle, MaskShape, Rectangle, axis_extent, rectangle_signed_distance
 from .apply import apply_background, apply_background_at
 
 
@@ -268,6 +268,17 @@ def _fallback_level(image_f32: np.ndarray, valid_mask: np.ndarray) -> float:
     return float(np.median(finite)) if finite.size else float("nan")
 
 
+EXCLUSION_MARGIN_FRACTION = 0.35
+EXCLUSION_MARGIN_MIN_PX = 2.0
+
+
+def exclusion_margin_px(half_thickness_px: float) -> float:
+    """How far beyond a sample ROI's edge the estimate stays away: 35 % of the ROI's half-thickness (a circle's radius, half a rectangle's
+    shorter side, a mask's deepest pixel from its edge), at least 2 px. For a circle this is the rule it always had: radius
+    ``max(1.35 r, r + 2)``."""
+    return max(EXCLUSION_MARGIN_FRACTION * float(half_thickness_px), EXCLUSION_MARGIN_MIN_PX)
+
+
 def roi_exclusion_mask(
     image_shape: tuple[int, int],
     rois: list[AreaRoi] | None = None,
@@ -275,27 +286,68 @@ def roi_exclusion_mask(
     """Pixels near any **sample** ROI's aperture that the background estimate must not use (not grown by the dilatation).
     Reference ROIs are left in: they are clean substrate, exactly what the estimate should read (2026-12-16, audit B2).
     Depends only on the ROI geometry and roles and the image shape (not on the pixel values or on the wavelength), so a run
-    that analyses many frames can compute it once: see `grown_roi_exclusion`."""
+    that analyses many frames can compute it once: see `grown_roi_exclusion`.
+
+    Each sample ROI's **own shape** is excluded, grown by `exclusion_margin_px` (every pixel whose centre is within the margin of it):
+    a circle as before (a larger circle), a rectangle its rectangle with rounded outer corners, a mask its pixels grown by a disk.
+    Until 2026-12-18 a rectangle or mask excluded the circle of 1.35 x its reach (half diagonal) instead: around a long, narrow
+    rectangle that took away the substrate on both sides of it, references included."""
     exclusion_mask = np.zeros(image_shape, dtype=bool)
     if not rois:
         return exclusion_mask
-
+    height, width = image_shape[:2]
     for roi in rois:
         if is_reference(roi):
             continue
-        sample_radius = reach_radius(roi.shape, roi.center_x, roi.center_y)
-        exclusion_radius = max(sample_radius * 1.35, sample_radius + 2.0)
-        radius_ceil = int(np.ceil(exclusion_radius))
-        x0 = max(int(np.floor(roi.center_x)) - radius_ceil, 0)
-        x1 = min(int(np.floor(roi.center_x)) + radius_ceil + 1, image_shape[1])
-        y0 = max(int(np.floor(roi.center_y)) - radius_ceil, 0)
-        y1 = min(int(np.floor(roi.center_y)) + radius_ceil + 1, image_shape[0])
-        if x0 >= x1 or y0 >= y1:
-            continue
-        yy, xx = np.ogrid[y0:y1, x0:x1]
-        distance_sq = (xx - float(roi.center_x)) ** 2 + (yy - float(roi.center_y)) ** 2
-        exclusion_mask[y0:y1, x0:x1] |= distance_sq <= exclusion_radius**2
+        shape = roi.shape
+        cx, cy = float(roi.center_x), float(roi.center_y)
+        if isinstance(shape, Circle):
+            sample_radius = float(shape.diameter_px) / 2.0
+            exclusion_radius = max(sample_radius * 1.35, sample_radius + 2.0)  # = r + exclusion_margin_px(r), written as it always was (bit-identical)
+            radius_ceil = int(np.ceil(exclusion_radius))
+            x0 = max(int(np.floor(cx)) - radius_ceil, 0)
+            x1 = min(int(np.floor(cx)) + radius_ceil + 1, width)
+            y0 = max(int(np.floor(cy)) - radius_ceil, 0)
+            y1 = min(int(np.floor(cy)) + radius_ceil + 1, height)
+            if x0 >= x1 or y0 >= y1:
+                continue
+            yy, xx = np.ogrid[y0:y1, x0:x1]
+            distance_sq = (xx - cx) ** 2 + (yy - cy) ** 2
+            exclusion_mask[y0:y1, x0:x1] |= distance_sq <= exclusion_radius**2
+        elif isinstance(shape, Rectangle):
+            margin = exclusion_margin_px(min(float(shape.width_px), float(shape.height_px)) / 2.0)
+            reach_x = axis_extent(shape, along_x=True) / 2.0 + margin
+            reach_y = axis_extent(shape, along_x=False) / 2.0 + margin
+            x0, x1 = max(int(np.floor(cx - reach_x)), 0), min(int(np.ceil(cx + reach_x)) + 1, width)
+            y0, y1 = max(int(np.floor(cy - reach_y)), 0), min(int(np.ceil(cy + reach_y)) + 1, height)
+            if x0 >= x1 or y0 >= y1:
+                continue
+            yy, xx = np.mgrid[y0:y1, x0:x1]
+            exclusion_mask[y0:y1, x0:x1] |= rectangle_signed_distance(xx.astype(np.float64), yy.astype(np.float64), cx, cy, shape) <= margin
+        else:
+            _exclude_mask_shape(exclusion_mask, shape)
     return exclusion_mask
+
+
+def _exclude_mask_shape(exclusion_mask: np.ndarray, shape: MaskShape) -> None:
+    """A mask ROI's pixels grown by `exclusion_margin_px` of its half-thickness (the largest distance of a mask pixel's centre from the
+    nearest pixel outside, minus the half pixel to the edge), into ``exclusion_mask`` (in place)."""
+    pixels = np.asarray(shape.mask.mask, dtype=bool)
+    if not pixels.any():
+        return
+    inside = cv2.distanceTransform(np.pad(pixels, 1).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    margin = exclusion_margin_px(max(float(inside.max()) - 0.5, 0.5))
+    pad = int(np.ceil(margin)) + 1
+    padded = np.pad(pixels, pad)
+    outside = cv2.distanceTransform((~padded).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    grown = outside <= margin  # (mask pixels are at distance 0)
+    top, left = int(shape.mask.y0) - pad, int(shape.mask.x0) - pad
+    height, width = exclusion_mask.shape[:2]
+    y0, x0 = max(top, 0), max(left, 0)
+    y1, x1 = min(top + grown.shape[0], height), min(left + grown.shape[1], width)
+    if y0 >= y1 or x0 >= x1:
+        return
+    exclusion_mask[y0:y1, x0:x1] |= grown[y0 - top:y1 - top, x0 - left:x1 - left]
 
 
 _roi_exclusion_mask = roi_exclusion_mask  # the old private name, still used in docs and tools

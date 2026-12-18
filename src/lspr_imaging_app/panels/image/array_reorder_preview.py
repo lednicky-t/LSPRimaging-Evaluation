@@ -21,12 +21,12 @@ from PyQt6.QtGui import QColor
 from lspr_ui import get_active_theme
 
 from ...domain.roi_links import is_reference
-from ...domain.roi_shapes import reach_radius
+from ...domain.roi_shapes import label_outline
 from ...roi import RoiToolbox
 from ...roi.ordering import renumbering
 from ...selection import SelectionModule
 from .array_reorder import ArrayReorderButton, plan_reorder
-from .roi_label_overlay import RoiLabelItem, label_text
+from .roi_label_overlay import RoiLabel, RoiLabelItem, label_text
 from .roi_overlay import RoiOverlay
 
 PREVIEW_Z = 901
@@ -93,14 +93,15 @@ class ArrayReorderPreview(QObject):
         rois = self._toolbox.rois_at(int(self._selection.current_cube()))
         row_of = {roi.area_roi_id: row for row, roi in enumerate(self._toolbox.rois())}  # `view_centers` has one row per ROI, in this order
         centers = self._view_centers()
-        entries: list[tuple[float, float, float, str]] = []
+        entries: list[RoiLabel] = []
         muted: set[int] = set()
         for index, roi in enumerate(rois):
             number = new_id.get(roi.area_roi_id)
             if number is None:
                 continue
             cx, cy = centers[row_of[roi.area_roi_id]]
-            entries.append((float(cx), float(cy), reach_radius(roi.shape, roi.center_x, roi.center_y), label_text(number, roi.label, reference=is_reference(roi))))
+            half_width, half_height, box = label_outline(roi.shape, roi.center_x, roi.center_y)
+            entries.append(RoiLabel(float(cx), float(cy), half_width, half_height, box, label_text(number, roi.label, reference=is_reference(roi))))
             muted.add(index)
         self._item.set_placement(self._overlay.label_placement)
         self._item.set_point_size(self._overlay.label_point_size)

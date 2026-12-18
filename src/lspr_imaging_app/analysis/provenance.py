@@ -347,6 +347,22 @@ def shape_fingerprint(shape) -> dict:
     return {"kind": "mask", "x0": shape.mask.x0, "y0": shape.mask.y0, "mask": shape.mask.mask.tolist()}
 
 
+def _background_exclusion_entry(roi: AreaRoi) -> dict:
+    """What decides the background estimate's exclusion around one sample ROI (`background/estimate.roi_exclusion_mask`). A circle is
+    recorded as it always was (centre + reach = radius), so cells of sessions with only circles keep their hash: their numbers did not
+    change. A rectangle or mask also records its shape (`shape_fingerprint`) since 2026-12-18, when the exclusion became the shape
+    grown by a margin instead of a circle of its reach: a turned rectangle has the same reach but excludes other pixels. The new
+    entries also make every cell computed with the old circle exclusion around such ROIs stale, as it should be."""
+    entry = {
+        "center_x": float(roi.center_x),
+        "center_y": float(roi.center_y),
+        "reach_radius_px": reach_radius(roi.shape, roi.center_x, roi.center_y),
+    }
+    if not isinstance(roi.shape, Circle):
+        entry["shape"] = shape_fingerprint(roi.shape)
+    return entry
+
+
 def _geometry_sort_key(roi: AreaRoi) -> tuple:
     """Order ROIs by where and how big they are, never by id - see
     `sample_exclusion_digest`."""
@@ -414,11 +430,10 @@ def background_exclusion_digest(
       invalidation problem `sample_exclusion_digest` exists for on the
       reference-ring side, and the same answer - including being
       independent of ROI numbering (ids left out, sorted by geometry).
-      Only the three fields
-      `background/estimate.py`'s `_roi_exclusion_mask` actually reads:
-      it works off `sample_diameter_px` directly and never consults
-      a sample mask, so recording that would
-      invalidate cells on edits the background estimate cannot see.
+      Only what `background/estimate.py`'s `roi_exclusion_mask` actually
+      reads (`_background_exclusion_entry`): a circle's centre and radius,
+      a rectangle's or mask's shape too (since 2026-12-18), so recording
+      more would invalidate cells on edits the estimate cannot see.
     - ``"ignore_marked_pixels"`` was recorded here until 2026-12-16: the
       estimate no longer reads it (Background tab audit B1; "Exclude mask"
       in `BackgroundSettings` alone decides, and the mask's content is in
@@ -439,14 +454,7 @@ def background_exclusion_digest(
     digest: dict = {}
     sample_rois = [roi for roi in rois if not is_reference(roi)]
     if background_settings.flatten_background_exclude_area_rois and sample_rois:
-        digest["rois"] = [
-            {
-                "center_x": float(roi.center_x),
-                "center_y": float(roi.center_y),
-                "reach_radius_px": reach_radius(roi.shape, roi.center_x, roi.center_y),
-            }
-            for roi in sorted(sample_rois, key=_geometry_sort_key)
-        ]
+        digest["rois"] = [_background_exclusion_entry(roi) for roi in sorted(sample_rois, key=_geometry_sort_key)]
     return digest or None
 
 

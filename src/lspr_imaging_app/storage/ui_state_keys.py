@@ -303,6 +303,7 @@ ROI_TABLE_SORT = "roi_table/sort"  # [column, descending]; a column of the view 
 ROI_TABLE_COLLAPSED = "roi_table/collapsed"  # sorted group ids
 ROI_TABLE_GROUP_ONLY = "roi_table/group_only"  # bool: the Groups-only view (every group stays collapsed)
 ROI_TABLE_LABEL_ONLY_HIGHLIGHT = "roi_table/label_only_highlight"  # bool: a selected row is tinted in its Label column only (right-click menu); absent = the whole row
+ROI_TABLE_GROUP_COLORING = "roi_table/group_coloring"  # dict: the "Color groups…" window's last options (`roi/group_coloring.GroupColoring.to_payload`)
 ROI_TABLE_LINKED = "roi_table/linked_view"  # bool: the Linked view (each sample with its references)
 SHORTCUTS_DIALOG_SIZE = "shortcuts_dialog/size"  # [width, height] of Help -> Keyboard shortcuts
 SHORTCUTS_DIALOG_COLLAPSED = "shortcuts_dialog/collapsed"  # sorted section names the user collapsed there

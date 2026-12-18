@@ -4,8 +4,11 @@ Like the ROI labels (`roi_label_overlay.py`) one item paints every label in scre
 `ViewBox`. Differences: a label sits at one of nine places around its anchor ROI (on it, or outside it on a side
 or corner: `label_placement.py`), the text may be turned in 45-degree steps (`GroupLabelSettings.angle`),
 and it is kept from running into the next group's labels by a **box**: the longest a label may be, set as a
-percent of the distance between neighbouring ROIs of its group (default 90 %, so a label about one pitch long
-just fits before the next ROI's). A name that does not fit on one line is first shrunk, down to the smallest
+percent of the distance to the nearest other group's label **along the direction the text runs** (default 90 %, so two
+neighbouring labels just do not meet). Where no other group's label lies along that direction (e.g. row labels of an
+array, written along the rows), the distance between neighbouring ROIs of the label's own group is used, as it always
+was. Until 2026-12-18 that in-group distance was the only rule: for columns of tall stripe rectangles it is the pitch
+down the column, while the next column's label is a few pixels to the side, so labels ran over several columns. A name that does not fit on one line is first shrunk, down to the smallest
 size the user finds readable (`min_point_size`), and only then broken into several lines (at spaces, or inside a long word), each no longer than the box;
 only past `_MAX_LINES` lines is the end cut with "…".
 The box follows the image, so the guarantee holds at any zoom.
@@ -20,13 +23,14 @@ import math
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
+import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, QRectF
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PyQt6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
 
 from ...domain.roi_model import AreaRoi, AreaRoiGroup
-from ...domain.roi_shapes import nominal_diameter, reach_radius
+from ...domain.roi_shapes import label_outline, nominal_diameter
 from .label_placement import DEFAULT_GROUP_PLACEMENT, placement_origin
 
 POSITIONS = ("first", "last")
@@ -65,8 +69,10 @@ class GroupLabelEntry:
     text: str
     x: float  # centre of the anchor ROI
     y: float
-    radius: float  # of the anchor ROI's sample circle
-    spacing: float  # distance between neighbouring ROIs of the group (the box is a percent of it)
+    half_width: float  # the anchor ROI's outline (`roi_shapes.label_outline`): the label goes around it
+    half_height: float
+    box: bool
+    spacing: float  # distance between neighbouring ROIs of the group: the box when no other group's label lies along the text
     color: str  # ``#rrggbb``
 
 
@@ -82,7 +88,7 @@ def group_label_entries(
     ``rois[i]``). The anchor is the group's first or last ROI by number. The colour is the middle member's own
     colour (a group's members run through a gradient, so the middle one represents it), else the group's base
     colour. The spacing is the median distance between consecutive members (by number); a group of one ROI uses
-    twice its diameter."""
+    twice its diameter. (The distance to the other groups' labels is worked out when drawing: it depends on the text's angle.)"""
     index_of = {roi.area_roi_id: i for i, roi in enumerate(rois)}
     entries: list[GroupLabelEntry] = []
     for group in groups:
@@ -100,12 +106,15 @@ def group_label_entries(
             spacing = 2.0 * nominal_diameter(anchor_roi.shape, anchor_roi.center_x, anchor_roi.center_y)
         middle_roi = rois[index_of[members[len(members) // 2]]]
         color = middle_roi.sample_color_hex or group.sample_color_hex or default_color
+        half_width, half_height, box = label_outline(anchor_roi.shape, anchor_roi.center_x, anchor_roi.center_y)
         entries.append(
             GroupLabelEntry(
                 text=group.name,
                 x=float(centers[index_of[anchor]][0]),
                 y=float(centers[index_of[anchor]][1]),
-                radius=reach_radius(anchor_roi.shape, anchor_roi.center_x, anchor_roi.center_y),
+                half_width=half_width,
+                half_height=half_height,
+                box=box,
                 spacing=max(spacing, 1e-6),
                 color=color,
             )
@@ -121,11 +130,31 @@ def rotated_extent(width: float, height: float, angle: float) -> tuple[float, fl
     return width * cosine + height * sine, width * sine + height * cosine
 
 
-def label_rect(anchor: QPointF, radius: float, side: str, width: float, height: float, gap: float = _GAP_PX) -> QRectF:
-    """Where a ``width`` x ``height`` label goes (screen pixels, y down) at ``side`` (a placement, see
-    `label_placement.py`) of a circle of ``radius`` around ``anchor``: just outside the circle, or centred on it."""
-    left, top = placement_origin(anchor.x(), anchor.y(), radius, side, width, height, gap)
+def label_rect(
+    anchor: QPointF, half_width: float, half_height: float, box: bool, side: str, width: float, height: float, gap: float = _GAP_PX
+) -> QRectF:
+    """Where a ``width`` x ``height`` label goes (screen pixels, y down) at ``side`` (a placement, see `label_placement.py`) of the
+    anchor ROI's outline (``half_width`` x ``half_height``, a circle or a ``box``): just outside it, or centred on it."""
+    left, top = placement_origin(anchor.x(), anchor.y(), half_width, half_height, box, side, width, height, gap)
     return QRectF(left, top, width, height)
+
+
+def along_text_spacings(anchors_px: np.ndarray, angle_deg: float) -> np.ndarray:
+    """For each label anchor (``[n, 2]`` screen pixels, y down), the distance along the text direction (``angle_deg``
+    counter-clockwise on screen) to the nearest other anchor that lies within 45 degrees of that direction, either way;
+    ``inf`` where none does. Those are the labels a label written at this angle could run into."""
+    points = np.asarray(anchors_px, dtype=np.float64).reshape(-1, 2)
+    n = len(points)
+    if n < 2:
+        return np.full(n, np.inf)
+    radians = math.radians(angle_deg)
+    ux, uy = math.cos(radians), -math.sin(radians)  # screen y points down
+    dx = points[None, :, 0] - points[:, None, 0]
+    dy = points[None, :, 1] - points[:, None, 1]
+    along = np.abs(dx * ux + dy * uy)
+    across = np.abs(dx * uy - dy * ux)
+    candidate = (along > across) & (along > 0.0)
+    return np.where(candidate, along, np.inf).min(axis=1)
 
 
 def wrap_text(text: str, width_of: Callable[[str], float], box_px: float, max_lines: int = _MAX_LINES) -> list[str]:
@@ -169,10 +198,14 @@ class GroupLabelItem(pg.GraphicsObject):
         # width changes only with the zoom, so a pan or a repaint reuses every entry.
         self._fits: dict[tuple[str, float, float], tuple[QFont, list[str], list[float], float, float]] = {}
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemUsesExtendedStyleOption, True)  # `paint` gets the exposed rectangle (culling)
+        # (zoom / turn of the view, text angle) -> `along_text_spacings` in screen px: a pan keeps them, so they are worked out once
+        # per zoom and angle (n^2 in the number of groups), not at every repaint. Cleared with new entries.
+        self._spacings: tuple[tuple[float, ...], np.ndarray] | None = None
         self.setVisible(False)
 
     def set_entries(self, entries: Collection[GroupLabelEntry]) -> None:
         self._entries = list(entries)
+        self._spacings = None
         self._refresh_visibility()
         self.update()
 
@@ -229,18 +262,22 @@ class GroupLabelItem(pg.GraphicsObject):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         transform = self._vb.childTransform()  # view -> this item's (screen) coordinates, what `mapFromView` uses
         pixels_per_unit = math.hypot(transform.m11(), transform.m12())
-        for entry in self._entries:
+        neighbours = self._along_spacings(transform, float(settings.angle))
+        for entry, neighbour_px in zip(self._entries, neighbours, strict=True):
             anchor = transform.map(QPointF(entry.x, entry.y))
             if not visible.contains(anchor):
                 continue
-            box_px = entry.spacing * pixels_per_unit * settings.box_percent / 100.0
+            room_px = neighbour_px if math.isfinite(neighbour_px) else entry.spacing * pixels_per_unit
+            box_px = room_px * settings.box_percent / 100.0
             if box_px < _MIN_BOX_PX or not entry.text:
                 continue
             font, lines, widths, line_height, ascent = self._fitted(entry.text, box_px, settings.min_point_size)
             width = max(widths)
             height = line_height * len(lines)
             across_w, across_h = rotated_extent(width, height, settings.angle)  # the bounding box of the turned block
-            rect = label_rect(anchor, entry.radius * pixels_per_unit, settings.side, across_w, across_h)
+            rect = label_rect(
+                anchor, entry.half_width * pixels_per_unit, entry.half_height * pixels_per_unit, entry.box, settings.side, across_w, across_h
+            )
             if exposed is not None and not rect.adjusted(-2.0, -2.0, 2.0, 2.0).intersects(exposed):  # (2 px: the halo)
                 continue
             painter.save()
@@ -256,3 +293,15 @@ class GroupLabelItem(pg.GraphicsObject):
                 painter.setPen(QColor(entry.color))
                 painter.drawText(origin, line)
             painter.restore()
+
+    def _along_spacings(self, transform, angle: float) -> np.ndarray:
+        """`along_text_spacings` of the entries' anchors in screen px, for the view's present zoom / turn and ``angle``."""
+        key = (transform.m11(), transform.m12(), transform.m21(), transform.m22(), angle)
+        if self._spacings is None or self._spacings[0] != key:
+            data = np.asarray([(entry.x, entry.y) for entry in self._entries], dtype=np.float64).reshape(-1, 2)
+            screen = np.column_stack((
+                transform.m11() * data[:, 0] + transform.m21() * data[:, 1],
+                transform.m12() * data[:, 0] + transform.m22() * data[:, 1],
+            ))  # (the translation drops out of the distances)
+            self._spacings = (key, along_text_spacings(screen, angle))
+        return self._spacings[1]

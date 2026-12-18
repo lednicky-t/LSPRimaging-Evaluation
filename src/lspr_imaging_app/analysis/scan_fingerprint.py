@@ -56,11 +56,14 @@ SCAN_ALGORITHM_VERSION = 1
 """1 = analysis step 1 as built 2026-10-19..23: float64 mean via bincount, STD of the valid pixels, Lanczos4 rotation, divide-by-background
 at the ROI pixels, reference-ring exclusion of all sample apertures."""
 
-BACKGROUND_METHOD_VERSION = 2
+BACKGROUND_METHOD_VERSION = 3
 """Recorded in the recipe **only while background removal is on**, so a change to the background estimate makes stale exactly the cells
 it can change (bump this, not `SCAN_ALGORITHM_VERSION`, for a change that only touches the estimate; a session with removal off keeps its
 cells). 1 = until 2026-12-16 (implicit: not recorded). 2 = 2026-12-16 Background tab audit: reference ROIs no longer excluded, "Exclude mask"
-no longer gated on `ignore_marked_pixels`, the dilatation grows a disk instead of a diamond."""
+no longer gated on `ignore_marked_pixels`, the dilatation grows a disk instead of a diamond. 3 = 2026-12-18: a rectangle or mask sample ROI
+is excluded as its own shape grown by a margin, not as the circle of 1.35 x its reach (`estimate.roi_exclusion_mask`). Circles are excluded
+exactly as before, so cells of sessions with only circular ROIs hold the same numbers; they still read as out of date once (the layout
+alone cannot tell the two apart) and a Fast scan refreshes them."""
 
 BACKGROUND_OFF_RECIPE: dict = {
     "flatten_background_enabled": False,

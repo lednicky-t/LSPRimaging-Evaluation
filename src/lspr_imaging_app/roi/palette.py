@@ -32,6 +32,21 @@ GROUP_BASE_COLORS: tuple[str, ...] = (
     "#f4511e", "#5e35b1", "#455a64", "#ff8a80", "#80cbc4",
 )
 
+PALETTES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("default", "Default (20 colours)", GROUP_BASE_COLORS),
+    # Okabe & Ito (2008), "Color Universal Design": told apart with the common colour-vision deficiencies (black left out: ROIs are drawn on a dark image).
+    ("okabe_ito", "Okabe–Ito (colour-blind safe, 7)", ("#e69f00", "#56b4e9", "#009e73", "#f0e442", "#0072b2", "#d55e00", "#cc79a7")),
+    # Paul Tol's "bright" scheme (also colour-blind safe), its grey left out.
+    ("tol_bright", "Tol bright (colour-blind safe, 6)", ("#4477aa", "#ee6677", "#228833", "#ccbb44", "#66ccee", "#aa3377")),
+    # matplotlib "tab20": the ten tab10 hues, each followed by a lighter partner.
+    ("tab20", "Paired light / dark (20)", (
+        "#1f77b4", "#aec7e8", "#ff7f0e", "#ffbb78", "#2ca02c", "#98df8a", "#d62728", "#ff9896", "#9467bd", "#c5b0d5",
+        "#8c564b", "#c49c94", "#e377c2", "#f7b6d2", "#7f7f7f", "#c7c7c7", "#bcbd22", "#dbdb8d", "#17becf", "#9edae5",
+    )),
+)
+"""The named palettes the group colouring offers (key, label, colours). Each is extended past its own length by
+`palette_colors`, so none runs out."""
+
 DEFAULT_ROI_COLOR_HEX = "#f59e0b"
 """What a ROI with no stored colour (not in a group, none set by hand) is
 shown in. The same amber the Image panel draws sample circles in."""
@@ -54,13 +69,14 @@ def normalize_hex(color: str) -> str:
 
 
 def next_group_color(existing_base_colors: Iterable[str]) -> str:
-    """The first base colour no group uses yet; once all are used, cycles by
-    how many groups there are."""
+    """The first base colour no group uses yet; once all twenty are used, a further colour as different as possible
+    from every colour in use (`next_distinct_color`), so groups past twenty do not repeat. (Until 2026-12-18 it
+    cycled by the number of *distinct* colours, which stays at twenty, so every group past the twentieth was blue.)"""
     used = {color.lower() for color in existing_base_colors}
     for color in GROUP_BASE_COLORS:
         if color not in used:
             return color
-    return GROUP_BASE_COLORS[len(used) % len(GROUP_BASE_COLORS)]
+    return next_distinct_color(used)
 
 
 def _tint_levels(base_lightness: float) -> list[float]:
@@ -119,6 +135,12 @@ def gradient_tints(base_hex: str, count: int) -> list[str]:
     return colours
 
 
+def member_colors(base_hex: str, count: int, *, shades: bool) -> list[str]:
+    """The colours of a group's ``count`` members, in order of id, when the group is (re)coloured ``base_hex``: with
+    ``shades`` running from it to a lighter or darker shade (`gradient_tints`), without all ``base_hex`` itself."""
+    return gradient_tints(base_hex, count) if shades else [normalize_hex(base_hex)] * max(count, 0)
+
+
 def first_free_tint_index(base_hex: str, used_colors: Iterable[str]) -> int:
     """The smallest tint index of ``base_hex`` that none of ``used_colors``
     already shows - what the next ROI to join the group should get."""
@@ -128,3 +150,82 @@ def first_free_tint_index(base_hex: str, used_colors: Iterable[str]) -> int:
             return index
     # Every colour tried is taken (a huge group): a repeated colour is better than a frozen app.
     return len(used)
+
+
+# --- colours past the end of a palette ------------------------------------------------------------------------
+
+_EXTRA_HUES = 36
+_EXTRA_LIGHTNESS_SATURATION = ((0.48, 0.70), (0.36, 0.65), (0.62, 0.70), (0.28, 0.55), (0.72, 0.60))
+"""Kept off full saturation (neon) and off near-black / near-white, like the hand-picked colours."""
+_candidates: list[tuple[str, tuple[float, float, float]]] | None = None
+
+
+def _lab(hex_color: str) -> tuple[float, float, float]:
+    """CIE L*a*b* (D65) of an sRGB colour: a space where the straight distance follows how different two colours look."""
+    def linear(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(int(hex_color[i:i + 2], 16) / 255.0) for i in (1, 3, 5))
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+
+    def f(t: float) -> float:
+        return t ** (1.0 / 3.0) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116
+
+    fx, fy, fz = f(x), f(y), f(z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def _distance(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+
+def _candidate_colors() -> list[tuple[str, tuple[float, float, float]]]:
+    """The colours further ones are picked from: 36 hues x 5 lightness / saturation levels (180), with their Lab."""
+    global _candidates
+    if _candidates is None:
+        found = []
+        for lightness, saturation in _EXTRA_LIGHTNESS_SATURATION:
+            for step in range(_EXTRA_HUES):
+                r, g, b = colorsys.hls_to_rgb(step / _EXTRA_HUES, lightness, saturation)
+                color = "#{:02x}{:02x}{:02x}".format(round(r * 255), round(g * 255), round(b * 255))
+                found.append((color, _lab(color)))
+        _candidates = found
+    return _candidates
+
+
+def next_distinct_color(used_colors: Iterable[str]) -> str:
+    """The candidate colour farthest (in Lab) from its nearest colour in ``used_colors``: a new group colour as
+    different as possible from all in use. Deterministic (ties go to the earlier candidate)."""
+    used = [_lab(normalize_hex(color)) for color in used_colors]
+    if not used:
+        return _candidate_colors()[0][0]
+    best, best_distance = _candidate_colors()[0][0], -1.0
+    for color, lab in _candidate_colors():
+        distance = min(_distance(lab, other) for other in used)
+        if distance > best_distance:
+            best, best_distance = color, distance
+    return best
+
+
+def palette_colors(base: Iterable[str], count: int) -> list[str]:
+    """``count`` colours: ``base`` (a palette) first, then one candidate after another, each the farthest from all
+    colours given so far. No colour repeats until all 180 candidates are used too (a palette of 200+ groups), after
+    which the list starts over."""
+    chosen = [normalize_hex(color) for color in base][:max(count, 0)]
+    if len(chosen) >= count:
+        return chosen
+    taken = set(chosen)
+    pool = [(color, lab) for color, lab in _candidate_colors() if color not in taken]
+    nearest = [min((_distance(lab, _lab(c)) for c in chosen), default=float("inf")) for _color, lab in pool]
+    while len(chosen) < count and pool:
+        pick = max(range(len(pool)), key=lambda i: (nearest[i], -i))
+        color, lab = pool.pop(pick)
+        nearest.pop(pick)
+        chosen.append(color)
+        nearest = [min(d, _distance(other, lab)) for d, (_c, other) in zip(nearest, pool)]
+    cycle = list(chosen) or [DEFAULT_ROI_COLOR_HEX]
+    while len(chosen) < count:  # every candidate given out: start over
+        chosen.append(cycle[(len(chosen) - len(cycle)) % len(cycle)])
+    return chosen

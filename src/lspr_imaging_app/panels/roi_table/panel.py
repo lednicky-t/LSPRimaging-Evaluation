@@ -97,6 +97,7 @@ from ..unit_toggle import UnitToggle
 from .cell_clipboard import MIME_TYPE, CellBlock, block_from_payload, block_to_payload, block_to_text, names_of, plan_paste
 from .delegate import RoiTableDelegate
 from .dialogs import ShiftDialog
+from .group_color_dialog import open_group_coloring
 from .column_display import ColumnDisplayMenu
 from .column_plot_source import ColumnPlotSource
 from .freeze import FreezeColumns
@@ -1186,9 +1187,8 @@ class RoiTablePanel(QWidget):
             return
         title = "Choose group color" if len(group_ids) == 1 else "Choose color for the groups"
         color = self._choose_color(first.sample_color_hex, title)
-        if color is not None:
-            for group_id in group_ids:
-                self._guarded("Recolor group", lambda gid=group_id: self._toolbox.recolor_group(gid, color))
+        if color is not None:  # one undo step for all of them (each was its own step until 2026-12-18)
+            self._guarded("Recolor group", lambda: self._toolbox.recolor_groups({gid: color for gid in group_ids}))
 
     def _on_chip_double_clicked(self, index: QModelIndex) -> None:
         if self._model.is_group(index):
@@ -1475,6 +1475,9 @@ class RoiTablePanel(QWidget):
         if not many:
             give_icon(menu.addAction("Rename…", lambda: self._tree.edit(index)), "rename")
         give_icon(menu.addAction("Set color…", lambda: self._recolor_groups(targets)), "colour")
+        if len(order) >= 2:  # a palette or gradient over the selected groups, or all (`group_color_dialog.py`)
+            give_icon(menu.addAction("Color groups…", lambda: open_group_coloring(
+                self, self._toolbox, self._selection.current_cube(), targets, self._store, self._guarded)), "colour_groups")
         menu.addSeparator()
         moves = []  # (text, icon, handler) of the moves that would change something
         if not at_top:

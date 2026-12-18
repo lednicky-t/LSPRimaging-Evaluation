@@ -93,6 +93,7 @@ from ..domain.roi_shapes import (
     MaskShape,
     Rectangle,
     effective_border,
+    rectangle_signed_distance,
     ring_diameters,
     ring_radii,
 )
@@ -505,19 +506,6 @@ def effective_reference_diameters(roi: AreaRoi, default_border: Border) -> tuple
     return ring_diameters(roi.shape, effective_border(roi.border, default_border))
 
 
-def _signed_distance_rectangle(sx: np.ndarray, sy: np.ndarray, cx: float, cy: float, rect: Rectangle) -> np.ndarray:
-    """Distance of the points from the rectangle's edge, outwards positive (0 on the edge, negative inside). Exact: the outside part is the
-    Euclidean distance to the rectangle, so its outer corners are rounded."""
-    angle = np.deg2rad(float(rect.angle_deg))
-    cos, sin = np.cos(angle), np.sin(angle)
-    dx, dy = sx - cx, sy - cy
-    u = dx * cos + dy * sin  # along the rectangle's own x axis
-    v = dy * cos - dx * sin
-    qx = np.abs(u) - float(rect.width_px) / 2.0
-    qy = np.abs(v) - float(rect.height_px) / 2.0
-    return np.hypot(np.maximum(qx, 0.0), np.maximum(qy, 0.0)) + np.minimum(np.maximum(qx, qy), 0.0)
-
-
 @functools.lru_cache(maxsize=512)  # one entry per mask ROI (~20 KB for a ROI-sized one). 64 thrashed at 160 masks: an EDT per call, 169 vs 99 ms per layout
 def _mask_sdf(x0: int, y0: int, mask_bytes: bytes, height: int, width: int, pad: int) -> tuple[np.ndarray, int, int]:
     """Signed distance from a mask's edge at every pixel of its bounding box padded by ``pad`` pixels, and the source position of that
@@ -602,7 +590,7 @@ def _region_test(roi: AreaRoi, region: str, border: Border, sx: np.ndarray, sy: 
     shape = roi.shape
     cx, cy = float(roi.center_x), float(roi.center_y)
     if isinstance(shape, Rectangle):
-        distance = _signed_distance_rectangle(sx, sy, cx, cy, shape)
+        distance = rectangle_signed_distance(sx, sy, cx, cy, shape)
     elif isinstance(shape, MaskShape):
         if region == "border":
             return _mask_band_at(shape.mask, border, sx, sy)  # a rim of its own for every blob, not a band from the whole map

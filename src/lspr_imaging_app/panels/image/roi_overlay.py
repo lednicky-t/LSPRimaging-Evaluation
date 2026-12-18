@@ -31,12 +31,12 @@ from PyQt6.QtWidgets import QGraphicsPathItem
 from ...roi.display_style import DEFAULT_REFERENCE_COLOR, RoiCircleStyle, RoiDisplayStyle
 from ...domain.roi_links import is_reference
 from ...domain.roi_model import AreaRoi, AreaRoiGroup
-from ...domain.roi_shapes import Border, Circle, MaskShape, Rectangle, effective_border, reach_radius, ring_diameters
+from ...domain.roi_shapes import Border, Circle, MaskShape, Rectangle, effective_border, label_outline, ring_diameters
 from ...roi.overlay_geometry import circle_outlines, circle_points, rectangle_points
 from .group_label_overlay import GroupLabelItem, GroupLabelSettings, group_label_entries
 from .label_placement import DEFAULT_ROI_PLACEMENT
 from .overlay_cache import OverlayLayers
-from .roi_label_overlay import DEFAULT_POINT_SIZE, RoiLabelItem, label_text
+from .roi_label_overlay import DEFAULT_POINT_SIZE, RoiLabel, RoiLabelItem, label_text
 from .sample_circles_item import SampleCirclesItem
 from .rectangle_handles_item import RectangleHandlesItem
 from .shape_paths_item import MaskOutlines, ShapePathsItem, placed
@@ -544,11 +544,11 @@ class RoiOverlay:
             set_fill_outlines(self.reference_fill, np.empty(0), np.empty(0), 0)
             self._reference_drawn = False
         self._draw_links(rois, centers)
-        labels: list[tuple[float, float, float, str]] = []
+        labels: list[RoiLabel] = []
         if self.labels_visible:
             labels = [
-                (
-                    float(cx), float(cy), reach_radius(roi.shape, roi.center_x, roi.center_y),
+                RoiLabel(
+                    float(cx), float(cy), *label_outline(roi.shape, roi.center_x, roi.center_y),
                     label_text(roi.area_roi_id, roi.label, reference=is_reference(roi)),
                 )
                 for roi, (cx, cy) in zip(rois, centers, strict=True)

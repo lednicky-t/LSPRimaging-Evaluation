@@ -6,7 +6,7 @@ Pure geometry, no Qt, no image: the rim keeps its **offset** (gap from the shape
 
 * **Circle** (radius R, inner rim radius r = max(R + gap, 0)): the ring's area is pi (outer^2 - r^2), so outer = sqrt(R^2 + r^2). Exact.
 * **Rectangle** (w x h): the pixels within distance s of the rectangle have the area ``wh + 2(w + h) s + pi s^2`` for s >= 0 (outer corners rounded, as
-  `rasterize._signed_distance_rectangle` has them). The rim holds ``A(gap + t) - A(gap)``; setting that to ``wh`` gives a quadratic in s = gap + t. Exact
+  `roi_shapes.rectangle_signed_distance` has them). The rim holds ``A(gap + t) - A(gap)``; setting that to ``wh`` gives a quadratic in s = gap + t. Exact
   (for a rim that reaches the sample's edge, i.e. gap + t >= 0, which is always the case here: the rim's area is at least ``wh``).
 * **Pixel map**: the rim is counted in pixels the way the scan finds them (`rasterize._mask_band`: every blob has a rim of its own, a pixel of another blob is never
   in it), and the thickness is searched until the count is as near the map's pixel count as it can get. A pixel count is a staircase in the thickness, so the nearest

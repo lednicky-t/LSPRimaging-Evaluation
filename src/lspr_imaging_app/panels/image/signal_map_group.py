@@ -24,8 +24,8 @@ from __future__ import annotations
 
 import math
 
-from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
+from PyQt6.QtCore import QPoint, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton, QWidget, QWidgetAction,
 )
@@ -45,10 +45,10 @@ from ...analysis.signal_map import (
     SHOW_CUBE,
     SHOW_STEP,
     SHOWS,
-    Scheme,
 )
 from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit 2026-12-17 B1)
 from ..step_picker import StepPicker
+from ..gradient_swatch import SWATCH_SIZE, scheme_swatch
 from ..ribbon_group import labeled_icon_group
 from .general_group import ICON_SIZE, style_general_icon_button
 
@@ -65,24 +65,6 @@ _SETTINGS_TIP = "Signal map settings: what is shown, the steps, each ROI or by g
 _REFRESH_TIP = "Refresh: calculate the numbers that are missing (grey ROIs) or out of date (faded colours)."
 _LEGEND_TIP = "Legend: show the colour bar with its range on the image (also in a saved figure)."
 _HOVER_TIP = "Hover values: show the value of the ROI under the cursor."
-
-
-_SWATCH_SIZE = QSize(110, 14)
-
-
-def _scheme_swatch(s: Scheme) -> QIcon:
-    """A colour scheme drawn as a small horizontal colour bar (the Colours list shows these instead of names)."""
-    pixmap = QPixmap(_SWATCH_SIZE)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    gradient = QLinearGradient(QPointF(0.0, 0.0), QPointF(float(_SWATCH_SIZE.width()), 0.0))
-    for position, (r, g, b) in s.stops:
-        gradient.setColorAt(position, QColor(int(r), int(g), int(b)))
-    painter.setBrush(gradient)
-    painter.setPen(QPen(QColor(128, 128, 128), 1.0))
-    painter.drawRect(QRectF(0.5, 0.5, _SWATCH_SIZE.width() - 1.0, _SWATCH_SIZE.height() - 1.0))
-    painter.end()
-    return QIcon(pixmap)
 
 
 def _combo(parent: QWidget, entries: tuple[tuple[str, str, str], ...], default: str) -> QComboBox:
@@ -133,9 +115,9 @@ class SignalMapGroup(QWidget):
         self.step_picker.setToolTip("The step whose mean is shown (Show: one step's mean).")
         self.per_combo = _combo(self, PERS, DEFAULT_PER)
         self.scheme_combo = QComboBox(self)
-        self.scheme_combo.setIconSize(_SWATCH_SIZE)
+        self.scheme_combo.setIconSize(SWATCH_SIZE)
         for s in SCHEMES:
-            self.scheme_combo.addItem(_scheme_swatch(s), "", s.key)  # the colour bar itself, no text; the name is in the tooltip
+            self.scheme_combo.addItem(scheme_swatch(s), "", s.key)  # the colour bar itself, no text; the name is in the tooltip
             kind = "Diverging: white in the middle, for values around zero." if s.diverging else "Sequential, perceptually even."
             self.scheme_combo.setItemData(self.scheme_combo.count() - 1, f"{s.label}\n{kind}", Qt.ItemDataRole.ToolTipRole)
         self.scheme_combo.setCurrentIndex(max(0, self.scheme_combo.findData(DEFAULT_SCHEME)))
@@ -409,7 +391,7 @@ class SignalMapGroup(QWidget):
             tip = str(combo.itemData(i, Qt.ItemDataRole.ToolTipRole) or "")
             button = QToolButton(menu)
             button.setIcon(combo.itemIcon(i))
-            button.setIconSize(_SWATCH_SIZE)
+            button.setIconSize(SWATCH_SIZE)
             button.setText(tip.split("\n")[0])
             button.setToolTip(tip)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
