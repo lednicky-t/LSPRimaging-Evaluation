@@ -213,6 +213,7 @@ class RoiTreeModel(QAbstractItemModel):
         self._defaults = AreaRoiDetectionSettings()
         self._color_rule = RoiColorRule()  # which colour each ROI's dot shows (`roi/color_rule.py`, as the Image panel)
         self._selected: frozenset[int] = frozenset()
+        self._hidden_ids: frozenset[int] = frozenset()  # the ROIs the Show filter hides: not in the tree (`_rebuild`), still in `rows()` (what the reorder and group commands count)
         self._grouped = False
         self._linked = False  # the Linked view (`rows.build_linked_sections`): the tree has headers but they are not groups
         self._step_columns: tuple[StepColumn, ...] = ()
@@ -238,8 +239,12 @@ class RoiTreeModel(QAbstractItemModel):
         defaults: AreaRoiDetectionSettings,
         unit: LengthUnit,
         color_rule: RoiColorRule | None = None,
+        hidden_ids: Collection[int] = (),
     ) -> None:
+        """``hidden_ids``: the ROIs the table's Show filter hides (`roi/view_filter.py`). They are left out of what the table lists (rows, group sections, the Linked view);
+        `rows()` still holds every ROI, so the commands that count a whole list (move up / down, a drop, an empty group) are not fooled by a hidden row."""
         self._rois, self._groups, self._defaults, self._unit = tuple(rois), tuple(groups), defaults, unit
+        self._hidden_ids = frozenset(hidden_ids)
         if color_rule is not None:
             self._color_rule = color_rule
         self._rebuild()
@@ -575,16 +580,17 @@ class RoiTreeModel(QAbstractItemModel):
                     ungrouped_color_hex=self._color_rule.sample, step_sort=self._step_sort(),
                 )
             )
-            for section in sections:
+            for section, shown in self._shown_sections(sections):
                 header = _Node("group", root, section=section)
                 header.position = len(root.children)
                 root.children.append(header)
-                for row in section.rows:
+                for row in shown:
                     child = _Node("roi", header, row=row)
                     child.position = len(header.children)
                     header.children.append(child)
         else:
-            for row in sort_rows(self._rows, self._sort_column, self._descending, self._step_sort()):
+            shown = [row for row in self._rows if row.roi_id not in self._hidden_ids] if self._hidden_ids else self._rows
+            for row in sort_rows(shown, self._sort_column, self._descending, self._step_sort()):
                 child = _Node("roi", root, row=row)
                 child.position = len(root.children)
                 root.children.append(child)
@@ -604,6 +610,19 @@ class RoiTreeModel(QAbstractItemModel):
         self._adopted_context = self._cells_context()  # every cell is new: the next in-place update compares with this
         self.endResetModel()
         stages.mark("apply")
+
+    def _shown_sections(self, sections: Sequence[Section]) -> list[tuple[Section, tuple[RoiRow, ...]]]:
+        """Each section with the rows the table lists under it. The section itself keeps **every** member: a group's numbers, its count and the plots read them from it, and the
+        Show filter is a view (hidden ROIs stay in every calculation). A header whose members are all hidden is left out (it would be a header with nothing under it); a group that
+        had no members to begin with stays."""
+        if not self._hidden_ids:
+            return [(section, section.rows) for section in sections]
+        listed = []
+        for section in sections:
+            shown = tuple(row for row in section.rows if row.roi_id not in self._hidden_ids)
+            if shown or not section.rows:
+                listed.append((section, shown))
+        return listed
 
     def last_rebuild_ms(self) -> dict[str, float]:
         """How long the stages of the last rebuild took, in ms: ``rows`` (the rows from the ROIs), ``decimals`` (the step numbers' common number of decimals; 0 without step columns),
@@ -879,7 +898,7 @@ class RoiTreeModel(QAbstractItemModel):
         if role == COUNT_ROLE:
             return len(node.section.rows)
         if role == ALL_SELECTED_ROLE:
-            members = {row.roi_id for row in node.section.rows}
+            members = {row.roi_id for row in node.section.rows if row.roi_id not in self._hidden_ids}  # a hidden ROI is never selected
             return bool(members) and members <= self._selected
         if column >= COLUMN_COUNT:
             return self._step_cell(node, column, role)
@@ -892,7 +911,9 @@ class RoiTreeModel(QAbstractItemModel):
                 return group.note
             count = len(node.section.rows)
             noun = "ROI" if count == 1 else "ROIs"
-            return f"{group.name}: {count} {noun}. Double-click to rename." if group.group_id else f"{count} {noun} in no group"
+            hidden = sum(1 for row in node.section.rows if row.roi_id in self._hidden_ids)
+            note = f" ({hidden} hidden by the Show filter)" if hidden else ""
+            return f"{group.name}: {count} {noun}{note}. Double-click to rename." if group.group_id else f"{count} {noun} in no group{note}"
         return None
 
     def _roi_data(self, row: RoiRow, column: int, role: int):

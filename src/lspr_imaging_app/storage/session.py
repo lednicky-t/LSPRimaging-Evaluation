@@ -134,11 +134,15 @@ from ..domain.roi_model import (
     RoiTimeline,
 )
 from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle, Shape
+from ..roi.view_filter import clean_types
 
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.24"
+SESSION_SCHEMA_VERSION = "1.25"
+# 1.25 (2026-12-19): the "selection" block may hold "hidden_types": [...] - the ROI types switched off in the ROI table's Show filter (`roi/view_filter.py`: "sample",
+# "reference", "circle", "rectangle", "map", "rim", "no_rim", "ignored"); written only when something is switched off, so a file without it opens with every ROI shown. A
+# type this build does not know is left out on load. The version is raised so that an older build refuses the file instead of dropping the filter.
 # 1.24 (2026-12-19): a ROI entry may hold "ignored": true (a sample the user left out of every calculation and display of numbers, `docs/roi_ignore_design_2026-12-19.md`;
 # absent = not ignored, so every older file loads unchanged). The version is raised so that an older build refuses the file instead of dropping the flags (its sessions
 # would count those ROIs again).
@@ -558,6 +562,7 @@ class SessionState:
     selected_wavelength: float = 0.0
     selected_roi_ids: tuple[int, ...] = ()
     selection_locked: bool = False  # the ROI selection lock (schema 1.10)
+    hidden_roi_types: tuple[str, ...] = ()  # the ROI types switched off in the table's Show filter (schema 1.25)
     frame_roles: FrameRolesState = field(default_factory=FrameRolesState)
     mask_pointers: MaskPointersState = field(default_factory=MaskPointersState)
     plan_edits: PlanEditsState = field(default_factory=PlanEditsState)
@@ -977,6 +982,7 @@ def prepare_session(state: SessionState, naming: FrameNamingScheme) -> PreparedS
             "wavelength_nm": float(state.selected_wavelength),
             "selected_roi_ids": sorted(int(roi_id) for roi_id in state.selected_roi_ids),
             **({"locked": True} if state.selection_locked else {}),  # absent = free: a session without a lock is written as before
+            **({"hidden_types": sorted(state.hidden_roi_types)} if state.hidden_roi_types else {}),  # absent = every ROI shown (schema 1.25)
         },
     }
     return PreparedSession(
@@ -1097,6 +1103,7 @@ def _decode_payload(
         selected_wavelength=float(selection_block.get("wavelength_nm", 0.0)),
         selected_roi_ids=tuple(int(roi_id) for roi_id in selection_block.get("selected_roi_ids", ())),
         selection_locked=selection_block.get("locked", False) is True,  # a missing key (schema < 1.10), or anything but a true, is "free"
+        hidden_roi_types=tuple(sorted(clean_types(selection_block.get("hidden_types") or ()))),  # a missing key (schema < 1.25): every ROI shown
         frame_roles=FrameRolesState.from_payload(payload.get("frames")),
         mask_pointers=mask_pointers_from_payload(payload.get("mask_pointers")),
         plan_edits=PlanEditsState.from_payload(payload.get("plan")),

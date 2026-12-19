@@ -104,6 +104,7 @@ from .freeze import FreezeColumns
 from .geometry_icon import dimensions_picture
 from .hide_columns import HideColumns
 from .ignore_menu import add_ignore_entries
+from .view_filter_menu import RoiViewFilterControl
 from .model import DropTarget, RoiTreeModel
 from .rows import (
     COLUMN_ANGLE,
@@ -283,6 +284,7 @@ class RoiTablePanel(QWidget):
         self._stack.addWidget(self._tree)
         self._stack.addWidget(self._hint)
 
+        self._filter_toggle: QToolButton | None = None  # the Show button (made below, after the buttons `_style_tool_button` also styles)
         self._up_button = self._tool_button("arrow-up", lambda: self._move_selected(-1))
         self._down_button = self._tool_button("arrow-down", lambda: self._move_selected(1))
         self._lock_toggle = self._tool_button("lock-open", lambda: self._selection.set_roi_selection_locked(self._lock_toggle.isChecked()), checkable=True)  # the ROIs tab's lock button: one switch (`SelectionModule`)
@@ -291,6 +293,9 @@ class RoiTablePanel(QWidget):
         self._sync_view_toggle()
         self._selection.roi_selection_lock_changed.connect(lambda locked: toolbar_toggles.show_lock(self._lock_toggle, self._tree, locked, self._style_tool_button))
         toolbar_toggles.show_lock(self._lock_toggle, self._tree, self._selection.roi_selection_locked(), self._style_tool_button)
+        self._filter_toggle = self._tool_button("eye", None, checkable=True)  # Show: which ROI types the table lists and select-all selects (`view_filter_menu.py`)
+        self._view_filter = RoiViewFilterControl(self._filter_toggle, self._selection, self._toolbox, self._style_tool_button, self._show_notice)
+        self._selection.roi_view_filter_changed.connect(self._schedule_refresh)
         self._group_only_toggle = self._tool_button("list", lambda: self.set_group_only(not self._group_only), checkable=True)  # the right-click menu's "Groups-only view" (same icon, accent while on)
         self.group_only_changed.connect(lambda on: toolbar_toggles.show_group_only(self._group_only_toggle, on, self._style_tool_button))
         self.group_only_changed.connect(lambda on: toolbar_toggles.enable_geometry_controls(self._view_toggle, self._view_actions.values(), on))
@@ -344,7 +349,7 @@ class RoiTablePanel(QWidget):
         toolbar.setContentsMargins(6, 4, 6, 4)
         toolbar.setSpacing(2)
         # (2026-11-26, maintainer: no Group / Ungroup, colour or Delete buttons here: they are in the right-click menu and on their keys)
-        for button in (self._up_button, self._down_button, self._lock_toggle):
+        for button in (self._up_button, self._down_button, self._lock_toggle, self._filter_toggle):
             toolbar.addWidget(button)
         toolbar.addSpacing(8)
         toolbar.addWidget(self._view_toggle)
@@ -451,6 +456,8 @@ class RoiTablePanel(QWidget):
         on = button.isCheckable() and button.isChecked()
         if button is self._lock_toggle:  # an open padlock while the selection is free, a closed one in the accent colour while locked (as on the ROIs tab)
             icon_name = "lock" if on else "lock-open"
+        if button is self._filter_toggle:  # an open eye while every ROI is shown, a crossed one in the accent colour while some type is hidden
+            icon_name = "eye-off" if on else "eye"
         if button is self._view_toggle:  # the dimension lines of a technical drawing (a painted picture, `geometry_icon.py`), in the accent colour while the Geometry view is on
             button.setIcon(QIcon(dimensions_picture()(theme.accent_blue if on else theme.text_secondary)))
             return
@@ -499,6 +506,8 @@ class RoiTablePanel(QWidget):
         the last change, so a burst of edits rebuilds once)."""
         self._redraw_timer.stop()
         self._step_controls.apply_pending_columns()  # steps that changed while the table waited (before the rows, which then reuse the decimals it worked out)
+        self._selection.trim_hidden_from_selection()  # an edit may have given a selected ROI a hidden type (a rim added while "without rim" is off): it must not stay selected unseen
+        hidden_ids = self._view_filter.hidden_ids()
         self._rebuild(
             lambda: self._model.set_content(
                 self._toolbox.rois_at(self._selection.current_cube()),
@@ -506,8 +515,10 @@ class RoiTablePanel(QWidget):
                 self._toolbox.detection_settings(),
                 self._unit(),
                 None if self._display_style is None else self._display_style.color_rule(),
+                hidden_ids,
             )
         )
+        self._view_filter.refresh_button()  # the count of hidden ROIs in its tool tip follows the ROIs
         self.column_plot_source.mark_fresh()
 
     def _edit_kwargs(self) -> dict:

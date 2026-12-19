@@ -33,11 +33,18 @@ would point at the wrong ROI), `restore_roi_selection` (a session load brings a 
 holds (`SessionState.selection_locked`, session schema 1.10, written only when locked), and a session load sets it (`app_wiring/session.apply_session`),
 so a blank or older session opens unlocked and each session has its own. It is not a UI setting that is remembered across restarts. Like the
 selection, it is not undoable.
+
+**The ROI view filter (2026-12-19, maintainer request: hide reference ROIs, or one shape, in the table and in every select-all).** The module holds the
+*types* that are switched off (`roi/view_filter.py`; which ROI has which type is that file's business) and, from the app wiring, a **resolver** that turns them into
+the ids of the ROIs they hide on the cube on screen. Every change of the selection (`set_roi_selection`, so a click, a rubber band, Ctrl+A, "Select whole group")
+drops the hidden ROIs and says how many in `roi_selection_trimmed`; the filter is a view setting, so the hidden ROIs stay in every calculation. Switching a type off
+also drops the hidden ROIs from the selection, and is **refused while the selection is locked** (the lock promises the selection stays as it is). Like the lock the
+filter is part of the session (`SessionState.hidden_roi_types`, schema 1.25) and a session load sets it (`restore_hidden_roi_types`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
@@ -63,6 +70,8 @@ class SelectionModule(QObject):
     roi_selection_lock_changed = pyqtSignal(bool)  # the lock went on / off
     roi_selection_refused = pyqtSignal()  # a change of the selection was asked for while it is locked and was not made
     range_changed = pyqtSignal()  # the cube or wavelength range was set or cleared (`frame_range.py`)
+    roi_view_filter_changed = pyqtSignal()  # the set of switched-off ROI types changed (`hidden_roi_types`)
+    roi_selection_trimmed = pyqtSignal(int)  # a change of the selection asked for this many ROIs the view filter hides: they were left out
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -70,6 +79,8 @@ class SelectionModule(QObject):
         self._wavelength = 0.0
         self._selected_roi_ids: set[int] = set()
         self._roi_selection_locked = False
+        self._hidden_types: frozenset[str] = frozenset()  # the ROI types switched off in the table's Show filter (`roi/view_filter.py`)
+        self._hidden_resolver: Callable[[Collection[str]], frozenset[int]] | None = None  # types -> ids of the ROIs they hide now (wired in `app_rewrite`)
         self._cube_range: Bounds | None = None
         self._wavelength_range: Bounds | None = None
 
@@ -145,16 +156,72 @@ class SelectionModule(QObject):
         self._roi_selection_locked = locked
         self.roi_selection_lock_changed.emit(locked)
 
+    # -- the ROI view filter (see the module docstring) -------------------------------------------
+
+    def set_hidden_roi_resolver(self, resolver: Callable[[Collection[str]], frozenset[int]]) -> None:
+        """Say how the switched-off types become ROI ids: ``resolver(types)`` = the ids of the ROIs on the cube on screen that have one of them. Wired once at start-up."""
+        self._hidden_resolver = resolver
+
+    def hidden_roi_types(self) -> frozenset[str]:
+        return self._hidden_types
+
+    def hidden_roi_ids(self) -> frozenset[int]:
+        """The ROIs the filter hides now (nothing while no type is switched off: then no ROI is looked at)."""
+        if not self._hidden_types or self._hidden_resolver is None:
+            return frozenset()
+        return self._hidden_resolver(self._hidden_types)
+
+    @instrumented("SelectionModule.set_hidden_roi_types")
+    def set_hidden_roi_types(self, types: Collection[str]) -> None:
+        """Switch exactly ``types`` off (the user's choice in the table's Show menu). Refused while the ROI selection is locked; otherwise the ROIs now hidden leave the selection."""
+        new_types = frozenset(types)
+        if new_types == self._hidden_types:
+            return
+        if self._roi_selection_locked:
+            self.roi_selection_refused.emit()
+            return
+        self._hidden_types = new_types
+        self.roi_view_filter_changed.emit()
+        self.trim_hidden_from_selection()
+
+    @instrumented("SelectionModule.restore_hidden_roi_types")
+    def restore_hidden_roi_types(self, types: Collection[str]) -> None:
+        """Put a whole saved filter in place (a session load), lock or no lock; the saved selection is restored as it was saved."""
+        new_types = frozenset(types)
+        if new_types == self._hidden_types:
+            return
+        self._hidden_types = new_types
+        self.roi_view_filter_changed.emit()
+
+    def trim_hidden_from_selection(self) -> None:
+        """Drop the ROIs the filter hides from the selection (also after an edit that gave a selected ROI a hidden type, e.g. adding a rim while "without rim" is off). A locked
+        selection stays as it is; a locked selection that holds hidden ROIs keeps them."""
+        if self._roi_selection_locked or not self._selected_roi_ids:
+            return
+        hidden = self.hidden_roi_ids()
+        if not hidden or not (self._selected_roi_ids & hidden):
+            return
+        self._selected_roi_ids = self._selected_roi_ids - hidden
+        self.roi_selection_changed.emit(set(self._selected_roi_ids))
+
     @instrumented("SelectionModule.set_roi_selection")
     def set_roi_selection(self, roi_ids: set[int]) -> None:
         new_selection = {int(roi_id) for roi_id in roi_ids}
+        hidden = self.hidden_roi_ids()
+        left_out = len(new_selection & hidden) if hidden else 0
+        if left_out:
+            new_selection -= hidden  # a hidden ROI is never selected, by any gesture
         if new_selection == self._selected_roi_ids:
+            if left_out:
+                self.roi_selection_trimmed.emit(left_out)
             return
         if self._roi_selection_locked:
             self.roi_selection_refused.emit()
             return
         self._selected_roi_ids = new_selection
         self.roi_selection_changed.emit(set(new_selection))
+        if left_out:
+            self.roi_selection_trimmed.emit(left_out)
 
     @instrumented("SelectionModule.restore_roi_selection")
     def restore_roi_selection(self, roi_ids: set[int]) -> None:

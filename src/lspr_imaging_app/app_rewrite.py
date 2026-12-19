@@ -31,6 +31,7 @@ from lspr_core import ACKNOWLEDGEMENT_REQUEST, DISCLAIMER_POINTS, LICENSE_NAME, 
 from lspr_ui import APP_ID_LSPRI_EVALUATION, app_icon, set_active_theme, set_windows_app_user_model_id, show_about_dialog
 
 from .analysis import AnalysisSettingsModule
+from .app_wiring.hidden_rois import connect_hidden_roi_resolver
 from .app_wiring.dock_layout import DOCK_LAYOUT_STATE_VERSION, build_dock_layout, restore_window_state
 from .app_wiring.preferences import wire_preferences
 from .app_wiring.session import SessionParts, SessionWiring, build_session_autosave, cached_frame_naming, capture_session, carried_parts, wire_session_coordinator
@@ -410,6 +411,7 @@ def _build_modules() -> _Modules:
     # selected id behind (see roi/toolbox.py's module docstring, "Cross-
     # module consequence", and selection/module.py).
     _connect_roi_renumbering(roi_toolbox, selection, analysis_settings)
+    connect_hidden_roi_resolver(roi_toolbox, selection)  # the table's Show filter: which ROIs a selection must leave out
 
     # Which session-scoped folder the session autosave points at is
     # `SessionCoordinator`'s job, not a plain

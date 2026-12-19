@@ -102,6 +102,7 @@ def capture_session(parts: SessionParts) -> SessionState:
         selected_wavelength=p.selection.current_wavelength(),
         selected_roi_ids=tuple(sorted(p.selection.selected_roi_ids())),
         selection_locked=p.selection.roi_selection_locked(),
+        hidden_roi_types=tuple(sorted(p.selection.hidden_roi_types())),
         **({} if p.frame_roles is None else {"frame_roles": p.frame_roles.state()}),
         **({} if p.mask_pointers is None else {"mask_pointers": p.mask_pointers.state()}),
         **({} if p.experiment_plan is None else {"plan_edits": p.experiment_plan.state(), "refractive_index": p.experiment_plan.ri_table()}),
@@ -147,6 +148,7 @@ def apply_session(state: SessionState, parts: SessionParts) -> None:
 
     p.selection.set_cube(state.selected_cube)
     p.selection.set_wavelength(state.selected_wavelength)
+    p.selection.restore_hidden_roi_types(state.hidden_roi_types)  # the table's Show filter (schema 1.25); a blank session shows every ROI
     p.selection.restore_roi_selection(set(state.selected_roi_ids))  # a session load passes the ROI selection lock (see SelectionModule)
     p.selection.set_roi_selection_locked(state.selection_locked)  # and brings its own: a blank session is unlocked
 
