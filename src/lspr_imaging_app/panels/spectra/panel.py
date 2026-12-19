@@ -52,7 +52,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
 
@@ -76,6 +76,7 @@ from ...analysis.settings_module import AnalysisSettingsModule
 from ...analysis.trace_pool import TracePool
 from ...applog import timed
 from ...roi import RoiToolbox
+from ...roi.ignoring import effectively_ignored, group_members_without_ignored
 from ...selection import SelectionModule
 from ...selection.spectral_correction_module import SpectralCorrectionModule
 from ...storage.ui_state_keys import SPECTRA_LINE_STYLE, SPECTRA_RIBBON_OPEN, SPECTRA_X_UNIT, read
@@ -155,7 +156,7 @@ SHOW_POINTS_KEY = "spectra/show_points"
 POINT_SIZE_KEY = "spectra/point_size"
 SHOW_LINES_KEY = "spectra/show_lines"
 _RELEVANT_ROI_CHANGES = {"detection_settings", "session_restored", "added", "deleted", "detected"}  # a drag changes no spectrum
-_RECOMPUTE_COSMETIC_CHANGES = {"renumbered", "session_restored"}  # other cosmetic changes (colour, groups) only redraw
+_RECOMPUTE_COSMETIC_CHANGES = {"renumbered", "session_restored", "ignored"}  # other cosmetic changes (colour, groups) only redraw
 _FALLBACK_HUES = 9
 
 
@@ -175,6 +176,22 @@ def _rois_text(roi_ids: tuple[int, ...]) -> str:
     """"ROI 2", "ROIs 2, 5, 7" or, for a long list, "ROIs 2, 5, 7, 8, 9 and 12 more"."""
     named = ", ".join(str(i) for i in roi_ids[:5]) + (f" and {len(roi_ids) - 5} more" if len(roi_ids) > 5 else "")
     return f"ROI{'s' if len(roi_ids) != 1 else ''} {named}"
+
+
+def _empty_roi_note(spectra: Sequence[RoiSpectrum]) -> str:
+    """The reasons ROIs have no spectrum, one line each ("ROI 1041: ..."), at most three and a count of the rest; "" when every ROI has one. The status row that used to
+    say it is hidden, so the plot shows it (2026-12-19: a ROI whose number changed after a delete showed nothing and nothing said why)."""
+    empty = [s for s in spectra if s.values.size == 0 and s.note]
+    if not empty:
+        return ""
+    lines = [f"ROI {s.roi_id}: {s.note}" for s in empty[:3]]
+    if len(empty) > 3:
+        lines.append(f"(+{len(empty) - 3} more ROIs without a spectrum)")
+    return "\n".join(lines)
+
+
+def _ignored_note(count: int) -> str:
+    return "The selected ROI is ignored (right-click: Stop ignoring)." if count == 1 else f"The {count} selected ROIs are ignored (right-click: Stop ignoring)."
 
 
 @dataclass(frozen=True)
@@ -753,14 +770,18 @@ class SpectraPanel(QWidget):
             self._plot.set_fit_window(None)
             self._plot.set_current_wavelength(None)
             self.task.end("cancelled", "nothing to compute")
+            ignored = [r.area_roi_id for r in self._roi_toolbox.rois() if effectively_ignored(r) and r.area_roi_id in selected]
             self._status.setText(
                 "Select one or more ROIs (ROI table or image) to see their spectra." if not selected
+                else "The selected ROIs are ignored. Right-click them and choose Stop ignoring to see their spectra." if ignored
                 else "Only reference ROIs are selected. A reference ROI has no spectrum of its own: select a sample ROI."
             )
+            if ignored:
+                self._plot.set_note(_ignored_note(len(ignored)))  # (the status row is hidden: the plot says why it is empty)
             self._clear_quality()
             return
         request = SpectraRequest(roi_ids, int(self._selection.current_cube()), self._roi_toolbox.detection_settings().formula_key,
-                                 self._settings.metric_settings(), tuple(tuple(g.area_roi_ids) for g in self._roi_toolbox.groups()))
+                                 self._settings.metric_settings(), group_members_without_ignored(self._roi_toolbox.rois(), self._roi_toolbox.groups()))
         self._refresh_quality(stored, roi_ids, request)  # before the busy check: the order menu does not wait for the spectra
         if self._busy:
             self._pending = True  # newest request wins: computed when the running one is back
@@ -952,6 +973,7 @@ class SpectraPanel(QWidget):
         else:
             self._plot.set_fit_window(None)
         self._update_cursor()
+        self._plot.set_note(_empty_roi_note(spectra))
         self._status.setText(self._status_line(job, spectra, current, outdated))
 
     def _status_line(self, job: _Job, spectra: list[RoiSpectrum], current: bool | None, outdated: tuple[int, ...] = ()) -> str:

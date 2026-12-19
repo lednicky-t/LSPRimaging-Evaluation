@@ -166,6 +166,7 @@ from .array_stamp import plan_stamp
 from .stripe_finder import StripeResult
 from .stripe_plan import plan_stripes
 from .clipboard import ClippedRoi, RoiClip
+from .ignoring import ignore_label, roi_ignore_targets
 from .mask_regions import mask_regions
 from .ordering import move_block, renumbering
 from .rasterize import rasterize_reference, rasterize_sample
@@ -436,7 +437,27 @@ class RoiToolbox(QObject):
         """``roi_ids`` without the reference ROIs, in the order given. Only a sample is an analysis unit (Spectra, Sensorgram, step table, groups, Signal
         map, S_bulk); a reference ROI only serves the samples linked to it. An id this toolbox does not know is kept, so the callers' own "not in the scan" paths
         behave as they always did."""
-        return tuple(i for i in (int(r) for r in roi_ids) if i not in self._rois or not is_reference(self._rois[i]))
+        return tuple(i for i in (int(r) for r in roi_ids) if i not in self._rois or not (is_reference(self._rois[i]) or self._rois[i].ignored))
+
+    @instrumented("RoiToolbox.set_roi_ignored")
+    def set_roi_ignored(self, roi_ids: Collection[int], ignored: bool) -> int:
+        """Ignore (or stop ignoring) these ROIs, one undo step; returns how many changed. Only samples can be ignored, and ROIs already in the asked state are
+        left alone (`roi.ignoring.roi_ignore_targets`); nothing to change pushes no step. Emits a cosmetic change (reason ``"ignored"``): no stored number goes
+        stale (`AreaRoi.ignored` is not in the cell hash), but every display that lists or aggregates ROIs must be made again from the stored numbers."""
+        targets = roi_ignore_targets(self._require_rois(roi_ids), bool(ignored))
+        if not targets:
+            return 0
+        ids = tuple(sorted(roi.area_roi_id for roi in targets))
+
+        def put(value: bool) -> None:
+            for roi in targets:
+                roi.ignored = value
+            self.cosmetic_changed.emit(RoiCosmeticChange(roi_ids=ids, reason="ignored"))
+
+        put(bool(ignored))
+        label = ignore_label(len(targets), bool(ignored))
+        undo_manager.push(FunctionCommand(label, undo_fn=lambda: put(not ignored), redo_fn=lambda: put(bool(ignored))))
+        return len(targets)
 
     def _apply_link_state(self, states: list[tuple[AreaRoi, str, tuple[int, ...]]]) -> None:
         for roi, role, links in states:

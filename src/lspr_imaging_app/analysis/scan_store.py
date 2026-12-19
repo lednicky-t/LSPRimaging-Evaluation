@@ -145,17 +145,20 @@ def _shape_json(shape) -> dict:
     return {"kind": "mask", "x0": int(shape.mask.x0), "y0": int(shape.mask.y0), "shape": list(shape.mask.mask.shape[:2])}
 
 
+def layout_entry(roi, is_reference: bool) -> dict:
+    """One ROI of the readable layout record: its number and geometry as the scan uses them. The one place that writes it (`layout_json`), and the one the
+    identity check (`scan_identity`) describes a current ROI with, so the two are always the same text."""
+    return {
+        "roi_id": int(roi.area_roi_id), "center_x": float(roi.center_x), "center_y": float(roi.center_y),
+        "shape": _shape_json(roi.shape),
+        "border": None if roi.border is None else {"gap_px": roi.border.gap_px, "thickness_px": roi.border.thickness_px, "enabled": roi.border.enabled},
+        **({"role": "reference"} if is_reference else {}),  # written only for a reference ROI: an all-sample layout reads as before
+    }
+
+
 def layout_json(rs: RoiSet) -> str:
     """The ROI table of one layout, readable (ids and geometry as the scan used them)."""
-    rows = [
-        {
-            "roi_id": int(r.area_roi_id), "center_x": float(r.center_x), "center_y": float(r.center_y),
-            "shape": _shape_json(r.shape),
-            "border": None if r.border is None else {"gap_px": r.border.gap_px, "thickness_px": r.border.thickness_px, "enabled": r.border.enabled},
-            **({"role": "reference"} if rs.is_ref[i] else {}),  # written only for a reference ROI: an all-sample layout reads as before
-        }
-        for i, r in enumerate(rs.rois)
-    ]
+    rows = [layout_entry(r, bool(rs.is_ref[i])) for i, r in enumerate(rs.rois)]
     return json.dumps(
         {"default_border": {"gap_px": rs.default_border.gap_px, "thickness_px": rs.default_border.thickness_px, "enabled": rs.default_border.enabled},
          "rois": rows},

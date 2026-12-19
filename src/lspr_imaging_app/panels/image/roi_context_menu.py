@@ -28,6 +28,7 @@ from PyQt6.QtGui import QAction, QCursor
 from PyQt6.QtWidgets import QMenu, QWidget
 
 from ...shortcuts import bind_action
+from ...roi.ignoring import ignore_entry_texts
 from ..menu_icons import give_icon
 from ..roi_selection_lock import MENU_TEXT as LOCK_MENU_TEXT
 from ..roi_selection_lock import TIP as LOCK_TIP
@@ -52,6 +53,8 @@ GROUP = "group"
 ADD_TO_GROUP = "add_to_group"
 UNGROUP = "ungroup"
 DELETE = "delete"
+IGNORE = "ignore"  # Ignore ROI / Stop ignoring ROI (2026-12-19): the ROI stays drawn but feeds no calculation or display of numbers
+UNIGNORE = "unignore"
 COPY = "copy"  # copy the selected ROIs (2026-11-24; Ctrl+C)
 PASTE = "paste"  # paste the copied ROIs at the point clicked (Ctrl+V pastes at the pointer)
 DESELECT ="deselect"
@@ -166,6 +169,8 @@ def show_roi_context_menu(
     can_match_rim_area: bool = False,
     can_deselect_area: bool = False,
     paste_count: int = 0,
+    can_ignore: int = 0,
+    can_stop_ignoring: int = 0,
 ) -> RoiMenuChoice | None:
     """Pop the menu at the cursor. ``groups`` is ``(group_id, name)`` pairs.
     ``clicked_group`` is ``(name, member_count)`` when the ROI under the cursor
@@ -180,6 +185,7 @@ def show_roi_context_menu(
     rim (an unused reference, a sample whose rim is off), a sample whose rim is on (it can be turned off, linked or not), or a sample whose rim can become a linked reference (left out otherwise). ``can_match_rim_area``: the selection holds a sample whose rim is on, so "Rim as large as ROI" is offered. ``any_selected_grouped``: Ungroup is offered. ``can_deselect_area``: there is an
     area selection (the marching ants), so "Deselect area" is offered. ``paste_count``: how many ROIs are on the ROI clipboard (0 = none: no Paste entry;
     the entry is also left out where a ROI may not be placed, ``can_add``). Copy is offered with a selection.
+    ``can_ignore`` / ``can_stop_ignoring``: how many selected ROIs are samples not yet ignored, and how many are ignored (`roi.ignoring.ignore_counts`); the entry is left out at 0.
     Returns the choice, or `None` if dismissed."""
     plural = "" if selected_count == 1 else "s"
     have_selection = selected_count > 0
@@ -239,6 +245,13 @@ def show_roi_context_menu(
         make_reference = entry(make_menu, "Reference", "reference", MAKE_REFERENCE)
         make_reference.setCheckable(True)
         make_reference.setChecked(n_references > 0 and n_samples == 0)
+    ignore_text, stop_text = ignore_entry_texts(can_ignore, can_stop_ignoring)
+    if ignore_text is not None:
+        entry(menu, ignore_text, "ignore_roi", IGNORE).setToolTip(
+            "Leave the ROI out of every calculation, plot and number export. It stays on the image (grey) and in the table, and its scan numbers are kept."
+        )
+    if stop_text is not None:
+        entry(menu, stop_text, "unignore_roi", UNIGNORE).setToolTip("Bring the ROI back into the calculations and plots.")
     if can_add_rim:
         entry(menu, "Add rim", "add_rim", ADD_RIM).setToolTip(
             "Measure against a rim of the shape's own: a reference that no sample uses becomes a sample, a sample whose rim was turned off gets it back with the "

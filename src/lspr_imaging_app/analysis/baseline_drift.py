@@ -181,6 +181,19 @@ def uses_anchor_steps(statistics: Any) -> bool:
     return statistics.baseline_method == METHOD_WINDOW and bool(statistics.baseline_anchor_steps)
 
 
+def anchor_steps_after_unify(marked: Sequence[tuple], groups: Sequence[tuple[tuple, Sequence[tuple]]]) -> tuple[tuple, ...]:
+    """The marked anchor steps after plan steps were unified. `groups`: ``(the step that stays, the steps it took in)`` per group (`plan.edits.unify_groups`).
+
+    The step that stays now covers the cubes of the steps it took in, so when any member of a group was an anchor, the step that stays is one. The marks of the steps taken in
+    stay as they are: they match no step now (so they change nothing), but "restore removed steps" and an undo bring those steps back with their mark. Without a marked member the
+    marks come back unchanged. Without this the Range baseline lost an anchor silently (2026-12-19: a merged step 2 left the Linear shape with one anchor, lines uncorrected)."""
+    kept = {tuple(ref) for ref in marked}
+    for stays, taken in groups:
+        if any(tuple(ref) in kept for ref in (stays, *taken)):
+            kept.add(tuple(stays))
+    return tuple(sorted(kept, key=repr))
+
+
 def window_step_regions(membership: StepMembership | None, statistics: Any) -> tuple[np.ndarray, ...] | None:
     """What a Sensorgram request carries for the Range method: None when the method is another one or no step is marked (the window's mean), else
     the marked steps' regions (`step_regions`; empty when none has a cube left, or `membership` is None - no steps to place them on)."""

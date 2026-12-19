@@ -310,6 +310,8 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "export": "file-export",
     "dataset_manager": "database",
     "exit": "door-exit",
+    "ignore_roi": "eye-off",  # "Ignore ROI" in the Image panel's and the ROI table's menus (`roi/ignoring.py`)
+    "unignore_roi": "eye",
     "show_all": "eye",
     "hide_all": "eye-off",
     "panel_image": "photo",

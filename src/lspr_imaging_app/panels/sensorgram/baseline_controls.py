@@ -42,10 +42,11 @@ from PyQt6.QtWidgets import QMenu, QSpinBox, QWidget
 from lspr_ui import get_active_theme, load_tabler_icon
 
 from ...analysis.baseline_drift import (
-    ALL_ROIS, METHOD_ANCHORS, METHOD_WINDOW, MIN_ANCHORS, SHAPES, TRIM_RANGE, points_for, share_points, uses_anchor_steps,
+    ALL_ROIS, METHOD_ANCHORS, METHOD_WINDOW, MIN_ANCHORS, SHAPES, TRIM_RANGE, anchor_steps_after_unify, points_for, share_points, uses_anchor_steps,
 )
 from ...analysis.settings import StatisticsSettings
 from ...analysis.settings_module import AnalysisSettingsModule
+from ...undo import FunctionCommand, undo_manager
 from ..spectra.pick_menu import PickMenu, PictureFor
 from ..ribbon_fields import style_ribbon_number_field
 from ..spectra.view_menu import IconToggle
@@ -322,6 +323,23 @@ class DriftBaselineControls(QObject):
         changed = current | {tuple(r) for r in refs} if anchored else current - {tuple(r) for r in refs}
         self._settings.set_statistics_settings(replace(stats, baseline_anchor_steps=tuple(changed)))
         self._say_steps_note()  # e.g. the first mark with the Linear shape: one more step is needed before anything is taken off
+
+    def hand_over_anchor_steps(self, groups: Sequence) -> bool:
+        """Plan steps were unified (`groups`: ``(step that stays, steps taken in)``, `plan.edits.unify_groups`): a group with an anchor among its steps makes the step that stays
+        an anchor (`baseline_drift.anchor_steps_after_unify`). Call it inside the unify's undo step: the marks are put back by that undo. False when no mark changed."""
+        old = self._settings.statistics_settings().baseline_anchor_steps
+        new = anchor_steps_after_unify(old, groups)
+        if set(new) == set(old):
+            return False
+
+        def apply(marks: tuple) -> None:
+            self._settings.set_statistics_settings(replace(self._settings.statistics_settings(), baseline_anchor_steps=marks))
+
+        apply(new)
+        undo_manager.push(FunctionCommand("Unify steps: baseline anchor marks", undo_fn=lambda: apply(old), redo_fn=lambda: apply(new)))
+        if self.say is not None:
+            self.say("The merged step is now a baseline anchor (it took in an anchor step).")
+        return True
 
     def steps_needed(self) -> tuple[int, int]:
         """(anchor steps the chosen shape needs, marked steps the plan has) for the Range method with marked steps; (0, 0) when it is not in use."""

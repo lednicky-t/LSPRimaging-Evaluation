@@ -86,6 +86,9 @@ class PlanBarActions(QObject):
         # (2026-11-09) set by the Sensorgram panel: adds the Range baseline's anchor-step items at the top of a step's right-click menu and returns True
         # while that edit is on; adds nothing and returns False otherwise
         self.baseline_menu: Callable[[QMenu, list], bool] | None = None
+        # (2026-12-19) set by the Sensorgram panel: told which step took in which when steps are unified (``(step that stays, steps taken in)`` per group), so the Range
+        # baseline's anchor marks follow. Called inside the unify's undo step.
+        self.anchor_handover: Callable[[list], object] | None = None
         plan.notice.connect(self._say)
         plan.steps_changed.connect(self._on_steps_changed)
         plot.plan_edge_drag_started.connect(self._drag_started)
@@ -353,7 +356,12 @@ class PlanBarActions(QObject):
 
     def _unify(self, targets: list[int]) -> None:
         runs = self._plan.unify_runs(targets)  # before the change: steps 2, 3, 5, 6 give [[2, 3], [5, 6]]
-        if self._plan.unify_steps(targets):
+        groups = self._plan.unify_groups(targets)
+        with undo_manager.step("Unify steps"):  # the merge and the move of the anchor marks are one undo step
+            done = self._plan.unify_steps(targets)
+            if done and self.anchor_handover is not None:
+                self.anchor_handover(groups)
+        if done:
             became, removed_before = [], 0
             for run in runs:  # each group's first step is the one that stays; the steps removed in front of it shift its number down
                 became.append(run[0] - removed_before)

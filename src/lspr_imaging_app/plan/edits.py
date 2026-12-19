@@ -481,6 +481,12 @@ def unify(steps: Sequence[EffectiveStep], state: PlanEditsState, indices: Sequen
     return state
 
 
+def unify_groups(steps: Sequence[EffectiveStep], indices: Sequence[int]) -> list[tuple[StepRef, tuple[StepRef, ...]]]:
+    """What `unify` would join, by reference: one ``(the step that stays, the steps it takes in)`` per group of `unify_runs`. For a setting kept outside the plan that names steps
+    (the Range baseline's anchor marks): `unify` clears only the roles in the plan, so the owner of such a setting asks here which step took over which."""
+    return [(steps[run[0]].ref, tuple(steps[i].ref for i in run[1:])) for run in unify_runs(steps, indices)]
+
+
 def can_unify(steps: Sequence[EffectiveStep], indices: Sequence[int]) -> bool:
     """At least two selected steps follow each other (`unify_runs`)."""
     return bool(unify_runs(steps, indices))

@@ -28,6 +28,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QBrush, QColor, QPainterPath
 from PyQt6.QtWidgets import QGraphicsPathItem
 
+from ...roi.ignoring import effectively_ignored
 from ...roi.display_style import DEFAULT_REFERENCE_COLOR, RoiCircleStyle, RoiDisplayStyle
 from ...domain.roi_links import is_reference
 from ...domain.roi_model import AreaRoi, AreaRoiGroup
@@ -501,7 +502,9 @@ class RoiOverlay:
             rule = self._display.color_rule()
             grouped = {roi_id for group in groups for roi_id in group.area_roi_ids}
             for roi in part_rois:
-                if color_override is not None and roi.area_roi_id in color_override:  # the signal map's colour wins
+                if effectively_ignored(roi):  # grey, whatever the signal map or the group would give (the ROI is left out of the numbers)
+                    key = rule.shown(roi.sample_color_hex, reference=False, grouped=False, ignored=True)
+                elif color_override is not None and roi.area_roi_id in color_override:  # the signal map's colour wins
                     key = color_override[roi.area_roi_id]
                 else:
                     key = rule.shown(roi.sample_color_hex, reference=is_reference(roi), grouped=roi.area_roi_id in grouped)

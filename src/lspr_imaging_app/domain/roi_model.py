@@ -224,6 +224,11 @@ class AreaRoi:
     """On a sample: the ids of the reference ROIs it is linked to, ascending. Empty: the sample uses its built-in reference
     (the ring). Non-empty: the linked references *are* its reference and the ring is not used (its diameters are kept, so
     unlinking brings it back). Always empty on a reference ROI. Ids follow renumbering (`RoiToolbox`)."""
+    ignored: bool = False
+    """The user left this sample ROI out of every calculation and display of numbers (2026-12-19, `docs/roi_ignore_design_2026-12-19.md`), like an ignored cube or
+    wavelength: its geometry, number and scan row stay, so no other ROI's number shifts. **Not part of the scan's cell hash**: the scan still reads it and it still
+    excludes its pixels from its neighbours' reference rings, so ignoring or un-ignoring never makes a stored number stale. Only samples can be ignored (identity,
+    never on the timeline). `RoiToolbox.sample_ids` is the one gate that drops it."""
 
 
 @dataclass(slots=True)

@@ -138,7 +138,10 @@ from ..domain.roi_shapes import NO_BORDER, Border, Circle, MaskShape, Rectangle,
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.23"
+SESSION_SCHEMA_VERSION = "1.24"
+# 1.24 (2026-12-19): a ROI entry may hold "ignored": true (a sample the user left out of every calculation and display of numbers, `docs/roi_ignore_design_2026-12-19.md`;
+# absent = not ignored, so every older file loads unchanged). The version is raised so that an older build refuses the file instead of dropping the flags (its sessions
+# would count those ROIs again).
 # 1.23 (2026-12-17): which build wrote the file, and when (`docs/session_save_load_audit_2026-12-17.md` S3, maintainer D4; the Suite rule asks every file
 # for them): top-level "app_name", "app_version" (`version.py`), "created_at_utc" (when the session file was first written; kept on every later save,
 # read from the head of the file on disk) and "saved_at_utc" (this save), all right after "schema_version". A 1.22 (or older) file gets
@@ -446,6 +449,8 @@ def _encode_area_roi(area_roi: AreaRoi) -> dict:
         payload["reference_roi_ids"] = [int(i) for i in area_roi.reference_roi_ids]
     else:
         payload.pop("reference_roi_ids")
+    if not area_roi.ignored:  # schema 1.24: written only when set
+        payload.pop("ignored")
     return payload
 
 
@@ -472,6 +477,7 @@ def _decode_area_rois(raw: object, legacy: _Legacy = _LEGACY_DEFAULT) -> list[Ar
             kwargs["timeline"] = _decode_timeline(entry.get("timeline"), legacy)
             kwargs["role"] = str(entry.get("role", "sample"))  # an unknown role is repaired (and logged) by RoiToolbox.restore_state
             kwargs["reference_roi_ids"] = tuple(sorted({int(i) for i in entry.get("reference_roi_ids") or ()}))
+            kwargs["ignored"] = entry.get("ignored", False) is True  # only a real true: anything else is "not ignored" (the safe side is to count the ROI)
             decoded.append(AreaRoi(**kwargs))
         except (KeyError, TypeError, ValueError):
             logger.warning("Skipping an undecodable ROI in the session file", exc_info=True)

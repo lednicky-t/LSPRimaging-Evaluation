@@ -42,6 +42,7 @@ from ..domain.roi_links import is_reference
 from ..domain.roi_model import AreaRoi
 from .frame_cache_warmer import FrameCacheWarmer
 from .reference_pairing import PairedScan, pair_scan
+from .scan_identity import ids_with_changed_identity
 from .spectral_passband import Passbands, correction_axis
 from .scan_check_process import CheckProcess, StoredHashes, check_staleness
 from .scan_jobs import ScanSnapshot, ScanSource, take_snapshot
@@ -50,6 +51,7 @@ from .scan_store import RoiStaleness, ScanFileError, StoredScan, read_scan
 logger = logging.getLogger(__name__)
 
 GATE_RETRY_MS = 200  # how soon a check held back by the start gate asks again (`ScanResultsModule.set_start_gate`)
+RENUMBER_PAIRING_DELAY_MS = 600  # after the last delete / renumbering: pair once (`ScanResultsModule.request_pairing_after_renumbering`)
 CHECK_DELAY_MS = 1500  # after the last change: a drag of a ROI or a slider makes dozens of signals
 
 
@@ -103,6 +105,10 @@ class ScanResultsModule(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(CHECK_DELAY_MS)
         self._timer.timeout.connect(self._start_check)
+        self._renumber_timer = QTimer(self)  # `request_pairing_after_renumbering`: a burst of deletes is paired once
+        self._renumber_timer.setSingleShot(True)
+        self._renumber_timer.setInterval(RENUMBER_PAIRING_DELAY_MS)
+        self._renumber_timer.timeout.connect(self.request_pairing)
         self._start_gate: Callable[[], bool] | None = None  # `set_start_gate`
         self._warmer: FrameCacheWarmer | None = None  # `set_frame_warmer`
         self._gate_timer = QTimer(self)  # asks the gate again shortly (not `_timer`: its interval is the debounce)
@@ -364,6 +370,13 @@ class ScanResultsModule(QObject):
         if self._stored is not None:
             self._pair()
 
+    def request_pairing_after_renumbering(self) -> None:
+        """ROIs were deleted or renumbered (`RoiToolbox.roi_ids_renumbered`): the file still holds the old numbers until the next Update, so the pairing is made
+        again to leave out every ROI whose number now names another ROI (`scan_identity`, `reference_pairing.pair_scan`). Debounced: deleting several ROIs in a
+        row pairs once (a pairing of a large stripe scan takes ~15 s on a worker thread)."""
+        if self._stored is not None:
+            self._renumber_timer.start()
+
     def _snapshot_rois(self) -> list[AreaRoi]:
         """The ROIs as they are now, copied (GUI thread: the toolbox hands out live objects, and the pairing runs on another thread)."""
         return [copy.copy(roi) for roi in self._rois_source()] if self._rois_source is not None else []
@@ -375,19 +388,21 @@ class ScanResultsModule(QObject):
         self._pair_generation += 1
         generation = self._pair_generation
         if not any(is_reference(roi) or roi.reference_roi_ids for roi in rois):  # nothing to pair: the file's own object comes back, no copy, no thread
-            self._on_paired(generation, pair_scan(stored, rois), None)
+            changed = ids_with_changed_identity(stored, rois)  # (a few ms: one layout read; nothing is copied unless a number changed)
+            self._on_paired(generation, pair_scan(stored, rois, changed), None)
             return
         self._start_thread(lambda: self._pair_work(generation, stored, rois), "scan-results-pair")
 
     def _pair_work(self, generation: int, stored: StoredScan, rois: list[AreaRoi]) -> None:
         started, cpu_started = time.perf_counter(), time.thread_time()
         try:
-            paired = pair_scan(stored, rois)
+            changed = ids_with_changed_identity(stored, rois)
+            paired = pair_scan(stored, rois, changed)
         except BaseException as exc:  # nothing may escape a thread silently
             logger.exception("Pairing the samples with their references failed")
             self._paired_ready.emit(generation, None, f"Could not pair the samples with their references: {exc}")
             return
-        log_event(logger, "analysis.scan_paired", logging.INFO, rois=len(rois), rows=len(paired.stored.roi_ids),
+        log_event(logger, "analysis.scan_paired", logging.INFO, rois=len(rois), rows=len(paired.stored.roi_ids), renumbered=len(changed),
                   linked=sum(1 for s in paired.sources.values() if s == "linked"), ms=round((time.perf_counter() - started) * 1000),
                   cpu_ms=round((time.thread_time() - cpu_started) * 1000))
         self._paired_ready.emit(generation, paired, None)

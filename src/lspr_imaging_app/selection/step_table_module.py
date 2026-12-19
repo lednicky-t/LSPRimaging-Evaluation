@@ -42,6 +42,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..analysis.scan_trace import fit_missing_traces, trace_key
 from ..analysis.step_stats import membership_segments
+from ..roi.ignoring import group_members_without_ignored
 from ..plan.clock import cube_at
 from ..analysis.bulk_sensitivity import WEIGHT_INVERSE_VARIANCE, WEIGHTINGS
 from ..analysis.step_table import (
@@ -675,12 +676,13 @@ class StepTableModule(QObject):
 
     def _on_roi_cosmetic(self, change: object) -> None:
         """A regroup is cosmetic for every metric but the response shape, whose weights are learned per group (`analysis/response_shape.py`)."""
-        if getattr(change, "reason", "") in ("regroup", "session_restored") and self._settings.metric_settings().uses_response:
-            self._invalidate()
+        reason = getattr(change, "reason", "")
+        if reason == "ignored" or (reason in ("regroup", "session_restored") and self._settings.metric_settings().uses_response):
+            self._invalidate()  # (an ignored ROI also leaves its groups' numbers, and the response shape's weights)
 
     def _group_members(self) -> tuple[tuple[int, ...], ...]:
         """The session's ROI groups as member ids (what the response shape learns its weights from)."""
-        return tuple(tuple(g.area_roi_ids) for g in self._toolbox.groups())
+        return group_members_without_ignored(self._toolbox.rois(), self._toolbox.groups())  # an ignored ROI is in no group's numbers
 
     def _on_plan_changed(self, reason: str) -> None:
         self._columns = None

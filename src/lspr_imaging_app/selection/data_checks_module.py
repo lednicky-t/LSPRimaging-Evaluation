@@ -32,6 +32,7 @@ from ..analysis.settings import MetricSettings
 from ..analysis.step_diagnostics import run_diagnostics
 from ..analysis.step_stats import StepMembership
 from ..analysis.trace_store import TraceStore
+from ..roi.ignoring import effectively_ignored, group_members_without_ignored
 from ..applog import log_event
 from .background_run import BackgroundRun
 from .experiment_plan_module import REASON_DATASET, ExperimentPlanModule
@@ -49,7 +50,7 @@ logger = logging.getLogger(__name__)
 
 NOT_RUN, RUNNING, CURRENT, STALE, FAILED = "not_run", "running", "current", "stale", "failed"
 _ROI_REASONS = {"detection_settings", "session_restored"}  # `geometry_changed` reasons that change the formula the traces are made with
-_COSMETIC_REASONS = {"regroup", "session_restored"}  # `cosmetic_changed` reasons that change the ROI groups
+_COSMETIC_REASONS = {"regroup", "session_restored", "ignored"}  # `cosmetic_changed` reasons that change the ROI groups or the ROIs the checks cover
 _FIT_SHARE, _TEMPLATE_SHARE = 0.75, 0.15  # how much of the progress bar the two fits take; the checks themselves take the rest
 _LABEL_CHARS = 40
 
@@ -191,7 +192,7 @@ class DataChecksModule(QObject):
     # -- what the report was made from -------------------------------------------------------------------------------------------
 
     def _group_members(self) -> tuple[tuple[int, ...], ...]:
-        return tuple(tuple(g.area_roi_ids) for g in self._toolbox.groups())
+        return group_members_without_ignored(self._toolbox.rois(), self._toolbox.groups())  # an ignored ROI is in no group's numbers
 
     def _stamp(self) -> tuple | None:
         stored = self._scan.stored()
@@ -201,7 +202,8 @@ class DataChecksModule(QObject):
         steps = tuple((s.ref, s.start_unix_ms, s.end_unix_ms) for s in self._plan.steps())
         groups = self._group_members()
         key = trace_key(stored, self._toolbox.detection_settings().formula_key, self._settings.metric_settings(), groups)
-        return (self._scan_generation, self._renumbering, key, steps, groups, None if pair is None else (pair.baseline, pair.signal))
+        ignored = tuple(sorted(r.area_roi_id for r in self._toolbox.rois() if effectively_ignored(r)))  # (an ungrouped ROI that is ignored changes no group)
+        return (self._scan_generation, self._renumbering, key, steps, groups, ignored, None if pair is None else (pair.baseline, pair.signal))
 
     def _on_results_changed(self) -> None:
         self._scan_generation += 1
@@ -248,7 +250,7 @@ class DataChecksModule(QObject):
         template_key = None if template_metric is None else trace_key(stored, formula, template_metric)
         known = self._traces.known(key)
         known_template = dict(self._template[1]) if template_key is not None and self._template is not None and self._template[0] == template_key else {}
-        names = tuple((g.name, tuple(g.area_roi_ids)) for g in self._toolbox.groups())
+        names = tuple((g.name, members) for g, members in zip(self._toolbox.groups(), groups))
         subtitle = (
             f"{len(stored.roi_ids)} ROIs, {len(stored.cube_indices)} cubes, {len(membership.steps)} steps. Metric: {describe_metric(metric)}. {pair_text} "
             f"Checked at {datetime.now():%H:%M}."
@@ -287,7 +289,7 @@ class DataChecksModule(QObject):
         template_key: tuple | None, known: dict, known_template: dict, groups: tuple, names: tuple, positions: tuple[int, int] | None, subtitle: str, stamp: tuple,
     ) -> Callable[[Callable[[], bool], Callable[[float, str], None]], _Outcome]:
         runner = self._traces.runner()
-        roi_ids = tuple(int(r) for r in stored.roi_ids)
+        roi_ids = tuple(int(r) for r in self._toolbox.sample_ids(stored.roi_ids))  # an ignored ROI is not checked
 
         def work(cancelled: Callable[[], bool], report: Callable[[float, str], None]) -> _Outcome:
             t0 = time.perf_counter()

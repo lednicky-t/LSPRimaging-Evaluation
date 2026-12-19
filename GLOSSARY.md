@@ -15,6 +15,7 @@ Status: **draft, 2026-12-01**; items marked **(?)** wait for the maintainer.
 - **Wavelength (wl)**: the illumination wavelength setting of a frame, in nm.
 - **Dark frame**: the frame taken with the light off (wavelength 0 nm); gives the camera's dark offset. Never a point of a spectrum.
 - **Frame roles**: the jobs a frame can have: dark, ignored (a wavelength or a whole cube left out), reference frame.
+- **Ignored ROI**: a sample ROI the user left out of every calculation and display of numbers (greyed; its geometry stays on the image and in the table; its scan numbers are kept). Not the ignore mask, not an ignored cube or wavelength.
 - **Acquisition metadata**: timing and experimental-plan notes recorded with the dataset, and the refractive indices of the
   solutions. Step labels are free text (e.g. F = flushing, P = preflow); the app does not interpret them.
 

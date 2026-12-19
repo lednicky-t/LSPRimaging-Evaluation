@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings, AreaRoiGroup
 from ...domain.roi_shapes import Border, Circle, MaskShape, Rectangle, Shape, effective_border, shape_area_px
 from ...roi.color_rule import DEFAULT_COLOR_RULE, RoiColorRule
+from ...roi.ignoring import effectively_ignored
 from ...roi.palette import DEFAULT_ROI_COLOR_HEX
 from .number_format import ColumnDisplay, format_value
 
@@ -329,6 +330,7 @@ class RoiRow:
     area_px: float = 0.0  # the area of the ROI's own region in px^2 (`roi_shapes.shape_area_px`); the Area column shows it in the display unit
     type_icon: str = ICON_CIRCLE_RIM  # the Type column's pictogram (`ICON_*`) ...
     kind: str = KIND_RIM  # ... and its colour: the kind of pair (`KIND_*`)
+    ignored: bool = False  # the ROI is left out of every calculation and display (greyed here and in the image; `AreaRoi.ignored`)
 
 
 @dataclass(frozen=True)
@@ -376,7 +378,7 @@ def build_roi_rows(
                 roi_id=roi.area_roi_id,
                 label=roi.label or "",
                 group_id=group_of.get(roi.area_roi_id),
-                color_hex=colors.shown(roi.sample_color_hex, reference=roi.role == "reference", grouped=roi.area_roi_id in group_of),
+                color_hex=colors.shown(roi.sample_color_hex, reference=roi.role == "reference", grouped=roi.area_roi_id in group_of, ignored=effectively_ignored(roi)),
                 has_own_color=roi.sample_color_hex is not None,
                 x=roi.center_x,
                 y=roi.center_y,
@@ -397,6 +399,7 @@ def build_roi_rows(
                 area_px=shape_area_px(roi.shape),
                 type_icon=icon_of(roi.shape, kind),
                 kind=kind,
+                ignored=effectively_ignored(roi),
             )
         )
     return rows

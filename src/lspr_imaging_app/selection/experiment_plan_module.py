@@ -544,6 +544,10 @@ class ExperimentPlanModule(QObject):
         each other. One undo step."""
         return self._commit_structure("Unify steps", edits.unify(self.steps(), self._state, indices))
 
+    def unify_groups(self, indices: list[int] | tuple[int, ...]) -> list[tuple[tuple, tuple[tuple, ...]]]:
+        """The groups `unify_steps` would join, by step reference: ``(the step that stays, the steps it takes in)``. Ask before the change."""
+        return edits.unify_groups(self.steps(), indices)
+
     def unify_runs(self, indices: list[int] | tuple[int, ...]) -> list[list[int]]:
         """The groups `unify_steps` would join, as indices into `steps()` before the change (for a view that wants to select the results)."""
         return edits.unify_runs(self.steps(), indices)

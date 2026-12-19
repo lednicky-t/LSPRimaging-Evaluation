@@ -18,7 +18,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QGraphicsItem, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGraphicsItem, QLabel, QVBoxLayout, QWidget
 
 from lspr_ui import get_active_theme
 
@@ -100,6 +100,11 @@ class SpectraPlot(QWidget):
         self._window.sigRegionChangeFinished.connect(self._on_window_finished)
         self._window_in_scene = False
         self._setting_window = False
+        self._note = QLabel("", self._widget)  # why a ROI shows nothing (2026-12-19): the status row is hidden, so the reason is written on the plot itself
+        self._note.setWordWrap(True)
+        self._note.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self._note.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._note.hide()
         self._axis_cursor = AxisCursor(self._item, wavelength_color(), self)
         self._axis_cursor.dragged.connect(lambda x: self.wavelength_dragged.emit(self._to_nm(x)))
         self._item.scene().sigMouseClicked.connect(self._on_scene_clicked)
@@ -130,6 +135,7 @@ class SpectraPlot(QWidget):
         theme = get_active_theme()
         self._widget.setBackground(theme.toolbar_bg)
         self._axis_cursor.set_color(wavelength_color())
+        self._note.setStyleSheet(f"color: {theme.text_muted}; background: transparent;")
         for name in ("bottom", "left"):
             axis = self._item.getAxis(name)
             axis.setPen(pg.mkPen(theme.text_muted))
@@ -184,8 +190,31 @@ class SpectraPlot(QWidget):
 
     # -- drawing (continued) -------------------------------------------------------------------------------------------------------
 
+    def set_note(self, text: str) -> None:
+        """A few lines of grey text in the top left of the plot (empty: none). Used to say why a ROI has no spectrum."""
+        self._note.setText(text)
+        self._place_note()
+
+    def note(self) -> str:
+        return self._note.text()
+
+    def _place_note(self) -> None:
+        if not self._note.text():
+            self._note.hide()
+            return
+        self._note.setFixedWidth(max(80, self._widget.width() - 90))
+        self._note.adjustSize()
+        self._note.move(76, 14)  # right of the left axis, below the top edge
+        self._note.show()
+        self._note.raise_()
+
+    def resizeEvent(self, event) -> None:  # (Qt name)
+        super().resizeEvent(event)
+        self._place_note()
+
     def clear(self) -> None:
         self._last_draw = None
+        self.set_note("")
         self._pool.clear()
         if self._legend is not None:
             self._legend.clear()

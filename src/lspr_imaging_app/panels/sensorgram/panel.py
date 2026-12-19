@@ -95,6 +95,7 @@ from ...selection.experiment_plan_module import ExperimentPlanModule
 from ...selection.plot_axes_module import PlotAxesModule
 from ...selection.plot_line_order_module import PLOT_SENSORGRAM, PlotLineOrderModule
 from ...roi import RoiToolbox
+from ...roi.ignoring import group_members_without_ignored
 from ...selection import CubeDisplayModule, SelectionModule
 from ...selection.cube_display_module import MODE_CUBE, MODE_TIME
 from ...storage.ui_state_keys import (
@@ -458,6 +459,7 @@ class SensorgramPanel(QWidget):
         self._plot.anchor_menu_requested.connect(self._show_anchor_menu)
         if self._steps.actions is not None:
             self._steps.actions.baseline_menu = self._baseline_step_menu  # a right-click on a step with the Range pencil on
+            self._steps.actions.anchor_handover = self._drift.hand_over_anchor_steps  # unified steps: the anchor mark goes to the step that stays
         # too few anchor steps for the shape: said at the pointer, the way the plan's notices are (the status row is not shown)
         self._drift.say = lambda text: QToolTip.showText(QCursor.pos(), text, self)
         self._drift.steps_in_plan = lambda: len(self._steps.anchor_step_indices())
@@ -882,7 +884,8 @@ class SensorgramPanel(QWidget):
         _label, x = self._x_axis()
         detection = self._roi_toolbox.detection_settings()
         metric = self._settings.metric_settings()
-        groups = tuple(GroupSpec(g.name, g.sample_color_hex, tuple(g.area_roi_ids)) for g in self._roi_toolbox.groups())
+        members = group_members_without_ignored(self._roi_toolbox.rois(), self._roi_toolbox.groups())  # an ignored ROI is in no group's numbers
+        groups = tuple(GroupSpec(g.name, g.sample_color_hex, m) for g, m in zip(self._roi_toolbox.groups(), members))
         segments, membership = self._steps.step_inputs(stored)
         request = SensorgramRequest(
             roi_ids, detection.formula_key, metric, self._settings.statistics_settings(), x, groups, self._roi_colors(roi_ids), segments, membership,

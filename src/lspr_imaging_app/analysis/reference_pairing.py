@@ -23,7 +23,7 @@ The raw scan file is never changed. Everything here reads the arrays and returns
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -53,20 +53,43 @@ def _reference_note(source: str) -> str:
     return "No reference: the ROI has no ring and no linked reference ROI." if source == SOURCE_NONE else ""
 
 
-def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi]) -> PairedScan:
+RENUMBERED_NOTE = (
+    "This ROI's number changed since the scan (ROIs were deleted or renumbered): the numbers stored under that number belong to another ROI. "
+    "Press Update (Analysis tab) to carry the right ones over."
+)
+RENUMBERED_REFERENCE_NOTE = (
+    "A linked reference ROI changed its number since the scan (ROIs were deleted or renumbered), so the stored reference is another ROI's. "
+    "Press Update (Analysis tab)."
+)
+
+
+def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi], changed_identity: Collection[int] = ()) -> PairedScan:
     """The scan with each sample's reference side replaced by its effective reference (see the module docstring). ``rois`` are the session's
     ROIs as they are now (roles and links); a ROI that is not in the file (added after the scan) is left out and a sample linked to one has no
-    reference until the scan is run again. Never changes ``stored``."""
+    reference until the scan is run again. Never changes ``stored``.
+
+    ``changed_identity`` (2026-12-19, ``scan_identity.ids_with_changed_identity``): the ROI numbers whose stored row belongs to another ROI since ROIs
+    were deleted or renumbered. Such a ROI, and a sample linked to one, is **left out like one added after the scan**, with a note that says why: its
+    numbers would be another ROI's until the next Update carries the right ones over (the display never shows a wrong ROI's numbers)."""
     rois = list(rois)
+    moved = {int(i) for i in changed_identity}
     sources = {int(r.area_roi_id): reference_source(r) for r in rois if not is_reference(r)}
     problems = {i: _reference_note(s) for i, s in sources.items() if s == SOURCE_NONE}
-    if not any(is_reference(r) or r.reference_roi_ids for r in rois):
+    if not moved and not any(is_reference(r) or r.reference_roi_ids for r in rois):
         return PairedScan(stored, sources, problems)  # nothing to pair: the stored scan is already what the display needs
 
     file_row: dict[int, int] = {}
     for row, roi_id in enumerate(stored.roi_ids):
         file_row.setdefault(int(roi_id), row)
-    samples = [r for r in rois if not is_reference(r) and int(r.area_roi_id) in file_row]
+    withheld: dict[int, str] = {}  # sample ROIs left out because their numbers (or their references') are another ROI's: id -> why
+    for roi in rois:
+        if is_reference(roi) or int(roi.area_roi_id) not in file_row:
+            continue
+        if int(roi.area_roi_id) in moved:
+            withheld[int(roi.area_roi_id)] = RENUMBERED_NOTE
+        elif any(int(i) in moved for i in roi.reference_roi_ids):
+            withheld[int(roi.area_roi_id)] = RENUMBERED_REFERENCE_NOTE
+    samples = [r for r in rois if not is_reference(r) and int(r.area_roi_id) in file_row and int(r.area_roi_id) not in withheld]
     samples.sort(key=lambda r: file_row[int(r.area_roi_id)])  # the file's row order, as the display always saw it
     keep = np.array([file_row[int(r.area_roi_id)] for r in samples], dtype=np.intp)
 
@@ -114,7 +137,7 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi]) -> PairedScan:
         n_masked=n_masked, cell_hash=cell_hash, recipe_id=recipe_id, layout_id=layout_id,
     )
     sources = {int(r.area_roi_id): sources[int(r.area_roi_id)] for r in samples}
-    return PairedScan(paired, sources, {i: p for i, p in problems.items() if i in sources})
+    return PairedScan(paired, sources, {**{i: p for i, p in problems.items() if i in sources}, **withheld})
 
 
 def _empty_reference(values, std, n_valid, n_nominal, n_masked, cell_hash, position: int) -> None:

@@ -103,6 +103,7 @@ from .column_plot_source import ColumnPlotSource
 from .freeze import FreezeColumns
 from .geometry_icon import dimensions_picture
 from .hide_columns import HideColumns
+from .ignore_menu import add_ignore_entries
 from .model import DropTarget, RoiTreeModel
 from .rows import (
     COLUMN_ANGLE,
@@ -1437,6 +1438,7 @@ class RoiTablePanel(QWidget):
             give_icon(menu.addAction("Clear color", self._clear_color_selected), "colour_clear")
         give_icon(menu.addAction("Reset diameters to default", self._reset_diameters_selected), "reset")
         give_icon(menu.addAction("Shift position…", self._shift_selected), "shift_position")
+        add_ignore_entries(menu, self._toolbox, ids, self._guarded)
         menu.addSeparator()
         movable = (
             self._model.sort_state() == (COLUMN_ID, False)
@@ -1479,6 +1481,8 @@ class RoiTablePanel(QWidget):
         if len(order) >= 2:  # a palette or gradient over the selected groups, or all (`group_color_dialog.py`)
             give_icon(menu.addAction("Color groups…", lambda: open_group_coloring(
                 self, self._toolbox, self._selection.current_cube(), targets, self._store, self._guarded, self._display_style)), "colour_groups")
+        member_ids = sorted(row.roi_id for row in self._model.rows() if row.group_id in targets)
+        add_ignore_entries(menu, self._toolbox, member_ids, self._guarded, members=True)
         menu.addSeparator()
         moves = []  # (text, icon, handler) of the moves that would change something
         if not at_top:

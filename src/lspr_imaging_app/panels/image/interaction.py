@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import QGraphicsView, QInputDialog, QWidget
 
 from ...image_tools import ActiveToolModule, ImageTool
 from ...roi import RoiToolbox
+from ...roi.ignoring import ignore_counts
 from ...roi.shape_hits import ZONE_ROTATE
 from ...selection import AreaSelectionMode, AreaSelectionModule, SelectionModule
 from ...selection.area_selection_module import VALUE_MODES, how_for_keys
@@ -47,6 +48,8 @@ from .roi_context_menu import (
     ADD_TO_GROUP,
     COPY,
     DELETE,
+    IGNORE,
+    UNIGNORE,
     DESELECT,
     DESELECT_AREA,
     FIT_CIRCLE,
@@ -427,6 +430,7 @@ class CanvasInteraction:
         toolbox = self._roi_toolbox
         clicked_group = toolbox.group_for_roi(roi_id) if roi_id is not None else None
         clicked_array = next((a for a in toolbox.array_groups() if roi_id in a.member_area_roi_ids), None) if roi_id is not None else None
+        can_ignore, can_stop_ignoring = ignore_counts(toolbox.roi_by_id(i) for i in ids)
         choice = show_roi_context_menu(
             self._menu_parent,
             clicked_group=(clicked_group.name, len(clicked_group.area_roi_ids)) if clicked_group else None,
@@ -448,6 +452,8 @@ class CanvasInteraction:
             can_match_rim_area=self._roi_creation.can_match_rim_area(ids),
             can_deselect_area=self._area_selection.has_selection(),
             paste_count=self._roi_creation.pasted_count(),
+            can_ignore=can_ignore,
+            can_stop_ignoring=can_stop_ignoring,
             can_remove_cube_edit=any(
                 toolbox.roi_by_id(i).timeline and int(self._selection.current_cube()) in toolbox.roi_by_id(i).timeline.cubes() for i in ids
             ),
@@ -501,6 +507,8 @@ class CanvasInteraction:
             self._guarded("Add to group", lambda: toolbox.add_rois_to_group(ids, choice.group_id))
         elif choice.action == UNGROUP:
             self._guarded("Ungroup", lambda: toolbox.remove_rois_from_groups(ids))
+        elif choice.action in (IGNORE, UNIGNORE):
+            self._notify_ignored(toolbox.set_roi_ignored(ids, choice.action == IGNORE))
         elif choice.action == DELETE:
             self._guarded("Delete ROIs", lambda: toolbox.delete_rois(ids))
         elif choice.action == REMOVE_CUBE_EDIT:
@@ -509,6 +517,11 @@ class CanvasInteraction:
             self._selection.set_roi_selection(set())
         elif choice.action == DESELECT_AREA:
             self._area_selection.clear()  # one undo step, as the armed tools' menu's Deselect
+
+    def _notify_ignored(self, changed: int) -> None:
+        """Say what Ignore did when it did nothing (every picked ROI was a reference, or already in that state)."""
+        if changed == 0:
+            self._notify("Ignore ROI: nothing to change (only sample ROIs can be ignored).")
 
     def _guarded(self, action: str, command: Callable[[], None]) -> None:
         """Run a toolbox command; a refusal (bad value, stale id) goes to the status bar, not nowhere."""

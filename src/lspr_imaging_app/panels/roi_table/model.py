@@ -862,10 +862,12 @@ class RoiTreeModel(QAbstractItemModel):
                 return "", False, False, _ALIGN_RIGHT, None
             step = self._step_columns[column - COLUMN_COUNT]
             value = self._cells.roi_cell(row.roi_id, step.ref)
+            if row.ignored:
+                return "", True, False, _ALIGN_RIGHT, self._tint_of(column)  # an ignored ROI has no numbers (the step table no longer computes it)
             text = format_cell(value, self.column_mode(step), self._decimals if step.decimals is None else step.decimals, self._display_of.get(column))
             return text or "", False, value is not None and not value.current, _ALIGN_RIGHT, self._tint_of(column)
         text = self._cell_value(row, column)[0]
-        dim = (column in RIM_COLUMNS and row.rim_inherited and row.has_rim) or (row.is_mask and text == "mask")
+        dim = row.ignored or (column in RIM_COLUMNS and row.rim_inherited and row.has_rim) or (row.is_mask and text == "mask")  # an ignored ROI is greyed whole
         return text, dim, False, _ALIGN_RIGHT if column in _RIGHT_ALIGNED_COLUMNS else _ALIGN_LEFT, None
 
     def _group_data(self, node: _Node, column: int, role: int):
@@ -983,7 +985,10 @@ class RoiTreeModel(QAbstractItemModel):
     def _tooltip(self, row: RoiRow, column: int) -> str | None:
         unit = self._unit.label
         if column == COLUMN_ID:
-            return row.link_note or None
+            note = row.link_note or ""
+            if row.ignored:
+                note = ("Ignored: left out of every calculation, plot and export. " + note).strip()
+            return note or None
         if column == COLUMN_SHAPE:
             return " ".join(part for part in (f"{TYPE_LABELS[row.type_icon]}.", row.link_note, row.shape_note) if part)  # "Circle with rim. Measured against its own rim."
         if column == COLUMN_AREA:
