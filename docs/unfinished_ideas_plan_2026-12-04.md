@@ -16,6 +16,7 @@ order the maintainer picks. Update the status column when an item moves; keep th
 | 12 | Leftover constants in `format_versions.py` | **done** 2026-12-04 | the original app's three format versions and `version.SCHEMA_VERSION` removed (nothing read them); only `ACQUISITION_METADATA_VERSION` is left; no saved file changes |
 | 13 | Feature map on any sample: clean model from Spots (auto, today) / Stripes (auto) / Sample ROIs; then other spot-only features (2026-12-18) | design written, awaiting Q1-Q3 | trigger: scratches on striped samples can't be found; `feature_map_sample_models_design_2026-12-18.md` (build order, check plan on the bulk striped dataset) |
 | 14 | Chromatic correction over the whole run: per-cube fits at probe cubes, interpolated over cube time (2026-12-18) | open, design not written | today one fit on the reference cube is applied to every cube; the stability check (`chromatic_stability_check_2026-12-01.md`) fits 5 probe cubes but only reports. Idea: when "not stable", keep those per-cube fits and interpolate coefficients across cubes (as across wavelength), stored as per-cube runs in `model_table.py`; open: step changes (liquid exchange) need extra cubes around the jump. Needs `SCAN_ALGORITHM_VERSION` bump + before/after on real data; first measure the stability check on real data (threshold 0.3 px, timing) |
+| 15 | Spectra / Sensorgram messages reach the user (hidden status label swallows errors, 2026-12-19) | open, design below, nothing built | found in the outdated-UI-text audit; see "Item 15" |
 | S1 | Dark-current subtraction | design first | scientific discussion of exposure-time scaling; questions in `dark_frame_wavelength_zero_policy.md` |
 | S2 | End-to-end accuracy test | later | bulk-sensitivity run, first 60 cubes (baseline step, then signal step) |
 
@@ -50,3 +51,28 @@ Decided and built 2026-12-04 (maintainer):
   idle close after 10 min without a scan (`scan_task.IDLE_CLOSE_SECONDS`, `WarmPool.release`), woken when something becomes out of date
   (`ScanTask.wake_pool`) or by the next scan. The saved `analysis/mode` value is ignored.
 - **Scope skipped for now**: to be built later as one scope picker for the scan *and* the OME-Zarr export (item 4b).
+
+## Item 15: Spectra / Sensorgram messages that nobody can see (2026-12-19)
+
+**Problem.** Both panels keep a `_status` label that has been hidden since 2026-10-23 (maintainer), but they still write their messages into it
+(`panels/spectra/panel.py`, `panels/sensorgram/panel.py`). The user never sees: "The spectra / sensorgram could not be computed: ..." (the plot just
+stays empty or old; only the log says why), `scan.message()` (the scan file cannot be read), "Select one or more ROIs...", "Only reference ROIs are
+selected...", "Cancelled...", and in Spectra the "ROIs lack some wavelengths (no valid pixel)" and per-spectrum notes. The ignored-ROI case was patched
+on 2026-12-19 with a note on the Spectra plot (`SpectraPlot.set_note`); the rest were not. Priority served: 1 (a failure must not be silent; root
+rule "never hide errors").
+
+**Design (not built).**
+- One shared plot note, `panels/plot_note.py`: the grey top-left label now inline in `SpectraPlot` (`_note`, `set_note`, `_place_note`, `resizeEvent`), moved
+  out so `SensorgramPlot` (no note today) uses the same code. Cleared by `clear()`.
+- Per panel one method `_say(text, *, problem=False)`: empty-state and scan-file texts go on the plot note; a problem (a failed computation) also goes to
+  the status bar through a new `status_message = pyqtSignal(str)` on the panel, connected in `app_rewrite.py` next to `roi_table_panel.status_message`
+  (15 s, like the RI notice; the file has room under its size budget, 1,618 of 1,645 lines).
+- Remove the hidden `_status` label itself (long-run fix: no second place to write to). The Spectra "Cube N: k ROIs - OUT OF DATE ..." line goes too:
+  out-of-date is already shown by dimmed curves and the amber Update button. Keep the missing-wavelength line and per-spectrum notes on the plot note.
+- "Fitting ROI x of y..." in Sensorgram is already the task indicator's progress text; drop the duplicate.
+- Tests to update (they read `panel._status.text()`): `test_lspri_spectra_panel.py` lines 136-162, 858-924; `test_lspri_sensorgram_panel.py` lines 150-172,
+  861-904 (read the note / a `message()` accessor instead). Add: a failed computation reaches `status_message` and the note.
+- Check the other hidden or retired widgets for the same pattern while in there (an AST scan of string literals found none besides these two).
+
+**Open question for the maintainer:** is the Cancel message ("Change a setting or the selection to compute again") worth a note on an empty plot, or
+is the task indicator's "cancelled" enough?
