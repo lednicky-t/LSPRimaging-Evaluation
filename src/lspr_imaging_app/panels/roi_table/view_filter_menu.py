@@ -2,7 +2,8 @@
 `SelectionModule.set_hidden_roi_types`).
 
 The menu lists the types with the Type column's pictograms (`type_icons.paint_type_icon`, so a pictogram means one thing across the table). A tick = shown; clicking an entry
-flips it and the menu **stays open** (several types are usually switched in one go). While anything is hidden the button is in the accent colour with a closed-eye icon and its tool
+flips it and the menu **stays open** (several types are usually switched in one go). A hidden entry is also **struck through with a faded pictogram**, so
+what is on and what is off reads without looking for the tick. While anything is hidden the button is in the accent colour with a closed-eye icon and its tool
 tip counts the hidden ROIs. While the ROI selection is locked the button is greyed with a tool tip that says why (the lock promises the selection stays as it is).
 
 Kept out of `panel.py` (its size budget): the panel only makes the button, gives it to `RoiViewFilterControl` and asks it for the hidden ids when it rebuilds.
@@ -86,6 +87,31 @@ def pictogram(icon: str, kind: str, size: int = 18) -> QIcon:
     return QIcon(pixmap)
 
 
+_FADED_OPACITY = 0.35
+
+
+def faded(icon: QIcon, size: int = 18) -> QIcon:
+    """The same icon at a third of its strength: the look of an entry that is switched off."""
+    source = icon.pixmap(size, size)
+    pixmap = QPixmap(source.size())
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    try:
+        painter.setOpacity(_FADED_OPACITY)
+        painter.drawPixmap(0, 0, source)
+    finally:
+        painter.end()
+    return QIcon(pixmap)
+
+
+def show_entry_state(action: QAction, shown: bool, icon: QIcon, faded_icon: QIcon) -> None:
+    """Draw an entry as on (normal) or off (struck through, faded pictogram); the tick itself is the action's checked state."""
+    font = action.font()
+    font.setStrikeOut(not shown)
+    action.setFont(font)
+    action.setIcon(icon if shown else faded_icon)
+
+
 class RoiViewFilterControl(QObject):
     """The Show button's behaviour: opens the menu, follows the selection module (a filter set by a session load, the lock), and says how many ROIs are hidden."""
 
@@ -144,9 +170,12 @@ class RoiViewFilterControl(QObject):
             action.setChecked(kind not in hidden)
             action.setToolTip(ENTRY_TIPS[kind])
             if kind in ENTRY_PICTOGRAMS:
-                action.setIcon(pictogram(*ENTRY_PICTOGRAMS[kind]))
+                icon = pictogram(*ENTRY_PICTOGRAMS[kind])
             else:
-                give_icon(action, "ignore_roi")
+                icon = give_icon(action, "ignore_roi").icon()
+            look = (icon, faded(icon))
+            show_entry_state(action, action.isChecked(), *look)
+            action.toggled.connect(lambda shown, a=action, icons=look: show_entry_state(a, shown, *icons))  # before `apply` below: the look follows at once
             actions[kind] = action
         menu.addSeparator()
         show_all = menu.addAction("Show all")
