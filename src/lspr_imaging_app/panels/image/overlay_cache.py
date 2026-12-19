@@ -40,7 +40,8 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Hashable, Iterator, Mapping
+from contextlib import contextmanager
 
 import numpy as np
 import pyqtgraph as pg
@@ -476,6 +477,23 @@ class OverlayLayers:
     @property
     def settle_pending(self) -> bool:
         return self._settle_pending is not None
+
+    @contextmanager
+    def drawn_plainly(self) -> Iterator[None]:
+        """For a figure export (2026-12-19): inside the ``with`` the overlay is painted from its items, never from a kept picture. A kept picture
+        is in the device pixels of the screen view (``_Entry.draw`` resets the transform), so an export at another size would place it wrongly and an
+        SVG would hold it as a bitmap. The items are first brought up to the state on screen (after a cache hit they may hold an earlier one). The
+        effects are switched back on as they were, and nothing in the cache changes."""
+        if self.enabled and self._shown_state is not None and not self.items_current() and self._refresher is not None:
+            self._refresher()
+        was_on = [effect.isEnabled() for effect in self._effects]
+        for effect in self._effects:
+            effect.setEnabled(False)
+        try:
+            yield
+        finally:
+            for effect, on in zip(self._effects, was_on, strict=True):
+                effect.setEnabled(on)
 
     def forget_pictures(self) -> None:
         """An item changed how it looks in place, for the same state (the labels' place or size, labels muted by the Reorder preview): drop the

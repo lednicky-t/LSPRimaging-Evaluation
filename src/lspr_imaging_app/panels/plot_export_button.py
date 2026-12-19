@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -66,14 +67,17 @@ class PlotExportButton(QToolButton):
         parent: QWidget | None = None,
         style: Callable[[QToolButton], None] | None = None,
         svg_parts: Callable[[], list[SvgPart]] | None = None,
+        figure_scope: Callable[[], AbstractContextManager[None]] | None = None,
     ) -> None:
         """``name``: the start of the suggested file name and the record's ``plot`` (e.g. "sensorgram"). ``plot_item``: the plot to draw.
         ``data``: the tables of what is drawn now (None: nothing to export); None for a plot with figures only. ``style``: how the button looks
         (default: the ribbons' icon button; the Histogram passes its corner-icon style). ``svg_parts``: the plot's names for its items, for the
         layers of an SVG (``svg_layers.py``; without it every item is named by its kind). ``plot_item`` None: a table with no figure (the ROI / Groups
-        table's step columns), the button then offers "Save data" only."""
+        table's step columns), the button then offers "Save data" only. ``figure_scope``: a context manager made around every drawing of the figure
+        (the Image plot paints its ROI overlay from kept pictures; the scope switches that off while the figure is drawn)."""
         super().__init__(parent)
         self._svg_parts = svg_parts
+        self._figure_scope = figure_scope
         self._style = style or style_general_icon_button
         self._name = name
         self._plot_item = plot_item
@@ -145,14 +149,15 @@ class PlotExportButton(QToolButton):
         if self._plot_item is None:
             raise ValueError("This export has no figure.")
         item = self._plot_item()
-        if path.suffix.lower() == ".svg":
-            write_layered_svg(item, path, self._svg_parts() if self._svg_parts is not None else (), title=path.stem)
-        else:
-            if path.suffix.lower() != ".png":
-                path = path.with_suffix(".png")
-            exporter = pg_exporters.ImageExporter(item)
-            exporter.parameters()["width"] = int(max(item.sceneBoundingRect().width(), 1.0) * FIGURE_SCALE)
-            exporter.export(str(path))
+        with self._scope():
+            if path.suffix.lower() == ".svg":
+                write_layered_svg(item, path, self._svg_parts() if self._svg_parts is not None else (), title=path.stem)
+            else:
+                if path.suffix.lower() != ".png":
+                    path = path.with_suffix(".png")
+                exporter = pg_exporters.ImageExporter(item)
+                exporter.parameters()["width"] = int(max(item.sceneBoundingRect().width(), 1.0) * FIGURE_SCALE)
+                exporter.export(str(path))
         log_event(logger, "export.figure", logging.INFO, plot=self._name, file=path.name)
         return path
 
@@ -160,7 +165,11 @@ class PlotExportButton(QToolButton):
         if self._plot_item is None:
             raise ValueError("This export has no figure.")
         exporter = pg_exporters.ImageExporter(self._plot_item())
-        exporter.export(copy=True)
+        with self._scope():
+            exporter.export(copy=True)
+
+    def _scope(self) -> AbstractContextManager[None]:
+        return self._figure_scope() if self._figure_scope is not None else nullcontext()
 
     def save_data(self, path: Path, *, overwrite: bool = False) -> tuple[list[Path], list[str]]:
         """Write what is drawn. Returns the files written and the notes (e.g. out-of-date cubes). Raises when there is nothing to export or a file
@@ -199,6 +208,10 @@ class PlotExportButton(QToolButton):
     def _fail(self, what: str, exc: BaseException) -> None:
         logger.exception("Export failed: %s", what)
         QMessageBox.critical(self, "Export", f"{what} failed:\n{exc}")
+
+    def ask_save_figure(self) -> None:
+        """Open the "Save figure" dialog (what the menu entry does); for an owner that offers the export from its own menu."""
+        self._ask_save_figure()
 
     def _ask_save_figure(self) -> None:
         last = self._last_figure_format()

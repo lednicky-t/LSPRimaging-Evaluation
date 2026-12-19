@@ -52,6 +52,8 @@ from .roi_context_menu import (
     UNIGNORE,
     DESELECT,
     DESELECT_AREA,
+    EXPORT_IMAGE,
+    EXPORT_IMAGE_TEXT,
     FIT_CIRCLE,
     FIT_RECTANGLE,
     GROUP,
@@ -107,6 +109,7 @@ _TOOL_MENU_ICONS = {
     "Apply crop": "apply",
     "Cancel crop": "cancel",
     EXIT_TOOL: "cancel",
+    EXPORT_IMAGE_TEXT: "export",
     SELECT_ROIS_IN_SELECTION: "select_rois",
     ADD_ROI_SUBMENU: "add_roi",
     LOCK_TO_SELECTION: "lock",
@@ -161,6 +164,7 @@ class CanvasInteraction:
         combine_badge: CombineBadge | None = None,
         roi_creation: RoiCreation,
         mask_menu: MaskMenuActions | None = None,
+        export_image: Callable[[], None] | None = None,
     ) -> None:
         self._plot = plot
         self._view = view
@@ -181,6 +185,7 @@ class CanvasInteraction:
         self._to_reference = to_reference
         self._roi_creation = roi_creation  # Add ROI > ..., Make this ROI > ..., Link / Unlink: `roi_creation.py`
         self._notify = notify
+        self._export_image = export_image  # opens the Image plot's "Save figure" dialog (`image_figure_export.py`); the menus offer it while an image is shown
         self._mask_menu = mask_menu  # the mask entries of the right-click menu (Mask > ..., and on a mask pixel: Mask to selection, Remove blob, Clear)
         self._wand_click = wand_click  # the wand's click: (x, y, "replace" | "add" | "subtract")
         self._rois_touching = rois_touching  # display-space bool mask -> ids of the ROIs overlapping it
@@ -394,9 +399,9 @@ class CanvasInteraction:
                 self._show_roi_menu(scene_pos)
             return
         if button == Qt.MouseButton.RightButton and (
-            self._point_in_selection(scene_pos) or self._on_mask_pixel(scene_pos) or self._on_mask_tab(scene_pos)
+            self._point_in_selection(scene_pos) or self._on_mask_pixel(scene_pos) or self._on_mask_tab(scene_pos) or self._can_export_image(scene_pos)
         ):
-            self._context_menu([], scene_pos)  # plain selection menu (Invert / Deselect, Mask > ..., Delete / Clear mask); empty: none opens
+            self._context_menu([], scene_pos)  # plain menu (Invert / Deselect, Mask > ..., Delete / Clear mask, Export image); never empty over an image
             return
         if button != Qt.MouseButton.LeftButton:
             return  # not a select gesture
@@ -454,6 +459,7 @@ class CanvasInteraction:
             paste_count=self._roi_creation.pasted_count(),
             can_ignore=can_ignore,
             can_stop_ignoring=can_stop_ignoring,
+            can_export_image=self._can_export_image(scene_pos),
             can_remove_cube_edit=any(
                 toolbox.roi_by_id(i).timeline and int(self._selection.current_cube()) in toolbox.roi_by_id(i).timeline.cubes() for i in ids
             ),
@@ -463,6 +469,9 @@ class CanvasInteraction:
             return
         if choice.action == TOGGLE_LOCK:
             self._selection.set_roi_selection_locked(not locked)
+            return
+        if choice.action == EXPORT_IMAGE:
+            self._run_export_image()
             return
         if choice.action == SELECT_GROUP and clicked_group is not None:
             self._selection.set_roi_selection(set(clicked_group.area_roi_ids))
@@ -517,6 +526,14 @@ class CanvasInteraction:
             self._selection.set_roi_selection(set())
         elif choice.action == DESELECT_AREA:
             self._area_selection.clear()  # one undo step, as the armed tools' menu's Deselect
+
+    def _can_export_image(self, scene_pos: object) -> bool:
+        """Whether "Export image with overlays..." is offered: an image is on screen, the pointer is over it, and the app gave the export."""
+        return self._export_image is not None and self._image_shape() is not None and self._in_view(scene_pos)
+
+    def _run_export_image(self) -> None:
+        if self._export_image is not None:
+            self._export_image()
 
     def _notify_ignored(self, changed: int) -> None:
         """Say what Ignore did when it did nothing (every picked ROI was a reference, or already in that state)."""
@@ -674,14 +691,17 @@ class CanvasInteraction:
             if self._in_view(scene_pos):
                 point = self._plot.vb.mapSceneToView(scene_pos)
                 mask_entries = self._mask_menu.pointer_entries(float(point.x()), float(point.y()))
-        entries += [(label, True) for label in mask_entries] + exit_entries
+        entries += [(label, True) for label in mask_entries]
+        if self._can_export_image(scene_pos) and self._active_tool.active() in (None, ImageTool.SELECT_AREA):  # not in Crop / Rotate / Measure's menus
+            entries.append((EXPORT_IMAGE_TEXT, True))
+        entries += exit_entries
         if not entries:
             return None
         chosen = show_tool_context_menu(
             self._menu_parent,
             entries,
             icons={label: menu_icon(key) for label, key in _TOOL_MENU_ICONS.items() if any(label == entry[0] for entry in entries)},
-            separate_before={INVERT_SELECTION, EXIT_TOOL, *mask_entries[:1]},
+            separate_before={INVERT_SELECTION, EXIT_TOOL, EXPORT_IMAGE_TEXT, *mask_entries[:1]},
             submenus=submenus,
         )
         if chosen == LOCK_TO_SELECTION and self._lock_to_selection is not None:
@@ -695,6 +715,9 @@ class CanvasInteraction:
             return None
         if chosen == DESELECT_SELECTION:
             self._area_selection.clear()
+            return None
+        if chosen == EXPORT_IMAGE_TEXT:
+            self._run_export_image()
             return None
         if chosen in MASK_ENTRIES and self._mask_menu is not None:
             point = self._plot.vb.mapSceneToView(scene_pos)

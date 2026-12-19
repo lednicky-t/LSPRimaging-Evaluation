@@ -58,6 +58,9 @@ UNIGNORE = "unignore"
 COPY = "copy"  # copy the selected ROIs (2026-11-24; Ctrl+C)
 PASTE = "paste"  # paste the copied ROIs at the point clicked (Ctrl+V pastes at the pointer)
 DESELECT ="deselect"
+EXPORT_IMAGE_TEXT = "Export image with overlays..."  # also an entry of the tools' right-click menu (`interaction._context_menu`)
+EXPORT_IMAGE_TIP = "Save the image as drawn now, with the ROIs and the other overlays on it, as a PNG or an SVG (a vector drawing in named layers)."
+EXPORT_IMAGE = "export_image"  # Export image with overlays... (2026-12-19): the Image plot as PNG / SVG (`image_figure_export.py`)
 DESELECT_AREA = "deselect_area"  # drop the area selection (rectangle / lasso / wand / brush), not the ROI selection
 REMOVE_CUBE_EDIT = "remove_cube_edit"
 TOGGLE_LOCK = "toggle_lock"  # the "Lock ROI selection" entry (a check mark: on = the ROI selection is locked)
@@ -171,6 +174,7 @@ def show_roi_context_menu(
     paste_count: int = 0,
     can_ignore: int = 0,
     can_stop_ignoring: int = 0,
+    can_export_image: bool = False,
 ) -> RoiMenuChoice | None:
     """Pop the menu at the cursor. ``groups`` is ``(group_id, name)`` pairs.
     ``clicked_group`` is ``(name, member_count)`` when the ROI under the cursor
@@ -186,6 +190,7 @@ def show_roi_context_menu(
     area selection (the marching ants), so "Deselect area" is offered. ``paste_count``: how many ROIs are on the ROI clipboard (0 = none: no Paste entry;
     the entry is also left out where a ROI may not be placed, ``can_add``). Copy is offered with a selection.
     ``can_ignore`` / ``can_stop_ignoring``: how many selected ROIs are samples not yet ignored, and how many are ignored (`roi.ignoring.ignore_counts`); the entry is left out at 0.
+    ``can_export_image``: an image is on screen, so "Export image with overlays..." is offered (last entry).
     Returns the choice, or `None` if dismissed."""
     plural = "" if selected_count == 1 else "s"
     have_selection = selected_count > 0
@@ -300,6 +305,10 @@ def show_roi_context_menu(
         entry(menu, "Remove this cube's edit", "restore_edit", REMOVE_CUBE_EDIT).setToolTip(
             "Forget the edit made on this cube: it follows the earlier edit (or the original geometry) again."
         )
+    if can_export_image:
+        if not menu.actions()[-1].isSeparator():
+            menu.addSeparator()
+        entry(menu, EXPORT_IMAGE_TEXT, "export", EXPORT_IMAGE).setToolTip(EXPORT_IMAGE_TIP)
     menu.setToolTipsVisible(True)
 
     chosen = menu.exec(QCursor.pos())

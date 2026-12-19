@@ -1452,7 +1452,10 @@ def build_main_window(
     # Every plot's export button gets the same context: where its dialog opens, what the record names, the remembered figure format.
     plot_export_args = (export_context, remember_export_folder, lambda: str(read(ui_state, PLOT_EXPORT_FIGURE_FORMAT)), remember_export_format)
     signal_map_export = _wire_signal_map(m, image_panel, ui_state)
-    for button in (sensorgram_panel.export_button, spectra_panel.export_button, histogram_panel.export_button(), roi_table_panel.export_button, signal_map_export):
+    for button in (
+        sensorgram_panel.export_button, spectra_panel.export_button, histogram_panel.export_button(), roi_table_panel.export_button, signal_map_export,
+        image_panel.image_export,  # right-click on the image > Export image with overlays...
+    ):
         button.set_context(*plot_export_args)
     stages.done("ROI table, Spectra and Sensorgram panels", "Assembling the window...")
 
