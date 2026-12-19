@@ -17,6 +17,7 @@ Rules, structure, and the records every other doc builds on.
 - [`position_correction_plan_2026-12-05.md`](position_correction_plan_2026-12-05.md): position check findings (in-place bug in `phaseCorrelate`, real-frame comparison) and the plan for a per-frame check and motion following; bug fixed, engine (`image_tools/motion/`) and the quick / full check in the app built (phases 0-2); correction not built
 - [`scan_selection_and_carry_2026-12-04.md`](scan_selection_and_carry_2026-12-04.md): Update / Complete scan on the selected ROIs; results kept when ROIs are added, deleted or reordered
 - [`range_2026-12-04.md`](range_2026-12-04.md): cube / wavelength Range in the slider ribbon (limits sliders and Play); export and scan that can follow it; Export > Skip excl.
+- [`roi_arrow_keys_2026-12-19.md`](roi_arrow_keys_2026-12-19.md): arrow = select the nearest ROI that way, Ctrl + arrow = move the selection one pixel (ROIs tab, no tool)
 - [`scope_picker_design_2026-12-04.md`](scope_picker_design_2026-12-04.md): cube / wavelength scope for the scan and the OME-Zarr export (design only)
 - [`release_readiness_audit_2026-12-01.md`](release_readiness_audit_2026-12-01.md): LSPRi Evaluation: release readiness audit for 0.4.0, the first stable release (clean-up after the position-tuning removal, release preparation, smoke test by eye)
 - [`maintenance_pass_2026-11-25.md`](maintenance_pass_2026-11-25.md): LSPRi Evaluation: maintenance pass (red CI from stale tests, newer-session guard, CLAUDE.md slimmed, size budgets)
@@ -96,6 +97,7 @@ From pixels to numbers, and how the numbers are shown.
 - [`plot_windows_ribbon_2026-11-22.md`](plot_windows_ribbon_2026-11-22.md): Ribbon of the LbL and S_bulk plot windows (2026-11-22)
 - [`sensorgram_drift_baseline_2026-11-09.md`](sensorgram_drift_baseline_2026-11-09.md): Sensorgram drift baseline (anchor points), 2026-11-09
 - [`signal_map_2026-11-10.md`](signal_map_2026-11-10.md): Signal map (2026-11-10)
+- [`signal_map_and_table_pool_2026-12-19.md`](signal_map_and_table_pool_2026-12-19.md): the map's Show follows the ROI table's columns (S_bulk); analysis of a shared column catalogue
 - [`snr_methods_comparison_2026-11-06.md`](snr_methods_comparison_2026-11-06.md): Signal-to-noise of the spectral readouts, S1/B1 re-check (2026-11-06)
 - [`step_table_2026-11-05.md`](step_table_2026-11-05.md): Step columns and comparison columns in the ROI / Groups table (2026-11-05)
 - [`rimless_sample_values_2026-12-18.md`](rimless_sample_values_2026-12-18.md): rim-less samples had no stored value (found and fixed 2026-12-18)

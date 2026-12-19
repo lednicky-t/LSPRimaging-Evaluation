@@ -65,6 +65,7 @@ _VIEW = "Image view"
 _SLIDERS = "Wavelength and cube sliders"
 _PLAN_EDITOR = "Sensorgram step text editor"
 _RANGE_PANEL = "Range panel"
+_ROI_KEYS = "Image view, ROIs tab, no tool on"
 
 _ARROWS = ("Left", "Right", "Up", "Down")
 
@@ -93,6 +94,14 @@ BINDINGS: tuple[Binding, ...] = (
     Binding(
         "roi.paste", "ROIs", "Paste the copied ROIs with the middle of their box on the pointer; the copies become the selection",
         keys=("Ctrl+V", "Shift+Ins"), scope=_VIEW,
+    ),
+    Binding(
+        "roi.step_selection", "ROIs", "Select the ROI nearest to the selection in the arrow's direction (references and ROIs the Show filter hides are skipped)",
+        keys=_ARROWS, scope=_ROI_KEYS,
+    ),
+    Binding(
+        "roi.nudge", "ROIs", "Move the selected ROIs by one image pixel in the arrow's direction, on every wavelength, in the Scope of the ROIs tab (a held key is one undo step)",
+        keys=tuple(f"Ctrl+{arrow}" for arrow in _ARROWS), scope=_ROI_KEYS,
     ),
     Binding("roi.delete", "ROIs", "Delete the selected ROIs; works on the Image panel (the ROI table has its own Delete)", keys=("Delete",), scope=_VIEW),
     Binding(

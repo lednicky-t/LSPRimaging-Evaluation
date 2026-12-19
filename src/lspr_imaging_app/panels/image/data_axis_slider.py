@@ -125,6 +125,7 @@ class AxisWindow(QObject):
         self._followed: float | None = None  # the tick `follow` was last told about (centred on when a hold ends)
         self._holders: set[object] = set()  # widgets with a mouse button down on this axis: the window stands still
         self._limits: tuple[int, int] | None = None  # the range (`set_limits`): the axis shows these ticks only
+        self._pending_limits: tuple[tuple[int, int] | None] | None = None  # limits asked for while a pointer was held on the axis; shown on `release`
         self._outside: float | None = None  # a followed tick outside the limits: the axis reaches to it while it is there
 
     # -- state ------------------------------------------------------------------------------------
@@ -158,6 +159,10 @@ class AxisWindow(QObject):
         if limits is not None:
             last = max(self._count - 1, 0)
             limits = (min(max(int(limits[0]), 0), last), min(max(int(limits[1]), 0), last))
+        if self._holders:  # a pointer is held on the axis: it stands still under it, the new limits are shown when the button is up (`release`)
+            self._pending_limits = (limits,)
+            return
+        self._pending_limits = None
         if limits == self._limits:
             return
         self._limits = limits
@@ -192,6 +197,7 @@ class AxisWindow(QObject):
             self._pan_start = None
             self._followed = None
             self._limits = self._outside = None  # the owner sets them again for the new ticks
+            self._pending_limits = None
             self.changed.emit()
 
     def _set_view(self, lo: float, hi: float) -> None:
@@ -247,6 +253,8 @@ class AxisWindow(QObject):
     def release(self, owner: object) -> None:
         """`owner`'s mouse button went up (or the widget was hidden). When nobody holds the axis any more, centre on the value."""
         self._holders.discard(owner)
+        if not self._holders and self._pending_limits is not None:
+            self.set_limits(self._pending_limits[0])
         if not self._holders and self._followed is not None and self._pan_start is None:
             self._reach_followed()
             self.center_on(self._followed)

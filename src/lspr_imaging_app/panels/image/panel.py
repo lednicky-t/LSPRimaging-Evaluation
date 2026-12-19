@@ -171,6 +171,7 @@ from .roi_queries import RoiQueries
 from .slideshow_state import restore_slideshow_settings
 from .prefetch import prefetch_order
 from .render import ImageRenderer, RenderRequest, RenderResult
+from .roi_keys import RoiKeys
 from .roi_gestures import RoiGestures
 from .scope_binding import bind_scope_toggles
 from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST, add_curve
@@ -717,6 +718,12 @@ class ImagePanel(QWidget):
         self._roi_tab.unlink_requested.connect(self._roi_creation.unlink)
         # The Image plot's figure export (right-click > Export image with overlays...): never shown; the app gives it the export context like the plots' buttons.
         self.image_export: PlotExportButton = make_image_export_button(self, self._plot, self._image_item, self._roi_overlay)
+        roi_keys = RoiKeys(
+            self._roi_toolbox, self._selection,
+            frame=lambda: (self._current_cube(), self._current_wavelength()),
+            view_centers=lambda frame: self._roi_queries.view_centers(frame, self._roi_queries.current_affine()),
+            display_linear=self._roi_queries.display_linear, edit_target=self._edit_target, notify=self._on_tool_status,
+        )
         self._interaction = CanvasInteraction(
             plot=self._plot, view=self._view, menu_parent=self,
             active_tool=self._active_tool, roi_toolbox=self._roi_toolbox, selection=self._selection,
@@ -732,7 +739,7 @@ class ImagePanel(QWidget):
             drag_adjusters=self._selection_tools.drag_adjusters, value_click=self._selection_tools.run_value_tool,
             combine_badge=self._selection_tools.combine_badge,
             lock_to_selection=self.selection_regions.lock_to_selection, unlock=self.selection_regions.unlock_selection,
-            roi_creation=self._roi_creation, export_image=self.image_export.ask_save_figure,
+            roi_creation=self._roi_creation, export_image=self.image_export.ask_save_figure, roi_keys=roi_keys,
             mask_menu=MaskMenuActions(
                 self._mask_tab.selection_editor, self._mask, self._tints.displayed_mask, self._on_tool_status, self,
                 tab_open=lambda: self._tool_ribbon.current_category() == MASK_TAB,

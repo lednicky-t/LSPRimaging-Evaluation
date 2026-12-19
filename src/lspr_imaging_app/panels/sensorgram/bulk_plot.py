@@ -67,7 +67,6 @@ from .plot_look import LINES_SENSORGRAM, WINDOW_LOOK_DEFAULTS, PlotLookControls,
 GEOMETRY_KEY = "sensorgram/bulk_plot_geometry"
 LINES_KEY = "sensorgram/bulk_plot_lines"
 CURSOR_KEY = "sensorgram/bulk_plot_cursor"  # the refractive index of the step the cursor stands on
-MAX_LINES = 12  # more lines than this make an unreadable plot; the rest are named in the status line
 _BAND_POINTS = 60
 
 
@@ -273,9 +272,6 @@ class BulkPlotWindow(QWidget):
         notes = [self._note] if self._note else []
         if len(in_set) < 2:
             notes.append("Put at least two steps of different solutions into the S_bulk set (S_bulk button, or right-click a step > Use for S_bulk).")
-        shown = self._lines[:MAX_LINES]
-        if len(self._lines) > MAX_LINES:
-            notes.append(f"Showing the first {MAX_LINES} of {len(self._lines)} lines.")
         points = [BulkPoint(s.ref, s.ri, s.ri_u) for s in in_set]
         x_all = [s.ri for s in self._steps]
         if x_all and max(x_all) > min(x_all):
@@ -285,7 +281,7 @@ class BulkPlotWindow(QWidget):
             if span != self._x_range:
                 self._plot.setXRange(*span, padding=0.04)
                 self._x_range = span
-        for line in shown:
+        for line in self._lines:
             first, drawn_before = len(item.items), len(entries)
             values = bulk_values(line.numbers, points, self._weighting) if points else None
             fit = None if values is None else values.fit_sem

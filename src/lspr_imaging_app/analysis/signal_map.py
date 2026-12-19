@@ -29,6 +29,7 @@ from ..colour_schemes import SCHEMES as ALL_SCHEMES
 from ..colour_schemes import Scheme
 from ..colour_schemes import scheme as colour_scheme
 from .export_tables import Table
+from .step_table import OP_BULK
 
 SHOW_SHIFT = "shift"
 SHOW_SNR = "snr"
@@ -42,6 +43,17 @@ SHOWS: tuple[tuple[str, str, str], ...] = (
      "the shift from the baseline; off, the position itself (nm). The colour range is taken over all ROIs and all cubes, so a colour means the same on every cube."),
 )
 DEFAULT_SHOW = SHOW_SHIFT
+
+# What the ROI / Groups table offers beyond the steps and the pair shift / S/N: the columns it can be given (2026-12-19, maintainer: "the Show list follows the ROI table, same pool").
+# Each is offered only while the table HAS the column (`SignalMapModule` / the Show combo follow `StepTableModule.columns_changed`), and shows that column's numbers, read from the
+# table (`StepTableModule.roi_cell` / `group_cell`), never worked out again. A new such column: one entry here and its `compare_ref(op)` (docs/signal_map_and_table_pool_2026-12-19.md).
+# TODO(item 16, quantity catalogue): this hand-kept list and `TABLE_SHOW_OP` are replaced by one shared catalogue of the table's quantities (docs/signal_map_and_table_pool_2026-12-19.md).
+SHOW_BULK = "bulk"
+TABLE_SHOWS: tuple[tuple[str, str, str], ...] = (
+    (SHOW_BULK, "S_bulk", "The ROI table's S_bulk column: each ROI's bulk sensitivity, the slope of its step means against the refractive index of the steps' solutions (nm/RIU). "
+     "Offered while the table has the S_bulk column."),
+)
+TABLE_SHOW_OP: dict[str, str] = {SHOW_BULK: OP_BULK}  # the comparison column (`step_table.OP_*`) each of those reads
 
 PER_ROI = "roi"
 PER_GROUP = "group"

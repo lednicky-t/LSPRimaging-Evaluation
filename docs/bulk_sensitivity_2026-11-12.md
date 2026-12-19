@@ -64,7 +64,8 @@ the Point size (spin box in the same row, default 9 px) are remembered.
   closes with the app; updated only while shown; theme switch via `window.bulk_plot`).
 - While it is open the Sensorgram's lines carry their per-step numbers even with its step table off (`StepOverlays.set_numbers_for_plot`, part of `stats_wanted`); it
   is told of every refresh by `StepOverlays.bulk_inputs_changed`. Group rows: `StepTableModule.group_numbers`.
-- At most 12 lines are drawn (the rest are named in the status line).
+- Every line is drawn (a cap of 12 lines, with the rest named in the status line, was removed 2026-12-19, maintainer request). A redraw costs about 5 ms per line on the GUI thread
+  (measured offscreen, synthetic lines: 12 lines 77 ms, 200 lines 1.0 s, 800 lines 4.4 s), so a few hundred lines make it sluggish; the LbL plot lost its cap of 12 the same day.
 
 ## Known limits
 

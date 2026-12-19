@@ -75,6 +75,7 @@ from .roi_context_menu import (
 )
 from .roi_creation import RoiCreation
 from .roi_gestures import RoiGestures, RoiHit
+from .roi_keys import RoiKeys
 from .resize_cursor import direction_angle_deg, resize_cursor
 from .rotate_cursor import rotate_cursor
 from .rotate_line_tool import RotateLineTool
@@ -165,7 +166,9 @@ class CanvasInteraction:
         roi_creation: RoiCreation,
         mask_menu: MaskMenuActions | None = None,
         export_image: Callable[[], None] | None = None,
+        roi_keys: RoiKeys | None = None,
     ) -> None:
+        self._roi_keys = roi_keys  # arrow keys on the ROIs tab with no tool (`roi_keys.py`)
         self._plot = plot
         self._view = view
         self._menu_parent = menu_parent
@@ -205,6 +208,7 @@ class CanvasInteraction:
             self._rotate_tool.handle_key(key, modifiers)
             or self._crop_tool.handle_key(key)
             or self._measure_tool.handle_key(key)
+            or (self._roi_keys is not None and self._roi_gestures_enabled() and self._roi_keys.handle_key(key, modifiers))
         )
 
     def _in_view(self, scene_pos: object) -> bool:

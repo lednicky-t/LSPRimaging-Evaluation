@@ -42,7 +42,7 @@ from ...analysis.lbl_series import LblPoint, lbl_points
 from ..plot_export_button import ExportData, PlotExportButton
 from ..ui_state import UiStateStore
 from ..window_trace import trace_window
-from .bulk_plot import MAX_LINES, BulkLine, _separator
+from .bulk_plot import BulkLine, _separator
 from .curve_smoothing import smooth_run
 from ..spectra.pick_menu import PickMenu
 from .draw_order import roughness
@@ -282,11 +282,8 @@ class LblPlotWindow(QWidget):
         notes = [self._note] if self._note else []
         if len(self._steps) < 2:
             notes.append("Set the start step and the steps per cycle in the LbL pop-up: the series needs at least two cycles inside the plan.")
-        shown = self._lines[:MAX_LINES]
-        if len(self._lines) > MAX_LINES:
-            notes.append(f"Showing the first {MAX_LINES} of {len(self._lines)} lines.")
         refs = [s.ref for s in self._steps]
-        for line in shown:
+        for line in self._lines:
             points = lbl_points(line.numbers, refs, unc.kind) if refs else []
             self._drawn.append((line, points))
             suffix = "" if line.current else " (out of date)"

@@ -3,8 +3,9 @@
 The icon opens a small floating panel (not a menu: a menu closes on any click outside it, and the sliders must stay usable) with the four
 boxes. Each box has the whole dataset to choose from and an "all" icon clears its row. **Entering a box makes it the active one** (blue) and
 moves the slider to its value; from then on **moving the slider on that axis writes its position into the box** (2026-12-19). The panel
-closes with its tick button, Esc, or the Range icon again. While it is open both sliders show their whole axis (otherwise a start could
-not be dragged outside the range it is meant to widen); they go back to the range when it closes. The Cube row is in the unit the Cube
+closes with its tick button, Esc, or the Range icon again. While it is open both sliders show the range with a margin on each side
+(`padded_bounds`: a start can still be dragged past the range it is meant to widen), rescale when the range changes (once the mouse button
+is up, never under the pointer: `AxisWindow.set_limits`) and go back to the range when it closes. The Cube row is in the unit the Cube
 axis shows: cube numbers, or the cubes' start times (H:MM:SS, typed the same way) in Time mode.
 
 The range itself is `SelectionModule`'s (`selection/frame_range.py`): the sliders then show only that stretch, Play stays inside it, the
@@ -70,6 +71,19 @@ def range_icon(color: str, size: int = _ICON_SIZE * 2, ends: str = "both") -> QI
 
 def range_text(cubes: Sequence[int], wavelengths: Sequence[float], all_cubes: Sequence[int], all_wavelengths: Sequence[float]) -> str:
     return f"{len(cubes)} of {len(all_cubes)} cubes, {len(wavelengths)} of {len(all_wavelengths)} wavelengths."
+
+
+PAD_FRACTION = 0.15  # the margin of the sliders while the Range panel is open: this share of the range's ticks ...
+PAD_MIN_TICKS = 2  # ... but at least this many
+
+
+def padded_bounds(values: Sequence[float], bounds: Bounds | None) -> Bounds | None:
+    """`bounds` widened by a margin of ticks on each side (not past the first and last of the ascending `values`); None stays None."""
+    limits = index_limits(values, bounds)
+    if limits is None:
+        return bounds
+    pad = max(PAD_MIN_TICKS, round(PAD_FRACTION * (limits[1] - limits[0] + 1)))
+    return values[max(limits[0] - pad, 0)], values[min(limits[1] + pad, len(values) - 1)]
 
 
 def limit_slider(slider: DataAxisSlider, values: Sequence[float], bounds: Bounds | None) -> None:
@@ -420,11 +434,14 @@ class RangeLink(QObject):
         panel._dataset.dataset_cleared.connect(self._dataset_cleared)
 
     def slider_bounds(self, axis: str) -> Bounds | None:
-        """What a slider limits itself to: the range, or nothing while the Range panel is open (a start must be draggable past the range)."""
-        if self._button.is_open():
-            return None
-        selection = self._panel._selection
-        return selection.cube_range() if axis == "cube" else selection.wavelength_range()
+        """What a slider limits itself to: the range; while the Range panel is open the range with a margin (`padded_bounds`), so the axis follows the
+        range and a start or an end can still be dragged past it."""
+        selection, dataset = self._panel._selection, self._panel._dataset
+        if axis == "cube":
+            bounds, values = selection.cube_range(), list(dataset.spectral_cubes())
+        else:
+            bounds, values = selection.wavelength_range(), list(dataset.wavelengths_for_cube(self._panel._current_cube()))
+        return padded_bounds(values, bounds) if self._button.is_open() else bounds
 
     def _axes(self) -> tuple[list[int], list[float]]:
         return list(self._panel._dataset.spectral_cubes()), list(self._panel._dataset.wavelengths())
@@ -432,7 +449,7 @@ class RangeLink(QObject):
     def _opened(self) -> None:
         self._panel._selection.set_range_suspended(True)  # the slider gestures may leave the range while it is edited
         self._show_boxes()
-        self._apply()  # both sliders show their whole axis now
+        self._apply()  # both sliders show the range with its margin now
 
     def _closed(self) -> None:
         self._panel._selection.set_range_suspended(False)
@@ -511,8 +528,8 @@ class RangeLink(QObject):
 
 
 def add_range_actions(menu: QMenu, panel: ImagePanel, slider: DataAxisSlider) -> None:
-    """The slider right-click menu's range entries: start or end the range at the position shown, or take everything again. Only entries
-    that would change something are offered."""
+    """The slider right-click menu's "Range" submenu: start or end the range at the position shown, or take everything again. Only entries
+    that would change something are offered; with none, no submenu."""
     selection, dataset = panel._selection, panel._dataset
     if slider is panel._cube_slider:
         values, current, bounds, store = list(dataset.spectral_cubes()), selection.current_cube(), selection.cube_range(), selection.set_cube_range
@@ -530,10 +547,17 @@ def add_range_actions(menu: QMenu, panel: ImagePanel, slider: DataAxisSlider) ->
 
     start = whole((current, high if high >= current else values[-1]))
     end = whole((low if low <= current else values[0], current))
-    menu.addSeparator()
+    entries: list[tuple[str, str, Callable[[], None]]] = []
     if start != bounds:
-        give_icon(menu.addAction(f"Range starts here ({shown})"), "range_start").triggered.connect(lambda: store(start))
+        entries.append((f"Start here ({shown})", "range_start", lambda: store(start)))
     if end != bounds:
-        give_icon(menu.addAction(f"Range ends here ({shown})"), "range_end").triggered.connect(lambda: store(end))
+        entries.append((f"End here ({shown})", "range_end", lambda: store(end)))
     if bounds is not None:
-        give_icon(menu.addAction(everything), "range_all").triggered.connect(lambda: store(None))
+        entries.append((everything, "range_all", lambda: store(None)))
+    if not entries:
+        return
+    menu.addSeparator()
+    submenu = QMenu("Range", menu)  # one entry in the slider's menu, the three commands under it
+    give_icon(menu.addMenu(submenu), "range_follow")
+    for text, icon, action in entries:
+        give_icon(submenu.addAction(text), icon).triggered.connect(action)

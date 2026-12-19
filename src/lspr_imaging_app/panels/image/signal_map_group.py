@@ -23,6 +23,7 @@ Every control is remembered except the step (a step belongs to one dataset). The
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 
 from PyQt6.QtCore import QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon
@@ -45,6 +46,8 @@ from ...analysis.signal_map import (
     SHOW_CUBE,
     SHOW_STEP,
     SHOWS,
+    TABLE_SHOW_OP,
+    TABLE_SHOWS,
 )
 from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit 2026-12-17 B1)
 from ..step_picker import StepPicker
@@ -186,6 +189,22 @@ class SignalMapGroup(QWidget):
         self._refresh()
 
     # -- what the controls say ------------------------------------------------------------------------------------------------------
+
+    # TODO(item 16, quantity catalogue): the Show list is then the table's columns; Pair and Step controls go.
+    def set_table_shows(self, keys: Collection[str]) -> None:
+        """Offer exactly the table-column entries of `TABLE_SHOWS` named in `keys` (the columns the ROI table has now), after the fixed ones, so no other entry moves. A shown
+        entry that goes away drops the choice back to the default, as a user's pick would (one `show_changed`). Nothing changes, nothing is emitted, when the list is the same."""
+        wanted = [e for e in TABLE_SHOWS if e[0] in keys]
+        present = [self.show_combo.itemData(i) for i in range(len(SHOWS), self.show_combo.count())]
+        if present == [e[0] for e in wanted]:
+            return
+        if self.show_key() in TABLE_SHOW_OP and self.show_key() not in keys:
+            self.show_combo.setCurrentIndex(max(0, self.show_combo.findData(DEFAULT_SHOW)))
+        for i in range(self.show_combo.count() - 1, len(SHOWS) - 1, -1):
+            self.show_combo.removeItem(i)
+        for key, label, tip in wanted:
+            self.show_combo.addItem(label, key)
+            self.show_combo.setItemData(self.show_combo.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
 
     def show_key(self) -> str:
         return str(self.show_combo.currentData())
@@ -415,7 +434,7 @@ class SignalMapGroup(QWidget):
     def _sync_enabled(self) -> None:
         """Only the controls that mean something for the choices made are live (a greyed control still says what it is in its tooltip)."""
         step_mode = self.show_key() == SHOW_STEP
-        self.pair_combo.setEnabled(self.show_key() not in (SHOW_STEP, SHOW_CUBE))  # a pair only for the shift and S/N
+        self.pair_combo.setEnabled(self.show_key() not in (SHOW_STEP, SHOW_CUBE, *TABLE_SHOW_OP))  # a pair only for the shift and S/N
         self.step_picker.setEnabled(step_mode)
         fixed = self.range_mode() == RANGE_FIXED
         self.low_spin.setEnabled(fixed)

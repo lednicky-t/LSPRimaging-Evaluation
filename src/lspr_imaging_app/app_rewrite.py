@@ -47,6 +47,7 @@ from .selection.position_check_module import PositionCheckModule
 from .selection.signal_map_module import SignalMapModule
 from .selection.step_table_module import StepTableModule
 from .analysis.trace_store import TraceStore
+from .analysis.signal_map import TABLE_SHOW_OP
 from .storage.session_index import session_dir_for
 from .analysis.scan_file_line import ScanFileLine
 from .analysis.scan_store import FILE_NAME as SCAN_FILE_NAME
@@ -903,7 +904,13 @@ def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStor
         group.set_state(module.status(), module.needs_refresh())
         tab.info_changed.emit()
 
+    # TODO(item 16, quantity catalogue): the Show list follows the table by hand here; the catalogue makes this one line.
+    def follow_table_columns(*_args: object) -> None:  # the Show list offers the ROI table's own columns (S_bulk) while the table has them: one pool
+        group.set_table_shows([key for key, op in TABLE_SHOW_OP.items() if m.step_table.compare_ref(op) is not None])
+
     refresh_steps()
+    follow_table_columns()
+    m.step_table.columns_changed.connect(follow_table_columns)
     m.experiment_plan.steps_changed.connect(refresh_steps)
     group.enabled_toggled.connect(enabled)
     group.show_changed.connect(module.set_show)

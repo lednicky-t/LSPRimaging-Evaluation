@@ -31,13 +31,14 @@ from ..analysis.signal_map import (
     SHOW_CUBE,
     SHOW_SNR,
     SHOW_STEP,
+    TABLE_SHOW_OP,
     RANGE_AUTO,
     SignalMapView,
     colours_for,
     full_range,
     value_range,
 )
-from ..analysis.step_table import OP_DIFFERENCE, OP_SNR, UNGROUPED, GroupMembers, compare_values
+from ..analysis.step_table import OP_BULK, OP_DIFFERENCE, OP_SNR, UNGROUPED, GroupMembers, compare_values
 
 if TYPE_CHECKING:  # only used in annotations
     from ..roi import RoiToolbox
@@ -78,6 +79,7 @@ class SignalMapModule(QObject):
         self._rebuild_timer.timeout.connect(self._rebuild)
         step_table.numbers_changed.connect(self._schedule)
         step_table.state_changed.connect(self._schedule)
+        step_table.columns_changed.connect(self._schedule)  # a table column this map shows was added or taken away
         step_table.finished.connect(self._on_finished)
         experiment_plan.steps_changed.connect(self._schedule)
         roi_toolbox.geometry_changed.connect(self._schedule)
@@ -220,6 +222,19 @@ class SignalMapModule(QObject):
 
     # -- building the view -----------------------------------------------------------------------------------------------------------
 
+    # TODO(item 16, quantity catalogue): becomes the catalogue's "can this quantity be read now".
+    def _table_column_blocked(self) -> str:
+        """Why a table column cannot be shown now: the table has no such column, or (S_bulk) no step of its set has a refractive index. Empty when it can."""
+        op = TABLE_SHOW_OP[self._show]
+        if self._steps.compare_ref(op) is None:
+            return "Signal map: the ROI table has no S_bulk column. Add it with the S_bulk button above the ROI table (or choose another Show)."
+        if op == OP_BULK and not self._steps.bulk_points():
+            return (
+                "Signal map: S_bulk needs steps in the S_bulk set that have a refractive index (Sensorgram > Experimental plan tab > Evaluation > S_bulk; "
+                "File > Import > Refractive Indices)."
+            )
+        return ""
+
     def blocked_reason(self) -> str:
         if not self._steps.can_calculate():
             return "Signal map: needs a scan and experiment steps (press Update in the Analysis tab)."
@@ -229,6 +244,8 @@ class SignalMapModule(QObject):
             if self._plan.step_by_ref(self._step_ref) is None:  # type: ignore[arg-type]
                 return "Signal map: choose the step to show (Signal map settings)."
             return ""
+        if self._show in TABLE_SHOW_OP:
+            return self._table_column_blocked()
         base, signal = self._plan.baseline_step(self._pair), self._plan.signal_step(self._pair)
         if base is None or signal is None:
             return (
@@ -270,6 +287,7 @@ class SignalMapModule(QObject):
                 got = read(
                     lambda ref, key=row.key, members=row.roi_ids: self._steps.group_step_value(key, members, ref),
                     lambda key=row.key, members=row.roi_ids: self._steps.group_line(key, members), lines,
+                    lambda ref, key=row.key, members=row.roi_ids: self._steps.group_cell(key, members, ref),
                 )
                 label = "Ungrouped" if row.key is UNGROUPED else f"group {names.get(row.key, row.key)}"
                 for r in row.roi_ids:
@@ -284,7 +302,10 @@ class SignalMapModule(QObject):
                     stale = True
         else:
             for r in roi_ids:
-                got = read(lambda ref, r=r: self._steps.roi_step_value(r, ref), lambda r=r: self._steps.roi_line(r), lines)
+                got = read(
+                    lambda ref, r=r: self._steps.roi_step_value(r, ref), lambda r=r: self._steps.roi_line(r), lines,
+                    lambda ref, r=r: self._steps.roi_cell(r, ref),
+                )
                 self._put(r, got, f"ROI {r}", values, spreads, source)
                 if got is not None and not math.isfinite(got[0]):
                     no_value[r] = why
@@ -323,16 +344,16 @@ class SignalMapModule(QObject):
         source[roi_id] = label
 
     def _reader(self):
-        """``(title, unit, read, why)``: ``why`` says why a row with numbers can still have no value (the hover and the status line). ``read(lookup, line, lines)`` turns a row's numbers into ``(value, spread, current)``, or None when the row has no numbers for
+        """``(title, unit, read, why)``: ``why`` says why a row with numbers can still have no value (the hover and the status line). ``read(lookup, line, lines, cell)`` turns a row's numbers into ``(value, spread, current)``, or None when the row has no numbers for
         what is shown. ``lookup(ref)`` = the step module's ``(StepValue, current)`` in a step, or None; ``line()`` = the row's line as drawn and whether it is
-        current, or None; ``lines`` collects the lines used (cube signal: the colour range is taken over all of them)."""
+        current, or None; ``lines`` collects the lines used (cube signal: the colour range is taken over all of them); ``cell(ref)`` = the table's own cell (`CellValue`) of a column, step or comparison, or None (a table column shown as it is: S_bulk)."""
         pair = self._pair
         subtract = self._steps.baseline_enabled()
         if self._show == SHOW_CUBE:
             position = self._steps.scan_position(self._cube)
             title = f"Cube {self._cube}, {'shift from baseline' if subtract else 'position'}"
 
-            def read_cube(_lookup, line, lines):
+            def read_cube(_lookup, line, lines, _cell):
                 got = line()
                 if got is None:
                     return None
@@ -347,17 +368,28 @@ class SignalMapModule(QObject):
             name = f"Step {step.order}" + (f" ({step.label})" if step and step.label else "") if step else "Step"
             title = f"{name} mean, {'shift from baseline' if subtract else 'position'}"
 
-            def read_step(lookup, _line, _lines):
+            def read_step(lookup, _line, _lines, _cell):
                 got = lookup(self._step_ref)
                 return None if got is None else (got[0].mean, got[0].sd, got[1])
 
             return title, "nm", read_step, "the step has no usable cubes"
+        # TODO(item 16, quantity catalogue): with the catalogue every Show is a table column and this branch is the only one besides Cube signal.
+        if self._show in TABLE_SHOW_OP:  # a column the ROI table has: its numbers as the table shows them (S_bulk: the slope; the SD is the slope's)
+            ref = self._steps.compare_ref(TABLE_SHOW_OP[self._show])
+            column = next((c for c in self._steps.columns() if c.ref == ref), None)
+
+            def read_column(_lookup, _line, _lines, cell):
+                got = cell(ref)
+                return None if got is None else (got.mean, got.sd, got.current)
+
+            title = (column.export_label or column.title) if column else "Table column"
+            return title, column.unit if column else "", read_column, "the fit needs at least two steps of the S_bulk set with a refractive index and a number in this row"
         base, signal = self._plan.baseline_step(pair), self._plan.signal_step(pair)
         op = OP_SNR if self._show == SHOW_SNR else OP_DIFFERENCE
         title = f"(S{pair} − B{pair}) / σ_B{pair}" if op == OP_SNR else f"Shift S{pair} − B{pair}"
         unit = "" if op == OP_SNR else "nm"
 
-        def read_pair(lookup, _line, _lines):
+        def read_pair(lookup, _line, _lines, _cell):
             b, s = lookup(base.ref), lookup(signal.ref)
             if b is None or s is None:
                 return None

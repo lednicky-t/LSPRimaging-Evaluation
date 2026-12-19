@@ -267,6 +267,13 @@ class StepTableModule(QObject):
     def compare_specs(self) -> tuple[CompareSpec, ...]:
         return self._compare
 
+    # TODO(item 16, quantity catalogue): the catalogue finds columns by a stable key (kind + pair / step), not by operation.
+    def compare_ref(self, op: str) -> object | None:
+        """The `ref` of the first comparison column made with `op` (``(COMPARE, uid)``), or None while the table has none. How another display (the signal map) finds the
+        table's column of a kind."""
+        spec = next((c for c in self._compare if c.op == op), None)
+        return None if spec is None else (COMPARE, spec.uid)
+
     def defined_pairs(self) -> list[int]:
         """The evaluation pairs that have both a baseline and a signal step."""
         return [p.number for p in self._plan.state().pairs if p.baseline is not None and p.signal is not None]
@@ -341,6 +348,7 @@ class StepTableModule(QObject):
             self._columns = None
             self.columns_changed.emit()
 
+    # TODO(item 16, quantity catalogue): title, unit, decimals and spread of a quantity come from the catalogue, not from here and `_bulk_column`.
     def _compare_column(self, spec: CompareSpec) -> StepColumn:
         if spec.op == OP_BULK:
             return self._bulk_column(spec)
