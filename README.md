@@ -15,7 +15,7 @@ Current version: see [`CHANGELOG.md`](CHANGELOG.md) (what changed for a user, re
 
 - **Getting numbers out**: every plot exports its data as CSV with a JSON record of the settings beside it (and figures as SVG); ROI table cells copy to the clipboard.
 
-Not built yet: one results file for a whole analysis (the format is deliberately deferred; the plot exports above are the way out for now), dark-current subtraction, an editable step manager, a command line.
+Not built yet: one results file for a whole analysis (the format is deliberately deferred; the plot exports above are the way out for now), dark-current subtraction, a command line. (Steps of the experiment plan are edited on the Sensorgram's plan bar.)
 
 **Testing this app?** Start with [`TESTING.md`](TESTING.md): install, what to try, known limits, how to report a problem.
 

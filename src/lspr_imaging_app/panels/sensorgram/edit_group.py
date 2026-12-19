@@ -48,7 +48,7 @@ SELECT_HINT = "Click a step on the plan bar to select it (Ctrl-click or Shift-cl
 
 NO_STEPS_TIP = (
     "This dataset has no experiment steps. Add the first one at the cursor (or right-click the plot > Add experimental step), or import the measurement notes (and the "
-    "pump plan) in Workflow > Experimental plan."
+    "pump plan) with File > Import > Experiment Plan / Metadata."
 )
 NO_STEPS_LEFT_TIP = "There are no steps left to select: every step was removed. Restore removed steps brings them back."
 

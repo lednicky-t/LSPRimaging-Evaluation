@@ -18,7 +18,7 @@ In the umbrella's `.claude/rules/`; each loads by itself when matching files are
 
 ## Read first
 
-- `docs/README.md` (doc index); `docs/audit_before_testing_2026-12-04.md` (latest audit: before testers, decisions, what is left); `docs/release_readiness_audit_2026-12-01.md` (0.4.0 release checklist); `docs/format_versioning.md` (every file the app writes); `TESTING.md` (for testers).
+- `docs/README.md` (doc index); `docs/audit_before_testing_2026-12-04.md` (audit before testers: decisions, what is left; the tab-by-tab audits of 2026-12-15 to 17 are listed in `docs/README.md`); `docs/release_readiness_audit_2026-12-01.md` (0.4.0 release checklist); `docs/format_versioning.md` (every file the app writes); `TESTING.md` (for testers).
 - `GLOSSARY.md`: one meaning per word; use these terms in code, docs, UI text and replies, and qualify overloaded ones ("reference ROI", not "reference").
 - `docs/spectra_analysis_methods.md`: the maths from scan to metric. Read before changing it.
 - **Search only, never read whole:** `docs/rewrite_status_by_feature_2026-10-29.md` (per-feature record), `docs/rewrite_build_log_2026-09.md` (436 KB).
@@ -27,7 +27,7 @@ In the umbrella's `.claude/rules/`; each loads by itself when matching files are
 
 The rewrite replaced the original app on 2026-10-29 (tag `legacy-final`); large restructuring now needs a new approval. Scope: LSPRi Evaluation only (no hardware control, no shared infrastructure for an acquisition app). Structure: `docs/rewrite_architecture_sketch_2026-09.md`.
 
-- **Not built**: dark-current subtraction (decided 2026-12-04, design open: `docs/dark_frame_wavelength_zero_policy.md`); the background toggle; command line (work list: `docs/unfinished_ideas_plan_2026-12-04.md`). ROI position tuning was **retired** on 2026-11-30 (its empty ribbon section, `panels/image/tuning_tab.py`, is kept but no longer attached; see its docstring); the single-ROI tuning preview is shelved.
+- **Not built**: dark-current subtraction (decided 2026-12-04, design open: `docs/dark_frame_wavelength_zero_policy.md`); results export; command line (work list: `docs/unfinished_ideas_plan_2026-12-04.md`). ROI position tuning was **retired** on 2026-11-30 (its empty ribbon section, `panels/image/tuning_tab.py`, is kept but no longer attached; see its docstring); the single-ROI tuning preview is shelved.
 - Much work since 2026-10-29 is **unseen by eye**.
 - "Ported from `gui/x.py`", "`develop`/`main`", "the stable app" in comments mean the original app (`git show legacy-final:src/lspr_imaging_app/gui/x.py`); removed rewrite files are before `a6411fd`. Leave history notes; fix comments naming a removed file as the current owner.
 - Entry: `src/main.py` (launch screen) -> `app_rewrite.main`; `app_rewrite.build_main_window` wires everything, calling `app_wiring/` for one concern each (session, dock layout, Preferences, Theme menu); new wiring goes there, not into `app_rewrite.py`. `gui/`, `io/`, `processing/` hold a few shared modules under old names. Reachability: `python tools/import_reachability.py`.

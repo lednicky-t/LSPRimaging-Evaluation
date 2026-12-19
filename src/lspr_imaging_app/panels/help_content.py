@@ -61,7 +61,8 @@ PANEL_HELP: dict[str, str] = {
         "<li><b>Sliders</b>: Wavelength (nm) and Cube (one cube = one complete wavelength scan = one point in time). Click, drag, or turn the "
         "mouse wheel over a slider. Play runs through them like a slideshow.</li>"
         "<li><b>Tabs across the top</b>: Image tools (rotate, flip, crop, pixel size), Mask (pixels to ignore), ROIs (select, link, group, arrays), "
-        "Chromatic (the shift of the picture between wavelengths), Background (uneven lamp light), Analysis (the Scan), Export. "
+        "Corrections (the shift of the picture between wavelengths, and the position check over time), Background (uneven lamp light), Analysis (the Scan), "
+        "OME-Zarr (export of the pictures). "
         "The (i) icon explains the open tab.</li>"
         "<li><b>Beside the image</b>: the selection tools (rectangle, lasso, wand, brush, select by value) and the view ribbon (layers, colours). "
         "Right-click a button for its settings.</li>"
@@ -113,7 +114,7 @@ PANEL_HELP: dict[str, str] = {
         "<p><b>Sensorgram</b>: the metric of the selected ROIs against time. A peak that shifts is the measurement. The x axis is time (s) or the "
         "cube number. The dashed line is the current cube; click the plot to move the cube slider there.</p>"
         "<ul>"
-        "<li><b>Plot</b> tab: one line per ROI, or an average of all ROIs or by group (each ROI is fitted alone first and the finished traces are "
+        "<li><b>Data</b> tab: one line per ROI, or an average of all ROIs or by group (each ROI is fitted alone first and the finished traces are "
         "combined, never the spectra); smoothing, spike removal, baseline, export.</li>"
         "<li><b>View</b> tab: how everything is drawn.</li>"
         "<li><b>Experimental plan</b> tab: the steps of the experiment shown as a bar; edit them, evaluate steps (for example the shift S &minus; B) "
@@ -217,6 +218,9 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "current selection. The <b>Array</b> and <b>Find</b> tools place a whole grid of spots at once.</li>"
         "<li><b>Select and move.</b> Click a ROI to select it (Ctrl or Shift adds). Drag a rectangle on the ROIs tab to select several. Drag "
         "with the right button to move the selected ROIs.</li>"
+        "<li><b>Stripes</b> (beside Array and Find): for a striped sample: finds the stripes in the image and puts a sample ROI on each and reference ROIs on the gaps between them.</li>"
+        "<li><b>Ignore.</b> Right-click a ROI and choose <b>Ignore ROI</b>: it stays drawn (grey) but is left out of every number and plot. "
+        "<b>Stop ignoring ROI</b> takes it back.</li>"
         "<li><b>Groups.</b> Group ROIs that belong together, for example one array or one condition ([[groups.group]]; ungroup "
         "[[groups.ungroup]]). A group has a name and a colour, and the Sensorgram can average by group.</li>"
         "<li><b>The ROI / Groups table</b> lists every ROI under its group. Selecting rows selects the ROIs on the image, and the other way "
@@ -227,7 +231,7 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
     ),
     HelpStep(
         "6. Chromatic correction",
-        "Image panel &gt; the Chromatic tab",
+        "Image panel &gt; the Corrections tab",
         "<p><b>Strongly advised</b> whenever the pictures need it. The optics shift the picture a little from one wavelength to the next, so "
         "one ROI would sit on slightly different pixels at different wavelengths, and that bends its spectrum. Flip through the wavelengths: "
         "if a spot moves, correct it.</p>"
@@ -238,6 +242,8 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "<li>The <b>wand</b> switches the correction on and off; the tab turns green while it is applied. The eye shows the landmarks; the "
         "gear sets how many, and how far they may move; the bin clears the landmarks and the correction.</li>"
         "<li>It works on the reference wavelength, so choose that first (step 2).</li>"
+        "<li>The <b>Position</b> button of the same tab measures where each frame sits against the reference cube (a click: quick check, "
+        "right-click: the full check and its results). It only measures.</li>"
         "<li>Tick <b>Check stability across dataset</b> in the gear to ask whether that one correction fits the whole run: Run then also "
         "repeats the search on cubes at 0, 25, 50, 75 and 100 % of the run and tells you which cube differs most from the reference cube, in "
         "pixels. It takes about five times as long and changes nothing.</li>"
@@ -284,7 +290,7 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "Sensorgram panel ([[panels.sensorgram]])",
         "<p>The metric of each selected ROI at every cube, against time. A peak that shifts is the measurement.</p>"
         "<ul>"
-        "<li><b>Plot</b> tab: one line per ROI or averages; smoothing, spike removal, baseline.</li>"
+        "<li><b>Data</b> tab: one line per ROI or averages; smoothing, spike removal, baseline.</li>"
         "<li><b>Experimental plan</b> tab: the solutions and flow steps as a bar under the curves (from the metadata of step 2). Refractive "
         "indices come with <b>File &gt; Import &gt; Refractive Indices</b>.</li>"
         "<li>Click the plot to move the Cube slider there.</li>"
@@ -295,7 +301,7 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "Each plot's export button; the File menu",
         "<ul>"
         "<li>The export button of a plot: <b>Save figure</b>, <b>Copy figure</b>, <b>Save data</b>.</li>"
-        "<li><b>File &gt; Export</b>: the acquisition metadata.</li>"
+        "<li><b>File &gt; Export</b>: the acquisition metadata (JSON) and the dataset as OME-Zarr (step 3).</li>"
         "</ul>",
     ),
     HelpStep(

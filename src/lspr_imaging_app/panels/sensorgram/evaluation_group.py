@@ -62,7 +62,7 @@ ADD_TIP = "Add an evaluation pair: a new baseline and signal row (B{n} + S{n})."
 ADD_FULL_TIP = f"There can be at most {MAX_PAIRS} evaluation pairs."
 REMOVE_TIP = "Remove the last pair (B{n} + S{n}). If it has steps set, they are cleared; Edit > Undo brings them back."
 REMOVE_LAST_TIP = "The first pair (B1 + S1) always stays."
-NO_STEPS_TIP = "This dataset has no experiment steps. Import the measurement notes (and the pump plan) in Workflow > Experimental plan to get them."
+NO_STEPS_TIP = "This dataset has no experiment steps. Import the measurement notes (and the pump plan) with File > Import > Experiment Plan / Metadata to get them."
 
 _ROLES = ("baseline", "signal")
 _RENDER_SIZE = ICON_SIZE * 2

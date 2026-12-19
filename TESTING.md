@@ -43,7 +43,7 @@ Things we especially want to hear about:
 - **No results file yet.** Get numbers out through the plot exports (CSV) and by copying cells from the ROI table. A full results export is planned.
 - **No dark-current subtraction.** Absorbance is `log10(I_reference / I_sample)` from the raw means. The 0 nm dark frame is left out of the spectra, but it is not subtracted.
 - **The shift in nm depends on the method.** Different fit methods and metrics scale the same real shift differently (for example, a cubic polynomial maximum can report about 2 nm for a 1 nm shift). Always state the fit method, window and metric with a number.
-- There is no editable step manager, no command line and no pump-plan overlay. Rectangle, polygon and freehand rows are missing from the ROI table.
+- There is no command line, and no separate step-manager window: steps are edited on the Sensorgram's plan bar (Experimental plan tab) and the solutions' refractive indices in File -> Dataset Manager.
 - Rarely, the app may show a crash message when it closes. Your session is saved before this happens. Please report it anyway.
 
 ## 5. How to report a problem

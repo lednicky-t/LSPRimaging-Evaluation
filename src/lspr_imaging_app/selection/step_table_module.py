@@ -493,7 +493,7 @@ class StepTableModule(QObject):
         values = self._row_bulk(row)
         if values is None or not values.fit_sem.ok:
             reason = "no steps with a refractive index in the S_bulk set" if values is None else values.fit_sem.reason
-            return replace(cell, excess_note=f"NA: no S_bulk for this row ({reason}). Put steps into the S_bulk set (Sensorgram > Evaluation > S_bulk).")
+            return replace(cell, excess_note=f"NA: no S_bulk for this row ({reason}). Put steps into the S_bulk set (Sensorgram > Experimental plan tab > Evaluation > S_bulk).")
         found = bulk_excess(row.numbers, values, terms)
         if found is None:
             return replace(cell, excess_note="NA: this row has no number in one of the steps.")
@@ -709,7 +709,7 @@ class StepTableModule(QObject):
         """Calculate these rows (the ones on screen) now, off the GUI thread. True if a calculation was started; False, with a `notice`, if there is nothing to calculate."""
         stored = self._scan.stored()
         if stored is None:
-            self.notice.emit("No scan yet. Run it in Workflow > Analysis.")
+            self.notice.emit("No scan yet. Run it in the Image panel's Analysis tab.")
             return False
         steps = self._plan.steps()
         if not steps:

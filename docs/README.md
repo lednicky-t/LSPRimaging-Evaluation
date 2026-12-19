@@ -33,6 +33,14 @@ Rules, structure, and the records every other doc builds on.
 - [`format_versioning.md`](format_versioning.md): Format Versioning
 - [`versioning_and_repo_practices.md`](versioning_and_repo_practices.md): Versioning and Repo Practices
 - [`logging_design_2026-10-14.md`](logging_design_2026-10-14.md): Logging and diagnostics design (LSPRi Evaluation rewrite) - 2026-10-14
+- [`audit_2026-12-15.md`](audit_2026-12-15.md): Audit 2026-12-15 (newest code first)
+- [`app_rewrite_audit_2026-12-17.md`](app_rewrite_audit_2026-12-17.md): audit of `app_rewrite.py`, the app's wiring
+- [`session_save_load_audit_2026-12-17.md`](session_save_load_audit_2026-12-17.md): session save and load audit
+- [`plan_step_table_audit_2026-12-17.md`](plan_step_table_audit_2026-12-17.md): plan bar and step statistics table audit
+- [`slider_ribbon_audit_2026-12-17.md`](slider_ribbon_audit_2026-12-17.md): slider ribbon and navigation sliders audit
+- [`analysis_tab_audit_2026-12-17.md`](analysis_tab_audit_2026-12-17.md): Analysis tab audit
+- [`background_tab_audit_2026-12-16.md`](background_tab_audit_2026-12-16.md): Background tab audit
+- [`corrections_tab_audit_2026-12-16.md`](corrections_tab_audit_2026-12-16.md): Corrections tab audit
 
 ## History of the rewrite
 
@@ -90,6 +98,7 @@ From pixels to numbers, and how the numbers are shown.
 - [`signal_map_2026-11-10.md`](signal_map_2026-11-10.md): Signal map (2026-11-10)
 - [`snr_methods_comparison_2026-11-06.md`](snr_methods_comparison_2026-11-06.md): Signal-to-noise of the spectral readouts, S1/B1 re-check (2026-11-06)
 - [`step_table_2026-11-05.md`](step_table_2026-11-05.md): Step columns and comparison columns in the ROI / Groups table (2026-11-05)
+- [`rimless_sample_values_2026-12-18.md`](rimless_sample_values_2026-12-18.md): rim-less samples had no stored value (found and fixed 2026-12-18)
 
 ## ROIs and groups
 
@@ -129,6 +138,7 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`roi_position_tuning_search_study_2026-11-30.md`](roi_position_tuning_search_study_2026-11-30.md): ROI position tuning: can a search replace the full lattice? (2026-11-30) *(retired 2026-11-30)*
 - [`roi_shapes_and_linking_plan_2026-11-18.md`](roi_shapes_and_linking_plan_2026-11-18.md): ROI shapes and sample / reference linking: plan (2026-11-18)
 - [`roi_table_group_header_paint_2026-11-26.md`](roi_table_group_header_paint_2026-11-26.md): ROI table: group headers painted every step column (2026-11-26)
+- [`roi_ignore_design_2026-12-19.md`](roi_ignore_design_2026-12-19.md): ignoring a ROI: grey, left out of every number, kept in the scan (built, uncommitted, unseen by eye)
 
 ## Masks
 
@@ -162,6 +172,11 @@ What happens to a picture before it is measured.
 - [`row_banding_artifact_analysis_2026-09.md`](row_banding_artifact_analysis_2026-09.md): Row-banding artifact (rolling shutter × PWM illumination): analysis and proposed fix
 - [`image_area_slider_redesign.md`](image_area_slider_redesign.md): Image Area: Cube/Wavelength Slider Redesign (2026-08)
 - [`image_layers_2026-11-16.md`](image_layers_2026-11-16.md): Image panel layers (2026-11-16)
+- [`position_limits_sensitivity_2026-12-06.md`](position_limits_sensitivity_2026-12-06.md): how much does image movement change ROI signals?
+- [`histogram_perf_audit_2026-12-16.md`](histogram_perf_audit_2026-12-16.md): Histogram panel: performance and responsiveness audit
+- [`histogram_update_when_ready_2026-12-17.md`](histogram_update_when_ready_2026-12-17.md): Histogram: update when ready, faster counting, "Calm histogram" removed
+- [`histogram_value_step_2026-12-16.md`](histogram_value_step_2026-12-16.md): 12-bit data in 16-bit numbers: Histogram bins and the calculations
+- [`image_panel_perf_audit_2026-12-16.md`](image_panel_perf_audit_2026-12-16.md): Image panel: display, overlays and rendering, performance audit
 
 ## Window, panels and startup
 

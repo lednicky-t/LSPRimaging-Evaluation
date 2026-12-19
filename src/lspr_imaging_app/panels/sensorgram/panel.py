@@ -872,7 +872,7 @@ class SensorgramPanel(QWidget):
             elif self._scan.is_loading():
                 self._clear_with("Reading the scan...")
             else:
-                self._clear_with("No scan yet. Run it in Workflow > Analysis.")
+                self._clear_with("No scan yet. Run it in the Image panel's Analysis tab.")
             return
         self._warm_up_pool()
         if not roi_ids:

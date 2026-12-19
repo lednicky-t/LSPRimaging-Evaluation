@@ -53,16 +53,16 @@ SENSORGRAM_LOOK_KEYS = PlotLookKeys(
 )
 
 BAND_TIP = (
-    "Show the shaded band around an average line: the standard deviation of the ROIs, or the standard error of the mean (choose which with the band pick-up on the Plot tab). "
+    "Show the shaded band around an average line: the standard deviation of the ROIs, or the standard error of the mean (choose which with the band pick-up on the Data tab). "
     "Only an average has one. Hiding it changes no number."
 )
-BAND_OFF_TIP = "There is no band to show: the plot has one line per ROI. The band belongs to Average all / Average by group (Plot tab)."
+BAND_OFF_TIP = "There is no band to show: the plot has one line per ROI. The band belongs to Average all / Average by group (Data tab)."
 ANCHORS_TIP = (
     "Show the anchors and the baseline made from them: the hollow squares of the Anchor points method (where each anchor point sits on its line) and the dashed baseline "
     "curve through the anchors (drawn while Subtract is off; the Range method's anchor steps have the curve too). Hiding them changes no number: the baseline is still made "
     "from the same anchors, and Subtract still takes it off."
 )
-ANCHORS_OFF_TIP = "There are no anchors or baseline curve to show: the baseline method is neither Anchor points nor Range with anchor steps marked (Plot tab)."
+ANCHORS_OFF_TIP = "There are no anchors or baseline curve to show: the baseline method is neither Anchor points nor Range with anchor steps marked (Data tab)."
 
 
 def anchors_icon(on: bool, off_color: str, on_color: str) -> QIcon:

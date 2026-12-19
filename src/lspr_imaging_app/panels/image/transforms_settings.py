@@ -117,7 +117,7 @@ _AUTO_CROP_WAITING_COLOR = "#f59e0b"
 _AUTO_CROP_STEPS = (
     ("level", "Level the array", "Auto rotate (Rotation group)", None),
     ("rois", "Place the ROIs", "ROIs tab, Array section", "grid-dots"),
-    ("chromatic", "Fit the chromatic correction", "Chromatic tab", "color-picker"),
+    ("chromatic", "Fit the chromatic correction", "Corrections tab", "color-picker"),
 )
 # The "Calibrate" group (Measure, captioned - see module docstring) is
 # taller than a plain icon button: icon row + 2px spacing + 12px

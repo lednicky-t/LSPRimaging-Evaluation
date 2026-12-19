@@ -237,7 +237,7 @@ class DataChecksModule(QObject):
             return False
         steps = self._plan.steps()
         if not steps:
-            self.notice.emit("This dataset has no experiment steps: the checks compare steps. Import the measurement notes in Workflow > Experimental plan.")
+            self.notice.emit("This dataset has no experiment steps: the checks compare steps. Import the measurement notes with File > Import > Experiment Plan / Metadata")
             return False
         membership = self._plan.membership(stored.cube_indices, steps)
         formula = self._toolbox.detection_settings().formula_key

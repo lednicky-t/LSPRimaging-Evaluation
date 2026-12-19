@@ -196,7 +196,7 @@ class SignalMapView:
         if math.isfinite(spread):
             text += f" (SD {spread:.{d}f}{unit})"
         if self.stale:
-            text += "\nOut of date: press Refresh in Analysis > Signal map."
+            text += "\nOut of date: press Refresh in the Analysis tab's Signal map group."
         return text
 
 

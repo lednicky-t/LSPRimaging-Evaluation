@@ -760,7 +760,7 @@ class SpectraPanel(QWidget):
             elif self._scan.is_loading():
                 self._status.setText("Reading the scan...")
             else:
-                self._status.setText("No scan yet. Run it in Workflow > Analysis.")
+                self._status.setText("No scan yet. Run it in the Image panel's Analysis tab.")
             self._clear_quality()
             return
         if not roi_ids:

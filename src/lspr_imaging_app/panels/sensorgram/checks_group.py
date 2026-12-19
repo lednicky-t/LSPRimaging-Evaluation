@@ -27,7 +27,7 @@ from ..ribbon_icon_size import ICON_SIZE
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
 _DOT_FRACTION = 0.2  # the dot's radius, as a share of the icon's size
-NO_STEPS_TIP = "This dataset has no experiment steps, so there is nothing to check. Import the measurement notes (and the pump plan) in Workflow > Experimental plan."
+NO_STEPS_TIP = "This dataset has no experiment steps, so there is nothing to check. Import the measurement notes (and the pump plan) with File > Import > Experiment Plan / Metadata."
 BASE_TIP = (
     "Checks: look for things that behave systematically wrong in the data (a noisy or drifting step, a method that wastes signal, ROIs that change pixels, uneven signal across "
     "the image ...). Opens the report; it checks the data now unless the last run is still current."
