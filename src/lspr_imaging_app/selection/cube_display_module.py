@@ -45,6 +45,26 @@ def format_elapsed_seconds(seconds: float, decimals: int = 0) -> str:
     return f"{sign}{minutes:d}:{secs:02d}{tail}"
 
 
+def parse_elapsed_seconds(text: str) -> float | None:
+    """The seconds a typed time stands for: "1:23:45", "23:45", "45" or "1:05.5" (the way `format_elapsed_seconds` writes them, a decimal comma
+    also read). None when it is not a time. Only digits, ":" and one "." are accepted, so a typo is refused instead of guessed."""
+    cleaned = text.strip().replace(",", ".")
+    negative = cleaned.startswith("-")
+    cleaned = cleaned[1:] if negative else cleaned
+    parts = cleaned.split(":")
+    if not cleaned or len(parts) > 3 or any(not part for part in parts):
+        return None
+    total = 0.0
+    try:
+        for index, part in enumerate(parts):
+            if not part.replace(".", "", 1).isdigit() or ("." in part and index != len(parts) - 1):
+                return None
+            total = total * 60.0 + float(part)
+    except ValueError:
+        return None
+    return -total if negative else total
+
+
 class CubeDisplayModule(QObject):
     mode_changed = pyqtSignal(str)
 

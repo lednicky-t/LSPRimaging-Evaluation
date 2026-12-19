@@ -2,7 +2,7 @@
 (2026-10-13, maintainer request; also called the dataset preview ribbon).
 
 Left to right: the frame icon controls (`FrameToolsWidget`, inline: Reference, Ignore, Dark background; the unit toggle
-is only in the slider right-click menu), the "Range" section (a menu with the cube and wavelength From - To,
+is only in the slider right-click menu), the "Range" section (a floating panel with the cube and wavelength From - To,
 `range_controls.py`), Play-Pause, the mode menu (what Play steps through: cubes, wavelengths, ROI changes, Mask changes,
 scan pointers; only Play: each slider and row wheels through its own axis or marks), the speed as text (1x ... 20x; both in `slideshow_ribbon_controls.py`), a settings pop-out for the rest of the slideshow
 (end, skip, faster, repeat), the "ROIs"

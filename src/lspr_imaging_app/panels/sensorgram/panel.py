@@ -474,6 +474,9 @@ class SensorgramPanel(QWidget):
         self._settings.settings_changed.connect(lambda _change: self._on_settings_changed())
         self._roi_toolbox.geometry_changed.connect(self._on_roi_changed)
         self._roi_toolbox.cosmetic_changed.connect(lambda _change: self._schedule_redraw())
+        self._plot.set_view_x_provider(self._cube_range_x)  # the view opens on the Image panel's cube Range (display only)
+        self._followed_range: tuple[int, int] | None = None
+        self._selection.range_changed.connect(self._follow_cube_range)
         self._axis.axis_changed.connect(self._schedule_redraw)  # Cube / Time: the x values changed (the axis object has carried the baseline window over)
         self._scan.results_changed.connect(self._on_results_changed)
         self._dataset.dataset_loaded.connect(lambda _dataset: self._plot.forget_view())  # a zoom kept over redraws means nothing in another dataset
@@ -759,6 +762,24 @@ class SensorgramPanel(QWidget):
     def _zero_step_choices(self) -> list[tuple[str, float]]:
         """The plan bar's steps as (label, x of the start) for the Plot menu's "Zero at" list."""
         return [(f"{i} · {step.text}" if step.text else str(i), step.x_start) for i, step in enumerate(self._plot.plan_steps(), start=1)]
+
+    def _cube_range_x(self) -> tuple[float, float] | None:
+        """The cube Range as a stretch of the x axis (cube numbers, or the cubes' start times in Time mode); None while there is none or no cube of it has an x."""
+        bounds, stored = self._selection.cube_range(), self._scan.stored()
+        if bounds is None or stored is None:
+            return None
+        x = self._axis.x()
+        cubes = np.asarray(stored.cube_indices)
+        inside = x[(cubes >= bounds[0]) & (cubes <= bounds[1]) & np.isfinite(x)]
+        return (float(inside.min()), float(inside.max())) if inside.size else None
+
+    def _follow_cube_range(self) -> None:
+        """The cube Range changed (the wavelength Range does not matter here): give up a kept zoom and draw, which opens the view on it."""
+        bounds = self._selection.cube_range()
+        if bounds != self._followed_range:
+            self._followed_range = bounds
+            self._plot.forget_view()
+            self._schedule_redraw()
 
     def _x_axis(self) -> tuple[str, np.ndarray]:
         """(axis label, x per cube of the file): time in seconds, or the cube number. The shared axis object keeps it (``selection/sensorgram_axis.py``)."""

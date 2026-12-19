@@ -451,6 +451,8 @@ class SpectraPanel(QWidget):
 
         self._selection.cube_changed.connect(lambda _cube: self._schedule_redraw(follow=True))
         self._selection.wavelength_changed.connect(lambda _wavelength: self._update_cursor())
+        self._followed_range: tuple[float, float] | None = None  # the wavelength Range the plot's view was last opened on
+        self._selection.range_changed.connect(self._follow_wavelength_range)  # the view opens on the Image panel's wavelength Range (display only)
         self._selection.roi_selection_changed.connect(lambda _ids: self._schedule_redraw())
         self._settings.settings_changed.connect(lambda _change: self._on_settings_changed())
         self._roi_toolbox.geometry_changed.connect(self._on_roi_changed)
@@ -690,6 +692,13 @@ class SpectraPanel(QWidget):
         self._schedule_redraw()
 
     # -- the cursor ------------------------------------------------------------------------------------------------------------------
+
+    def _follow_wavelength_range(self) -> None:
+        """The wavelength Range changed (the cube Range does not matter here): the plot opens its view on it. View only; the numbers are untouched."""
+        bounds = self._selection.wavelength_range()
+        if bounds != self._followed_range:
+            self._followed_range = bounds
+            self._plot.set_view_range_nm(bounds)
 
     def _update_cursor(self) -> None:
         """The line and the circle follow the wavelength slider; nothing is computed."""

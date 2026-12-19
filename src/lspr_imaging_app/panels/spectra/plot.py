@@ -70,6 +70,30 @@ class _NoLeftPanViewBox(pg.ViewBox):
         super().mouseDragEvent(ev, axis)
 
 
+def visible_y_range(entries: Sequence[tuple[str, str, RoiSpectrum]], range_nm: tuple[float, float], *, error_bars: bool) -> tuple[float, float] | None:
+    """The lowest and highest y drawn for wavelengths inside `range_nm`, over all `entries` (points with their error bars when those are drawn,
+    and the fitted curves); None when nothing lies inside. Reads the same arrays `show_spectra` draws."""
+    low_nm, high_nm = range_nm
+    lows: list[float] = []
+    highs: list[float] = []
+    for _name, _color, spectrum in entries:
+        parts = [(spectrum.wavelengths_nm, spectrum.values, spectrum.errors if error_bars else None)]
+        if spectrum.fit_values is not None:
+            parts.append((spectrum.fit_wavelengths_nm, spectrum.fit_values, None))
+        for wavelengths, values, errors in parts:
+            wavelengths, values = np.asarray(wavelengths, dtype=np.float64), np.asarray(values, dtype=np.float64)
+            keep = (wavelengths >= low_nm) & (wavelengths <= high_nm) & np.isfinite(values)
+            if not keep.any():
+                continue
+            spread = np.zeros(int(keep.sum())) if errors is None else np.where(np.isfinite(np.asarray(errors, dtype=np.float64)[keep]), np.asarray(errors, dtype=np.float64)[keep], 0.0)
+            lows.append(float(np.min(values[keep] - spread)))
+            highs.append(float(np.max(values[keep] + spread)))
+    if not lows:
+        return None
+    low, high = min(lows), max(highs)
+    return (low, high) if high > low else (low - 0.5, high + 0.5)
+
+
 class SpectraPlot(QWidget):
     """One plot of several ROIs' spectra. ``fit_window_changed(low, high)`` is emitted when the user lets go of the dragged window."""
 
@@ -89,6 +113,7 @@ class SpectraPlot(QWidget):
         self._item.getAxis("bottom").setToolTip("Double-click the label to switch between wavelength (nm) and photon energy (eV).")
         self._last_draw: tuple | None = None  # (entries, error_bars, dimmed) of the last show_spectra: drawn again on a unit switch
         self._window_nm: tuple[float, float] | None = None
+        self._range_nm: tuple[float, float] | None = None  # the Range's wavelengths (the Image panel's Range): the view opens on them
         self._cursor_nm: float | None = None
         self._item.setLabel("left", Y_LABELS["absorbance"])
         self._legend: pg.LegendItem | None = None
@@ -165,6 +190,28 @@ class SpectraPlot(QWidget):
         self.set_fit_window(self._window_nm)
         self.set_current_wavelength(self._cursor_nm)
 
+    def set_view_range_nm(self, bounds: tuple[float, float] | None) -> None:
+        """Open the view on these wavelengths (the Image panel's Range; None = everything). Display only: nothing drawn or computed changes, and the
+        mouse can zoom and pan on from there. The y axis then fits the points inside (what you cannot see should not squash what you can)."""
+        self._range_nm = bounds
+        self._autoscale()
+
+    def _autoscale(self) -> None:
+        """The full view, or the Range's wavelengths while one is set and something is drawn."""
+        view_box = self._item.getViewBox()
+        view_box.autoRange()
+        if self._range_nm is None or self._last_draw is None:
+            return
+        edges = np.asarray(self._axis(np.asarray(self._range_nm, dtype=np.float64)), dtype=np.float64)
+        if edges.shape != (2,) or not np.all(np.isfinite(edges)):  # a range ending at 0 nm has no photon energy
+            return
+        low, high = float(edges.min()), float(edges.max())
+        view_box.setXRange(low, high, padding=0.02)
+        entries, error_bars, _dimmed = self._last_draw
+        inside = visible_y_range(entries, self._range_nm, error_bars=error_bars)
+        if inside is not None:
+            view_box.setYRange(*inside, padding=0.06)
+
     def _axis(self, wavelength_nm):
         """nm -> what the x axis shows (array in, array out)."""
         values = np.asarray(wavelength_nm, dtype=np.float64)
@@ -185,7 +232,7 @@ class SpectraPlot(QWidget):
     def toggle_x_unit(self) -> None:
         """nm <-> eV, as the double-click on the axis label does: redraw, show the whole range, tell the panel."""
         self.set_x_unit("ev" if self._unit == "nm" else "nm")
-        self._item.getViewBox().autoRange()
+        self._autoscale()
         self.x_unit_changed.emit(self._unit)
 
     # -- drawing (continued) -------------------------------------------------------------------------------------------------------
@@ -292,7 +339,7 @@ class SpectraPlot(QWidget):
                 pen=_marker_pens([m[3] for m in markers]), data=[m[4] for m in markers],  # each point remembers its ROI: a click selects it
             )
         pool.end()
-        self._item.getViewBox().autoRange()
+        self._autoscale()
 
     def _new_marker_item(self) -> pg.ScatterPlotItem:
         """The one item that draws every metric marker; made once (the pool reuses it), so the click is connected once."""

@@ -999,7 +999,7 @@ class ImagePanel(QWidget):
             self._cube_slider.set_ticks(list(cubes), self._slider_marks.cube_slider_major_ticks(cubes))
             if cubes and self._current_cube() in cubes:
                 self._cube_slider.setValue(cubes.index(self._current_cube()))
-        limit_slider(self._cube_slider, cubes, self._selection.cube_range())
+        limit_slider(self._cube_slider, cubes, self._range_link.slider_bounds("cube"))
         self._roi_strip.set_axis_count(len(cubes))
         self._mask_rows.refresh_cube_row()
         self._slider_marks.forget_roi_states()  # another dataset: the ROI states are looked up again
@@ -1030,7 +1030,7 @@ class ImagePanel(QWidget):
             )
             if wavelengths and wavelength in wavelengths:
                 self._wavelength_slider.setValue(wavelengths.index(wavelength))
-        limit_slider(self._wavelength_slider, wavelengths, self._selection.wavelength_range())
+        limit_slider(self._wavelength_slider, wavelengths, self._range_link.slider_bounds("wavelength"))
         self._mask_rows.update_wavelength_row(wavelengths, wavelength)
 
     def _current_cube(self) -> int:

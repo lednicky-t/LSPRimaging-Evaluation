@@ -83,6 +83,7 @@ class SelectionModule(QObject):
         self._hidden_resolver: Callable[[Collection[str]], frozenset[int]] | None = None  # types -> ids of the ROIs they hide now (wired in `app_rewrite`)
         self._cube_range: Bounds | None = None
         self._wavelength_range: Bounds | None = None
+        self._range_suspended = False  # the Range panel is open: the sliders' own gestures may leave the range (it is being edited)
 
     # -- the range (2026-12-04): limits the sliders and Play; never moves the selection, so an explicit jump may leave it ----------
 
@@ -93,7 +94,12 @@ class SelectionModule(QObject):
         return self._wavelength_range
 
     def frame_in_range(self, cube: int, wavelength: float) -> bool:
-        return in_bounds(cube, self._cube_range) and in_bounds(wavelength, self._wavelength_range)
+        return self._range_suspended or (in_bounds(cube, self._cube_range) and in_bounds(wavelength, self._wavelength_range))
+
+    def set_range_suspended(self, suspended: bool) -> None:
+        """While the Range panel is open the slider gestures (arrow keys, wheel, Previous / Next) may go outside the range, so a start or an end can be moved
+        past it. Nothing is announced: the owner limits the sliders itself. Not saved."""
+        self._range_suspended = bool(suspended)
 
     @instrumented("SelectionModule.set_cube_range")
     def set_cube_range(self, bounds: Bounds | None) -> None:

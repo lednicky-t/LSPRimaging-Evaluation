@@ -29,7 +29,7 @@ Icon choices, per the maintainer's spec (2026-09-28):
   blue `#38bdf8` when active (the source's literal).
 - **Reset crop**: the crop glyph with the same diagonal slash as reset
   rotation (the stable app uses Qt's stock `SP_DialogResetButton`).
-- **Flip H / flip V**: tabler `flip-horizontal` / `flip-vertical`, checkable,
+- **Flip H / flip V**: tabler `flip-vertical` / `flip-horizontal` (swapped on purpose, see `_refresh_from_settings`), checkable,
   green `#22c55e` / teal `#2dd4bf` when on (the source's literals).
 - **Measure tool**: same vendored tabler `ruler-measure` glyph as the
   stable app (`MainWindowIcons._make_measure_icon`), but blue `#38bdf8`
@@ -508,8 +508,10 @@ class TransformsSection(QWidget):
         self._reset_crop_button.setIcon(_reset_crop_icon(theme.text_primary if has_crop else theme.text_dim))
 
         for button, name, active_color, is_on in (
-            (self._flip_h_button, "flip-horizontal", _FLIP_H_ACTIVE_COLOR, bool(settings.flip_horizontal)),
-            (self._flip_v_button, "flip-vertical", _FLIP_V_ACTIVE_COLOR, bool(settings.flip_vertical)),
+            # The tabler names are swapped on purpose: tabler's "flip-horizontal" draws the mirror line horizontal (it flips
+            # top-bottom), which read as the opposite of this button's left-right flip (maintainer, 2026-12-19).
+            (self._flip_h_button, "flip-vertical", _FLIP_H_ACTIVE_COLOR, bool(settings.flip_horizontal)),
+            (self._flip_v_button, "flip-horizontal", _FLIP_V_ACTIVE_COLOR, bool(settings.flip_vertical)),
         ):
             button.setChecked(is_on)
             button.setIcon(_flip_icon(name, active_color if is_on else theme.text_primary))

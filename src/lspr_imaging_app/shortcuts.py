@@ -64,6 +64,7 @@ _TOOLS = "Image panel, with a tool on"
 _VIEW = "Image view"
 _SLIDERS = "Wavelength and cube sliders"
 _PLAN_EDITOR = "Sensorgram step text editor"
+_RANGE_PANEL = "Range panel"
 
 _ARROWS = ("Left", "Right", "Up", "Down")
 
@@ -182,6 +183,7 @@ BINDINGS: tuple[Binding, ...] = (
         "tools.rotate_nudge_coarse", "Image tools", "Rotate tool: turn the image by 5 degrees",
         keys=tuple(f"Shift+{arrow}" for arrow in _ARROWS), scope=_TOOLS,
     ),
+    Binding("range_panel.close", "Image tools", "Close the Range panel (same as its tick button)", keys=("Esc",), scope=_RANGE_PANEL),
     # -- Sensorgram ------------------------------------------------------------------------------
     Binding("plan_text.cancel", "Sensorgram", "Close the step text editor without saving", keys=("Esc",), scope=_PLAN_EDITOR),
     # -- mouse gestures: text only (see the module docstring) ------------------------------------

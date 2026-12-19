@@ -363,6 +363,7 @@ class SensorgramPlot(QWidget):
         # The user's own zoom or pan (wheel, right-drag, middle-drag, an axis) is kept over redraws (2026-11-10): a recomputed sensorgram used to jump
         # back to the full view. `reset_view` (the corner "A" button, the view menu's "View All") and a change of an axis' quantity end it.
         self._view_kept = False
+        self._view_x_provider: Callable[[], tuple[float, float] | None] | None = None  # the Image panel's cube Range as an x stretch (`set_view_x_provider`)
         view_box = self._item.getViewBox()
         view_box.sigRangeChangedManually.connect(self._on_view_changed_by_user)
         self._item.autoBtn.clicked.disconnect()  # pyqtgraph's own handler ranges to the data alone, without the room for the plan bar and the table
@@ -872,8 +873,22 @@ class SensorgramPlot(QWidget):
         """The full view: all the data, the room the bar and the table need, and then the ranges the Plot menu pins (a pinned end is exactly what was typed: no room is added to it)."""
         self._autoscales += 1
         self._item.getViewBox().autoRange()
+        self._follow_view_x()
         self._apply_room()
         self._styler.pin_ranges()
+
+    def set_view_x_provider(self, provider: Callable[[], tuple[float, float] | None] | None) -> None:
+        """Where the full view starts and ends in x while the Image panel's cube Range is set: `provider()` gives that stretch in data x (None = all the data). The view opens on
+        it, and the mouse can zoom and pan on from there. Display only. A range typed in the Plot menu wins: this does nothing while the x axis has one."""
+        self._view_x_provider = provider
+
+    def _follow_view_x(self) -> None:
+        if self._view_x_provider is None or self._styler.axes().x.has_range():
+            return
+        span = self._view_x_provider()
+        if span is None:
+            return
+        self._item.getViewBox().setXRange(self._drawn_x(span[0]), self._drawn_x(span[1]), padding=0.02)
 
     def set_axes(self, axes: PlotAxes) -> None:
         """Draw the ticks, the grid and the display range of the Plot menu. Setting a range is a request for that view, so it ends the user's own zoom."""
