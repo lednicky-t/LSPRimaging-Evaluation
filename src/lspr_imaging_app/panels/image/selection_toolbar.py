@@ -29,8 +29,8 @@ of it (`panels/scrolling_column.py`). Top to bottom:
      narrow it) is the button's second face: the wheel over it flips Unlock <-> Lock (`lock_action()`; needs a selection, goes back to Unlock after
      a click); the right-click menu on the image has both entries too. They only ask (`lock_requested` / `unlock_requested`): the Image panel
      knows the image size and says in the status bar what happened.
-Main user actions: pick a tool (picking the armed one again leaves it, the selection stays). **Every tool with numbers has them in a pop-up on a
-right-click of its button, and on the image a drag with the right button changes them** (`tool_drag.py`; the wand: threshold sideways, Grow up;
+Main user actions: pick a tool (picking the armed one again leaves it, the selection stays). **Every menu of the toolbar opens on a right-click of
+its button** (2026-12-20: View, Layers, the mode picker and Modify selection also open on a left click; the tools' numbers on a right-click only, as a left click arms the tool), **and on the image a drag with the right button changes the numbers of a tool** (`tool_drag.py`; the wand: threshold sideways, Grow up;
 Threshold / Local contrast: threshold sideways, sigma up; Draw: size sideways). The wand's method is switched by the wheel over its button (Contrast /
 Brightness / Edges; its icon shows it); so is the Threshold's side (Brighter / Darker than the background: the coloured part of its icon is over
 or under its line), and while it is armed the pixels a click would select are tinted on the image, live (`mask_edit_preview.py`). Every selection
@@ -174,7 +174,7 @@ _MODE_LABELS = {  # short on purpose (maintainer, 2026-11-16): the Venn picture 
     INTERSECT: "Intersect",
 }
 _MODE_TIP = (
-    "How a new selection (rectangle, lasso, wand, brush, select by value) combines with the current one. Click for the four modes, or scroll the "
+    "How a new selection (rectangle, lasso, wand, brush, select by value) combines with the current one. Click or right-click for the four modes, or scroll the "
     "wheel over this button. In the picture the left circle is the selection now, the right circle the new region (their colours: the View button below), grey = what ends up selected, "
     "empty = not selected or taken away. On the image, Shift adds, Alt takes away and Shift+Alt intersects, for one "
     "selection (this button shows it while the key is down); with no key the mode stays as picked."
@@ -461,6 +461,7 @@ class SelectionToolbar(QFrame):
         self._view_button = QToolButton(self)
         _style_button(self._view_button)
         self._view_button.clicked.connect(lambda _checked=False: self.show_view_menu())
+        self._open_on_right_click(self._view_button, self.show_view_menu)
         self._view_blink = ViewButtonBlink(self._view_button, selection, self)  # the eye says "a selection is applied" (`selection_view_blink.py`)
         self._style.changed.connect(lambda: self._refresh_view_icons(get_active_theme()))  # the lit eye wears the selection's colour
         outer.addSpacing(4)
@@ -468,6 +469,9 @@ class SelectionToolbar(QFrame):
         if layers_button is not None:  # 1b. Layers (2026-11-16): the active layer and the layers' eyes, pinned under View
             layers_button.setParent(self)
             _style_button(layers_button)
+            show_layers = getattr(layers_button, "show_menu", None)
+            if callable(show_layers):
+                self._open_on_right_click(layers_button, show_layers)
             outer.addSpacing(2)
             outer.addWidget(layers_button, 0, Qt.AlignmentFlag.AlignHCenter)
         self._add_separator(outer)
@@ -484,6 +488,7 @@ class SelectionToolbar(QFrame):
             action.triggered.connect(lambda _checked=False, picked=how: self._selection.set_combine_mode(picked))
             self._mode_actions[how] = action
         self._mode_button.clicked.connect(lambda _checked=False: self.show_mode_menu())
+        self._open_on_right_click(self._mode_button, self.show_mode_menu)
         self._mode_button.wheel_steps.connect(self._on_mode_wheel)
         layout.addWidget(self._mode_button)
         self._add_separator(layout)
@@ -531,6 +536,7 @@ class SelectionToolbar(QFrame):
             self._modify_button = QToolButton(self)
             _style_button(self._modify_button)
             self._modify_button.clicked.connect(lambda _checked=False: self.show_modify_menu())
+            self._open_on_right_click(self._modify_button, self.show_modify_menu)
             layout.addWidget(self._modify_button)
             self._add_separator(layout)
 
@@ -565,6 +571,14 @@ class SelectionToolbar(QFrame):
         button.clicked.connect(lambda _checked=False, picked=mode: self._pick(picked))
         layout.addWidget(button)
         self._tool_buttons[mode] = button
+
+    @staticmethod
+    def _open_on_right_click(button: QToolButton, show: Callable[[], None]) -> None:
+        """A right-click on `button` calls `show` (opens its menu): the one gesture for every menu of this toolbar (2026-12-20, maintainer: the
+        tools' numbers already opened on a right-click, View / Layers / mode / Modify only on a left one). A disabled button stays shut, as it
+        does for a left click (Modify with no selection)."""
+        button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        button.customContextMenuRequested.connect(lambda _pos: show() if button.isEnabled() else None)
 
     def _attach_popup(self, mode: AreaSelectionMode, form: QWidget) -> None:
         """`form` pops up beside the tool's button on a right-click."""
@@ -862,7 +876,8 @@ class SelectionToolbar(QFrame):
         if self._modify_button is not None:
             self._modify_button.setEnabled(has_selection)
             self._modify_button.setToolTip(
-                "Modify selection: Grow, Shrink, Open (remove specks), Close (fill gaps), Fill holes, Invert; the radius is in the menu."
+                "Modify selection: Grow, Shrink, Open (remove specks), Close (fill gaps), Fill holes, Invert; the radius is in the menu. "
+                "Click or right-click to open it."
                 if has_selection else "Modify selection: make a selection first."
             )
         self._refresh_lock_button(has_selection, theme)
@@ -921,7 +936,8 @@ class SelectionToolbar(QFrame):
         self._view_button.setToolTip(
             "View: how the selection looks on the image. The colour of the selection and of the shape being dragged, also the colour of the "
             "Venn circles of the mode button, and an infill for each in five opacities (none by default).\n"
-            "The eye blinks when a selection is applied and stays in the selection's colour while there is one."
+            "The eye blinks when a selection is applied and stays in the selection's colour while there is one.\n"
+            "Click or right-click to open it."
         )
         self._view_form.refresh_theme(theme)
         self.wand_form.refresh_theme(theme)

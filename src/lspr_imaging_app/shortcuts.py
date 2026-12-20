@@ -275,14 +275,19 @@ BINDINGS: tuple[Binding, ...] = (
     ),
     Binding(
         "mouse.toolbar.layers", "Mouse: image view",
-        "Layers (Image / ROI / Ignore mask): the wheel over the Layers button changes the active layer the wand works on; a click shows "
+        "Layers (Image / ROI / Ignore mask): the wheel over the Layers button changes the active layer the wand works on; a click or a right-click shows "
         "the layers with an eye each (show / hide) and picks the active one",
-        gesture="Click or wheel", scope=_VIEW,
+        gesture="Click, right-click or wheel", scope=_VIEW,
     ),
     Binding(
         "mouse.toolbar.select_mode", "Mouse: image view",
-        "Pick the selection mode: Replace, Add, Subtract, Intersect (the Venn-diagram button of the selection toolbar: click for the menu, wheel to step)",
-        gesture="Click or wheel", scope=_VIEW,
+        "Pick the selection mode: Replace, Add, Subtract, Intersect (the Venn-diagram button of the selection toolbar: click or right-click for the menu, wheel to step)",
+        gesture="Click, right-click or wheel", scope=_VIEW,
+    ),
+    Binding(
+        "mouse.toolbar.menus", "Mouse: image view",
+        "Open the pop-up of the selection toolbar's View eye (how the selection looks) or of its Modify selection button (Grow, Shrink, Open, Close, Fill holes, Invert)",
+        gesture="Click or right-click", scope=_VIEW,
     ),
     Binding(
         "mouse.view.wand_adjust", "Mouse: image view",

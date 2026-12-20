@@ -1,7 +1,7 @@
 """The Layers button of the selection toolbar and its pop-up (2026-11-16, maintainer request; the layers themselves: `layers.py`).
 
 Screen purpose: see which layer the selection tools work on, change it, and show / hide each layer.
-Main user actions: the wheel over the button steps the active layer (Ignore mask / ROI / Image, wrapping); a click opens the pop-up; in the
+Main user actions: the wheel over the button steps the active layer (Ignore mask / ROI / Image, wrapping); a click or a right-click opens the pop-up; in the
 pop-up a click on a layer's eye shows / hides it, a click on its name makes it the active layer.
 Layout: the button is pinned at the top of the toolbar, under the View eye. Its face is the active layer's icon with a small layer stack in
 the corner; dimmed while that layer is hidden. The pop-up lists the three layers top to bottom as they are stacked (Photoshop's Layers
@@ -31,7 +31,7 @@ _ACTIVE_COLOR = "#38bdf8"  # the toolbar's tool blue
 
 _TIP = (
     "Layers: the selection tools work on the active layer (this icon).\n"
-    "Wheel: change the active layer. Click: show / hide layers, pick the active one.\n"
+    "Wheel: change the active layer. Click or right-click: show / hide layers, pick the active one.\n"
     "Image: the wand picks image features, Histogram range / Threshold / Local contrast work.\n"
     "ROI: the wand picks the ROI disk or reference rim under the click.\n"
     "Ignore mask: the wand picks the mask blob under the click.\n"
