@@ -4,7 +4,8 @@ A drawing and nothing else, kept out of ``panel.py`` (its size budget). It is ha
 
 * gives the ROI overlay one colour per ROI instead of the ROIs' own (`colors`; the panel passes them to `RoiOverlay.draw` and puts `revision` in its redraw key,
   so a new map redraws the circles once and an unchanged one costs nothing);
-* draws the legend, a colour bar with its range and title in the top-right corner of the image. It is a child of the plot's ViewBox (like the scale bar), so it is
+* draws the legend, a colour bar with its range and title in the top-right corner of the image. The unit stands at the right end of the title's row (2026-12-20), so
+  the numbers under the bar have the whole width; their decimals are the user's (`set_legend_decimals`). It is a child of the plot's ViewBox (like the scale bar), so it is
   in a saved or copied figure of the Image plot;
 * shows the value of the ROI under the cursor as a tooltip (`hover`, called from the panel's mouse-move handler).
 
@@ -21,11 +22,12 @@ from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QToolTip, QWidget
 
-from ...analysis.signal_map import SignalMapView, fade, scheme
+from ...analysis.signal_map import LEGEND_DECIMALS_DEFAULT, SignalMapView, fade, legend_decimals, scheme
 
 _MARGIN = 12.0
-_BAR_W, _BAR_H = 150.0, 10.0
+_BAR_W, _BAR_H = 150.0, 10.0  # the bar's least width: it grows to the title's row and to the three numbers, so nothing overlaps
 _PAD = 6.0
+_UNIT_GAP = 10.0  # between the end of the title and the unit
 
 
 def _number(value: float, decimals: int) -> str:
@@ -33,8 +35,8 @@ def _number(value: float, decimals: int) -> str:
 
 
 class SignalMapLegendItem(pg.GraphicsObject):
-    """The colour bar: title, gradient, and the values at its ends and middle, on a translucent chip in the top-right corner. Screen pixels (a child of the
-    ViewBox): the same size at every zoom.
+    """The colour bar: title (the unit at the right end of its row), gradient, and the values at its ends and middle, on a translucent chip in the top-right corner.
+    Screen pixels (a child of the ViewBox): the same size at every zoom.
 
     It is also a shortcut to the map's settings (2026-11-10). It only says where it was clicked (screen coordinates); the ribbon group owns the menus:
 
@@ -56,6 +58,7 @@ class SignalMapLegendItem(pg.GraphicsObject):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Click: colour scheme. Click a number: type a fixed range. Right-click: more.")
         self._view: SignalMapView | None = None
+        self._decimals = LEGEND_DECIMALS_DEFAULT
         self._font = QFont()
         self._font.setPointSizeF(8.5)
         self._title_font = QFont(self._font)
@@ -73,33 +76,51 @@ class SignalMapLegendItem(pg.GraphicsObject):
         self.setVisible(bool(visible and view is not None and math.isfinite(view.low)))
         self.update()
 
+    def set_decimals(self, decimals: int) -> None:
+        """The decimals of the three numbers (the user's choice, kept inside the allowed range)."""
+        decimals = legend_decimals(decimals)
+        if decimals == self._decimals:
+            return
+        self.prepareGeometryChange()  # the numbers' widths set the chip's width
+        self._decimals = decimals
+        self.update()
+
     def labels(self) -> tuple[str, str, str, str]:
-        """(title, low, middle, high) as drawn (for tests)."""
+        """(title, low, middle, high) as drawn, without the unit (`unit`)."""
         view = self._view
         if view is None:
             return "", "", "", ""
-        d = view.decimals()
-        unit = f" {view.unit}" if view.unit else ""
+        d = self._decimals
         title = view.title + (" (out of date)" if view.stale else "")
-        return title, _number(view.low, d), _number((view.low + view.high) / 2.0, d), _number(view.high, d) + unit
+        return title, _number(view.low, d), _number((view.low + view.high) / 2.0, d), _number(view.high, d)
+
+    def unit(self) -> str:
+        """The unit, drawn at the right end of the title's row ("" when the map has none)."""
+        return self._view.unit if self._view is not None else ""
 
     def _layout(self) -> dict[str, QRectF]:
-        """Where everything is, in the item's (= the ViewBox's) coordinates: chip, title, bar, and the low / high numbers as drawn (for clicks). Empty without a
-        map."""
+        """Where everything is, in the item's (= the ViewBox's) coordinates: chip, title row, unit (the right end of the title row), bar, and the low / high numbers as
+        drawn (for clicks). Empty without a map. The bar is as wide as the content: the title and the unit side by side, and the three numbers with room between them."""
         if self._view is None:
             return {}
-        title, low, _mid, high = self.labels()
+        title, low, mid, high = self.labels()
+        unit = self.unit()
         metrics, title_metrics = QFontMetricsF(self._font), QFontMetricsF(self._title_font)
-        width = max(_BAR_W, title_metrics.horizontalAdvance(title)) + 2 * _PAD
+        low_w, mid_w, high_w = (metrics.horizontalAdvance(text) for text in (low, mid, high))
+        unit_w = metrics.horizontalAdvance(unit) if unit else 0.0
+        title_row_w = title_metrics.horizontalAdvance(title) + (_UNIT_GAP + unit_w if unit else 0.0)
+        numbers_w = 2.0 * max(low_w, high_w) + mid_w + 2 * _PAD  # the middle number is centred: both ends must clear it
+        inner = max(_BAR_W, title_row_w, numbers_w)
+        width = inner + 2 * _PAD
         height = title_metrics.height() + _BAR_H + metrics.height() + 4 * _PAD
         rect = self._vb.boundingRect()
         chip = QRectF(rect.right() - _MARGIN - width, rect.top() + _MARGIN, width, height)
-        title_rect = QRectF(chip.left() + _PAD, chip.top() + _PAD, width - 2 * _PAD, title_metrics.height())
-        bar = QRectF(chip.left() + (width - _BAR_W) / 2.0, title_rect.bottom() + _PAD, _BAR_W, _BAR_H)
+        title_rect = QRectF(chip.left() + _PAD, chip.top() + _PAD, inner, title_metrics.height())
+        unit_rect = QRectF(title_rect.right() - unit_w, title_rect.top(), unit_w, title_rect.height())
+        bar = QRectF(chip.left() + _PAD, title_rect.bottom() + _PAD, inner, _BAR_H)
         text_top, text_h = bar.bottom() + _PAD / 2.0, metrics.height()
-        low_w, high_w = metrics.horizontalAdvance(low), metrics.horizontalAdvance(high)
         return {
-            "chip": chip, "title": title_rect, "bar": bar, "text": QRectF(bar.left(), text_top, _BAR_W, text_h),
+            "chip": chip, "title": title_rect, "unit": unit_rect, "bar": bar, "text": QRectF(bar.left(), text_top, inner, text_h),
             "low": QRectF(bar.left() - _PAD / 2.0, text_top, low_w + _PAD, text_h + _PAD / 2.0),
             "high": QRectF(bar.right() - high_w - _PAD / 2.0, text_top, high_w + _PAD, text_h + _PAD / 2.0),
         }
@@ -150,6 +171,11 @@ class SignalMapLegendItem(pg.GraphicsObject):
         painter.setPen(QPen(QColor(255, 255, 255)))
         painter.setFont(self._title_font)
         painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, title)
+        if self.unit():
+            painter.setFont(self._font)
+            painter.setPen(QPen(QColor(255, 255, 255, 215)))  # a little quieter than the title
+            painter.drawText(layout["unit"], Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.unit())
+            painter.setPen(QPen(QColor(255, 255, 255)))
         gradient = QLinearGradient(QPointF(bar.left(), 0.0), QPointF(bar.right(), 0.0))
         for position, rgb in scheme(view.scheme).stops:
             r, g, b = (int(c) for c in (fade([rgb])[0] if view.stale else rgb))
@@ -210,6 +236,9 @@ class SignalMapDisplay:
         self.legend.set_view(view, self._legend_visible)
         self._hovered = None
         self._redraw()
+
+    def set_legend_decimals(self, decimals: int) -> None:
+        self.legend.set_decimals(decimals)
 
     def set_legend_visible(self, on: bool) -> None:
         self._legend_visible = bool(on)

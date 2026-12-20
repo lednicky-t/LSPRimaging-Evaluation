@@ -85,6 +85,17 @@ SIGNAL_MAP_SCHEME_KEYS = ("rdbu", "puor", "viridis", "cividis", "magma", "infern
 """The schemes the Signal map offers (their stops live in `colour_schemes.py`, shared with the group colouring)."""
 SCHEMES: tuple[Scheme, ...] = tuple(s for key in SIGNAL_MAP_SCHEME_KEYS for s in ALL_SCHEMES if s.key == key)
 DEFAULT_SCHEME = "rdbu"
+LEGEND_DECIMALS_DEFAULT = 2
+LEGEND_DECIMALS_MIN, LEGEND_DECIMALS_MAX = 0, 6
+"""The decimals of the numbers on the legend (low, middle, high) are the user's choice (Settings > Decimals). Only the writing changes: the colours, the hover text
+(`SignalMapView.decimals`) and the CSV keep the values' own."""
+
+
+def legend_decimals(value: object) -> int:
+    """`value` as a whole number of legend decimals inside the allowed range; the default for anything else (a hand-edited settings file)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return LEGEND_DECIMALS_DEFAULT
+    return min(LEGEND_DECIMALS_MAX, max(LEGEND_DECIMALS_MIN, int(value)))
 
 
 def scheme(key: str) -> Scheme:

@@ -47,7 +47,7 @@ from .selection.position_check_module import PositionCheckModule
 from .selection.signal_map_module import SignalMapModule
 from .selection.step_table_module import StepTableModule
 from .analysis.trace_store import TraceStore
-from .analysis.signal_map import TABLE_SHOW_OP
+from .analysis.signal_map import TABLE_SHOW_OP, legend_decimals
 from .storage.session_index import session_dir_for
 from .analysis.scan_file_line import ScanFileLine
 from .analysis.scan_store import FILE_NAME as SCAN_FILE_NAME
@@ -165,6 +165,7 @@ from .storage.ui_state_keys import (
     DISPLAY_RANGE,
     RI_AGE_WARNING_DAYS,
     RI_WAVELENGTH_NM,
+    SIGNAL_MAP_LEGEND_DECIMALS,
     HIGHLIGHT_RANGE,
     HISTOGRAM_BIN_WIDTH,
     HISTOGRAM_LOG_Y,
@@ -880,6 +881,8 @@ def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStor
     module.set_per(group.per())
     module.set_scheme(group.scheme())
     module.set_range(group.range_mode(), *group.fixed_range())
+    group.set_legend_decimals(legend_decimals(read(ui_state, SIGNAL_MAP_LEGEND_DECIMALS)))  # a remembered value outside the range (a hand-edited file) is brought inside it
+    display.set_legend_decimals(group.legend_decimals())
     display.set_legend_visible(group.legend_button.isChecked())
     display.set_hover_enabled(group.hover_button.isChecked())
 
@@ -921,6 +924,8 @@ def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStor
     group.range_changed.connect(module.set_range)
     group.refresh_requested.connect(refresh)
     group.legend_toggled.connect(display.set_legend_visible)
+    group.legend_decimals_changed.connect(display.set_legend_decimals)
+    group.legend_decimals_changed.connect(lambda decimals: ui_state.set(SIGNAL_MAP_LEGEND_DECIMALS.key, decimals))
     group.hover_toggled.connect(display.set_hover_enabled)
     module.view_changed.connect(display.set_view)
     module.status_changed.connect(state)

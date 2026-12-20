@@ -142,6 +142,7 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`roi_table_group_header_paint_2026-11-26.md`](roi_table_group_header_paint_2026-11-26.md): ROI table: group headers painted every step column (2026-11-26)
 - [`roi_ignore_design_2026-12-19.md`](roi_ignore_design_2026-12-19.md): ignoring a ROI: grey, left out of every number, kept in the scan (built, uncommitted, unseen by eye)
 - [`roi_view_filter_2026-12-19.md`](roi_view_filter_2026-12-19.md): the ROI table's Show filter: hide samples / references / shapes / rim / ignored from the table and every selection (built, uncommitted, unseen by eye)
+- [`roi_table_arrangement_and_roi_labels_design_2026-12-20.md`](roi_table_arrangement_and_roi_labels_design_2026-12-20.md): design only: an ROIs-only arrangement of the ROI / Groups table, ROI labels in the table, a Group column; four decisions open
 
 ## Masks
 

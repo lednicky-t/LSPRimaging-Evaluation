@@ -11,7 +11,7 @@ Layout (one captioned group, six icons):
   (the ROI / Groups table's step numbers, shared with the Sensorgram: a ROI fitted there costs nothing here).
 * **Settings** (gear, a pop-up like the Tuning one): *Show* (shift S − B of an evaluation pair, S/N, or one step's mean), *Pair* (which B / S, set in the Sensorgram's
   Experimental plan tab), *Step* (for "one step's mean"), *Per* (each ROI, or every ROI in its group's colour), *Colours* (the scheme), *Range* (Auto / around zero /
-  2-98 % / fixed, with the fixed minimum and maximum).
+  2-98 % / fixed, with the fixed minimum and maximum), *Decimals* (how many the legend's numbers are written with; the same - 3 + control as the Sensorgram's Guides).
 * **Refresh**: lit (amber) when the map is on and some numbers are missing (grey ROIs) or out of date (faded colours); a press calculates them.
 * **Legend** / **Hover**: the colour bar on the image, and the value of the ROI under the cursor as a tooltip. Neither changes the colours.
 * **Export**: the shared plot export (``plot_export_button.py``): the Image plot with the coloured ROIs and the legend as PNG / SVG, or the values as CSV.
@@ -38,6 +38,9 @@ from ...analysis.signal_map import (
     DEFAULT_RANGE,
     DEFAULT_SCHEME,
     DEFAULT_SHOW,
+    LEGEND_DECIMALS_DEFAULT,
+    LEGEND_DECIMALS_MAX,
+    LEGEND_DECIMALS_MIN,
     PERS,
     RANGE_AUTO,
     RANGE_FIXED,
@@ -49,6 +52,7 @@ from ...analysis.signal_map import (
     TABLE_SHOW_OP,
     TABLE_SHOWS,
 )
+from ..decimals_stepper import DecimalsStepper
 from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit 2026-12-17 B1)
 from ..step_picker import StepPicker
 from ..gradient_swatch import SWATCH_SIZE, scheme_swatch
@@ -68,6 +72,10 @@ _SETTINGS_TIP = "Signal map settings: what is shown, the steps, each ROI or by g
 _REFRESH_TIP = "Refresh: calculate the numbers that are missing (grey ROIs) or out of date (faded colours)."
 _LEGEND_TIP = "Legend: show the colour bar with its range on the image (also in a saved figure)."
 _HOVER_TIP = "Hover values: show the value of the ROI under the cursor."
+_DECIMALS_TIP = (
+    f"Decimals of the numbers on the legend ({LEGEND_DECIMALS_MIN} to {LEGEND_DECIMALS_MAX}). Only the writing changes: the colours, the hover values and the CSV keep the "
+    "values' own. The mouse wheel over the control works too."
+)
 
 
 def _combo(parent: QWidget, entries: tuple[tuple[str, str, str], ...], default: str) -> QComboBox:
@@ -91,6 +99,7 @@ class SignalMapGroup(QWidget):
     legend_toggled = pyqtSignal(bool)
     hover_toggled = pyqtSignal(bool)
     baseline_toggled = pyqtSignal(bool)  # Subtract baseline, changed by the user (here or in the legend's menu)
+    legend_decimals_changed = pyqtSignal(int)  # the legend's decimals, by the - 3 + control in the settings
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -127,6 +136,7 @@ class SignalMapGroup(QWidget):
         self.range_combo = _combo(self, RANGES, DEFAULT_RANGE)
         self.low_spin = self._spin(-1.0, "Fixed range: the value at the low end of the colours.")
         self.high_spin = self._spin(1.0, "Fixed range: the value at the high end of the colours.")
+        self.decimals_stepper = DecimalsStepper(LEGEND_DECIMALS_MIN, LEGEND_DECIMALS_MAX, LEGEND_DECIMALS_DEFAULT, _DECIMALS_TIP, self)
         self.baseline_check = QCheckBox("Subtract baseline (relative)", self)
         self.baseline_check.setToolTip(
             "On: the lines are shifts from the baseline (relative). Off: the positions themselves (absolute).\n"
@@ -149,7 +159,7 @@ class SignalMapGroup(QWidget):
         fixed_layout.addWidget(self.high_spin)
         for row, (text, control) in enumerate((
             ("Show", self.show_combo), ("Pair", self.pair_combo), ("Step", self.step_picker), ("Per", self.per_combo),
-            ("Colours", self.scheme_combo), ("Range", self.range_combo), ("Fixed", fixed), ("Baseline", self.baseline_check),
+            ("Colours", self.scheme_combo), ("Range", self.range_combo), ("Fixed", fixed), ("Decimals", self.decimals_stepper), ("Baseline", self.baseline_check),
         )):
             grid.addWidget(QLabel(text, panel), row, 0)
             grid.addWidget(control, row, 1)
@@ -173,6 +183,7 @@ class SignalMapGroup(QWidget):
         self.map_button.toggled.connect(self.enabled_toggled)
         self.legend_button.toggled.connect(self.legend_toggled)
         self.hover_button.toggled.connect(self.hover_toggled)
+        self.decimals_stepper.value_changed.connect(self.legend_decimals_changed)
         for button in (self.map_button, self.legend_button, self.hover_button):
             button.toggled.connect(lambda _checked: self._refresh())
         self.refresh_button.clicked.connect(lambda _checked=False: self.refresh_requested.emit())
@@ -224,6 +235,9 @@ class SignalMapGroup(QWidget):
     def fixed_range(self) -> tuple[float, float]:
         return float(self.low_spin.value()), float(self.high_spin.value())
 
+    def legend_decimals(self) -> int:
+        return self.decimals_stepper.value()
+
     # -- driven by the owner --------------------------------------------------------------------------------------------------------
 
     def set_export_button(self, button: QToolButton) -> None:
@@ -231,6 +245,10 @@ class SignalMapGroup(QWidget):
         self.export_button = button
         button.setParent(self._content)
         self._content_layout.addWidget(button)
+
+    def set_legend_decimals(self, decimals: int) -> None:
+        """Show the legend's decimals as remembered. Announces a change like the user's own (the owner connects after restoring, so a restore announces nothing)."""
+        self.decimals_stepper.set_value(decimals)
 
     def set_baseline_checked(self, on: bool) -> None:
         """Show the Subtract switch as it is now (it may have been changed in the Sensorgram). Emits nothing."""
@@ -345,6 +363,7 @@ class SignalMapGroup(QWidget):
         if self.export_button is not None and hasattr(self.export_button, "refresh_theme"):
             self.export_button.refresh_theme()
         self.step_picker.refresh_theme()
+        self.decimals_stepper.refresh_theme()
         self._refresh()
 
     # -- internals ------------------------------------------------------------------------------------------------------------------

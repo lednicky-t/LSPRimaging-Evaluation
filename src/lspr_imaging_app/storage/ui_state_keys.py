@@ -116,6 +116,9 @@ IMAGE_ROI_LABELS = UiKey("image/roi_labels", False, bool)
 # The Image panel's layers (panels/image/layers.py, 2026-11-16): the Image layer's eye and the active layer ("image" / "roi" / "mask").
 IMAGE_LAYER_IMAGE_VISIBLE = UiKey("image/layer_image_visible", True, bool)
 IMAGE_ACTIVE_LAYER = UiKey("image/active_layer", "image", str)
+# The signal map legend's decimals (panels/image/signal_map_group.py, Settings > Decimals). The default is `analysis.signal_map.LEGEND_DECIMALS_DEFAULT`
+# (a test pins that they agree); the range is applied on reading, by `legend_decimals`.
+SIGNAL_MAP_LEGEND_DECIMALS = UiKey("signal_map/legend_decimals", 2, int)
 # The selection toolbar's View pop-up (panels/image/selection_style.py): per look ("past" / "present", the names of selection_palette.py:
 # storage may not import panels) a colour (None = the palette's), a fill step (0 = no fill) and whether the border (the crawling dashes) is
 # drawn at all (2026-11-16: with every border off nothing animates). The drag's "result" outline wears the past's look; it had keys of its own
@@ -281,7 +284,7 @@ STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): th
 HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT,
     IMAGE_SCALE_BAR_COLOR, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
-    IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY, SCAN_FOLLOW_RANGE,
+    SIGNAL_MAP_LEGEND_DECIMALS, IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY, SCAN_FOLLOW_RANGE,
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),
     *(key for keys_for_role in SELECTION_STYLE_KEYS.values() for key in keys_for_role.values()),
     CUBE_DISPLAY_MODE, MASK_SCOPE, ROI_SCOPE, ROI_ROW_VISIBLE, ROI_ROW_SELECTED_ONLY, MASK_ROWS_VISIBLE, EXPORT_SHARD,
