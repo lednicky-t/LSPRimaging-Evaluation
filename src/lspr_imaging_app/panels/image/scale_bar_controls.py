@@ -37,7 +37,7 @@ class ScaleBarControls(QWidget):
         self._swatch = QToolButton(self)
         self._swatch.setFixedSize(_SWATCH_SIZE, _SWATCH_SIZE)
         self._swatch.setToolTip("Choose the scale bar colour.")
-        self._swatch.clicked.connect(self._on_choose_color)
+        self._swatch.clicked.connect(lambda _checked=False: self.choose_color())
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -94,6 +94,7 @@ class ScaleBarControls(QWidget):
         self._toggle.setToolTip(
             ("Scale bar shown (click to hide)" if shown else "Scale bar hidden (click to show)")
             + "\nRight-click: pixels or micrometers, and the colour."
+            + "\nOn the image: drag the scale bar to move it, double-click it to switch the units, right-click it for more."
         )
         self._units.setText("µm" if um else "px")
         self._units.setEnabled(can_um)
@@ -120,7 +121,8 @@ class ScaleBarControls(QWidget):
             pass
         self.sync()
 
-    def _on_choose_color(self) -> None:
+    def choose_color(self) -> None:
+        """Ask for a colour (the swatch, and the scale bar's own right-click menu)."""
         color = QColorDialog.getColor(self._color, self, "Choose scale bar colour")
         if not color.isValid():
             return

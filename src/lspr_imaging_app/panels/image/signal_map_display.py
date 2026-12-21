@@ -23,6 +23,7 @@ from PyQt6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QLinearGradient, 
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from ...analysis.signal_map import LEGEND_DECIMALS_DEFAULT, SignalMapView, fade, legend_decimals, scheme
+from .movable_decoration import MovableDecoration
 
 _MARGIN = 12.0
 _BAR_W, _BAR_H = 150.0, 10.0  # the bar's least width: it grows to the title's row and to the three numbers, so nothing overlaps
@@ -34,8 +35,9 @@ def _number(value: float, decimals: int) -> str:
     return "–" if not math.isfinite(value) else f"{value:.{decimals}f}"
 
 
-class SignalMapLegendItem(pg.GraphicsObject):
-    """The colour bar: title (the unit at the right end of its row), gradient, and the values at its ends and middle, on a translucent chip in the top-right corner.
+class SignalMapLegendItem(MovableDecoration):
+    """The colour bar: title (the unit at the right end of its row), gradient, and the values at its ends and middle, on a translucent chip in the top-right corner,
+    or where the user dragged it (`movable_decoration.py`).
     Screen pixels (a child of the ViewBox): the same size at every zoom.
 
     It is also a shortcut to the map's settings (2026-11-10). It only says where it was clicked (screen coordinates); the ribbon group owns the menus:
@@ -47,16 +49,10 @@ class SignalMapLegendItem(pg.GraphicsObject):
 
     scheme_clicked = pyqtSignal(QPoint)
     bound_clicked = pyqtSignal(str, QPoint)
-    context_requested = pyqtSignal(QPoint)
 
     def __init__(self, view_box: pg.ViewBox) -> None:
-        super().__init__()
-        self._vb = view_box
-        self.setParentItem(view_box)
-        self.setZValue(1000)
-        self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton | Qt.MouseButton.RightButton)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Click: colour scheme. Click a number: type a fixed range. Right-click: more.")
+        super().__init__(view_box, Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Drag: move it. Click: colour scheme. Click a number: type a fixed range. Right-click: more.")
         self._view: SignalMapView | None = None
         self._decimals = LEGEND_DECIMALS_DEFAULT
         self._font = QFont()
@@ -67,12 +63,11 @@ class SignalMapLegendItem(pg.GraphicsObject):
         self.setVisible(False)
 
     def _on_resized(self, *_args: object) -> None:
-        self.prepareGeometryChange()  # the bounding rectangle is the ViewBox's
-        self.update()
+        self.refresh_place()
 
     def set_view(self, view: SignalMapView | None, visible: bool) -> None:
-        self.prepareGeometryChange()
         self._view = view
+        self.refresh_place()
         self.setVisible(bool(visible and view is not None and math.isfinite(view.low)))
         self.update()
 
@@ -81,8 +76,8 @@ class SignalMapLegendItem(pg.GraphicsObject):
         decimals = legend_decimals(decimals)
         if decimals == self._decimals:
             return
-        self.prepareGeometryChange()  # the numbers' widths set the chip's width
         self._decimals = decimals
+        self.refresh_place()  # the numbers' widths set the chip's width
         self.update()
 
     def labels(self) -> tuple[str, str, str, str]:
@@ -98,23 +93,34 @@ class SignalMapLegendItem(pg.GraphicsObject):
         """The unit, drawn at the right end of the title's row ("" when the map has none)."""
         return self._view.unit if self._view is not None else ""
 
-    def _layout(self) -> dict[str, QRectF]:
-        """Where everything is, in the item's (= the ViewBox's) coordinates: chip, title row, unit (the right end of the title row), bar, and the low / high numbers as
-        drawn (for clicks). Empty without a map. The bar is as wide as the content: the title and the unit side by side, and the three numbers with room between them."""
+    def _default_box(self) -> QRectF:
+        """The chip in the plot's top-right corner (empty without a map). It is as wide as the content: the title and the unit side by side, and the three numbers
+        with room between them."""
         if self._view is None:
-            return {}
+            return QRectF()
         title, low, mid, high = self.labels()
         unit = self.unit()
         metrics, title_metrics = QFontMetricsF(self._font), QFontMetricsF(self._title_font)
         low_w, mid_w, high_w = (metrics.horizontalAdvance(text) for text in (low, mid, high))
-        unit_w = metrics.horizontalAdvance(unit) if unit else 0.0
-        title_row_w = title_metrics.horizontalAdvance(title) + (_UNIT_GAP + unit_w if unit else 0.0)
+        title_row_w = title_metrics.horizontalAdvance(title) + (_UNIT_GAP + metrics.horizontalAdvance(unit) if unit else 0.0)
         numbers_w = 2.0 * max(low_w, high_w) + mid_w + 2 * _PAD  # the middle number is centred: both ends must clear it
-        inner = max(_BAR_W, title_row_w, numbers_w)
-        width = inner + 2 * _PAD
+        width = max(_BAR_W, title_row_w, numbers_w) + 2 * _PAD
         height = title_metrics.height() + _BAR_H + metrics.height() + 4 * _PAD
         rect = self._vb.boundingRect()
-        chip = QRectF(rect.right() - _MARGIN - width, rect.top() + _MARGIN, width, height)
+        return QRectF(rect.right() - _MARGIN - width, rect.top() + _MARGIN, width, height)
+
+    def _layout(self) -> dict[str, QRectF]:
+        """Where everything is, in the item's (= the ViewBox's) coordinates: chip, title row, unit (the right end of the title row), bar, and the low / high numbers as
+        drawn (for clicks). Empty without a map."""
+        if self._view is None:
+            return {}
+        _title, low, _mid, high = self.labels()
+        unit = self.unit()
+        metrics, title_metrics = QFontMetricsF(self._font), QFontMetricsF(self._title_font)
+        low_w, high_w = metrics.horizontalAdvance(low), metrics.horizontalAdvance(high)
+        unit_w = metrics.horizontalAdvance(unit) if unit else 0.0
+        chip = QRectF(self._box)
+        inner = chip.width() - 2 * _PAD
         title_rect = QRectF(chip.left() + _PAD, chip.top() + _PAD, inner, title_metrics.height())
         unit_rect = QRectF(title_rect.right() - unit_w, title_rect.top(), unit_w, title_rect.height())
         bar = QRectF(chip.left() + _PAD, title_rect.bottom() + _PAD, inner, _BAR_H)
@@ -134,15 +140,6 @@ class SignalMapLegendItem(pg.GraphicsObject):
             if layout[part].contains(pos):
                 return part
         return "scheme"
-
-    def boundingRect(self) -> QRectF:
-        layout = self._layout()
-        return QRectF(layout["chip"]) if layout else QRectF()
-
-    def hoverEvent(self, ev: object) -> None:
-        if not ev.isExit():  # type: ignore[attr-defined]
-            ev.acceptClicks(Qt.MouseButton.LeftButton)  # type: ignore[attr-defined]  # the clicks are ours, not the image's (ROI select)
-            ev.acceptClicks(Qt.MouseButton.RightButton)  # type: ignore[attr-defined]
 
     def mouseClickEvent(self, ev: object) -> None:
         part = self.part_at(ev.pos())  # type: ignore[attr-defined]
@@ -212,20 +209,12 @@ class SignalMapDisplay:
     def view(self) -> SignalMapView | None:
         return self._view
 
-    def plot(self) -> pg.PlotItem:
-        """The Image plot (what the map's figure export draws: the image, the coloured ROIs and the legend)."""
-        return self._plot
-
     def colors(self) -> Mapping[int, str] | None:
         """The colour of every ROI while the map is shown, else None (the ROIs' own colours)."""
         return self._view.colors if self._view is not None else None
 
     def revision(self) -> int | None:
         return self._view.revision if self._view is not None else None
-
-    def owns_click(self, event: object) -> bool:
-        """The click was on the legend (it handled it): the image must not also select or clear ROIs, nor open its own menu."""
-        return getattr(event, "currentItem", None) is self.legend and bool(getattr(event, "isAccepted", lambda: False)())
 
     # -- driven by the owner --------------------------------------------------------------------------------------------------
 

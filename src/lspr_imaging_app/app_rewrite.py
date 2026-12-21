@@ -96,6 +96,7 @@ from .panels.dock_container import PanelContainer
 from .panels.histogram import HistogramPanel
 from .panels.log import LogPanel
 from .panels.image import ImagePanel
+from .panels.image.movable_decoration import Anchor
 from .panels.plot_export_button import ExportData, PlotExportButton
 from .analysis.signal_map import signal_map_table
 from .panels.image.overlay_style import OverlayStyle
@@ -166,6 +167,7 @@ from .storage.ui_state_keys import (
     RI_AGE_WARNING_DAYS,
     RI_WAVELENGTH_NM,
     SIGNAL_MAP_LEGEND_DECIMALS,
+    SIGNAL_MAP_LEGEND_PLACE,
     HIGHLIGHT_RANGE,
     HISTOGRAM_BIN_WIDTH,
     HISTOGRAM_LOG_Y,
@@ -944,7 +946,10 @@ def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStor
     group.baseline_toggled.connect(module.set_baseline_enabled)
 
     display.legend.scheme_clicked.connect(group.popup_scheme_menu)
-    display.legend.context_requested.connect(group.popup_context_menu)
+    display.legend.context_requested.connect(lambda where: group.popup_context_menu(where, legend_moved=display.legend.anchor() is not None))
+    display.legend.set_anchor(Anchor.from_payload(read(ui_state, SIGNAL_MAP_LEGEND_PLACE)))
+    display.legend.moved.connect(lambda anchor: ui_state.set(SIGNAL_MAP_LEGEND_PLACE.key, anchor.to_payload() if anchor is not None else None))
+    group.legend_reset_requested.connect(display.legend.reset_place)
     display.legend.bound_clicked.connect(edit_bound)
 
     def data() -> ExportData | None:
@@ -953,7 +958,7 @@ def _wire_signal_map(m: _Modules, image_panel: ImagePanel, ui_state: UiStateStor
             return None
         return ExportData({"signal_map": signal_map_table(view, module.roi_ids())}, module.export_info())
 
-    button = PlotExportButton("signal_map", display.plot, data, group)
+    button = image_panel.image_figure.export_button("signal_map", group, data)
     group.set_export_button(button)
     return button
 

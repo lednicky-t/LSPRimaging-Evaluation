@@ -307,6 +307,12 @@ BINDINGS: tuple[Binding, ...] = (
         "Switch the Threshold between Brighter and Darker than the local background (on the Threshold button; its icon shows which)",
         gesture="Wheel", scope=_VIEW,
     ),
+    Binding("mouse.view.decoration_move", "Mouse: image view", "Move the scale bar or the signal map's legend", gesture="Drag it", scope=_VIEW),
+    Binding("mouse.view.scale_bar_units", "Mouse: image view", "Scale bar: pixels or micrometers", gesture="Double-click the scale bar", scope=_VIEW),
+    Binding(
+        "mouse.view.decoration_menu", "Mouse: image view", "Scale bar or signal map legend: its menu (scale bar length, colours, reset position, ...)",
+        gesture="Right-click it", scope=_VIEW,
+    ),
     Binding("mouse.view.zoom", "Mouse: image view", "Zoom the image", gesture="Wheel", scope=_VIEW),
     Binding("mouse.view.zoom_fine", "Mouse: image view", "Zoom the image in finer steps", gesture="Ctrl+wheel", scope=_VIEW),
     Binding("mouse.view.pan", "Mouse: image view", "Pan the image", gesture="Middle-drag", scope=_VIEW),

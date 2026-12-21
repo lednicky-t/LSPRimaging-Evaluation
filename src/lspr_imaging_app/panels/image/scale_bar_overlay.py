@@ -13,15 +13,22 @@ Two parts:
   sits centred above it on a small chip. The item is a child of the plot's
   `ViewBox`, so it is drawn in screen pixels: line width and text stay the
   same size while zooming, only the bar length follows the zoom.
+
+Since 2026-12-21 it can be dragged (`movable_decoration.py`) and given a fixed
+length per unit (`set_fixed_length`): the label then stays, e.g. "20 µm", and the
+bar grows and shrinks with the zoom. Its menu and what is remembered:
+`scale_bar_actions.py`.
 """
 
 from __future__ import annotations
 
 import math
 
-from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 import pyqtgraph as pg
+
+from .movable_decoration import MovableDecoration
 
 # Target bar length as a fraction of the visible image width. Rounding to
 # 1/2/5 moves it at most about +/-50 %, so the bar stays between roughly 14 %
@@ -71,32 +78,56 @@ def choose_bar(visible_width_px: float, um_per_px: float | None) -> tuple[float,
     return value * factor / um_per_px, f"{value:g} {name}"
 
 
+def step_length(value: float, by: int) -> float:
+    """The next longer (*by* = 1) or shorter (-1) of the round lengths 1, 2, 5, 10, 20 ... from *value*."""
+    value = nice_length(value)
+    exponent = math.floor(math.log10(value) + 1e-9)
+    index = (1, 2, 5).index(round(value / 10.0**exponent)) + by
+    return float(f"{(1, 2, 5)[index % 3]}e{exponent + index // 3}")
+
+
+def length_label(value: float, unit: str) -> str:
+    """*value* in *unit* ("px" or "um") as written above the bar; micrometers in the largest of nm / µm / mm that keeps the number at 1 or more."""
+    if unit == "px":
+        return f"{value:g} px"
+    name, factor = _UNITS_UM[0]
+    for unit_name, unit_factor in _UNITS_UM:
+        if value >= unit_factor * (1.0 - 1e-9):
+            name, factor = unit_name, unit_factor
+    return f"{value / factor:g} {name}"
+
+
 def contrast_color(color: QColor) -> QColor:
     """Black or white, whichever stands out against *color* (for the halo)."""
     luminance = 0.299 * color.redF() + 0.587 * color.greenF() + 0.114 * color.blueF()
     return QColor(0, 0, 0) if luminance > 0.5 else QColor(255, 255, 255)
 
 
-class ScaleBarItem(pg.GraphicsObject):
+class ScaleBarItem(MovableDecoration):
     """See the module docstring. Create with the plot's `ViewBox`; call
     `update_view(...)` whenever the view range, size, units or visibility
     change (`DecorationOverlays.draw_scale_bar`)."""
+
+    double_clicked = pyqtSignal()
 
     _MARGIN = 16.0  # px from the view's bottom-right corner
     _BAR_WIDTH = 3.0
     _HALO_EXTRA = 3.0  # halo is this much wider than the bar
     _TICK_HALF = 6.0
     _LABEL_GAP = 4.0
+    _EDGE = _BAR_WIDTH / 2.0 + _HALO_EXTRA  # what the halo adds around the "H"
+    _SHORTEST = 12.0  # px on screen: a shorter bar is a dot
 
     def __init__(self, view_box: pg.ViewBox) -> None:
-        super().__init__()
-        self._vb = view_box
-        self.setParentItem(view_box)
-        self.setZValue(1000)
+        super().__init__(view_box, Qt.CursorShape.OpenHandCursor)
+        self.setToolTip("Scale bar. Drag: move it. Double-click: pixels or micrometers. Right-click: length, colour, reset position.")
         self._color = QColor(255, 255, 255)
         self._bar_px = 0.0  # length on screen
         self._label = ""
-        self._layout_key: tuple | None = None  # (bar length, label, view box rectangle) last laid out: `update_view` skips a repeat
+        self._length_image_px = 0.0  # the same in image pixels
+        self._fixed: dict[str, float | None] = {"px": None, "um": None}  # the user's length per unit; None = follows the zoom
+        self._um_per_px: float | None = None
+        self._layout_key: tuple | None = None  # (bar length, label, box) last laid out: `update_view` skips a repeat
         self._font = QFont()
         self._font.setPointSizeF(9.5)
         self._font.setBold(True)
@@ -109,57 +140,111 @@ class ScaleBarItem(pg.GraphicsObject):
         self._color = QColor(color)
         self.update()
 
+    # -- the length --------------------------------------------------------
+
+    def unit(self) -> str:
+        """The unit shown now: "px" or "um"."""
+        return "px" if self._um_per_px is None else "um"
+
+    def label(self) -> str:
+        return self._label
+
+    def fixed_length(self, unit: str) -> float | None:
+        return self._fixed[unit]
+
+    def set_fixed_length(self, unit: str, value: float | None) -> None:
+        """The bar's length in *unit*, whatever the zoom; None = automatic, and so is anything but a positive number (a settings file edited by hand)."""
+        self._fixed[unit] = float(value) if value is not None and math.isfinite(value) and value > 0.0 else None
+        if self.isVisible():
+            self.update_view(True, self._um_per_px)
+
+    def can_step(self, by: int) -> bool:
+        """Whether the next length still makes a usable bar: not wider than the plot, not a dot, no fraction of a pixel or nanometer."""
+        if not self._label or self._bar_px <= 0.0:
+            return False
+        now = self._length()
+        value = step_length(now, by)
+        on_screen = self._bar_px * value / now
+        if by > 0:
+            return on_screen <= self._vb.width() - 2.0 * self._MARGIN
+        return on_screen >= self._SHORTEST and value >= (1.0 if self.unit() == "px" else 1e-3)
+
+    def step_length(self, by: int) -> None:
+        if self.can_step(by):
+            self.set_fixed_length(self.unit(), step_length(self._length(), by))
+
+    def _length(self) -> float:
+        """The length drawn now, in the unit shown."""
+        fixed = self._fixed[self.unit()]
+        return fixed if fixed is not None else self._length_image_px * (self._um_per_px or 1.0)
+
+    # -- the layout --------------------------------------------------------
+
     def update_view(self, visible: bool, um_per_px: float | None) -> None:
         """Re-layout for the current view. *um_per_px* None = pixels."""
-        x_range, y_range = self._vb.viewRange()
+        self._um_per_px = um_per_px if um_per_px is not None and um_per_px > 0.0 else None
+        x_range, _y_range = self._vb.viewRange()
         visible_width = abs(float(x_range[1]) - float(x_range[0]))
         screen_width = float(self._vb.width())
         if not visible or visible_width <= 0.0 or screen_width <= 0.0:
             self.setVisible(False)
             return
-        length_image_px, label = choose_bar(visible_width, um_per_px)
-        bar_px = length_image_px * screen_width / visible_width
-        layout_key = (bar_px, label, self._vb.boundingRect())
+        fixed = self._fixed[self.unit()]
+        if fixed is None:
+            self._length_image_px, self._label = choose_bar(visible_width, self._um_per_px)
+        else:
+            self._length_image_px, self._label = fixed / (self._um_per_px or 1.0), length_label(fixed, self.unit())
+        self._bar_px = self._length_image_px * screen_width / visible_width
+        box = self._wanted_box()
+        layout_key = (self._bar_px, self._label, box)
         if self.isVisible() and layout_key == self._layout_key:
             # Nothing to lay out again. Called at every Play frame: the needless update() used to make Qt repaint the whole Image
             # view a second time per frame, ~10 ms with the OpenGL view (2026-11-11).
             return
         self._layout_key = layout_key
         self.prepareGeometryChange()
-        self._bar_px = bar_px
-        self._label = label
+        self._box = box
         self.setVisible(True)
         self.update()
 
-    # -- painting ---------------------------------------------------------
+    def _default_box(self) -> QRectF:
+        """The bar's right end `_MARGIN` from the plot's bottom-right corner. The box holds the "H" with its halo, and the label chip."""
+        if not self._label or self._bar_px <= 0.0:
+            return QRectF()
+        rect = self._vb.boundingRect()
+        chip_w, chip_h = self._chip_size()
+        width = max(self._bar_px + 2.0 * self._EDGE, chip_w)
+        height = chip_h + self._LABEL_GAP + 2.0 * self._TICK_HALF + self._EDGE
+        box_right = rect.right() - self._MARGIN + (width - self._bar_px) / 2.0
+        box_bottom = rect.bottom() - self._MARGIN + self._TICK_HALF + self._EDGE
+        return QRectF(box_right - width, box_bottom - height, width, height)
+
+    def _chip_size(self) -> tuple[float, float]:
+        metrics = QFontMetricsF(self._font)
+        return metrics.horizontalAdvance(self._label) + 10.0, metrics.height() + 2.0
+
+    # -- painting and the mouse -------------------------------------------
 
     def _layout(self) -> tuple[QPainterPath, QRectF]:
-        """The "H" path and the label chip, in the view box's pixel coordinates."""
-        rect = self._vb.boundingRect()
-        right = rect.right() - self._MARGIN
-        bottom = rect.bottom() - self._MARGIN
-        left = right - self._bar_px
+        """The "H" path and the label chip inside the box, in the view box's pixel coordinates."""
+        centre = self._box.center().x()
+        left, right = centre - self._bar_px / 2.0, centre + self._bar_px / 2.0
+        bottom = self._box.bottom() - self._EDGE - self._TICK_HALF
         h = QPainterPath()
         h.moveTo(left, bottom)
         h.lineTo(right, bottom)
-        h.moveTo(left, bottom - self._TICK_HALF)
-        h.lineTo(left, bottom + self._TICK_HALF)
-        h.moveTo(right, bottom - self._TICK_HALF)
-        h.lineTo(right, bottom + self._TICK_HALF)
-        metrics = QFontMetricsF(self._font)
-        text_w = metrics.horizontalAdvance(self._label)
-        chip_w, chip_h = text_w + 10.0, metrics.height() + 2.0
-        chip = QRectF(
-            (left + right) / 2.0 - chip_w / 2.0,
-            bottom - self._TICK_HALF - self._LABEL_GAP - chip_h,
-            chip_w,
-            chip_h,
-        )
-        return h, chip
+        for x in (left, right):
+            h.moveTo(x, bottom - self._TICK_HALF)
+            h.lineTo(x, bottom + self._TICK_HALF)
+        chip_w, chip_h = self._chip_size()
+        return h, QRectF(centre - chip_w / 2.0, self._box.top(), chip_w, chip_h)
 
-    def boundingRect(self) -> QRectF:
-        rect = self._vb.boundingRect()
-        return QRectF(rect)
+    def mouseClickEvent(self, ev: object) -> None:
+        ev.accept()  # type: ignore[attr-defined]
+        if ev.button() == Qt.MouseButton.RightButton:  # type: ignore[attr-defined]
+            self.context_requested.emit(ev.screenPos().toPoint())  # type: ignore[attr-defined]
+        elif ev.double():  # type: ignore[attr-defined]
+            self.double_clicked.emit()
 
     def paint(self, painter: QPainter, *_args: object) -> None:
         if not self._label or self._bar_px <= 0.0:

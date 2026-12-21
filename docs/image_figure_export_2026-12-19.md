@@ -14,6 +14,9 @@ Right-click on the image > **Export image with overlays...** opens the same *Sav
 - SVG layers: Image, ROIs (sample circles, pixel maps, reference rings, links), Selection; everything else by kind (`svg_layers.generic_parts`).
 - **ROI overlay drawn plainly** (`overlay_cache.OverlayLayers.drawn_plainly`, via `PlotExportButton(figure_scope=...)`): the layer cache keeps a picture in the screen view's device pixels; in a 2x PNG it lands wrongly and in an SVG it would be a bitmap. Pinned by `tests/integration/test_lspri_image_figure_export.py` (export through the scope == painting without the cache; without the scope it differs).
 
+## One figure for every export of the Image plot (2026-12-21)
+Maintainer: the signal map's Export gave ROIs shifted and at another scale than on screen. Its button was a bare `PlotExportButton` without `figure_scope`, so the 2x PNG got the overlay's kept 1x screen picture (and an SVG a bitmap, without named layers). `ImageFigure` now holds the plot, the SVG parts and the scope, and `ImageFigure.export_button(name, parent, data)` makes every export button of this plot: the right-click export and the signal map's (which adds its CSV). A test refuses a bare `PlotExportButton(...)` in `panels/image/` or `app_rewrite.py`.
+
 ## Not done / open
 - The PNG is 2x the *screen* size of the view (like the plots), not the image's native pixels.
 - Hover aids (cursor crosshair, hover text) that are on screen at the time are exported too ("as drawn").

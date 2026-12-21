@@ -205,6 +205,9 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "guide_add": "plus",  # Sensorgram: "Add guide here" (a reference line at the pointer's y)
     "guide_from_step": "ruler-measure",  # plan bar: "Add guide from step" (at the step's mean)
     "reset": "reload",  # back to the measured / default value
+    "reset_position": "arrow-back-up",  # the scale bar / the signal map's legend back to their default place on the image
+    "scale_units": "ruler-measure",  # the scale bar in pixels or micrometers
+    "hide": "eye-off",
     "restore_edit": "eraser",  # "Remove this cube's edit": forget one edit
     "settings": "settings",
     "scan_update": "refresh",  # Analysis > Update: only what is out of date (the refresh = "calculate what is missing" across the app)

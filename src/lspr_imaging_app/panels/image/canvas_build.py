@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pyqtgraph as pg
+from PyQt6.QtCore import QRectF
 from PyQt6.QtWidgets import (
     QGraphicsView,
 )
@@ -139,6 +140,16 @@ def build_canvas(panel: ImagePanel) -> None:
     # Scale bar (2026-10-06): a screen-space child of the ViewBox, see
     # `scale_bar_overlay.py`; laid out by `DecorationOverlays.draw_scale_bar`.
     panel._scale_bar_item = ScaleBarItem(panel._plot.vb)
+
+    def image_rect() -> QRectF | None:
+        """Where the image is on the plot, in the ViewBox's (screen) coordinates: the scale bar and the legend are placed on it."""
+        image = panel._image_item.boundingRect()
+        if image.isEmpty():
+            return None
+        return panel._plot.vb.childTransform().mapRect(panel._image_item.mapRectToParent(image))
+
+    panel._scale_bar_item.set_image_rect(image_rect)
+    panel.signal_map.legend.set_image_rect(image_rect)
     # ROI labels (the ROIs tab's toggle): the same kind of item, see `roi_label_overlay.py`.
     panel._roi_overlay.attach_labels()
     panel._roi_overlay.layers.set_refresher(panel._refresh_overlay_items)
@@ -158,6 +169,7 @@ def build_canvas(panel: ImagePanel) -> None:
         landmark_observed_item=panel._landmark_observed_item,
         landmark_fitted_item=panel._landmark_fitted_item,
         scale_bar_item=panel._scale_bar_item,
+        legend_item=panel.signal_map.legend,
         preview_tool_active=lambda: panel._active_tool.active() in _PREVIEW_TOOLS,
         last_image_shape=lambda: panel._last_image_shape,
         current_cube=panel._current_cube,

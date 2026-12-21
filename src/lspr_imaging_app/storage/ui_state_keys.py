@@ -110,6 +110,14 @@ HISTOGRAM_CURVE_STYLES = UiKey("histogram/curve_styles", "{}", str)
 HISTOGRAM_SHOW_EVERYTHING = UiKey("histogram/show_everything", False, bool)
 IMAGE_CURSOR_READOUT = UiKey("image/cursor_readout", False, bool)
 IMAGE_SCALE_BAR_COLOR = UiKey("image/scale_bar_color", None, str)
+# Where the user dragged the scale bar / the signal map's legend: `panels/image/movable_decoration.Anchor.to_payload()`; None = the default place.
+IMAGE_SCALE_BAR_PLACE = UiKey("image/scale_bar_place", None, list)
+SIGNAL_MAP_LEGEND_PLACE = UiKey("signal_map/legend_place", None, list)
+# The scale bar's length the user fixed, one per unit it can show ("px", "um"); None = follows the zoom.
+IMAGE_SCALE_BAR_LENGTH: dict[str, UiKey] = {
+    "px": UiKey("image/scale_bar_length_px", None, float),
+    "um": UiKey("image/scale_bar_length_um", None, float),
+}
 SELECTION_COMBINE_MODE = UiKey("selection/combine_mode", "replace", str)  # the selection toolbar's mode button: replace / add / subtract / intersect
 SELECTION_WAND_METHOD = UiKey("selection/wand_method", "contrast", str)  # the magic wand's method: contrast / brightness / edges (WandMethod values)
 IMAGE_ROI_LABELS = UiKey("image/roi_labels", False, bool)
@@ -283,7 +291,7 @@ STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): th
 }
 HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT,
-    IMAGE_SCALE_BAR_COLOR, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
+    IMAGE_SCALE_BAR_COLOR, IMAGE_SCALE_BAR_PLACE, *IMAGE_SCALE_BAR_LENGTH.values(), SIGNAL_MAP_LEGEND_PLACE, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
     SIGNAL_MAP_LEGEND_DECIMALS, IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY, SCAN_FOLLOW_RANGE,
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),
     *(key for keys_for_role in SELECTION_STYLE_KEYS.values() for key in keys_for_role.values()),

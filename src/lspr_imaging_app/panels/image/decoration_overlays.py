@@ -18,6 +18,7 @@ from ...dataset import DatasetModule
 from ...image_tools import ChromaticModule, GeometryModule
 from ...image_tools.geometry.transform import raw_to_processed_affine_xy
 from .landmark_overlay import draw_landmarks
+from .movable_decoration import MovableDecoration
 from .scale_bar_overlay import ScaleBarItem
 
 
@@ -43,6 +44,7 @@ class DecorationOverlays:
         landmark_observed_item: pg.ScatterPlotItem,
         landmark_fitted_item: pg.ScatterPlotItem,
         scale_bar_item: ScaleBarItem,
+        legend_item: MovableDecoration | None = None,
         preview_tool_active: Callable[[], bool],
         last_image_shape: Callable[[], tuple[int, int] | None],
         current_cube: Callable[[], int],
@@ -70,6 +72,7 @@ class DecorationOverlays:
         self._landmark_observed_item = landmark_observed_item
         self._landmark_fitted_item = landmark_fitted_item
         self._scale_bar_item = scale_bar_item
+        self._legend_item = legend_item
         self._preview_tool_active = preview_tool_active
         self._last_image_shape = last_image_shape
         self._current_cube = current_cube
@@ -99,7 +102,7 @@ class DecorationOverlays:
         self._landmark_version += 1
 
     def draw_scale_bar(self, *_args: object) -> None:
-        """Lay the scale bar out for the current view and units (display only)."""
+        """Lay the scale bar out for the current view and units, and keep the signal map's legend at its place on the image (display only)."""
         settings = self._geometry.settings()
         um_per_px = (
             self._geometry.microns_per_pixel_scalar()
@@ -108,6 +111,8 @@ class DecorationOverlays:
         )
         shown = bool(settings.scale_bar_visible) and not self._preview_tool_active()
         self._scale_bar_item.update_view(shown, um_per_px)
+        if self._legend_item is not None:
+            self._legend_item.refresh_place()
 
     def draw_landmarks(self) -> None:
         """Chromatic landmarks (display only); drawing rules in

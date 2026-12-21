@@ -33,7 +33,7 @@ signs, else 2–98 %), Around zero, Data 2–98 %, Fixed. Grey = no number; fade
 - Pure: `analysis/signal_map.py` (schemes, range, colours, `SignalMapView`, export table); Qt-free, in the `lspri-science-no-qt` import contract.
 - Module: `selection/signal_map_module.py`.
 - UI: `panels/image/signal_map_group.py` (ribbon group), `panels/image/signal_map_display.py` (legend item, hover tooltip, colour override for the panel).
-- Wiring: `app_rewrite._wire_signal_map`. Export: the shared `PlotExportButton` with the Image plot (figure includes the legend) and a per-ROI CSV.
+- Wiring: `app_rewrite._wire_signal_map`. Export: a button from `ImagePanel.image_figure` (`ImageFigure`, `image_figure_export.py`; the figure includes the legend) and a per-ROI CSV.
 - Tests: `tests/unit/test_lspri_signal_map.py`, `tests/integration/test_lspri_signal_map.py`.
 
 ## Open

@@ -158,7 +158,8 @@ from .ribbon_build import (
 )
 from .gpu_view import apply_gpu_drawing
 from .image_controls import controls_text
-from .image_figure_export import make_image_export_button
+from .image_figure_export import ImageFigure
+from .movable_decoration import owns_click
 from .interaction import CanvasInteraction
 from .mask_menu_actions import MaskMenuActions
 from .overlay_cache import environment_budget_mb
@@ -184,7 +185,6 @@ from ...storage.ui_state_keys import (
     IMAGE_GPU_DRAWING,
     IMAGE_OVERLAY_CACHE_MB,
     IMAGE_ROI_LABELS,
-    IMAGE_SCALE_BAR_COLOR,
     MASK_ROWS_VISIBLE,
     ROI_OVERLAY_KEYS,
     ROI_ROW_SELECTED_ONLY,
@@ -504,11 +504,7 @@ class ImagePanel(QWidget):
         once by the app shell after construction."""
         self._cursor_overlay.set_enabled(read(store, IMAGE_CURSOR_READOUT) is True)
         self._cursor_overlay.toggled.connect(lambda on: store.set(IMAGE_CURSOR_READOUT.key, bool(on)))
-        saved_color = QColor(str(store.get(IMAGE_SCALE_BAR_COLOR.key) or ""))
-        if saved_color.isValid():
-            self._scale_bar_item.set_color(saved_color)
-            self._view_tab.scale_bar_controls.set_color(saved_color)
-        self._scale_bar_color_store = store
+        self._scale_bar_actions.restore(store)  # its colour, place and length
         for kind in ("sample", "reference"):
             keys = ROI_OVERLAY_KEYS[kind]
             visible = store.get(keys["visible"].key)
@@ -628,12 +624,6 @@ class ImagePanel(QWidget):
         self.display_range_changed.emit(bool(fixed), float(low), float(high))
         self._schedule_redraw()
 
-    def _on_scale_bar_color_changed(self, color: QColor) -> None:
-        self._scale_bar_item.set_color(color)
-        store = getattr(self, "_scale_bar_color_store", None)
-        if store is not None:
-            store.set(IMAGE_SCALE_BAR_COLOR.key, color.name())
-
     # -- construction -------------------------------------------------------
 
     def _build_ui(self) -> None:
@@ -717,7 +707,10 @@ class ImagePanel(QWidget):
         self._roi_tab.link_requested.connect(self._roi_creation.link)
         self._roi_tab.unlink_requested.connect(self._roi_creation.unlink)
         # The Image plot's figure export (right-click > Export image with overlays...): never shown; the app gives it the export context like the plots' buttons.
-        self.image_export: PlotExportButton = make_image_export_button(self, self._plot, self._image_item, self._roi_overlay)
+        # `image_figure` also makes the signal map's Export button (`app_rewrite`): one way to draw this plot as a figure.
+        self.image_figure = ImageFigure(self._plot, self._image_item, self._roi_overlay)
+        self.image_export: PlotExportButton = self.image_figure.export_button("image", self)
+        self.image_export.hide()
         roi_keys = RoiKeys(
             self._roi_toolbox, self._selection,
             frame=lambda: (self._current_cube(), self._current_wavelength()),
@@ -1988,7 +1981,7 @@ class ImagePanel(QWidget):
     # -- canvas interaction: routed by `CanvasInteraction` (interaction.py) ---------------
 
     def _on_scene_clicked(self, event: object) -> None:
-        if self.signal_map.owns_click(event):  # a click on the signal map's legend opens its menus, nothing else
+        if owns_click(event):  # a click on the signal map's legend or the scale bar is theirs, nothing else
             return
         self._interaction.on_scene_clicked(event)
 

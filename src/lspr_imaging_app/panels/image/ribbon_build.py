@@ -35,6 +35,7 @@ from .array_reorder_preview import ArrayReorderPreview
 from .auto_transforms import AutoTransforms
 from .array import ArrayController
 from .roi_tab import RoiTab
+from .scale_bar_actions import ScaleBarActions
 from .side_rails import LEFT, RIGHT, SideRail, SideRails
 from .view_ribbon import ViewRibbon
 from .view_tab import ViewTab
@@ -183,7 +184,9 @@ def build_view_tab(panel: ImagePanel) -> None:
     panel._view_tab.mask_color_changed.connect(panel._tints.on_mask_color_changed)
     panel._view_tab.mask_alpha_changed.connect(panel._tints.on_mask_alpha_changed)
     panel._view_tab.roi_overlay_changed.connect(panel._on_roi_overlay_changed)
-    panel._view_tab.scale_bar_color_changed.connect(panel._on_scale_bar_color_changed)
+    # The scale bar's right-click menu, double-click and remembered look.
+    panel._scale_bar_actions = ScaleBarActions(panel._scale_bar_item, panel._geometry, panel._view_tab.scale_bar_controls, panel._on_tool_status, panel)
+    panel._view_tab.scale_bar_color_changed.connect(panel._scale_bar_actions.set_color)
     panel._view_tab.display_range_changed.connect(panel._on_display_range_edited)
     panel._view_ribbon = ViewRibbon(panel._view_tab, panel)  # put beside the image by `_build_toolbar_and_layout`
 

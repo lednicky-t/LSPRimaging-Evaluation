@@ -53,6 +53,7 @@ from ...analysis.signal_map import (
     TABLE_SHOWS,
 )
 from ..decimals_stepper import DecimalsStepper
+from ..menu_icons import give_icon
 from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit 2026-12-17 B1)
 from ..step_picker import StepPicker
 from ..gradient_swatch import SWATCH_SIZE, scheme_swatch
@@ -99,6 +100,7 @@ class SignalMapGroup(QWidget):
     legend_toggled = pyqtSignal(bool)
     hover_toggled = pyqtSignal(bool)
     baseline_toggled = pyqtSignal(bool)  # Subtract baseline, changed by the user (here or in the legend's menu)
+    legend_reset_requested = pyqtSignal()  # Reset position, in the legend's menu
     legend_decimals_changed = pyqtSignal(int)  # the legend's decimals, by the - 3 + control in the settings
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -270,8 +272,8 @@ class SignalMapGroup(QWidget):
         self._add_scheme_entries(menu)
         return menu
 
-    def context_menu(self, parent: QWidget | None = None) -> QMenu:
-        """Right click on the legend: auto scale, range, colours, what is shown, and the switches."""
+    def context_menu(self, parent: QWidget | None = None, *, legend_moved: bool = False) -> QMenu:
+        """Right click on the legend: auto scale, range, colours, what is shown, the switches, and (``legend_moved``: it was dragged) Reset position."""
         menu = QMenu(parent or self)
         menu.setToolTipsVisible(True)
         auto = menu.addAction("Auto scale")
@@ -297,6 +299,8 @@ class SignalMapGroup(QWidget):
             action.setCheckable(True)
             action.setChecked(button.isChecked())
             action.triggered.connect(lambda checked, b=button: b.setChecked(checked))
+        if legend_moved:
+            give_icon(menu.addAction("Reset position"), "reset_position").triggered.connect(lambda _c=False: self.legend_reset_requested.emit())
         off = menu.addAction("Turn the signal map off")
         off.triggered.connect(lambda _c=False: self.map_button.setChecked(False))
         return menu
@@ -351,8 +355,8 @@ class SignalMapGroup(QWidget):
     def popup_scheme_menu(self, where: QPoint) -> None:
         self._popup(self.scheme_menu(), where)
 
-    def popup_context_menu(self, where: QPoint) -> None:
-        self._popup(self.context_menu(), where)
+    def popup_context_menu(self, where: QPoint, *, legend_moved: bool = False) -> None:
+        self._popup(self.context_menu(legend_moved=legend_moved), where)
 
     def popup_bound_editor(self, which: str, low: float, high: float, decimals: int, where: QPoint) -> None:
         self._popup(self.bound_editor(which, low, high, decimals)[0], where)
