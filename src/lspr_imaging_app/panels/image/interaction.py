@@ -29,6 +29,7 @@ from ...roi.ignoring import ignore_counts
 from ...roi.shape_hits import ZONE_ROTATE
 from ...selection import AreaSelectionMode, AreaSelectionModule, SelectionModule
 from ...selection.area_selection_module import VALUE_MODES, how_for_keys
+from ...shortcuts import key_matches
 from ..menu_icons import menu_icon
 from .area_selection_tool import AreaSelectionTool
 from .combine_badge import CombineBadge
@@ -38,6 +39,7 @@ from .mask_menu_actions import (
     CLEAR_MASK, DELETE_FROM_HERE, DELETE_THIS_FRAME, MASK_ENTRIES, MASK_SUBMENU, REMOVE_BLOB, MaskMenuActions, mask_submenu_filler,
 )
 from .measure_line_tool import MeasureLineTool
+from .menu_keys import MenuKeys, array_of
 from .roi_context_menu import (
     ADD_RECTANGLE,
     ADD_ROI,
@@ -200,16 +202,34 @@ class CanvasInteraction:
         self._combine_badge = combine_badge  # the + / - / x beside the pointer; follows it while a selection tool is armed
         self._armed_cursor = False  # whether the cursor on the canvas is a selection tool's (the cross, or the brush's blank)
         self._roi_cursor: Qt.CursorShape | QCursor | None | object = _NO_CURSOR_YET  # what the ROI hover last set (a QCursor is the rotate cursor: compared by identity)
+        # The keys of the right-click menus' entries (2026-12-21): the menus below run the same commands (`menu_keys.py`).
+        self.menu_keys = MenuKeys(
+            action_parent=menu_parent, area_selection=area_selection, selection=selection, roi_toolbox=roi_toolbox, roi_creation=roi_creation,
+            notify=notify, pointer_xy=self.pointer_xy, roi_at=roi_at, image_shown=lambda: image_shape() is not None,
+            select_rois_in_selection=self.select_rois_in_selection, lock_to_selection=lock_to_selection, unlock=unlock, mask_menu=mask_menu,
+            export_image=export_image,
+        )
 
     def handle_key(self, key: int, modifiers: Qt.KeyboardModifier) -> bool:
-        """Arrow keys / Esc for the active tool; `True` when a tool used the key (for Esc: it dropped what it was doing; with nothing to drop the key is
-        not used and `ToolEscape` leaves the tool)."""
+        """Arrow keys / Esc / Enter for the active tool; `True` when a tool used the key (for Esc: it dropped what it was doing; with nothing to drop the key
+        is not used and `ToolEscape` leaves the tool)."""
         return (
-            self._rotate_tool.handle_key(key, modifiers)
+            self._apply_crop_key(key, modifiers)
+            or self._rotate_tool.handle_key(key, modifiers)
             or self._crop_tool.handle_key(key)
             or self._measure_tool.handle_key(key)
             or (self._roi_keys is not None and self._roi_gestures_enabled() and self._roi_keys.handle_key(key, modifiers))
         )
+
+    def _apply_crop_key(self, key: int, modifiers: Qt.KeyboardModifier) -> bool:
+        """Enter while Crop is on: apply the crop, as the menu's "Apply crop" (2026-12-21); with nothing to apply it says so. Other tools: not used."""
+        if self._active_tool.active() is not ImageTool.CROP or not key_matches(key, modifiers, "tools.crop_apply"):
+            return False
+        if self._crop_tool.has_pending_changes():
+            self._apply_crop()
+        else:
+            self._notify("Apply crop: draw or change the crop rectangle first.")
+        return True
 
     def _in_view(self, scene_pos: object) -> bool:
         return bool(self._plot.vb.sceneBoundingRect().contains(scene_pos))
@@ -403,7 +423,7 @@ class CanvasInteraction:
                 self._show_roi_menu(scene_pos)
             return
         if button == Qt.MouseButton.RightButton and (
-            self._point_in_selection(scene_pos) or self._on_mask_pixel(scene_pos) or self._on_mask_tab(scene_pos) or self._can_export_image(scene_pos)
+            self._area_selection.has_selection() or self._on_mask_pixel(scene_pos) or self._on_mask_tab(scene_pos) or self._can_export_image(scene_pos)
         ):
             self._context_menu([], scene_pos)  # plain menu (Invert / Deselect, Mask > ..., Delete / Clear mask, Export image); never empty over an image
             return
@@ -438,7 +458,7 @@ class CanvasInteraction:
         ids = tuple(sorted(self._selection.selected_roi_ids()))
         toolbox = self._roi_toolbox
         clicked_group = toolbox.group_for_roi(roi_id) if roi_id is not None else None
-        clicked_array = next((a for a in toolbox.array_groups() if roi_id in a.member_area_roi_ids), None) if roi_id is not None else None
+        clicked_array = array_of(toolbox, roi_id) if roi_id is not None else None
         can_ignore, can_stop_ignoring = ignore_counts(toolbox.roi_by_id(i) for i in ids)
         choice = show_roi_context_menu(
             self._menu_parent,
@@ -472,10 +492,10 @@ class CanvasInteraction:
         if choice is None:
             return
         if choice.action == TOGGLE_LOCK:
-            self._selection.set_roi_selection_locked(not locked)
+            self.menu_keys.toggle_roi_lock()
             return
         if choice.action == EXPORT_IMAGE:
-            self._run_export_image()
+            self.menu_keys.export()
             return
         if choice.action == SELECT_GROUP and clicked_group is not None:
             self._selection.set_roi_selection(set(clicked_group.area_roi_ids))
@@ -521,28 +541,19 @@ class CanvasInteraction:
         elif choice.action == UNGROUP:
             self._guarded("Ungroup", lambda: toolbox.remove_rois_from_groups(ids))
         elif choice.action in (IGNORE, UNIGNORE):
-            self._notify_ignored(toolbox.set_roi_ignored(ids, choice.action == IGNORE))
+            self.menu_keys.set_ignored(choice.action == IGNORE)
         elif choice.action == DELETE:
             self._guarded("Delete ROIs", lambda: toolbox.delete_rois(ids))
         elif choice.action == REMOVE_CUBE_EDIT:
             self._guarded("Remove cube edit", lambda: toolbox.remove_cube_edit(ids, int(self._selection.current_cube())))
         elif choice.action == DESELECT:
-            self._selection.set_roi_selection(set())
+            self.menu_keys.deselect_rois()
         elif choice.action == DESELECT_AREA:
-            self._area_selection.clear()  # one undo step, as the armed tools' menu's Deselect
+            self.menu_keys.deselect_area()  # one undo step, as the armed tools' menu's Deselect
 
     def _can_export_image(self, scene_pos: object) -> bool:
         """Whether "Export image with overlays..." is offered: an image is on screen, the pointer is over it, and the app gave the export."""
         return self._export_image is not None and self._image_shape() is not None and self._in_view(scene_pos)
-
-    def _run_export_image(self) -> None:
-        if self._export_image is not None:
-            self._export_image()
-
-    def _notify_ignored(self, changed: int) -> None:
-        """Say what Ignore did when it did nothing (every picked ROI was a reference, or already in that state)."""
-        if changed == 0:
-            self._notify("Ignore ROI: nothing to change (only sample ROIs can be ignored).")
 
     def _guarded(self, action: str, command: Callable[[], None]) -> None:
         """Run a toolbox command; a refusal (bad value, stale id) goes to the status bar, not nowhere."""
@@ -562,7 +573,9 @@ class CanvasInteraction:
         being enabled is also what keeps the menu from ever having nothing
         clickable in it - see `context_menu.py`'s docstring for why that
         matters."""
-        if self._context_menu([("Cancel rotation", True)], scene_pos) == "Cancel rotation":
+        # Esc is shown only when it does the same: with a first point placed it drops the point and stays in the tool.
+        esc = {"Cancel rotation": "tools.cancel"} if self._rotate_tool.first_point() is None else {}
+        if self._context_menu([("Cancel rotation", True)], scene_pos, keys=esc) == "Cancel rotation":
             self._active_tool.set_active(ImageTool.ROTATE, False)
 
     def _show_measure_context_menu(self, scene_pos: object) -> None:
@@ -572,7 +585,8 @@ class CanvasInteraction:
         entirely, the same as clicking the Workflow panel's Measure button
         again; always-enabled is what keeps the menu from ever having
         nothing clickable in it, see `context_menu.py`)."""
-        if self._context_menu([("Cancel measurement", True)], scene_pos) == "Cancel measurement":
+        esc = {"Cancel measurement": "tools.cancel"} if self._measure_tool.first_point() is None else {}  # (as Rotate's)
+        if self._context_menu([("Cancel measurement", True)], scene_pos, keys=esc) == "Cancel measurement":
             self._active_tool.set_active(ImageTool.MEASURE, False)
 
     def _show_crop_context_menu(self, scene_pos: object) -> None:
@@ -585,8 +599,10 @@ class CanvasInteraction:
         clickable is what keeps this menu from ever having nothing
         clickable in it, even with "Apply" grayed out - see
         `context_menu.py`'s docstring."""
+        pending = self._crop_tool.has_pending_changes()  # (Esc with a pending crop drops it and stays in Crop: shown only without one)
         chosen = self._context_menu(
-            [("Apply crop", self._crop_tool.has_pending_changes()), ("Cancel crop", True)], scene_pos
+            [("Apply crop", pending), ("Cancel crop", True)], scene_pos,
+            keys={"Apply crop": "tools.crop_apply", **({} if pending else {"Cancel crop": "tools.cancel"})},
         )
         if chosen == "Apply crop":
             self._apply_crop()
@@ -633,7 +649,7 @@ class CanvasInteraction:
         elif chosen == FIT_RECTANGLE:
             self._roi_creation.add_fitted("rectangle")
         elif chosen == SELECT_ROIS_IN_SELECTION:
-            self.select_rois_in_selection()  # (Lock / Unlock are handled in `_context_menu`)
+            self.menu_keys.select_rois_inside()  # (Lock / Unlock are handled in `_context_menu`)
         elif chosen in (ADD_SELECTION_ONE, ADD_SELECTION_BLOBS):
             self._roi_creation.add_from_selection(together=chosen == ADD_SELECTION_ONE)  # (as the ROIs tab's menu does)
 
@@ -669,10 +685,11 @@ class CanvasInteraction:
         return self._area_selection.contains(float(point.x()), float(point.y()), shape)
 
     def _context_menu(
-        self, actions: list[tuple[str, bool]], scene_pos: object, submenus: Mapping[str, SubmenuFiller] | None = None
+        self, actions: list[tuple[str, bool]], scene_pos: object, submenus: Mapping[str, SubmenuFiller] | None = None,
+        keys: Mapping[str, str] | None = None,
     ) -> str | None:
         """`show_tool_context_menu` plus, when the click is inside the
-        selection, "Invert selection" and "Deselect" (handled here). Returns
+        selection, "Invert selection" and "Deselect" (handled here; outside it, while there is one, Deselect alone). Returns
         the chosen *tool* action, or `None` if nothing or a selection entry was
         chosen. Selection entries are always enabled, so the menu never opens
         with nothing clickable (see `context_menu.py`). `submenus` turns a tool
@@ -683,8 +700,12 @@ class CanvasInteraction:
         inside = self._point_in_selection(scene_pos)
         if inside and self._lock_to_selection is not None and all(label != LOCK_TO_SELECTION for label, _on in entries):
             entries.append((LOCK_TO_SELECTION, True))
+        # 2026-12-21 (maintainer): Deselect is offered wherever the click lands while there is a selection (as Photoshop); Invert stays inside-only.
+        has_area_selection = bool(self._area_selection.has_selection())
         if inside:
             entries += [(INVERT_SELECTION, True), (DESELECT_SELECTION, True)]
+        elif has_area_selection:
+            entries.append((DESELECT_SELECTION, True))
         # 2026-11-23: the selection's Mask submenu (while something is selected), then the entries about the mask (`pointer_entries`).
         mask_entries: list[str] = []
         if self._mask_menu is not None and self._active_tool.active() in (None, ImageTool.SELECT_AREA):  # not in Crop / Rotate / Measure's menus
@@ -701,12 +722,19 @@ class CanvasInteraction:
         entries += exit_entries
         if not entries:
             return None
+        # The key beside each entry (2026-12-21): the key runs the same command (`menu_keys.py`). Lock / Unlock share one key, shown on the one it does now.
+        lock_key = {UNLOCK if self._area_selection.has_lock() else LOCK_TO_SELECTION: "selection.lock_toggle"}
+        shown_keys = {
+            SELECT_ROIS_IN_SELECTION: "selection.select_rois_inside", INVERT_SELECTION: "selection.invert", DESELECT_SELECTION: "selection.deselect_area",
+            EXPORT_IMAGE_TEXT: "image.export", EXIT_TOOL: "tools.cancel", REMOVE_BLOB: "mask_edit.remove_blob", **lock_key, **(keys or {}),
+        }
         chosen = show_tool_context_menu(
             self._menu_parent,
             entries,
             icons={label: menu_icon(key) for label, key in _TOOL_MENU_ICONS.items() if any(label == entry[0] for entry in entries)},
-            separate_before={INVERT_SELECTION, EXIT_TOOL, EXPORT_IMAGE_TEXT, *mask_entries[:1]},
+            separate_before={INVERT_SELECTION if inside else DESELECT_SELECTION, EXIT_TOOL, EXPORT_IMAGE_TEXT, *mask_entries[:1]},
             submenus=submenus,
+            keys=shown_keys,
         )
         if chosen == LOCK_TO_SELECTION and self._lock_to_selection is not None:
             self._lock_to_selection()
@@ -715,13 +743,13 @@ class CanvasInteraction:
             self._unlock()
             return None
         if chosen == INVERT_SELECTION:
-            self._area_selection.invert()
+            self.menu_keys.invert()
             return None
         if chosen == DESELECT_SELECTION:
-            self._area_selection.clear()
+            self.menu_keys.deselect_area()
             return None
         if chosen == EXPORT_IMAGE_TEXT:
-            self._run_export_image()
+            self.menu_keys.export()
             return None
         if chosen in MASK_ENTRIES and self._mask_menu is not None:
             point = self._plot.vb.mapSceneToView(scene_pos)

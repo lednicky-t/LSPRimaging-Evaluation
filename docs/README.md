@@ -16,6 +16,7 @@ Rules, structure, and the records every other doc builds on.
 - [`corrections_unification_plan_2026-12-06.md`](corrections_unification_plan_2026-12-06.md): one Run / one Apply for chromatic + position correction, one matrix per frame; benchmark plan (layout reuse E0-E5), phases and open questions. Plan only.
 - [`position_correction_plan_2026-12-05.md`](position_correction_plan_2026-12-05.md): position check findings (in-place bug in `phaseCorrelate`, real-frame comparison) and the plan for a per-frame check and motion following; bug fixed, engine (`image_tools/motion/`) and the quick / full check in the app built (phases 0-2); correction not built
 - [`scan_selection_and_carry_2026-12-04.md`](scan_selection_and_carry_2026-12-04.md): Update / Complete scan on the selected ROIs; results kept when ROIs are added, deleted or reordered
+- [`menu_keys_2026-12-21.md`](menu_keys_2026-12-21.md): a key for every Image-panel right-click menu entry, shown beside it (`menu_keys.py`, `shortcuts.show_key`); D / Ctrl+D / Ctrl+Shift+D; the no-key list.
 - [`range_2026-12-04.md`](range_2026-12-04.md): cube / wavelength Range in the slider ribbon (limits sliders and Play); export and scan that can follow it; Export > Skip excl.
 - [`roi_arrow_keys_2026-12-19.md`](roi_arrow_keys_2026-12-19.md): arrow = select the nearest ROI that way, Ctrl + arrow = move the selection one pixel (ROIs tab, no tool)
 - [`scope_picker_design_2026-12-04.md`](scope_picker_design_2026-12-04.md): cube / wavelength scope for the scan and the OME-Zarr export (design only)

@@ -75,7 +75,7 @@ _TOOL_CONTROLS: dict[ImageTool | None, tuple[Control, ...]] = {
     ),
     ImageTool.SELECT_AREA: (
         Control("Left-drag", "draw the selection (rectangle, or free-hand lasso, as picked in General)"),
-        Control("Right-click (inside selection)", "menu with Invert selection / Deselect"),
+        Control("Right-click (inside selection)", "menu with Invert selection / Deselect (outside it: Deselect); the menus show each entry's key"),
         Control("Esc", "leave the tool (the selection stays)"),
         Control("General > All", "remove the selection - editing tools work everywhere again"),
     ),

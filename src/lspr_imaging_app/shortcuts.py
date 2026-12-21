@@ -109,6 +109,43 @@ BINDINGS: tuple[Binding, ...] = (
         keys=("Ctrl+D",), scope=_VIEW,
     ),
     Binding("roi.select_all", "ROIs", "Select all ROIs (while the ROIs tab of the Image panel is open)", keys=("Ctrl+A",), scope=_VIEW),
+    # Keys of the Image panel's right-click menu entries (2026-12-21, maintainer: every menu command has a key, shown beside it in the menu).
+    Binding("selection.deselect_area", "Selection", "Deselect the area selection only (rectangle, lasso, wand, brush); the ROIs stay selected", keys=("D",), scope=_VIEW),
+    Binding("selection.deselect_rois", "ROIs", "Deselect the ROIs only (unless the ROI selection is locked); the area selection stays", keys=("Ctrl+Shift+D",), scope=_VIEW),
+    Binding("selection.invert", "Selection", "Invert the area selection", keys=("Ctrl+Shift+I",), scope=_VIEW),
+    Binding(
+        "selection.lock_toggle", "Selection", "Lock: the area selection becomes the fence the editing tools stay inside; again (while locked): Unlock",
+        keys=("Ctrl+Alt+L",), scope=_VIEW,
+    ),
+    Binding(
+        "selection.select_rois_inside", "Selection", "Select the ROIs inside or partly inside the area selection (replaces the ROI selection)",
+        keys=("Ctrl+Shift+A",), scope=_VIEW,
+    ),
+    Binding(
+        "roi.add_from_selection", "ROIs", "Add ROI > Current selection > All together: one pixel-map reference ROI from the whole area selection",
+        keys=("Ctrl+R",), scope=_VIEW,
+    ),
+    Binding(
+        "roi.add_from_selection_blobs", "ROIs", "Add ROI > Current selection > Separate blobs: one pixel-map reference ROI per blob of the area selection",
+        keys=("Ctrl+Shift+R",), scope=_VIEW,
+    ),
+    Binding("roi.lock_selection", "ROIs", "Lock or unlock the ROI selection (while locked, clicks and keys do not change which ROIs are selected)", keys=("Ctrl+Shift+K",), scope=_VIEW),
+    Binding("roi.ignore", "ROIs", "Ignore the selected sample ROIs (they stay drawn, grey, but feed no calculation)", keys=("Ctrl+Alt+I",), scope=_VIEW),
+    Binding("roi.unignore", "ROIs", "Stop ignoring the selected ROIs", keys=("Ctrl+Alt+Shift+I",), scope=_VIEW),
+    Binding("roi.select_group", "ROIs", "Select the whole group of the ROI under the pointer", keys=("Ctrl+Alt+G",), scope=_VIEW),
+    Binding("roi.select_array", "ROIs", "Select the whole array of the ROI under the pointer", keys=("Ctrl+Alt+A",), scope=_VIEW),
+    Binding("mask_edit.remove_blob", "Mask", "Remove the mask blob under the pointer (one undo step)", keys=("Ctrl+Delete",), scope=_VIEW),
+    Binding("image.export", "Image", "Export the image with its overlays (PNG or SVG)", keys=("Ctrl+E",), scope=_VIEW),
+    # Mask keys (2026-12-21, maintainer: "M" for mask, Shift = the opposite, as Ctrl+G / Ctrl+Shift+G); on any ribbon tab, as the right-click Mask menu.
+    Binding("mask_edit.add_selection", "Mask", "Add the area selection to the mask (one undo step; the selection stays)", keys=("Ctrl+M",), scope=_VIEW),
+    Binding(
+        "mask_edit.subtract_selection", "Mask", "Subtract the area selection from the mask (one undo step; the selection stays)", keys=("Ctrl+Shift+M",),
+        scope=_VIEW,
+    ),
+    Binding(
+        "mask_edit.to_selection", "Mask", "Convert the mask at this frame to a selection (combined as the selection's mode button says)", keys=("Ctrl+Alt+M",),
+        scope=_VIEW,
+    ),
     Binding("help.log_console", "Help", "Show or hide the Log Console", keys=("Ctrl+Shift+L",)),
     Binding("help.shortcuts", "Help", "Show the keyboard shortcuts", keys=("F1",)),
     *(
@@ -180,6 +217,7 @@ BINDINGS: tuple[Binding, ...] = (
         "tool is in the middle of (a placed first point, a crop that is not applied), the next one leaves it. Not while a number or text field has the keyboard",
         keys=("Esc",), scope=_TOOLS,
     ),
+    Binding("tools.crop_apply", "Image tools", "Crop tool: apply the crop", keys=("Return", "Enter"), scope=_TOOLS),
     Binding(
         "tools.rotate_nudge", "Image tools", "Rotate tool: turn the image by 0.1 degree (Left / Down: back, Right / Up: forward)",
         keys=_ARROWS, scope=_TOOLS,
@@ -419,6 +457,14 @@ def bind_action(action: QAction, binding_id: str, *, context: Qt.ShortcutContext
     action.setShortcuts(list(sequences(binding_id)))
     if context is not None:
         action.setShortcutContext(context)
+
+
+def show_key(action: QAction, binding_id: str) -> QAction:
+    """Show the key of ``binding_id`` beside a pop-up menu entry, as text after a tab (Qt's menu convention: drawn right-aligned like a
+    shortcut, but registers none). The working key is another, window-lifetime action; a live shortcut on the pop-up entry would also fire
+    while the menu is open (Esc would pick "Exit tool" instead of closing the menu). Returns ``action``."""
+    action.setText(f"{action.text()}\t{display(binding_id)}")
+    return action
 
 
 def key_matches(key: int, modifiers: Qt.KeyboardModifier, binding_id: str) -> bool:

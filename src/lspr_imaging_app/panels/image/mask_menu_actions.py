@@ -5,6 +5,7 @@ Three groups of entries:
 * **Mask > Add / Subtract / Convert to selection**: Add and Subtract (only while there is an area selection) are the Mask tab's Selection group
   (`MaskSelectionEditor.apply`), one undo step each. **Convert to selection** (only while the frame has a mask) is the Mask tab's "Selection
   from mask": the mask stays as it is and the selection is made from it (combined as the mode button / Shift / Alt say).
+  Keys (2026-12-21): Ctrl+M, Ctrl+Shift+M, Ctrl+Alt+M (the last takes the mode button's way alone), shown in the submenu.
 * **On a mask pixel**: *Remove blob*
   (the 8-connected blob under the pointer is taken out of the mask, one undo step; the blob is found in the displayed mask and mapped back to
   raw pixels like a selection is: exact without a rotation, about one pixel at the edge under one).
@@ -21,10 +22,12 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 import numpy as np
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QMenu, QMessageBox, QWidget
 
 from ...image_tools import MaskModule
+from ...shortcuts import bind_action, show_key
 from ..mask_selection_editor import MaskSelectionEditor
 from ..menu_icons import give_icon
 from .layer_wand import mask_blob
@@ -47,10 +50,10 @@ def mask_submenu_filler(*, has_selection: bool, has_mask: bool) -> Callable[[QMe
     def fill(target: QMenu) -> Mapping[QAction, str]:
         picked: dict[QAction, str] = {}
         if has_selection:
-            picked[give_icon(target.addAction("Add"), "mask_add")] = MASK_ADD
-            picked[give_icon(target.addAction("Subtract"), "mask_subtract")] = MASK_SUBTRACT
+            picked[give_icon(show_key(target.addAction("Add"), "mask_edit.add_selection"), "mask_add")] = MASK_ADD
+            picked[give_icon(show_key(target.addAction("Subtract"), "mask_edit.subtract_selection"), "mask_subtract")] = MASK_SUBTRACT
         if has_mask:
-            picked[give_icon(target.addAction("Convert to selection"), "mask_to_selection")] = MASK_CONVERT
+            picked[give_icon(show_key(target.addAction("Convert to selection"), "mask_edit.to_selection"), "mask_to_selection")] = MASK_CONVERT
         return picked
 
     return fill
@@ -72,6 +75,19 @@ class MaskMenuActions:
         self._displayed_mask = displayed_mask
         self._status = status
         self._dialog_parent = dialog_parent
+        # Ctrl+M / Ctrl+Shift+M / Ctrl+Alt+M on the Image panel (2026-12-21, maintainer), on any ribbon tab. They always run and say in the
+        # status bar why nothing happened (no selection, no mask). The key's own Alt must not read as "subtract": Convert takes the mode button's.
+        self.add_action = QAction(MASK_ADD, dialog_parent)
+        self.subtract_action = QAction(MASK_SUBTRACT, dialog_parent)
+        self.to_selection_action = QAction(MASK_CONVERT, dialog_parent)
+        for action, binding_id, command in (
+            (self.add_action, "mask_edit.add_selection", lambda: editor.apply(subtract=False)),
+            (self.subtract_action, "mask_edit.subtract_selection", lambda: editor.apply(subtract=True)),
+            (self.to_selection_action, "mask_edit.to_selection", lambda: editor.from_mask(read_held_keys=False)),
+        ):
+            bind_action(action, binding_id, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            action.triggered.connect(lambda _checked=False, run=command: run())
+            dialog_parent.addAction(action)
 
     def has_mask(self) -> bool:
         """Whether the frame on screen has any mask pixel drawn."""

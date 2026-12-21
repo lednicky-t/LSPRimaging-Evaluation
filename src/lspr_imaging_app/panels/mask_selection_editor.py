@@ -99,9 +99,10 @@ class MaskSelectionEditor:
         self._status(f"Replaced the mask at this frame{where} by the {count:,} selected px.{self._unreached(frame, scope)}")
         return count
 
-    def from_mask(self, how: str | None = None) -> int:
+    def from_mask(self, how: str | None = None, *, read_held_keys: bool = True) -> int:
         """Make the mask in effect at the frame the selection (or combine it into the selection: `how`, default the mode button's,
-        overridden by Shift / Alt / Shift+Alt held now). Returns the displayed pixels of the mask used (0 = nothing done)."""
+        overridden by Shift / Alt / Shift+Alt held now). ``read_held_keys=False`` (the Ctrl+Alt+M key, 2026-12-21: its own Alt must not
+        read as "subtract") takes the mode button's alone. Returns the displayed pixels of the mask used (0 = nothing done)."""
         frame = self._last_frame
         raw_shape = self._dataset.raw_plane_shape()
         shape = self._image_panel.selection_regions.displayed_shape()
@@ -117,7 +118,9 @@ class MaskSelectionEditor:
             self._status("Selection from mask: the image size changed, try again.")
             return 0
         selection = self._image_panel.area_selection()
-        if how is None:
+        if how is None and not read_held_keys:
+            how = selection.combine_mode()
+        elif how is None:
             modifiers = QGuiApplication.keyboardModifiers()
             how = how_for_keys(
                 bool(modifiers & Qt.KeyboardModifier.ShiftModifier), bool(modifiers & Qt.KeyboardModifier.AltModifier),

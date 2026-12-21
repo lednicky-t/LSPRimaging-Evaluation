@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from PyQt6.QtGui import QAction, QCursor
 from PyQt6.QtWidgets import QMenu, QWidget
 
-from ...shortcuts import bind_action
+from ...shortcuts import show_key
 from ...roi.ignoring import ignore_entry_texts
 from ..menu_icons import give_icon
 from ..roi_selection_lock import MENU_TEXT as LOCK_MENU_TEXT
@@ -81,10 +81,10 @@ def add_current_selection_menu(add_root: QMenu, entry: Callable[[QMenu, str, str
     remembers what it stands for; this function adds the tool tips."""
     from_selection = give_icon(add_root.addMenu("Current selection"), "from_selection")
     from_selection.setToolTipsVisible(True)
-    entry(from_selection, "All together as one ROI", "one_roi", ADD_SELECTION_ONE).setToolTip(
+    show_key(entry(from_selection, "All together as one ROI", "one_roi", ADD_SELECTION_ONE), "roi.add_from_selection").setToolTip(
         "One pixel-mask reference ROI holding every selected pixel, even where the blobs do not touch."
     )
-    entry(from_selection, "Separate blobs", "separate_blobs", ADD_SELECTION_BLOBS).setToolTip(
+    show_key(entry(from_selection, "Separate blobs", "separate_blobs", ADD_SELECTION_BLOBS), "roi.add_from_selection_blobs").setToolTip(
         "One pixel-mask reference ROI for every separate blob of the selection."
     )
     return from_selection
@@ -212,29 +212,27 @@ def show_roi_context_menu(
             add_current_selection_menu(add_menu_root, entry)
     if have_selection:
         copy = entry(menu, f"Copy {selected_count} ROI{plural}", "copy", COPY)
-        bind_action(copy, "roi.copy")  # (shown for the key's sake: the working action is `RoiCreation.copy_action`)
-        copy.setShortcutVisibleInContextMenu(True)
+        show_key(copy, "roi.copy")  # (the working key is `RoiCreation.copy_action`)
     if paste_count > 0 and can_add:
         paste = entry(menu, f"Paste {paste_count} ROI{'' if paste_count == 1 else 's'} here", "paste", PASTE)
         paste.setToolTip("The copied ROIs, with the middle of their box on the point clicked. The copies become the selection.")
-        bind_action(paste, "roi.paste")
-        paste.setShortcutVisibleInContextMenu(True)
+        show_key(paste, "roi.paste")
     if have_selection:
-        entry(menu, f"Delete {selected_count} ROI{plural}", "delete", DELETE)
+        show_key(entry(menu, f"Delete {selected_count} ROI{plural}", "delete", DELETE), "roi.delete")
     if clicked_group is not None and not clicked_group_fully_selected and not locked:
         group_name, member_count = clicked_group
-        entry(menu, f"Select whole group \"{group_name}\" ({member_count} ROIs)", "select_rois", SELECT_GROUP)
+        show_key(entry(menu, f"Select whole group \"{group_name}\" ({member_count} ROIs)", "select_rois", SELECT_GROUP), "roi.select_group")
     if clicked_array is not None and not clicked_array_fully_selected and not locked:
-        entry(menu, f"Select whole array ({clicked_array} ROIs)", "select_rois", SELECT_ARRAY).setToolTip(
+        show_key(entry(menu, f"Select whole array ({clicked_array} ROIs)", "select_rois", SELECT_ARRAY), "roi.select_array").setToolTip(
             "Select every ROI of the array the clicked ROI belongs to (to group, reorder or delete the whole array)."
         )
     if have_selection and not locked:
-        entry(menu, f"Deselect {selected_count} ROI{plural}", "deselect", DESELECT)
+        show_key(entry(menu, f"Deselect {selected_count} ROI{plural}", "deselect", DESELECT), "selection.deselect_rois")
     if can_deselect_area:
-        entry(menu, "Deselect area", "deselect", DESELECT_AREA).setToolTip(
+        show_key(entry(menu, "Deselect area", "deselect", DESELECT_AREA), "selection.deselect_area").setToolTip(
             "Drop the area selection (the marching ants of the Rectangle, Lasso, Wand and Draw tools). Ctrl+Z brings it back."
         )
-    lock = entry(menu, LOCK_MENU_TEXT, "lock", TOGGLE_LOCK)
+    lock = show_key(entry(menu, LOCK_MENU_TEXT, "lock", TOGGLE_LOCK), "roi.lock_selection")
     lock.setCheckable(True)
     lock.setChecked(locked)
     lock.setToolTip(LOCK_TIP)
@@ -252,11 +250,11 @@ def show_roi_context_menu(
         make_reference.setChecked(n_references > 0 and n_samples == 0)
     ignore_text, stop_text = ignore_entry_texts(can_ignore, can_stop_ignoring)
     if ignore_text is not None:
-        entry(menu, ignore_text, "ignore_roi", IGNORE).setToolTip(
+        show_key(entry(menu, ignore_text, "ignore_roi", IGNORE), "roi.ignore").setToolTip(
             "Leave the ROI out of every calculation, plot and number export. It stays on the image (grey) and in the table, and its scan numbers are kept."
         )
     if stop_text is not None:
-        entry(menu, stop_text, "unignore_roi", UNIGNORE).setToolTip("Bring the ROI back into the calculations and plots.")
+        show_key(entry(menu, stop_text, "unignore_roi", UNIGNORE), "roi.unignore").setToolTip("Bring the ROI back into the calculations and plots.")
     if can_add_rim:
         entry(menu, "Add rim", "add_rim", ADD_RIM).setToolTip(
             "Measure against a rim of the shape's own: a reference that no sample uses becomes a sample, a sample whose rim was turned off gets it back with the "
@@ -277,27 +275,19 @@ def show_roi_context_menu(
             "The sample itself becomes a rim-less ROI (its rim's size is remembered: Add rim brings it back)."
         )
     if can_link:
-        link = entry(menu, "Link references", "link", LINK)
-        bind_action(link, "links.link")
-        link.setShortcutVisibleInContextMenu(True)
+        show_key(entry(menu, "Link references", "link", LINK), "links.link")
     if can_unlink:
-        unlink = entry(menu, "Unlink", "unlink", UNLINK)
-        bind_action(unlink, "links.unlink")
-        unlink.setShortcutVisibleInContextMenu(True)
+        show_key(entry(menu, "Unlink", "unlink", UNLINK), "links.unlink")
     menu.addSeparator()
 
     # -- groups ----------------------------------------------------------------------------------------------------------------------
     if have_selection:
-        group = entry(menu, f"Group {selected_count} selected ROI{plural}...", "group", GROUP)
-        bind_action(group, "groups.group")  # (shown for the key's sake: the working action is `GroupActions.group_action`)
-        group.setShortcutVisibleInContextMenu(True)
+        show_key(entry(menu, f"Group {selected_count} selected ROI{plural}...", "group", GROUP), "groups.group")  # (the working key: `GroupActions.group_action`)
         if groups:
             add_menu = give_icon(menu.addMenu("Add to group"), "add_to")
             group_actions = {add_menu.addAction(name): group_id for group_id, name in groups}
     if any_selected_grouped:
-        ungroup = entry(menu, "Ungroup", "ungroup", UNGROUP)
-        bind_action(ungroup, "groups.ungroup")
-        ungroup.setShortcutVisibleInContextMenu(True)
+        show_key(entry(menu, "Ungroup", "ungroup", UNGROUP), "groups.ungroup")
     menu.addSeparator()
 
     # -- the timeline ----------------------------------------------------------------------------------------------------------------
@@ -308,7 +298,7 @@ def show_roi_context_menu(
     if can_export_image:
         if not menu.actions()[-1].isSeparator():
             menu.addSeparator()
-        entry(menu, EXPORT_IMAGE_TEXT, "export", EXPORT_IMAGE).setToolTip(EXPORT_IMAGE_TIP)
+        show_key(entry(menu, EXPORT_IMAGE_TEXT, "export", EXPORT_IMAGE), "image.export").setToolTip(EXPORT_IMAGE_TIP)
     menu.setToolTipsVisible(True)
 
     chosen = menu.exec(QCursor.pos())

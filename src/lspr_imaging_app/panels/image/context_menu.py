@@ -26,6 +26,8 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from PyQt6.QtGui import QAction, QCursor, QIcon
 from PyQt6.QtWidgets import QMenu, QWidget
 
+from ...shortcuts import show_key
+
 SubmenuFiller = Callable[[QMenu], Mapping[QAction, str]]
 """Fills a submenu and says what each of its actions returns: ``{action: the string `show_tool_context_menu` returns when it is picked}``."""
 
@@ -37,6 +39,7 @@ def show_tool_context_menu(
     icons: Mapping[str, QIcon] | None = None,
     separate_before: Collection[str] = (),
     submenus: Mapping[str, SubmenuFiller] | None = None,
+    keys: Mapping[str, str] | None = None,
 ) -> str | None:
     """Pop a menu at the current cursor position with one action per
     *(label, available)* pair; a pair that is not available is **left out**
@@ -49,7 +52,8 @@ def show_tool_context_menu(
     its entries (2026-11-16: the selection menu's Invert / Deselect pair and
     its last entry, Exit tool). `submenus` turns a label into a submenu
     (2026-11-19: the selection tools' "Add ROI"): the filler adds the submenu's
-    entries and returns the string each one stands for."""
+    entries and returns the string each one stands for. `keys` (2026-12-21) gives a label the id of its row in `shortcuts.py`: the key is shown
+    beside the entry (`shortcuts.show_key`; the label returned stays the plain label)."""
     offered = [label for label, available in actions if available]
     if not offered:
         return None
@@ -66,6 +70,8 @@ def show_tool_context_menu(
             picked_in_submenu.update(submenus[label](submenu))
             continue
         action_by_label[label] = menu.addAction(label)
+        if keys is not None and label in keys:
+            show_key(action_by_label[label], keys[label])
         if icons is not None and label in icons:
             action_by_label[label].setIcon(icons[label])
     chosen = menu.exec(QCursor.pos())
