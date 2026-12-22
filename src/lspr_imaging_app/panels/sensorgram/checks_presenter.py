@@ -1,4 +1,4 @@
-"""``ChecksPresenter``: connects the data-checks module, the ribbon's "Checks" button and the report window (2026-11-07).
+"""``ChecksPresenter``: connects the data-checks module, the ribbon's "Checks" button and the report window.
 
 Each of the three knows nothing of the others: the module (`selection/data_checks_module.py`) runs the checks and knows whether its report is current; the button
 (`checks_group.py`) shows a dot; the window (`panels/check_report_window.py`) shows the report. This object carries what one tells the others, and owns the `PanelTask` that puts a

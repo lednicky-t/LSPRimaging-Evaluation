@@ -1,4 +1,4 @@
-"""Which ROIs a scan covers (2026-12-04, maintainer: Update and Complete scan work on the selected ROIs, or on all when nothing is selected).
+"""Which ROIs a scan covers (Update and Complete scan work on the selected ROIs, or on all when nothing is selected).
 
 Pure, no Qt."""
 

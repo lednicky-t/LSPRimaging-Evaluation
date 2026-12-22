@@ -1,4 +1,4 @@
-"""Template shift: the position of a spectrum read from ALL its points against a reference spectrum of the same ROI (2026-10-25). Pure numpy/scipy, no Qt.
+"""Template shift: the position of a spectrum read from ALL its points against a reference spectrum of the same ROI. Pure numpy/scipy, no Qt.
 
 **The idea.** A fit (polynomial, Gaussian) first turns the measured points into a curve and then asks where its top is. The template shift asks the
 question the experiment is about directly: *by how many nm must the reference spectrum of this ROI be moved sideways to agree best with this
@@ -204,7 +204,7 @@ def _grid_minimum(
     """``(best, sse[k-1], sse[k], sse[k+1])`` per row with ``k = clip(best, 1, last-1)``: the index on the fine grid of the smallest ``SSE(d)`` and the three values round it (``inf``
     where a grid point has no valid sum of squares, module docstring).
 
-    **Coarse to fine** (2026-12-01, ``_COARSE_TO_FINE``): ``SSE(d)`` is smooth on the scale of the band (tens of nm), so the 481 points of the 0.25 nm grid are not all needed to find where
+    **Coarse to fine** (``_COARSE_TO_FINE``): ``SSE(d)`` is smooth on the scale of the band (tens of nm), so the 481 points of the 0.25 nm grid are not all needed to find where
     its minimum is. Every row first looks at every ``_COARSE_STRIDE``-th point (2 nm, 61 points), then at the 0.25 nm points within one coarse step either side of its best coarse point
     (17 points, plus the neighbours of the two end ones for the parabola). The values at those fine points are the same expressions as on the full grid; the row's minimum is the full grid's
     unless ``SSE`` has a second dip nearly as deep as the first, further than 2 nm away (a spectrum that does not look like its template: the full grid would also be a coin toss there). Measured
@@ -254,7 +254,7 @@ def _grid_minimum_full(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """``_grid_minimum`` on every point of the fine grid.
 
-    Speed only (2026-12-01): the ``[cube, shift]`` arrays are built ``_ROW_BLOCK`` cubes at a time and only the three values round each minimum are kept. Built for the whole trace at
+    Speed only: the ``[cube, shift]`` arrays are built ``_ROW_BLOCK`` cubes at a time and only the three values round each minimum are kept. Built for the whole trace at
     once they are ~10 MB each and the ten element-wise steps run at memory speed, which several fit workers share; a block stays in the processor cache. Every element is the same
     expression as before on the same numbers, rows are independent, so the result does not depend on the block size (pinned by a test)."""
     n_cube = y.shape[0]

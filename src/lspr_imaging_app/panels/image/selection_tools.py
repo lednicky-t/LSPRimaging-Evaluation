@@ -1,4 +1,4 @@
-"""The selection toolbar with its tools and their right-drag gestures, built and wired in one place (2026-11-15; lifted out of
+"""The selection toolbar with its tools and their right-drag gestures, built and wired in one place (lifted out of
 `ImagePanel._build_toolbar_and_layout`, which had grown past its size budget: `tests/unit/test_lspri_panel_size_budget.py`).
 
 Owns the objects that belong together: `SelectionToolbar`, the wand (`WandTask`, its settings form lives in the toolbar), the select-by-value
@@ -121,7 +121,7 @@ class SelectionTools:
         }
         self.value_drag = {AreaSelectionMode.THRESHOLD: threshold, AreaSelectionMode.CONTRAST: contrast, AreaSelectionMode.BRUSH: brush}
 
-        # The Threshold's live preview (2026-11-16): while its tool is armed the pixels a click would select are tinted on the image
+        # The Threshold's live preview: while its tool is armed the pixels a click would select are tinted on the image
         # (`MaskEditPreview.set_value_tool`; the tint layer draws them), for the side the form says. The preview watches the numbers and the
         # frame itself.
         form = self.value_selector.form

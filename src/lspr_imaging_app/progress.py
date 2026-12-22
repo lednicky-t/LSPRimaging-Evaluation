@@ -25,7 +25,7 @@ ProgressCallback = Callable[[float, str], None]
 
 
 def throttled(callback: ProgressCallback, min_interval_s: float = 0.05) -> ProgressCallback:
-    """`callback` that forwards at most one report per `min_interval_s` (2026-10-17). A scan reports once per frame, about 110
+    """`callback` that forwards at most one report per `min_interval_s`. A scan reports once per frame, about 110
     times a second; when the callback emits a Qt signal each report is a queued event the GUI thread must handle (the status
     bar rebuilds its text every time), for a bar nobody can read faster than ~20 times a second. A report that completes the
     whole bar (fraction 1.0) always goes through, so the end is never lost. Call it from one thread only (the task's own).

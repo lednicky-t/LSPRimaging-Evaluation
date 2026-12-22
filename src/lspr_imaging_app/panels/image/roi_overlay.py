@@ -1,5 +1,5 @@
 """The ROI circles, reference rings, selection highlight and ROI labels drawn on
-the Image plot (split out of `panel.py`, 2026-10-07).
+the Image plot (split out of `panel.py`).
 
 `RoiOverlay` owns the pyqtgraph items and the display style (shown/hidden,
 colour, transparency of the sample circles and of the reference rings; labels
@@ -462,7 +462,7 @@ class RoiOverlay:
     ) -> None:
         """Draw every ROI's sample circle, reference rings and (if on) label.
 
-        `color_override` (the signal map, 2026-11-10): one ``'#rrggbb'`` per ROI id drawn instead of the ROI's own colour (a ROI missing from it keeps its own).
+        `color_override` (the signal map): one ``'#rrggbb'`` per ROI id drawn instead of the ROI's own colour (a ROI missing from it keeps its own).
         Display only: the stored colours are not touched.
 
         Everything is vectorized over the ROIs (`roi/overlay_geometry.py`): the
@@ -472,13 +472,13 @@ class RoiOverlay:
         the centre."""
         centers = display_centers
         # Circles only (every session before shapes, and still the usual one): the arrays below, unchanged. A rectangle or a mask in the list sends
-        # the sample and reference parts through `_draw_shapes` (phase 2.4, 2026-11-18).
+        # the sample and reference parts through `_draw_shapes` (phase 2.4).
         circles_only = all(isinstance(roi.shape, Circle) for roi in rois)
 
         # A part that is hidden is not computed (testing10, 2026-10-14: with every overlay switched off the overlay still
         # re-computed all its geometry on every wavelength step, ~7 ms). Showing it again goes through `apply_style` + a
         # forced redraw (`ImagePanel._apply_roi_overlay_style`), and the panel's "unchanged" test includes the visibility.
-        # The Sample switch shows the sample ROIs; the Reference switch shows the reference ROIs and the rims (2026-11-22, maintainer request).
+        # The Sample switch shows the sample ROIs; the Reference switch shows the reference ROIs and the rims.
         if self.sample.visible and self.reference.visible:
             part_rois, part_centers = rois, centers
         elif self.sample.visible or self.reference.visible:

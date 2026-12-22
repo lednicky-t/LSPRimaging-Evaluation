@@ -1,4 +1,4 @@
-"""One app at a time saves a session: a lock file in the session folder (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` S2, maintainer D3).
+"""One app at a time saves a session: a lock file in the session folder (`docs/session_save_load_audit_2026-12-17.md` S2, maintainer D3).
 
 **Why:** two copies of the app with the same dataset open both autosaved into the same session, and whichever saved last silently replaced
 the other's ROIs, masks and settings. Now the first to open a session holds it; a second one is told who holds it and offered a new session

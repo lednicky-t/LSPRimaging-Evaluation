@@ -1,4 +1,4 @@
-"""Help -> Getting started: the path from opening a dataset to a result, one short page per step (2026-11-30).
+"""Help -> Getting started: the path from opening a dataset to a result, one short page per step.
 
 Screen purpose: tell a new user what to do next and where to find it. It explains; it changes nothing in the app.
 

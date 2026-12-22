@@ -74,7 +74,7 @@ class RoiGeometrySync(QObject):
         chromatic: ChromaticModule | None = None,
         corrections: CorrectionsModule | None = None,
     ) -> None:
-        """``chromatic`` / ``corrections`` (2026-12-16): the chromatic fits, landmarks and search area, and the position correction's table,
+        """``chromatic`` / ``corrections``: the chromatic fits, landmarks and search area, and the position correction's table,
         follow each rotation / flip / crop too (`ChromaticModule.follow_geometry`, `CorrectionsModule.follow_geometry`), in the same undo
         step as the ROIs. None (tests of the ROIs alone): that part does not move."""
         super().__init__(parent)

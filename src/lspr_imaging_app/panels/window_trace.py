@@ -1,4 +1,4 @@
-"""One log record each time a floating plot window comes onto the screen, leaves it or is closed (2026-12-06).
+"""One log record each time a floating plot window comes onto the screen, leaves it or is closed.
 
 Why: an empty frame titled "LbL series - LSPRi Evaluation" has been left on screen by Windows, with no program behind it, and the log did not say
 whether that window had been open. With these records a session shows it: ``plot_window.shown`` without a later ``plot_window.hidden`` (and no

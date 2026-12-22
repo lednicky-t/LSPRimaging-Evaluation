@@ -1,4 +1,4 @@
-"""Pictures of the axis breaks (2026-11-27), in the style of `line_icons.py`: drawn in 20 x 20 shown pixels, not vendored icon files (`lspr_ui/ICONS.md`).
+"""Pictures of the axis breaks, in the style of `line_icons.py`: drawn in 20 x 20 shown pixels, not vendored icon files (`lspr_ui/ICONS.md`).
 
 - ``breaks_icon`` (the Show group's toggle, and with ``breaks_menu_icon`` the face of the break rows): an axis line with a gap in it and the two slanted strokes of a break at the gap,
   the strokes in the gold accent; both in the dim colour and crossed out when off.

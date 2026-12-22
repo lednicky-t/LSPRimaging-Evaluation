@@ -1,4 +1,4 @@
-"""``MaskMarksToggle``: the Sensorgram's View-section button that shows or hides the mask marks (2026-10-24).
+"""``MaskMarksToggle``: the Sensorgram's View-section button that shows or hides the mask marks.
 
 On = the mask icon in the theme's blue, as the Image ribbon's mask toggle; off = the crossed-out mask icon, dimmed. The marks themselves are drawn by ``SensorgramPlot``:
 a triangle where a persistent mask touched the ROIs of a line, a circle where an individual mask did. Display only.

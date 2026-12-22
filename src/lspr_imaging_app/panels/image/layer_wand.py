@@ -1,4 +1,4 @@
-"""The magic wand on the active layer (2026-11-16, maintainer request; the layers: `layers.py`).
+"""The magic wand on the active layer (the layers: `layers.py`).
 
 * **Image** active: the image wand as before (`wand_task.py`: contrast / brightness / edges, off the GUI thread).
 * **Ignore mask** active: the mask blob under the click, exactly as drawn (the mask tint's own resolved mask, `TintOverlays.displayed_mask`),

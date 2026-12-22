@@ -1,4 +1,4 @@
-"""The Sensorgram plot repaints only its cube cursor while Play runs (2026-11-11).
+"""The Sensorgram plot repaints only its cube cursor while Play runs.
 
 **Why.** The cursor moves at every Play frame. A QGraphicsView repaints for a scene change in a queued call that runs after the window's
 own repaint request, so the cursor took a whole-window repaint of its own besides the image's (about 20 ms of a 69 ms frame on a 4K

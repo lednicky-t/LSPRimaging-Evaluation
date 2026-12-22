@@ -1,4 +1,4 @@
-"""Runs the transient scan off the GUI thread and installs the result in `MaskPointersModule` (2026-10-17).
+"""Runs the transient scan off the GUI thread and installs the result in `MaskPointersModule`.
 
 The pure computation is `mask/transient_scan.scan_transients`; this is only the thread/signal wrapper the rule in CLAUDE.md asks for
 ("Heavy work reports progress and can be cancelled"). The thread, signals, Cancel and the stale-result rule are in `ThreadedTask`.
@@ -6,7 +6,7 @@ The pure computation is `mask/transient_scan.scan_transients`; this is only the 
 - The thread is a plain `threading.Thread`: planes are read through `DatasetModule.load_plane_uncached`, which can be an OME-Zarr
   read, and the zarr rule forbids pool workers there. The scan's own reader threads are plain threads too.
 - Progress is throttled to ~20 reports a second (`progress.throttled`): a scan reports once per frame.
-- **The result belongs to the dataset and session the scan was started in** (2026-10-17, audit A1). The worker reads planes through
+- **The result belongs to the dataset and session the scan was started in** (audit A1). The worker reads planes through
   the dataset module *as it is when each read happens*, so a dataset opened mid-scan would be read from and the result installed
   into the wrong session. `invalidate()` is called when the dataset is loaded or cleared, and when a session is restored.
 

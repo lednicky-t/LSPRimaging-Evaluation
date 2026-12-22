@@ -1,4 +1,4 @@
-"""A disk copy of the fitted Sensorgram traces, so a relaunch does not fit them again (2026-11-28). Pure: numpy, hashlib and a file; no Qt of its own, no h5py (the log helper it imports brings Qt in, as for ``scan_trace``).
+"""A disk copy of the fitted Sensorgram traces, so a relaunch does not fit them again. Pure: numpy, hashlib and a file; no Qt of its own, no h5py (the log helper it imports brings Qt in, as for ``scan_trace``).
 
 **Why.** After a launch the Sensorgram fits every selected ROI at every cube (160 ROIs x 2655 cubes: 7.7 s of the ~13 s start-up, in the helper
 processes). The result is only ``160 x 2655`` numbers (3.4 MB), and it is the same on the next launch as long as nothing it was made from changed.

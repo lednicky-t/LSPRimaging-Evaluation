@@ -1,4 +1,4 @@
-"""What the column plot draws (2026-12-03): the selected columns of the ROI / Groups table turned into numbers per row. No widgets, and **no new calculation**: a geometry
+"""What the column plot draws: the selected columns of the ROI / Groups table turned into numbers per row. No widgets, and **no new calculation**: a geometry
 value is the table row's, a step or comparison value is the one `StepTableModule` holds for the cell, read with the table's own rule (`step_columns.sort_value`), so the plot
 shows the number the column shows. Record: ``docs/roi_table_column_plot_proposal_2026-12-03.md``.
 

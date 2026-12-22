@@ -1,4 +1,4 @@
-"""The right-click menu on the Image canvas's ROIs tab (2026-10-07).
+"""The right-click menu on the Image canvas's ROIs tab.
 
 Pure menu construction: it is handed what to offer and returns what was
 chosen; `interaction.py` turns the choice into toolbox commands. "Lock ROI selection"
@@ -16,7 +16,7 @@ do that now).
 Group / Make this ROI need a selected ROI, Ungroup a grouped one, and so on. The commands about the ROI selection come first, together: Add ROI, Delete, Select
 whole group, Select whole array, Deselect, Lock ROI selection; then the role and links, the groups, and last the cube edit.
 
-**Deselect area** (2026-11-19, maintainer): with no tool armed this is the menu the ROIs tab opens, and it had no way to drop the pixel (area) selection; it is offered while there is one (`can_deselect_area`), next to the ROI deselect.
+**Deselect area**: with no tool armed this is the menu the ROIs tab opens, and it had no way to drop the pixel (area) selection; it is offered while there is one (`can_deselect_area`), next to the ROI deselect.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from ..roi_selection_lock import MENU_TEXT as LOCK_MENU_TEXT
 from ..roi_selection_lock import TIP as LOCK_TIP
 
 SELECT_GROUP = "select_group"
-SELECT_ARRAY = "select_array"  # select every ROI of the array the clicked ROI belongs to (2026-11-25)
+SELECT_ARRAY = "select_array"  # select every ROI of the array the clicked ROI belongs to
 ADD_ROI = "add_roi"  # Add ROI > Circle (the name is older than the submenu)
 ADD_RECTANGLE = "add_rectangle"
 FIT_CIRCLE = "fit_circle"  # Add ROI > Circle fitted to selection (the area selection is one blob)
@@ -53,15 +53,15 @@ GROUP = "group"
 ADD_TO_GROUP = "add_to_group"
 UNGROUP = "ungroup"
 DELETE = "delete"
-IGNORE = "ignore"  # Ignore ROI / Stop ignoring ROI (2026-12-19): the ROI stays drawn but feeds no calculation or display of numbers
+IGNORE = "ignore"  # Ignore ROI / Stop ignoring ROI: the ROI stays drawn but feeds no calculation or display of numbers
 UNIGNORE = "unignore"
-COPY = "copy"  # copy the selected ROIs (2026-11-24; Ctrl+C)
+COPY = "copy"  # copy the selected ROIs (Ctrl+C)
 PASTE = "paste"  # paste the copied ROIs at the point clicked (Ctrl+V pastes at the pointer)
 DESELECT ="deselect"
 EXPORT_IMAGE_TEXT = "Export image with overlays..."  # also an entry of the tools' right-click menu (`interaction._context_menu`)
 EXPORT_IMAGE_TIP = "Save the image as drawn now, with the ROIs and the other overlays on it, as a PNG or an SVG (a vector drawing in named layers)."
-EXPORT_IMAGE = "export_image"  # Export image with overlays... (2026-12-19): the Image plot as PNG / SVG (`image_figure_export.py`)
-FRAME_ONLY_TEXT = "Image frame only"  # a switch under Export image (2026-12-22), also in the tools' right-click menu and the export buttons' menus
+EXPORT_IMAGE = "export_image"  # Export image with overlays...: the Image plot as PNG / SVG (`image_figure_export.py`)
+FRAME_ONLY_TEXT = "Image frame only"  # a switch under Export image, also in the tools' right-click menu and the export buttons' menus
 FRAME_ONLY_TIP = ("On: the export keeps only the image itself, the whole image whatever the zoom, without the axes and the empty space beside it. "
                   "Off: the plot as on screen. Remembered; the same switch as in the export buttons' menus.")
 FRAME_ONLY = "export_frame_only"
@@ -70,7 +70,7 @@ REMOVE_CUBE_EDIT = "remove_cube_edit"
 TOGGLE_LOCK = "toggle_lock"  # the "Lock ROI selection" entry (a check mark: on = the ROI selection is locked)
 
 
-ADD_ROI_SUBMENU = "Add ROI"  # the submenu's text, here and in the selection tools' right-click menu (2026-11-19)
+ADD_ROI_SUBMENU = "Add ROI"  # the submenu's text, here and in the selection tools' right-click menu
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,7 @@ class RoiMenuChoice:
 
 def add_current_selection_menu(add_root: QMenu, entry: Callable[[QMenu, str, str, str], QAction]) -> QMenu:
     """**Add ROI > Current selection > All together as one ROI / Separate blobs**, added to ``add_root``: the one definition behind the ROIs tab's menu
-    and the selection tools' menu (2026-11-19, maintainer: the tools' menu should offer it too). ``entry(menu, text, icon_key, choice)`` adds one entry and
+    and the selection tools' menu (the tools' menu should offer it too). ``entry(menu, text, icon_key, choice)`` adds one entry and
     remembers what it stands for; this function adds the tool tips."""
     from_selection = give_icon(add_root.addMenu("Current selection"), "from_selection")
     from_selection.setToolTipsVisible(True)
@@ -130,7 +130,7 @@ def add_shape_entries(
 def add_roi_submenu_filler(
     *, can_add_shapes: bool, can_add_from_selection: bool, fit_to_blob: bool = False
 ) -> Callable[[QMenu], dict[QAction, str]]:
-    """The filler of the selection tools' "Add ROI" submenu with the same entries as the ROIs tab's menu (2026-11-23, maintainer: the tools' menu
+    """The filler of the selection tools' "Add ROI" submenu with the same entries as the ROIs tab's menu (the tools' menu
     should offer Circle and Rectangle too): Circle and Rectangle where a ROI may be placed (``can_add_shapes``; fitted to the blob when ``fit_to_blob``, see
     `add_shape_entries`), Current selection where there is an area selection (``can_add_from_selection``). Returns ``{action: ADD_ROI / ADD_RECTANGLE /
     FIT_CIRCLE / FIT_RECTANGLE / ADD_SELECTION_ONE / ADD_SELECTION_BLOBS}``."""

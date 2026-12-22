@@ -34,7 +34,7 @@ from ...domain.axis_breaks import AxisBreak, BreakMap, normalized
 from ...domain.plot_axes import PlotAxes
 from ...plan.bar_model import ALIGN_DATA, POSITION_TOP, PlanBarSettings, PlanBarStep, label_headroom_px, reserved_range
 from ...plan.stats_table import StatsTable, StatsTableSettings
-from ...selection.sensorgram_axis import snap_window  # (snap_to_grid and snap_window moved to the shared axis module, 2026-11-05)
+from ...selection.sensorgram_axis import snap_window  # (snap_to_grid and snap_window moved to the shared axis module)
 from ..axis_cursor import AxisCursor
 from ..image.mark_colors import MASK_COLOR, STALE_COLOR, cube_color
 from ..plot_item_pool import PlotItemPool
@@ -66,13 +66,13 @@ def _finite_mean(values: np.ndarray) -> float:
 MAX_LEGEND_SERIES = 6  # up to this many lines always have a legend
 MAX_LEGEND_ENTRIES = 24  # more lines carry no names at all (a legend of a hundred ROIs is a wall of text)
 LEGEND_MAX_HEIGHT_FRACTION = 0.5  # between the two: the legend stays while it takes at most this much of the plot height (it is cleared otherwise); a row is ~21 px
-_LEGEND_MARGIN_PX = 3.0  # the legend's own inner margin on all four sides (2026-11-13; pyqtgraph's default is 9: the first row's text sat 25 px below the plot's top edge, now 19)
+_LEGEND_MARGIN_PX = 3.0  # the legend's own inner margin on all four sides (pyqtgraph's default is 9: the first row's text sat 25 px below the plot's top edge, now 19)
 _LEGEND_MARGIN_GIVEN_UP_PX = 9.0 - _LEGEND_MARGIN_PX
 _STATS_GAP_PX = 4  # between the legend and the plan bar / the edge, and around the rows of the step statistics table
 _LEGEND_TEXT_MARGIN_PX = 2.0  # pyqtgraph's legend label keeps 4 px of document margin above and below its text; half of that halves the gap between rows
 _LEGEND_EDGE_PX = _STATS_GAP_PX + (4.0 - _LEGEND_TEXT_MARGIN_PX)  # legend to the edge / plan bar with the table on (the legend's own inner margin, `_LEGEND_MARGIN_PX`, comes on top of it)
 # From the top-left corner of the plot when the step statistics table is off. Down: the same `_LEGEND_EDGE_PX` as with the table on, so hiding the stats does not move the legend
-# (maintainer, 2026-11-13: "when I hide stats, the gap gets bigger"; it was 8 + the 9 px margin = 17 px, now 6 + 3 = 9). Across: 8 px as it always was plus what the smaller inner margin gave up.
+# (6 + 3 = 9 px). Across: 8 px plus what the smaller inner margin gave up.
 _LEGEND_OFFSET_PX = (8 + _LEGEND_MARGIN_GIVEN_UP_PX, _LEGEND_EDGE_PX)
 _BAND_ALPHA = 55
 BASELINE_BAND_SPAN = (0.0, 0.1)  # the baseline selector fills the bottom tenth of the plot, not its full height
@@ -81,7 +81,7 @@ _HOVER_LIFT = 0.08  # how much more opaque the fill gets under the pointer (pyqt
 _INVISIBLE_PEN = pg.mkPen(0, 0, 0, 0)  # a curve with no pen at all is left out of the auto-range; one with a fully transparent pen is not
 _LABEL_HIT_MARGIN = 4.0  # pixels around the y axis label that still count as a double-click on it
 _READOUT_GAP = 0  # pixels between the bottom edge of the "Baseline [start, end]" box and the x axis line (the plot area's bottom edge); it was 2
-LINE_WIDTH = 1.0  # px, antialiased. Qt paints only 1 px lines fast: 160 lines x 400 cubes took 140 ms at 1.5 px, 30 ms at 1 px antialiased (2026-11-02)
+LINE_WIDTH = 1.0  # px, antialiased. Qt paints only 1 px lines fast: 160 lines x 400 cubes took 140 ms at 1.5 px, 30 ms at 1 px antialiased
 DOTS_MAX_LINES = DEFAULT_DOTS_MAX_LINES  # a dot on every point only up to this many lines until the View tab's Dot limit says otherwise (with more they merge into the lines and cost ~1 s per redraw at 160 ROIs)
 _Z_BAND, _Z_LINE, _Z_DOTS, _Z_RINGS, _Z_MARKS = -10.0, 0.0, 1.0, 2.0, 3.0  # bands behind the lines, rings and mask marks over the dots
 _Z_SPREAD = 0.9  # the lines' own stacking (the Draw order): the line at rank r of n adds _Z_SPREAD * r / n to the z of each kind of item, so a kind's z stays inside its unit band
@@ -95,7 +95,7 @@ def _line_pen(color: QColor, width: float = LINE_WIDTH) -> QPen:
 
 
 class _Legend(pg.LegendItem):
-    """pyqtgraph's legend, sized to exactly what its layout needs (2026-11-13).
+    """pyqtgraph's legend, sized to exactly what its layout needs.
 
     pyqtgraph makes the legend as high as its rows added up, which ignores the margins and the Row gap. With its 9 px margins the layout always needed more than that and so no row
     was ever stretched; with the tighter margins (`_LEGEND_MARGIN_PX`) a negative Row gap makes the layout need less, and the spare height was shared out between the rows, so
@@ -110,7 +110,7 @@ class _Legend(pg.LegendItem):
 
     def add_entries(self, entries: Sequence[tuple[object, str]]) -> None:
         """Add the rows (`(sample item, text)` each) with ONE layout pass. pyqtgraph's `addItem` works the size out after every row, so n rows cost n passes over the whole layout
-        (2026-11-22: 48 of 56 ms of a Sensorgram redraw with 20 lines); the rows, their order and the final size are the same."""
+        (48 of 56 ms of a Sensorgram redraw with 20 lines); the rows, their order and the final size are the same."""
         self._filling = True
         try:
             for sample, text in entries:
@@ -143,7 +143,7 @@ class _Legend(pg.LegendItem):
 
 
 def _finite_runs(*arrays: np.ndarray) -> list[tuple[int, int]]:
-    """[start, stop) of the stretches (at least two points) where every array is finite: a band is drawn per stretch (a gap stays a gap). Vectorised (2026-11-27: the Python loop over
+    """[start, stop) of the stretches (at least two points) where every array is finite: a band is drawn per stretch (a gap stays a gap). Vectorised (the Python loop over
     every point cost ~100 ms for 160 lines of 3000 points)."""
     ok = np.ones(len(arrays[0]), dtype=bool)
     for a in arrays:
@@ -297,8 +297,8 @@ class SensorgramPlot(QWidget):
         self._item = self._widget.getPlotItem()
         self._item.showGrid(x=True, y=True, alpha=0.15)
         self._guides = GuideLines(self._item)  # the Plot group's guides: horizontal reference lines behind the traces
-        self._styler = AxisStyler(self._item)  # the Plot menu's tick spacing, grid and display range (2026-11-27); automatic until `set_axes`
-        # Axis breaks (2026-11-27, `domain/axis_breaks.py`): stretches of the x axis left out and drawn as a small gap. Every item is placed at its *drawn* x (`self._breaks.forward`); what the plot
+        self._styler = AxisStyler(self._item)  # the Plot menu's tick spacing, grid and display range; automatic until `set_axes`
+        # Axis breaks (`domain/axis_breaks.py`): stretches of the x axis left out and drawn as a small gap. Every item is placed at its *drawn* x (`self._breaks.forward`); what the plot
         # reports and is given is always in data x. `_break_list` is what the user set; `_breaks` the map in use now (identity while the breaks are hidden or being edited).
         self._join_lines = True  # a line continues across a break (the Plot menu's choice)
         self._autoscales = 0  # how many times the view was ranged (`set_axes` ranges it only when no redraw did)
@@ -360,7 +360,7 @@ class SensorgramPlot(QWidget):
         self._text_editor = StepTextEditor(self._widget.viewport())  # floats over the plot, like the baseline range box
         self._text_editor.committed.connect(self.plan_text_committed)
         self._room_applied = (0.0, 0.0, 0.0)  # (top, bottom) fractions of the plot height the y range was widened by, and the pixels the x range was widened by on the left
-        # The user's own zoom or pan (wheel, right-drag, middle-drag, an axis) is kept over redraws (2026-11-10): a recomputed sensorgram used to jump
+        # The user's own zoom or pan (wheel, right-drag, middle-drag, an axis) is kept over redraws: a recomputed sensorgram does not jump
         # back to the full view. `reset_view` (the corner "A" button, the view menu's "View All") and a change of an axis' quantity end it.
         self._view_kept = False
         self._view_x_provider: Callable[[], tuple[float, float] | None] | None = None  # the Image panel's cube Range as an x stretch (`set_view_x_provider`)
@@ -371,13 +371,13 @@ class SensorgramPlot(QWidget):
         self._add_step_actions: dict[str, QAction] = {}  # by reach: "start" | "end"
         if view_box.menu is not None:
             view_box.menu.viewAll.triggered.connect(self.reset_view)  # after the menu's own auto-range: the same full view as the "A" button
-            self._add_guide_action = QAction("Add guide here", view_box.menu)  # the view menu's first entry: a reference line at the pointer's y (2026-11-27)
+            self._add_guide_action = QAction("Add guide here", view_box.menu)  # the view menu's first entry: a reference line at the pointer's y
             give_persistent_icon(self._add_guide_action, "guide_add")
             self._add_guide_action.triggered.connect(self._on_add_guide_here)
             first = view_box.menu.actions()[0] if view_box.menu.actions() else None
             view_box.menu.insertAction(first, self._add_guide_action)
             for reach, text, icon in (("start", "Add experimental step: start to here", "step_add_to_here"), ("end", "Add experimental step: here to end", "step_add_from_here")):
-                action = QAction(text, view_box.menu)  # a step of the experimental plan up to / from the pointer's x (2026-12-03)
+                action = QAction(text, view_box.menu)  # a step of the experimental plan up to / from the pointer's x
                 give_persistent_icon(action, icon)
                 action.setVisible(False)  # offered per click (`_offer_add_step`)
                 action.triggered.connect(lambda _checked=False, which=reach: self._on_add_step_here(which))
@@ -415,7 +415,7 @@ class SensorgramPlot(QWidget):
         self._labels_told: tuple[str, str] = ("", "")  # the labels `axis_labels_changed` last announced
         self.set_axis_labels("Cube (#)", "Peak position (nm)")
         # The cube cursor moves at every frame of Play and Qt repaints what it crosses: the plan bar, the table and the axes were painted
-        # again each time (~24 ms of 31 per move, offscreen, 2026-11-02). Qt keeps them as pictures instead and redraws a picture only
+        # again each time (~24 ms of 31 per move, offscreen). Qt keeps them as pictures instead and redraws a picture only
         # when the item asks (update()) or the view range / size changes.
         for item in (self._plan_bar, self._stats, self._item.getAxis("bottom"), self._item.getAxis("left")):
             item.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
@@ -530,7 +530,7 @@ class SensorgramPlot(QWidget):
         ``anchor_dots``: mark each line's anchors (`Series.anchor_x`) with a hollow square in the line's colour: ``"absolute"`` at the trace's level there
         (Subtract off: the curve passes through or near them), ``"subtracted"`` at what is left after correction (Subtract on: on or near zero); None draws none.
 
-        Drawing cost (2026-11-02, ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``): the items are reused (`PlotItemPool`), the lines are 1 px
+        Drawing cost (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``): the items are reused (`PlotItemPool`), the lines are 1 px
         (Qt's fast path; 1.5 px was 8-11x slower to paint) and the dots on the points are drawn only up to the View tab's Dot limit (`view.dots_max_lines`, 10 at first: 64,000 dots
         for 160 ROIs cost ~1 s per redraw and cannot be told apart anyway). The Points toggle shows itself off while the limit holds (`points_toggle.py`)."""
         self._last_show = (series, stale, mask_marks, baseline_curves, anchor_dots)
@@ -623,8 +623,8 @@ class SensorgramPlot(QWidget):
                     if spline:  # the band follows the smoothed line: both edges on the same denser x
                         band_x, low_y = smooth_run(band_x, low_y)
                         high_y = smooth_run(s.x[a:b], high_y)[1]
-                    # A pooled edge is still joined to the fill it had: every `setData` would make that fill work out its path again (3 times per band; ~0.45 s of a 160-line redraw,
-                    # 2026-11-27). Silenced while the data go in; `setCurves` below works the path out once.
+                    # A pooled edge is still joined to the fill it had: every `setData` would make that fill work out its path again (3 times per band; ~0.45 s of a 160-line redraw).
+                    # Silenced while the data go in; `setCurves` below works the path out once.
                     low.blockSignals(True)
                     high.blockSignals(True)
                     low.setData(band_x, low_y)
@@ -680,7 +680,7 @@ class SensorgramPlot(QWidget):
     def restack(self, series: Sequence[Series]) -> None:
         """Put the lines in the order the view asks for now (the Draw order) and write the legend rows in the order it asks for, **without drawing the lines again** (`can_restack` first).
         A reorder changes nothing but each line's z, the legend's rows (and with them the step table's) and the order of the layered export's parts: the items, their data, the ranges
-        and the view stay. 2026-11-22: ~130 -> ~40 ms with 160 lines; the result is pinned equal to a full redraw by `test_lspri_reorder_fast_path.py`."""
+        and the view stay (~40 ms with 160 lines, a full redraw ~130 ms); the result is pinned equal to a full redraw by `test_lspri_reorder_fast_path.py`."""
         legend_rank = self._legend_ranking(series)
         stack = self._stacking(series, legend_rank)
         count = max(len(series), 1)
@@ -695,7 +695,7 @@ class SensorgramPlot(QWidget):
         self._drawn_view = self._view
         self._rebuild_legend(series, self._legend_items, legend_rank)
 
-    # -- the order of the legend's rows (2026-11-22, `legend_order.py`) -----------------------------------------------------------
+    # -- the order of the legend's rows (`legend_order.py`) -----------------------------------------------------------
 
     def _rebuild_legend(self, series: Sequence[Series], items: list[tuple[pg.PlotCurveItem, str]], rank: list[int] | None = None) -> None:
         """Write the legend's rows in the order the Legend menu asks for, then fit and place it (and, with it, the step table: its rows are the legend's rows). Only the rows move: the
@@ -743,7 +743,7 @@ class SensorgramPlot(QWidget):
         key = next((bar.key for bar in self._plan_bar.steps() if bar.index == step), None) if step is not None else None
         if key is None:
             return None
-        found = [None if s.step_values is None else s.step_values.at(key) for s in series]  # by the step, never by its position (2026-12-17 audit, B2)
+        found = [None if s.step_values is None else s.step_values.at(key) for s in series]  # by the step, never by its position
         return [math.nan if value is None else value.mean for value in found]
 
     def set_order_step(self, index: int | None) -> bool:
@@ -858,7 +858,7 @@ class SensorgramPlot(QWidget):
 
     def _legend_ignores_bar(self) -> bool:
         """The View tab's "at the edge of the plot": the legend and the stats rows ignore the bar and sit over it. Only for a bar that holds no names (they are aligned to the data):
-        with the names inside the bar the rows would sit on top of them (maintainer, 2026-11-13: "stats overlap"), so then the rows stay beyond the bar whatever the tick says."""
+        with the names inside the bar the rows would sit on top of them , so then the rows stay beyond the bar whatever the tick says."""
         bar = self._plan_bar
         names_in_the_bar = bar.is_shown() and bar.settings().text_align != ALIGN_DATA
         return bool(self._view.legend_over_bar) and not names_in_the_bar
@@ -907,7 +907,7 @@ class SensorgramPlot(QWidget):
         if rerange and self._autoscales == ranged:
             self._autoscale()
 
-    # -- guides on the plot (2026-11-27) ---------------------------------------------------------------------------------------------
+    # -- guides on the plot ---------------------------------------------------------------------------------------------
 
     def _on_guide_right_click(self, scene_pos, screen_pos) -> bool:
         """A right-click on a guide asks for its menu (`guide_menu_requested`). Not while an edit mode owns the right button (anchor points, break spans)."""
@@ -1106,7 +1106,7 @@ class SensorgramPlot(QWidget):
         """The Plot menu's x zero: the data x the axis prints as 0 (0 when none is set)."""
         return float(self._styler.axes().x.zero or 0.0)
 
-    # -- axis breaks (2026-11-27) -------------------------------------------------------------------------------------------------
+    # -- axis breaks -------------------------------------------------------------------------------------------------
 
     def _drawn_x(self, x: float) -> float:
         """The drawn x of data `x` (the same number while the axis has no break)."""
@@ -1220,7 +1220,7 @@ class SensorgramPlot(QWidget):
         """The lines as they are drawn with breaks: a point inside a break is left out (so the line runs across the gap from the last point before it to the first after it, or, when the
         lines are not joined, ends there: `cuts`), every other x is its drawn x. Every per-point array (y, the band, the baseline curve, the out-of-date flags, the mask marks) loses the
         same points. Copies: the lines as given are not touched. The lines of a plot nearly always share one x: what depends on x alone (which points stay, where they are drawn, where the
-        lines end) is worked out once per distinct x (2026-11-27: 160 lines of 3000 points, 330 -> ~10 ms).
+        lines end) is worked out once per distinct x (160 lines of 3000 points, 330 -> ~10 ms).
         Returns (lines, stale per line, mask marks, cuts per line or None)."""
         bm = self._breaks
         out: list[Series] = []
@@ -1472,7 +1472,7 @@ class SensorgramPlot(QWidget):
         if event.isAccepted() and not isinstance(getattr(event, "currentItem", None), pg.ScatterPlotItem):
             # Another item handled it (the plan bar, a baseline band). A scatter item (the dots at every cube, the anchor squares, the mask marks)
             # accepts every left click that lands on one of its points but does nothing with it: such a click is still a click on the plot.
-            # (2026-11-09: before this, clicking on a trace - where an anchor point belongs - was mostly lost.)
+            # (before this, clicking on a trace - where an anchor point belongs - was mostly lost.)
             return
         view_box = self._item.getViewBox()
         if not view_box.sceneBoundingRect().contains(event.scenePos()):

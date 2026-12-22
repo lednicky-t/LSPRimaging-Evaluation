@@ -1,4 +1,4 @@
-"""A folder of `RawImage_<N>.raw` camera frames as an `ImageDataset` (2026-12-03). The frames are read where they are
+"""A folder of `RawImage_<N>.raw` camera frames as an `ImageDataset`. The frames are read where they are
 (`raw_frame.py`); nothing is converted or written. To convert, export the loaded dataset as OME-Zarr like any other.
 
 N counts the frames of the run from 1, one LED after the other, so with n LEDs: cube = (N - 1) // n and LED =

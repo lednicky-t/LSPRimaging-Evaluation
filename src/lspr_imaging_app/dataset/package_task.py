@@ -1,4 +1,4 @@
-"""The thread / progress / Cancel wrapper of the three package jobs (2026-12-15): session package, dataset package, session import.
+"""The thread / progress / Cancel wrapper of the three package jobs: session package, dataset package, session import.
 The work itself is in `storage/session_package.py` and `dataset/packages.py` (pure); this only runs one of them on a plain
 ``threading.Thread`` (a dataset package reads OME-Zarr files: never a ``QThreadPool``) and reports to the task indicator.
 One job at a time. Design: `docs/packages_2026-12-15.md`.

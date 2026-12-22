@@ -1,4 +1,4 @@
-"""Let background worker threads yield to the window (2026-10-17, audit `docs/transient_scan_automask_slider_audit_2026-10-17.md`, B2).
+"""Let background worker threads yield to the window (audit `docs/transient_scan_automask_slider_audit_2026-10-17.md`, B2).
 
 **What this means.** Every thread of a program starts at the same priority, so when a scan keeps 12 worker threads busy on an
 8-core machine, the thread that draws the window (the GUI thread) is just one more thread in the queue for a core. A thread set

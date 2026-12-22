@@ -1,4 +1,4 @@
-"""The canvas tools that the Image panel's ribbon tabs open, and the row of side rails (2026-11-15; the tab pages themselves moved to
+"""The canvas tools that the Image panel's ribbon tabs open, and the row of side rails (the tab pages themselves moved to
 `image_ribbon.py` `ImageRibbon` on 2026-12-22, maintainability audit F2).
 
 `build_ribbon_tools` makes what the tabs' buttons drive on the canvas: the ROIs tab's Array, Find* and Stripes tools with the Reorder preview,
@@ -92,7 +92,7 @@ def build_ribbon_tools(panel: ImagePanel) -> None:
     panel._scale_bar_actions = ScaleBarActions(panel._scale_bar_item, panel._geometry, ribbon.view_tab.scale_bar_controls, panel._on_tool_status, panel)
     ribbon.view_tab.scale_bar_color_changed.connect(panel._scale_bar_actions.set_color)
 
-    # Cursor-crosshair toggle (maintainer, 2026-09-29). It shares `CursorOverlay` with the Histogram plot; only `CursorReadout.value_at` differs
+    # Cursor-crosshair toggle (maintainer). It shares `CursorOverlay` with the Histogram plot; only `CursorReadout.value_at` differs
     # (a pixel lookup here, a nearest-bin lookup there). Its live text goes to the canvas corner, so the icon never changes width.
     panel._cursor_overlay = CursorOverlay(
         scene_view=panel._view,
@@ -108,7 +108,7 @@ def build_ribbon_tools(panel: ImagePanel) -> None:
 
 
 def build_side_rails(panel: ImagePanel) -> SideRails:
-    """The row under the top bar (2026-11-22): the pyqtgraph view with the selection toolbar and the View ribbon beside it, each a rail that can be
+    """The row under the top bar: the pyqtgraph view with the selection toolbar and the View ribbon beside it, each a rail that can be
     docked on either side of the image and rolled up (`side_rails.py`). On the panel it
     creates: nothing (the caller keeps the row as `side_rails`)
     reads: `_selection_tools`, `_view`, `ribbon`, `view_controls_open_changed`
@@ -122,7 +122,7 @@ def build_side_rails(panel: ImagePanel) -> SideRails:
     view.expanded_changed.connect(panel.view_controls_open_changed)
 
     def margins() -> None:
-        # No pyqtgraph margin between the selection toolbar and the image (maintainer, 2026-11-15), on whichever side it stands; 9 px at the other edge.
+        # No pyqtgraph margin between the selection toolbar and the image (maintainer), on whichever side it stands; 9 px at the other edge.
         selection_left = rails.side_of("selection") == LEFT
         panel._view.ci.setContentsMargins(0 if selection_left else 9, 9, 9 if selection_left else 0, 9)
 

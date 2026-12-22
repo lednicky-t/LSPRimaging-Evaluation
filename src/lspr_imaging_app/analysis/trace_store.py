@@ -1,4 +1,4 @@
-"""``TraceStore``: the fitted metric traces and the helper process that fits them, shared by every panel that needs them (2026-11-05).
+"""``TraceStore``: the fitted metric traces and the helper process that fits them, shared by every panel that needs them.
 
 The metric trace of a ROI (the fitted position of its peak at every cube, in nm) is the expensive part of the Sensorgram and the cheap part of everything
 that comes after it (smoothing, baseline, the numbers of an experiment step). It depends only on the scan, the formula and the fit / metric settings
@@ -15,7 +15,7 @@ with what the worker found when the result is back on the GUI thread. Two client
 table while the Sensorgram is fitting its selection); both get the same numbers and the second `add` just overwrites with equal values, so the only cost is
 the duplicated fit. The store keeps no in-flight list: at a few ms per ROI it would add more code than it saves.
 
-**Disk copy (2026-11-28).** `runner()` goes through `TraceDiskCache` (`trace_disk_cache.py`): traces fitted in an earlier launch are used for the ROIs whose inputs are unchanged, the
+**Disk copy.** `runner()` goes through `TraceDiskCache` (`trace_disk_cache.py`): traces fitted in an earlier launch are used for the ROIs whose inputs are unchanged, the
 helper process fits only the rest. The file sits beside the scan file and follows `scan_results.path()`.
 
 **Ownership.** The app makes one store and passes it to the Sensorgram and the step table. A Sensorgram made without one (tests, stand-alone use) makes its own

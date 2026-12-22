@@ -1,4 +1,4 @@
-"""What belongs to a dataset, how two datasets are told apart, and the dataset package (2026-12-15). No Qt.
+"""What belongs to a dataset, how two datasets are told apart, and the dataset package. No Qt.
 Design: `docs/packages_2026-12-15.md`.
 
 **Dataset identity** (`dataset_identity`) is a short description that two copies of the same run share and two different runs do

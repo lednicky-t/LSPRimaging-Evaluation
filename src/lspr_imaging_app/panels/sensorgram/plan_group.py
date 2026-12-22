@@ -1,4 +1,4 @@
-"""The Sensorgram's "Steps" and "Evaluation" menus (View tab): the controls of the plan bar (2026-10-26; menus since 2026-11-13).
+"""The Sensorgram's "Steps" and "Evaluation" menus (View tab): the controls of the plan bar (menus since 2026-11-13).
 
 Screen purpose: show or hide the bar of experiment steps on the plot and choose how it looks. Display only: nothing here changes a number or an edit of a step.
 
@@ -9,7 +9,7 @@ ribbon, and the text controls were a "Step labels" pop-up of their own; the two 
     -- Step labels --
     Text: whole note / solution   Refractive index after the text   Aligned to: bar / data   Position   Size
 
-A second menu of its own, **Evaluation** (`evaluation_menu`, 2026-11-13), has the markers of the evaluation steps on the bar (the ``B1`` / ``S1`` ... / ``Sb`` chips): ``Markers`` shown or
+A second menu of its own, **Evaluation** (`evaluation_menu`), has the markers of the evaluation steps on the bar (the ``B1`` / ``S1`` ... / ``Sb`` chips): ``Markers`` shown or
 hidden, and ``Place``: five cells of the ROI labels' 3 x 3 grid (`place_picker.PlacePicker`), the four corners (top / bottom edge x left / right end of the step) and the middle = auto, beside
 the bar as always. The place is turned into `PlanBarSettings.roles_edge` / `roles_side` (`bar_model.ROLES_PLACES`), like the rest of the settings; the colours are
 `plan/role_colors.py`'s, the layout `PlanBarItem.role_chips`.
@@ -19,10 +19,10 @@ the bar as always. The place is turned into `PlanBarSettings.roles_edge` / `role
 - **top / bottom**: which edge of the plot it sits on. Hidden while the height is Full (a bar that fills the plot has no edge); the choice is kept.
 - **transparency**: the wedge, as on the Image panel's overlays (fill only; the text stays opaque).
 - **text content**: the whole note, or only the text before the separator (the solution). The separators are listed in the menu (default `_-_` and `_--_`).
-- **refractive index** (2026-11-12): a checkbox; on, each step's RI (imported RIs.txt) is written in ( ) after its text. Off by default; a step with no RI keeps its text.
+- **refractive index**: a checkbox; on, each step's RI (imported RIs.txt) is written in ( ) after its text. Off by default; a step with no RI keeps its text.
 - **text aligned to / text position**: a 5-stop slider (low to high). Aligned to the *bar* the stops are positions inside the bar; aligned to the *data* they are distances from
   the traces inside each step (far below ... far above). Each mode remembers its own stop.
-- **times from the x zero** (2026-12-17): a checkbox; on, a step's hover text and the drag readout count x from the Plot menu's x zero, as the axis does; off (default), the data's own x.
+- **times from the x zero**: a checkbox; on, a step's hover text and the drag readout count x from the Plot menu's x zero, as the axis does; off (default), the data's own x.
 - **text size**: in points, with a chain button that links it to the Legend menu's text size (`text_link.py`; the Stats menu has a button of its own).
 
 Every control is remembered (CLAUDE.md "Remembering UI state"): the toggle and the two number boxes by ``store.bind``, the rest by the rows in ``storage/ui_state_keys.py``.
@@ -252,7 +252,7 @@ class PlanBarControls(QObject):
             ),
             parent,
         )
-        # The Evaluation menu (2026-11-13): the markers of the evaluation steps (B1 / S1 ... / Sb) on the bar. Its settings are part of `PlanBarSettings` like the rest.
+        # The Evaluation menu: the markers of the evaluation steps (B1 / S1 ... / Sb) on the bar. Its settings are part of `PlanBarSettings` like the rest.
         self._show_roles = IconToggle(role_chips_icon, ROLES_TIP, parent)
         self._show_roles.setChecked(True)
         self._roles_place = PlacePicker(ROLES_PLACE_TIPS, parent)  # five cells of the ROI labels' 3 x 3 grid: the corners, and the middle = auto

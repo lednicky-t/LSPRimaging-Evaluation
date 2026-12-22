@@ -1,4 +1,4 @@
-"""``SampleCirclesItem`` - every ROI's sample circle as ONE painted item (2026-10-14).
+"""``SampleCirclesItem`` - every ROI's sample circle as ONE painted item.
 
 Why: the overlay used to keep one `PlotDataItem` (outline) and one `QGraphicsPathItem`
 (fill) *per distinct ROI colour*. With ROIs that each have their own colour (a group
@@ -11,7 +11,7 @@ circle vertices as two arrays and a colour per circle, and paints them itself:
 - **update** = keep two arrays and one big `QPolygonF` (~0.1 ms for 160 ROIs, any number of colours);
 - **paint** = two passes (all fills, then all outlines) over `QPolygonF.mid` slices of that
   polygon, one pen / brush switch per colour run. Outlines stay above fills, as before.
-- **only the circles that reach the exposed area are painted** (2026-12-16, audit finding 3): a repaint of a strip
+- **only the circles that reach the exposed area are painted** (audit finding 3): a repaint of a strip
   (crosshair, readout) or of a zoomed-in view used to loop over every circle anyway (1000 ROIs: 31 ms for a 3 px strip).
   The bounding box of each circle is kept with the data; the test is one vectorised comparison. Pixel-identical:
   Qt clips to the exposed area anyway, so a circle outside it never changed a pixel.

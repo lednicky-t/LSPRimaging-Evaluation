@@ -1,4 +1,4 @@
-"""The order the wavelengths of a cube were recorded in: what "from this frame on" means for a persistent mask (2026-12-04). No Qt.
+"""The order the wavelengths of a cube were recorded in: what "from this frame on" means for a persistent mask. No Qt.
 
 By acquisition time when every frame of the cube has one, else ascending wavelength (the usual recording order). Cubes follow
 each other by their number. Which of the two was used is logged once per dataset: the same session opened without its times, on

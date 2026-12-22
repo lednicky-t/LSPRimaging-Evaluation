@@ -1,4 +1,4 @@
-"""Runs analysis step 1 (the scan) off the GUI thread, saves it to ``scan.h5`` and reports it to the status bar (2026-10-23).
+"""Runs analysis step 1 (the scan) off the GUI thread, saves it to ``scan.h5`` and reports it to the status bar.
 
 The pure parts are ``scan_jobs`` (inputs -> plan), ``scan`` (plan -> numbers, worker processes), ``scan_fingerprint`` (which stored cells are
 still current), ``scan_store`` (the file) and ``scan_arrays`` (the arrays of one run); this is only the thread / signal / Cancel wrapper the rule
@@ -20,7 +20,7 @@ pixels read are still the whole frame, so the saving is the per-ROI work, until 
 (``scan_fingerprint``) and nothing else, unless background removal depends on the ROI positions. More than ``SUBSET_MAX_SHARE`` of a cube's ROIs
 stale: the whole cube is computed (the cells that were current come out identical and are rewritten), which keeps the layouts a worker holds small.
 
-**Selected ROIs** (2026-12-04, maintainer): ``roi_ids`` limits both kinds of run to those ROIs: only their rows are written, in every
+**Selected ROIs**: ``roi_ids`` limits both kinds of run to those ROIs: only their rows are written, in every
 cube that needs it (Update) or in every cube (Complete scan). The other rows stay as they are in the file. A cube is still computed whole
 when more than ``SUBSET_MAX_SHARE`` of its ROIs are wanted; only the wanted rows are written then. A file whose ROI list changed keeps
 the cells that are still current (``scan_store`` / ``scan_carry``).
@@ -199,7 +199,7 @@ class ScanTask(ThreadedTask):
             except Exception:  # noqa: BLE001 - performance mode is an extra: a pool that cannot start leaves the scans as they were
                 if generation != self._pool_generation:
                     # Switched off (or the app closed) while the workers were starting: the pool was shut down under the start, which then fails
-                    # ("cannot schedule new futures after shutdown"). That is the switch-off working, not a failure (2026-11-03: it was logged as one).
+                    # ("cannot schedule new futures after shutdown"). That is the switch-off working, not a failure (it was logged as one).
                     logger.debug("warm pool start ended by a switch-off", exc_info=True)
                     return
                 logger.warning("the warm worker pool could not be started; scans start their own workers", exc_info=True)

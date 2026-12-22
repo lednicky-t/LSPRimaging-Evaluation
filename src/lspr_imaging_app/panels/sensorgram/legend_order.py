@@ -1,4 +1,4 @@
-"""The order of a plot's legend rows (2026-11-22). Pure: no Qt, no dataset. Display only: the lines, their colours and every number stay as they are, only the rows move.
+"""The order of a plot's legend rows. Pure: no Qt, no dataset. Display only: the lines, their colours and every number stay as they are, only the rows move.
 
 Screen purpose: the Legend menu of every plot (Sensorgram, LbL, S_bulk) can put its rows in order: **Group** (the order the lines come in: a group's number, a ROI's id; this is what the
 legend always showed), **Name** (the label, with numbers read as numbers: "ROI 2" before "ROI 10") or **Value** (a number of the line). Each has a direction, ascending or descending.

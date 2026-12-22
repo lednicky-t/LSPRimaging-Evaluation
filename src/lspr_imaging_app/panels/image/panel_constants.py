@@ -1,4 +1,4 @@
-"""Names the Image panel and its builder modules share (2026-11-15; they were defined at the top of `panel.py` and are now needed by `canvas_build.py`,
+"""Names the Image panel and its builder modules share (they were defined at the top of `panel.py` and are now needed by `canvas_build.py`,
 `image_ribbon.py`, `ribbon_build.py`, `navigation_bar.py` and the panel, which a builder cannot import from the panel without a cycle).
 """
 

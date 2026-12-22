@@ -1,4 +1,4 @@
-"""The session package: one session, with the dataset's metadata, as a plain folder that can be imported again (2026-12-15). No Qt.
+"""The session package: one session, with the dataset's metadata, as a plain folder that can be imported again. No Qt.
 Design: `docs/packages_2026-12-15.md`.
 
 **Layout** (``<dataset>_session_<id>_<UTC time>/``)::

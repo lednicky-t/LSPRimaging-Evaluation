@@ -281,7 +281,7 @@ class PlaybackStats:
 
     def _format(self, w: _Window, seconds: float, *, finished: bool = False) -> str:
         """The status-bar line: only the frame rate, next to the one the speed setting asks for
-        (2026-10-15: the stage breakdown that used to fill the bar is in the log: `total_fields()`)."""
+        (the stage breakdown that used to fill the bar is in the log: `total_fields()`)."""
         if w.shown == 0:
             return "Slideshow: no frame was shown"
         target = f"{w.expected / seconds:.1f}" if w.expected > 0 else "?"

@@ -1,14 +1,14 @@
-"""The Image panel's side of the signal map (2026-11-10; numbers and colours: ``selection/signal_map_module.py``, ``analysis/signal_map.py``).
+"""The Image panel's side of the signal map (numbers and colours: ``selection/signal_map_module.py``, ``analysis/signal_map.py``).
 
 A drawing and nothing else, kept out of ``panel.py`` (its size budget). It is handed a ready-made `SignalMapView` and:
 
 * gives the ROI overlay one colour per ROI instead of the ROIs' own (`colors`; the panel passes them to `RoiOverlay.draw` and puts `revision` in its redraw key,
   so a new map redraws the circles once and an unchanged one costs nothing);
-* draws the legend, a colour bar with its range and title in the top-right corner of the image. The unit stands at the right end of the title's row (2026-12-20), so
+* draws the legend, a colour bar with its range and title in the top-right corner of the image. The unit stands at the right end of the title's row, so
   the numbers under the bar have the whole width; their decimals are the user's (`set_legend_decimals`). It is a child of the plot's ViewBox (like the scale bar), so it is
   in a saved or copied figure of the Image plot;
 * shows the value of the ROI under the cursor as a tooltip (`hover`, called from the panel's mouse-move handler). It **stays** while the cursor is on that ROI
-  (2026-12-22: it vanished after about a second). Two things hid it: Qt's own tooltip request when the mouse rests (the scene answers it with the tooltip of an
+  (it vanished after about a second). Two things hid it: Qt's own tooltip request when the mouse rests (the scene answers it with the tooltip of an
   item under the cursor, and with an *empty* text over a ROI, since only the legend and the scale bar have one: an empty text hides any tooltip), and Qt's
   automatic hide after ~10 s. `_HoverTipKeeper` answers that request with the value instead while one is shown, and the tip is shown for `HOVER_TIP_MS`. It still
   goes when the cursor leaves the ROI or the image, on a click or on the wheel.
@@ -46,7 +46,7 @@ class SignalMapLegendItem(MovableDecoration):
     or where the user dragged it (`movable_decoration.py`).
     Screen pixels (a child of the ViewBox): the same size at every zoom.
 
-    It is also a shortcut to the map's settings (2026-11-10). It only says where it was clicked (screen coordinates); the ribbon group owns the menus:
+    It is also a shortcut to the map's settings. It only says where it was clicked (screen coordinates); the ribbon group owns the menus:
 
     * left click on the title or the colour bar: `scheme_clicked` (pick a colour scheme);
     * left click on the low or high number: `bound_clicked("low" | "high", ...)` (type a value: the range becomes Fixed);

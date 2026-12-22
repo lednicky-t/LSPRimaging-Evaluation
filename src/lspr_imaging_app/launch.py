@@ -1,4 +1,4 @@
-"""The launch screen and the launch's stage timing (2026-10-24, docs/startup_gui_thread_audit_2026-10-24.md).
+"""The launch screen and the launch's stage timing (docs/startup_gui_thread_audit_2026-10-24.md).
 
 Before this, nothing was on screen for ~8 s after starting the app: ~3.5 s importing the app's modules, then ~4.3 s building every panel,
 and the window is shown only when that is done. `LaunchSplash` is a small window shown **before** the heavy imports, so there is something

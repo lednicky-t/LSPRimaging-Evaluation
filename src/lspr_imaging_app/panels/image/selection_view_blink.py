@@ -1,4 +1,4 @@
-"""The View (eye) button of the selection toolbar says "a selection is applied" (2026-11-23).
+"""The View (eye) button of the selection toolbar says "a selection is applied".
 
 **While there is an area selection the eye blinks without stopping** between its plain icon and a lit one in the selection's colour (maintainer,
 2026-11-23: first three blinks then steady, changed to nonstop). Without a selection it is the plain icon and the timer is stopped, so nothing runs

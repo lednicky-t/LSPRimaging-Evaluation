@@ -1,4 +1,4 @@
-"""**Not attached to the app (hidden for the first stable release, 2026-12-01).** The "Position tuning" section of the ROIs tab: an empty home for the next methods that place a ROI better.
+"""**Not attached to the app (hidden for the first stable release).** The "Position tuning" section of the ROIs tab: an empty home for the next methods that place a ROI better.
 
 To bring it back when a method exists: build ``TuningTab(panel)`` in ``ImageRibbon.__init__`` (``image_ribbon.py``) after the ROIs tab, attach it with ``RoiTab.add_tuning``, and call its ``refresh_theme`` from ``ImageRibbon.refresh_theme``.
 

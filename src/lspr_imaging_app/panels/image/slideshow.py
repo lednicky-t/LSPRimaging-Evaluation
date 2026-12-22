@@ -1,4 +1,4 @@
-"""The dataset slideshow (2026-10-13, maintainer request): Play in the slider
+"""The dataset slideshow: Play in the slider
 ribbon steps the Image panel through the frames one by one.
 
 Two parts:
@@ -15,7 +15,7 @@ Settings (``SlideshowSettings``):
 
 - **speed**: 1x, 2x, 5x, 10x, 20x. 1x is the experiment's own time when the dataset has acquisition timing: in the
   Wavelengths mode the average time between two consecutive wavelengths, in the modes that step through cubes the average
-  time one cube's wavelengths take (2026-12-17, maintainer: a cube step at 1x lasts as long as the Wavelengths mode takes to
+  time one cube's wavelengths take (a cube step at 1x lasts as long as the Wavelengths mode takes to
   play that cube). Without timing a step lasts 0.5 s in every mode.
 - **mode** ``MODE_ALL``: every wavelength of a cube, then the next cube.
   ``MODE_ONE_WAVELENGTH``: stay on the wavelength shown and step through the
@@ -28,12 +28,12 @@ Settings (``SlideshowSettings``):
 
 Ignored frames and dark frames can each be left out (``skip_ignored``, default on;
 ``skip_dark``, default off: the dark frame is a real image). The same two settings also rule scrolling the Cube and wavelength
-sliders by hand (2026-11-21, ``slider_skip.py``).
+sliders by hand (``slider_skip.py``).
 
-**Mask states** (``MODE_MASK_STATES``, 2026-10-16) work the same way over the marks of the Mask row under the Cube slider.
-**Events** (``MODE_EVENTS``, 2026-10-17): the same over the cubes with a pointer of the Mask-tab scan that is not dismissed.
+**Mask states** (``MODE_MASK_STATES``) work the same way over the marks of the Mask row under the Cube slider.
+**Events** (``MODE_EVENTS``): the same over the cubes with a pointer of the Mask-tab scan that is not dismissed.
 
-**ROI states** (``MODE_ROI_STATES``, 2026-10-16): step through the cubes that carry a mark on the ROI row (the start
+**ROI states** (``MODE_ROI_STATES``): step through the cubes that carry a mark on the ROI row (the start
 layout at the first cube and every change of the ROI layout), staying on the wavelength shown now like the one-wavelength
 mode. The controller is handed those cubes (``state_cubes``) and the pure functions treat them as the cube list; the
 current cube need not be one of them (a step goes to the next state after it / the last one before it).
@@ -43,7 +43,7 @@ wavelength slider): one frame back or forward in the order of the mode the calle
 and ignoring End, since the user is the one deciding where to stop. They do not touch the Playing / Paused state. (The Previous /
 Next buttons that stepped in the chosen mode were removed 2026-10-18.)
 
-**Nothing to play** (2026-12-17): Play that finds no frame to show leaves the state Paused and says why (`refused`), for the
+**Nothing to play**: Play that finds no frame to show leaves the state Paused and says why (`refused`), for the
 status bar.
 """
 
@@ -156,7 +156,7 @@ def next_frame(
     *current* need not be inside the range (the user may have dragged a slider
     onto an ignored frame): the next frame is then the first one after it.
 
-    **Lazy** (2026-10-14): it starts at the current cube and stops at the first frame that is not
+    **Lazy**: it starts at the current cube and stops at the first frame that is not
     skipped. The first version built every frame of the dataset (8478 on the maintainer's data) and
     sorted them on every step, which on top of slow dataset queries cost ~280 ms per Play step."""
     if settings.mode in STATE_MODES:  # `cubes` are the state cubes
@@ -293,7 +293,7 @@ class SlideshowController(QObject):
 
     def is_skipped(self, cube: int, wavelength: float) -> bool:
         """Whether the show leaves this frame out, by the Skip settings as they are now. The Cube and wavelength sliders ask the same
-        question when they are scrolled by hand (`slider_skip.py`, 2026-11-21), so one setting rules both. A frame outside the cube /
+        question when they are scrolled by hand (`slider_skip.py`), so one setting rules both. A frame outside the cube /
         wavelength range is always left out."""
         if not self._selection.frame_in_range(cube, wavelength):
             return True
@@ -449,6 +449,6 @@ class SlideshowController(QObject):
         # Fixed rate: the next step is due one interval after THIS step BEGAN, not after it finished.
         # Re-arming a full interval after the end made every cycle `step cost + interval` (a cube change
         # costs ~20 ms on a big dataset): the maintainer got 9.4 frames/s for 14.8 asked while the GUI
-        # thread was 71 % idle (testing5, 2026-10-14).
+        # thread was 71 % idle (testing5).
         remaining = self.interval_seconds() - (time.perf_counter() - began)
         self._timer.start(max(round(remaining * 1000), 0))

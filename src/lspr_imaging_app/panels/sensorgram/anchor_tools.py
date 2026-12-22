@@ -1,4 +1,4 @@
-"""Sensorgram ribbon, "Baseline" group: the anchor tools that roll out beside the edit pencil (2026-11-13).
+"""Sensorgram ribbon, "Baseline" group: the anchor tools that roll out beside the edit pencil.
 
 Screen purpose: the tools that go with editing anchor points, in view exactly while the edit is on. They replaced the "Anchors" drop-down (an anchor
 button with a menu that had to be opened and closed again for every change).

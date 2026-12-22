@@ -1,4 +1,4 @@
-"""The ROI table's Geometry / Simple toggle icon (2026-11-19): a small part with its **dimension lines**, as in a technical drawing, a horizontal one under it and a vertical one beside it, each with
+"""The ROI table's Geometry / Simple toggle icon: a small part with its **dimension lines**, as in a technical drawing, a horizontal one under it and a vertical one beside it, each with
 an arrow at both ends and extension lines from the part's corners. Painted, not a vendored file (`lspr_ui/ICONS.md`: the library has no dimensioning icon), in the style of the Sensorgram's
 pictures (`sensorgram/plan_icons.py`): drawn in 20 x 20 shown pixels in the colour it is asked for (the accent colour while the Geometry view is on)."""
 

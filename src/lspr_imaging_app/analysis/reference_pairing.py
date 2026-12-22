@@ -68,7 +68,7 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi], changed_identity: Col
     ROIs as they are now (roles and links); a ROI that is not in the file (added after the scan) is left out and a sample linked to one has no
     reference until the scan is run again. Never changes ``stored``.
 
-    ``changed_identity`` (2026-12-19, ``scan_identity.ids_with_changed_identity``): the ROI numbers whose stored row belongs to another ROI since ROIs
+    ``changed_identity`` (``scan_identity.ids_with_changed_identity``): the ROI numbers whose stored row belongs to another ROI since ROIs
     were deleted or renumbered. Such a ROI, and a sample linked to one, is **left out like one added after the scan**, with a note that says why: its
     numbers would be another ROI's until the next Update carries the right ones over (the display never shows a wrong ROI's numbers)."""
     rois = list(rois)

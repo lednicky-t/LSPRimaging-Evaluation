@@ -6,7 +6,7 @@ chevron (`delegate.py`), a click on it toggles the group, and a double-click
 renames. Keyboard: Delete asks to delete, Alt+Up / Alt+Down ask to move. While #/ROIs is hidden a group header has no chevron, chip or count and no click zone for them
 (`delegate.first_column_collapsed`); the colour shows as a wash behind the label.
 
-**Frozen columns** (2026-11-06). `QTreeView` cannot hold columns at the left edge while the rest scrolls sideways, so this view does it by painting: after Qt has drawn a row
+**Frozen columns**. `QTreeView` cannot hold columns at the left edge while the rest scrolls sideways, so this view does it by painting: after Qt has drawn a row
 (scrolled as usual), the frozen cells are painted again at their unscrolled places over the left of the row, with the same delegate; the header does the same with its
 sections. The columns that are frozen are always the first ones (in screen order) up to a chosen one: ``set_frozen_upto``. Because the frozen cells are *drawn* somewhere
 other than where the model's layout puts them, what answers "which cell is here" and "where is this cell" is shifted the same way: `indexAt` and `visualRect` (so clicks,
@@ -76,7 +76,7 @@ class _RangeDrag:
     selected: frozenset[int]  # the selected ROIs: only these can be in a range
     last_id: int  # the ROI the range reached last (kept while the pointer is over a group header)
 _ARROW_ZONE = 20  # px at the left end of a comparison column's header: the arrow that opens its operation menu
-_SORT_ZONE = _ARROW_ZONE  # px at the end of every other header that is opposite its title's alignment (`SubscriptHeader.sort_zone_on_right`): a click there sorts; a click on the rest of the header selects the column (2026-11-26, side 2026-11-27)
+_SORT_ZONE = _ARROW_ZONE  # px at the end of every other header that is opposite its title's alignment (`SubscriptHeader.sort_zone_on_right`): a click there sorts; a click on the rest of the header selects the column (side 2026-11-27)
 _COLUMN_SELECTED_ALPHA = 40  # the accent wash over a selected column's header (the cells have a fainter one: `delegate.py`)
 _COLUMN_SELECTED_BAR = 2  # px: the accent line along the bottom of a selected column's header
 _SORT_INDICATOR_ROOM = 22
@@ -133,8 +133,8 @@ class SubscriptHeader(QHeaderView):
     a click anywhere else on the header selects the column (below). Its title is drawn with subscripts (`_paint_math_section`), as many as it has; in a column too narrow for the whole
     formula it is cut at the end with "..." like any title, still with its subscripts (never written with underscores).
 
-    **A click on a header** (2026-11-26, as in a spreadsheet): in the `_SORT_ZONE` px at the end opposite the title's alignment it sorts by the column (`sort_requested`): the right end
-    for a left-aligned title (Label), the left end for a right-aligned one (numbers, steps) (`sort_zone_on_right`, 2026-11-27); a comparison column has its menu at the left end instead,
+    **A click on a header** (as in a spreadsheet): in the `_SORT_ZONE` px at the end opposite the title's alignment it sorts by the column (`sort_requested`): the right end
+    for a left-aligned title (Label), the left end for a right-aligned one (numbers, steps) (`sort_zone_on_right`); a comparison column has its menu at the left end instead,
     which also offers the sort. On the rest of the header a click selects the column (`column_clicked`, with the keyboard modifiers: Ctrl adds, Shift extends). The sort triangle is drawn
     by the header itself (never the style: it cannot be moved) at the same end as the sort zone (a comparison column: the right end). Dragging an edge still resizes and a double-click
     on an edge still fits; neither is a click."""
@@ -234,7 +234,7 @@ class SubscriptHeader(QHeaderView):
         painter.drawPolygon(QPolygonF([QPointF(cx - 3.5, cy - 2.0), QPointF(cx + 3.5, cy - 2.0), QPointF(cx, cy + 2.5)]))
         painter.restore()
 
-    # -- where a column sorts: the end opposite its title's alignment (2026-11-27) -----------------------------------------------------
+    # -- where a column sorts: the end opposite its title's alignment -----------------------------------------------------
 
     def _title_alignment(self, section: int) -> int:
         """How the model aligns the title of `section` (right when it does not say: the step columns' and the numbers' way)."""
@@ -612,7 +612,7 @@ class RoiTreeView(QTreeView):
         """Show the columns of a view mode (`rows.VIEW_MODE_COLUMNS`) and hide the others (and the ones the user hid)."""
         self._mode_columns = frozenset(VIEW_MODE_COLUMNS[mode])
         self.refresh_column_visibility()
-        header = self.header()  # the shape sits between the position and the diameters on screen, wherever its column number is; the area right after it (2026-11-19)
+        header = self.header()  # the shape sits between the position and the diameters on screen, wherever its column number is; the area right after it
         header.moveSection(header.visualIndex(COLUMN_SHAPE), header.visualIndex(COLUMN_Y) + 1)
         header.moveSection(header.visualIndex(COLUMN_AREA), header.visualIndex(COLUMN_SHAPE) + 1)
 
@@ -645,10 +645,10 @@ class RoiTreeView(QTreeView):
 
     def refresh_column_visibility(self) -> None:
         """The one place that decides which columns show: a fixed column when the view mode has it, every step column, and none that the user hid; the width, height and angle
-        columns (`rows.RECTANGLE_COLUMNS`) also only while the table holds a rectangle (2026-11-19: with none they would be three empty columns). Cheap; called whenever the
+        columns (`rows.RECTANGLE_COLUMNS`) also only while the table holds a rectangle (with none they would be three empty columns). Cheap; called whenever the
         mode, the hidden set, the step columns or the ROIs change (a model reset gives new step columns the default, visible).
 
-        **#/ROIs is hidden differently** (2026-11-06): it is collapsed to zero width and stays a column for Qt. A group header is one cell spanning the row that Qt attaches to
+        **#/ROIs is hidden differently**: it is collapsed to zero width and stays a column for Qt. A group header is one cell spanning the row that Qt attaches to
         the first column; with that column really hidden Qt paints no group header at all (no chevron, name or step numbers, nothing to click, rename or drop on). With the
         column at zero width the header is drawn and answers as before, a ROI row only loses its dot and number (the delegate skips them), and the section cannot be dragged
         open (fixed size) while it is hidden."""
@@ -900,7 +900,7 @@ class RoiTreeView(QTreeView):
     def dataChanged(self, top_left: QModelIndex, bottom_right: QModelIndex, roles=()) -> None:  # type: ignore[override]
         if VALUES_ONLY_ROLE in roles:
             # Only what the cells say changed: nothing to lay out again (Qt's handler asks the delegate for the size of every cell of the range), and only the rows named are drawn
-            # again (the whole viewport was: 70-320 ms with 161 step columns after moving one ROI, 2026-12-01).
+            # again (the whole viewport was: 70-320 ms with 161 step columns after moving one ROI).
             rect = self.values_changed_rect(top_left, bottom_right)
             if not rect.isEmpty():
                 self.viewport().update(rect)

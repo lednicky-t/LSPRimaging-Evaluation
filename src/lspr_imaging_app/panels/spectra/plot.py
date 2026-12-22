@@ -5,7 +5,7 @@ an optional draggable fit window and a cursor at the current wavelength (a dashe
 its colour; dragging the circle or the line, or clicking anywhere else in the plot, emits ``wavelength_dragged``). It computes nothing (no fit, no formula: ``analysis/scan_view.py`` did that on a worker thread) and
 reads no module. A spectrum that is out of date is drawn dimmed, not hidden.
 
-**x axis in nm or eV** (2026-11-02): a double-click on the x axis label switches between wavelength (nm) and photon energy (eV = 1239.84198 / nm),
+**x axis in nm or eV**: a double-click on the x axis label switches between wavelength (nm) and photon energy (eV = 1239.84198 / nm),
 display only. Everything the panel hands over and gets back stays in nm (spectra, fit window, cursor, clicks); only what is drawn is converted.
 ``x_unit_changed`` tells the panel, which remembers the choice.
 """
@@ -47,7 +47,7 @@ _PEN_STYLES = {
 }
 _LINE_WIDTH = {"solid": 1.0, "dash": 1.5, "dot": 1.5, "dashdot": 1.5}  # a broken line at one pixel is hard to read
 FIT_WIDTH = 2.0  # px, the fitted curve while few ROIs are drawn
-FIT_WIDE_MAX_ROIS = 10  # with more ROIs the fitted curves are 1 px antialiased: Qt paints only 1 px lines fast (2 px was ~10x slower for 160 ROIs, 2026-11-02)
+FIT_WIDE_MAX_ROIS = 10  # with more ROIs the fitted curves are 1 px antialiased: Qt paints only 1 px lines fast (2 px was ~10x slower for 160 ROIs)
 DEFAULT_POINT_SIZE = 6
 POINT_SIZE_RANGE = (2, 20)
 
@@ -125,7 +125,7 @@ class SpectraPlot(QWidget):
         self._window.sigRegionChangeFinished.connect(self._on_window_finished)
         self._window_in_scene = False
         self._setting_window = False
-        self._note = QLabel("", self._widget)  # why a ROI shows nothing (2026-12-19): the status row is hidden, so the reason is written on the plot itself
+        self._note = QLabel("", self._widget)  # why a ROI shows nothing: the status row is hidden, so the reason is written on the plot itself
         self._note.setWordWrap(True)
         self._note.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self._note.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -136,7 +136,7 @@ class SpectraPlot(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._widget)
-        for name in ("bottom", "left"):  # kept as pictures by Qt: the moving wavelength cursor no longer repaints the axes' text (2026-11-02)
+        for name in ("bottom", "left"):  # kept as pictures by Qt: the moving wavelength cursor no longer repaints the axes' text
             self._item.getAxis(name).setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
         self.refresh_theme()
 
@@ -284,7 +284,7 @@ class SpectraPlot(QWidget):
         readable).
 
         The items are reused between redraws (`PlotItemPool`): creating and adding ~4 items per ROI took ~2 s on the GUI thread for 160 ROIs
-        (2026-11-02, ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``)."""
+        (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``)."""
         self._last_draw = (entries, error_bars, dimmed)
         self._svg_parts: list[SvgPart] = []  # names for a layered SVG export (svg_layers.py)
         pool = self._pool

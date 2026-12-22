@@ -1,4 +1,4 @@
-"""How quickly Python hands its interpreter lock to a waiting thread (2026-10-14, testing7 analysis).
+"""How quickly Python hands its interpreter lock to a waiting thread (testing7 analysis).
 
 **What this means.** Only one thread at a time may run Python code: it holds the *GIL* (global
 interpreter lock). A thread that wants it waits, and Python asks the holder to let go only after the
@@ -10,7 +10,7 @@ can cost up to one interval while the GUI thread is busy.
 idle GUI, 36 ms while the slideshow played (testing7). With 0.5 ms the read fell to 23 ms in the app
 (first run after the change) and the render thread's wait for a free thread fell from 29 to ~5 ms.
 
-**Why it is OFF by default (2026-10-14, same evening).** (1) The frame rate did not move (17.5 -> 18.3 fps):
+**Why it is OFF by default (same evening).** (1) The frame rate did not move (17.5 -> 18.3 fps):
 the GUI thread, not the render thread, is the limit now. (2) The first run with 0.5 ms ended in a native
 access violation in Qt (`QRasterPaintEngine::penChanged`, GUI thread, inside a paint, 1 s after Play started;
 `logs/lspri-20261014-182741-60288.fault.log`). A shorter interval lets other Python threads run between two

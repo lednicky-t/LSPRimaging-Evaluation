@@ -1,4 +1,4 @@
-"""``LiveToggle``: the Live / Paused icon button (2026-10-24), the same one on the Analysis tab, the Spectra ribbon and the Sensorgram ribbon.
+"""``LiveToggle``: the Live / Paused icon button, the same one on the Analysis tab, the Spectra ribbon and the Sensorgram ribbon.
 
 Shows the state it is in, not the action: a green play triangle = live (the plots follow every change), an amber pause = paused (nothing is
 recomputed until it is switched back). A click flips the shared `AnalysisLiveModule`; every toggle bound to the module follows. Display only.

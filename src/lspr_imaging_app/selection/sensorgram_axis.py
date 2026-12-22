@@ -1,4 +1,4 @@
-"""``SensorgramAxis``: the Sensorgram's x axis and the baseline switch, in one place for every panel that shows the same numbers (2026-11-05).
+"""``SensorgramAxis``: the Sensorgram's x axis and the baseline switch, in one place for every panel that shows the same numbers.
 
 Moved out of ``panels/sensorgram/panel.py`` (the "step 2" of ``docs/sensorgram_panel_split_2026-10-26.md``) without a change of behaviour, because a second panel,
 the ROI / Groups table's step columns, must compute *exactly* the numbers the Sensorgram draws, and those depend on this axis:

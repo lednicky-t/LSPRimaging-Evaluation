@@ -1,4 +1,4 @@
-"""The "Signal map" group of the Image panel's Analysis tab (2026-11-10; module: ``selection/signal_map_module.py``, drawing: ``signal_map_display.py``).
+"""The "Signal map" group of the Image panel's Analysis tab (module: ``selection/signal_map_module.py``, drawing: ``signal_map_display.py``).
 
 Screen purpose: colour every ROI on the image by how much it changed between two experiment steps, instead of reading the Sensorgram line by line.
 
@@ -264,7 +264,7 @@ class SignalMapGroup(QWidget):
     def status_text(self) -> str:
         return self._status
 
-    # -- the legend's menus (2026-11-10): the legend on the image is a shortcut to these same controls, so a choice made there is remembered and shown here --
+    # -- the legend's menus: the legend on the image is a shortcut to these same controls, so a choice made there is remembered and shown here --
 
     def scheme_menu(self, parent: QWidget | None = None) -> QMenu:
         """The colour schemes, each drawn as its colour bar with its name (left click on the legend)."""

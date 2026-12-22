@@ -1,4 +1,4 @@
-"""Edit -> Preferences -> Performance: "Screen resolution" (2026-11-11, `docs/play_diagnosis_2026-11-11.md` section 6).
+"""Edit -> Preferences -> Performance: "Screen resolution" (`docs/play_diagnosis_2026-11-11.md` section 6).
 
 Why it exists: on a 4K monitor at 150 % scaling the main window is 3840 x 2080 real pixels (8 M). With the image drawn through OpenGL,
 every screen update hands the **whole window** to the graphics driver, and that costs time in proportion to the window's pixels (a 3-pixel
@@ -11,7 +11,7 @@ Two choices:
 * ``full`` (default): the window is drawn at the monitor's real resolution. Sharp.
 * ``standard``: Windows draws the window at 100 % scale and stretches it. Faster on a high-resolution monitor, softer.
 
-The two words are only the saved values. Preferences shows the **real pixel sizes** instead (maintainer, 2026-11-12), e.g. "3840 x 2160" and
+The two words are only the saved values. Preferences shows the **real pixel sizes** instead (maintainer), e.g. "3840 x 2160" and
 "2560 x 1440" (`resolution_sizes`, `monitor_pixels`). The reduced size is Qt's logical size of the screen (the same in both modes, measured on
 the laptop screen and the external 4K monitor); the real size comes from Windows by device name (`GetDeviceCaps`, also right when the run is
 96-dpi: Qt itself then only knows the reduced size).
@@ -92,7 +92,7 @@ def monitor_pixels(window_handle: int) -> tuple[int, int] | None:
     """Windows only: the real pixel size of the monitor the window (an HWND) is on. None elsewhere, and on any failure (never raises).
 
     Asked by the monitor's device name (``\\\\.\\DISPLAY2``) with ``GetDeviceCaps(DESKTOPHORZRES / DESKTOPVERTRES)``, which is the real size
-    whether or not the process is DPI aware (checked on the laptop screen and a 4K monitor in both modes, 2026-11-12).
+    whether or not the process is DPI aware (checked on the laptop screen and a 4K monitor in both modes).
     """
     if sys.platform != "win32" or not window_handle:
         return None

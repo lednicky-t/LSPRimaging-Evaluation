@@ -1,4 +1,4 @@
-"""The Image panel's "edit preview" tint (2026-10-29): the pixels the toolbar's Threshold would select, drawn over the image (until 2026-11-23
+"""The Image panel's "edit preview" tint: the pixels the toolbar's Threshold would select, drawn over the image (until 2026-11-23
 the Feature map's too).
 
 Display only. `MaskEditPreview` decides *which* pixels (raw-space booleans, as authored at the frame on screen); this turns them into

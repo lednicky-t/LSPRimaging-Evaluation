@@ -1,4 +1,4 @@
-"""Read a saved log file without the app (2026-10-14)::
+"""Read a saved log file without the app::
 
     python -m lspr_imaging_app.applog summary logs/lspri-20261014-101500-4242.jsonl
     python -m lspr_imaging_app.applog grep logs/lspri-....jsonl --level WARNING --text "reference"

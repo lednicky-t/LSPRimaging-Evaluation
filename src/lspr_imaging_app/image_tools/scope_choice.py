@@ -1,4 +1,4 @@
-"""The Persistent / Individual choice behind the Mask's and the ROIs' Scope toggles (2026-12-04, maintainer rule).
+"""The Persistent / Individual choice behind the Mask's and the ROIs' Scope toggles (maintainer rule).
 
 The toggle shows what the frame (ROIs: the cube) on screen **has**, and where it has nothing of its own, the user's last choice:
 

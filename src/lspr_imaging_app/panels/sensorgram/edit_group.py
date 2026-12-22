@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's "Edit" group (2026-11-10): add, remove, merge, split and restore the steps of the experimental plan.
+"""The Sensorgram ribbon's "Edit" group: add, remove, merge, split and restore the steps of the experimental plan.
 
 Screen purpose: change *which steps exist* from the ribbon. Most commands work on the steps picked on the plan bar; one does not need any step. Most were only in a step's right-click
 menu ("Add step", "Remove step", "Unify selected steps", "Restore removed steps"); the menu keeps them. Display only: the group holds no choice and changes no step. It reports what
@@ -24,7 +24,7 @@ Each icon is two boxes standing for steps (the two cursor adds: a cursor line an
 (add: green, remove: red, restore: blue) with its symbol, the other box in the ribbon's ordinary ink (merge has no single step it is about and stays in ink; split is two ink halves
 and a gold cut line). The adds differ by where the coloured box is.
 
-**The cursor adds need no steps** (2026-12-03): on a dataset without an experimental plan they start one (the steps the user adds are the plan, kept in the session).
+**The cursor adds need no steps**: on a dataset without an experimental plan they start one (the steps the user adds are the plan, kept in the session).
 
 ``set_state`` says what is selected and what is possible; a button that cannot act is greyed out and its tooltip says what is missing, so the next click is clear (a click on a
 greyed button shows that tooltip next to the pointer: `disabled_click_hint.py`, wired by the panel). The group is

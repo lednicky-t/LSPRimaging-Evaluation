@@ -1,4 +1,4 @@
-"""Sensorgram ribbon, "Baseline" group: the drift-baseline controls (2026-11-09).
+"""Sensorgram ribbon, "Baseline" group: the drift-baseline controls.
 
 Screen purpose: choose how the baseline that "Subtract" takes off is made (`analysis/baseline_drift.py`): the mean of one range of the trace (the
 method it always was), a curve through plan steps marked as anchors, or a curve through anchor points clicked on the plot.
@@ -22,7 +22,7 @@ when it means something for the chosen method (the tools: only while the pencil 
 panel.
 
 Important states: no anchors, or fewer than the shape needs -> every line says so and is left uncorrected (never a silent switch to a simpler shape,
-and marked steps never fall back to the range's mean). The user is told what is missing where they act (2026-11-10): anchor points by the number
+and marked steps never fall back to the range's mean). The user is told what is missing where they act: anchor points by the number
 beside the edit cross-hair; anchor steps by a short note at the pointer when a mark (or a new shape) leaves too few (`steps_note`, `say`), by the first
 line of the anchor items in the step's right-click menu, and in the Shape pick-up's tool tip.
 
@@ -297,7 +297,7 @@ class DriftBaselineControls(QObject):
 
         stats = self._settings.statistics_settings()
         menu.addAction(icon("circle-plus"), "Add anchor point here").triggered.connect(lambda: self.add_point_at(x))
-        if self.shown_points():  # (2026-11-19: an entry that cannot be used is left out, not greyed)
+        if self.shown_points():  # (an entry that cannot be used is left out, not greyed)
             menu.addAction(icon("minus"), "Remove the nearest anchor point").triggered.connect(lambda: self.remove_point_at(x))
         menu.addSeparator()
         for scope, name, text in ((SCOPE_ALL, "stack-3", "New points apply to all ROIs"), (SCOPE_SHOWN, "eye", "New points apply to the lines shown only")):
@@ -374,7 +374,7 @@ class DriftBaselineControls(QObject):
         self._settings.set_statistics_settings(replace(self._settings.statistics_settings(), baseline_step_trim=int(cubes)))
 
     def fill_step_menu(self, menu: QMenu, steps: Sequence) -> None:
-        """A right-click on a plan step with the Range pencil on (2026-11-09): the items at the top of the step's menu that make the step (or the selected
+        """A right-click on a plan step with the Range pencil on: the items at the top of the step's menu that make the step (or the selected
         steps) baseline anchors, take them out, or clear every anchor step. `steps`: the `EffectiveStep`s the click acts on (the selection when the
         clicked step is in it). The step menu's own title and items stay around them. When lines are uncorrected, a first greyed line says why
         (too few steps for the shape, or what the last fit said, e.g. no cube left after the offset)."""
@@ -386,7 +386,7 @@ class DriftBaselineControls(QObject):
         why = self.steps_note(short=True) or (f"Not corrected: {self._uncorrected}" if marked and self._uncorrected else "")
         if why:
             menu.addAction(load_tabler_icon("alert-triangle", color=theme.text_dim, size=18), why).setEnabled(False)
-        if any(r not in marked for r in refs):  # (2026-11-19: an entry that cannot be used is left out, not greyed)
+        if any(r not in marked for r in refs):  # (an entry that cannot be used is left out, not greyed)
             make = menu.addAction(
                 load_tabler_icon("anchor", color=theme.text_primary, size=18),
                 f"Make the {len(refs)} steps baseline anchors" if many else "Make this step a baseline anchor",

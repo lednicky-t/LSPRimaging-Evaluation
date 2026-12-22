@@ -1,4 +1,4 @@
-"""From the scan's pointers to masks (2026-10-17): which events the "Auto mask" step masks and what mask each frame gets. Pure numpy,
+"""From the scan's pointers to masks: which events the "Auto mask" step masks and what mask each frame gets. Pure numpy,
 no Qt. Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
 
 The scan only *points* (`MaskPointersModule`); this is the separate step that makes masks. For every frame that has a particle
@@ -52,7 +52,7 @@ def group_by_frame(records: Iterable[MaskPointer]) -> dict[Frame, list[MaskPoint
 
 @dataclass(frozen=True)
 class BaseMask:
-    """What is already in effect at a frame, described without touching a pixel (2026-10-17, audit B1): the stored mask that applies
+    """What is already in effect at a frame, described without touching a pixel (audit B1): the stored mask that applies
     there (still compressed) and the 2x3 matrix that carries it into that frame's geometry (``None``: it was authored at that very
     frame, or the matrix is the identity). Cheap to make on the GUI thread, where the mask and chromatic modules live; the
     decoding and warping (`materialize_base`) is the expensive part and runs wherever the caller likes."""

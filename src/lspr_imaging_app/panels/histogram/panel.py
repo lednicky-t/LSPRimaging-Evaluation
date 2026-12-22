@@ -73,7 +73,7 @@ from .settings_dialog import Y_MODES, HistogramPlotSettingsDialog
 logger = logging.getLogger(__name__)
 
 # 0: only merges the triggers of one pass of the event loop (a new frame and its ROI masks). The pace is set by the
-# worker instead ("update when ready", 2026-12-17): see `_schedule_redraw`.
+# worker instead ("update when ready"): see `_schedule_redraw`.
 _REDRAW_COALESCE_MS = 0
 _JOIN_SECONDS = 5.0
 
@@ -123,7 +123,7 @@ class HistogramPanel(QWidget):
     # Carries the whole settings-dialog state (y_mode, log_y, bin_width_px;
     # line_width_px until 2026-12-16) after any one of them changes - one signal rather than
     # three, since `app_rewrite.py`'s only use for it is writing them all
-    # back to `AppSettings` together (2026-09-30, same "app-level setting is
+    # back to `AppSettings` together (same "app-level setting is
     # one field plus one wiring line" mechanism `AppSettings`'s own
     # docstring describes for `theme`/etc). `y_mode`
     # is one of `settings_dialog.Y_MODES` ("percent"/"counts"/"normalized"),
@@ -169,11 +169,11 @@ class HistogramPanel(QWidget):
         self._frame: tuple[int, float] | None = None
         # The ROI curves need the union of every ROI's masks: cached, and built in the
         # background for many ROIs (roi_masks.py). The masks go to the worker with the frame; the
-        # worker counts them too (2026-12-16: they were counted here, on the GUI thread, up to ~12 ms per curve).
+        # worker counts them too (they were counted here, on the GUI thread, up to ~12 ms per curve).
         self._roi_masks = RoiMaskProvider(self)
         # Same, for just the ROIs selected in the ROI table (their own cache: a different ROI subset).
         self._selected_masks = RoiMaskProvider(self)
-        # The last job drawn and its counts: a Y-mode change only rescales these, no new counting (2026-12-16).
+        # The last job drawn and its counts: a Y-mode change only rescales these, no new counting.
         self._last_drawn: tuple[_RedrawJob, compute.RedrawCounts] | None = None
         # The newest job handed to the worker (or queued) whose result is drawn or still to be drawn: a redraw with
         # exactly its inputs is skipped (`_same_inputs`). Cleared whenever such a result is not drawn after all.
@@ -275,7 +275,7 @@ class HistogramPanel(QWidget):
         self._image_panel.image_rendered.connect(self._on_image_rendered)
         self._image_panel.image_cleared.connect(self._on_image_cleared)
         self._highlight_range.range_changed.connect(self._on_highlight_range_changed)
-        # Area selection (2026-10-03): the plot narrows to it, but only while the View controls are in front of the person (maintainer's spec: the
+        # Area selection: the plot narrows to it, but only while the View controls are in front of the person (maintainer's spec: the
         # ribbon's "View" tab was the open one; since 2026-11-22 the View ribbon beside the image is rolled down).
         self._image_panel.area_selection().selection_changed.connect(self._schedule_redraw)
         self._image_panel.view_controls_open_changed.connect(lambda _open: self._schedule_redraw())
@@ -310,7 +310,7 @@ class HistogramPanel(QWidget):
         self._gate.set_visible(visible)
 
     def _schedule_redraw(self) -> None:
-        """Something the plot shows changed. **Update when ready** (2026-12-17, replacing a 100 ms debounce and the
+        """Something the plot shows changed. **Update when ready** (replacing a 100 ms debounce and the
         slideshow's "Calm histogram" option): with the worker free the count starts in this pass of the event loop;
         while it counts, the change is only noted, and the newest state is counted the moment that result arrives
         (`_on_counts_ready`). So the plot follows as fast as it can count and draw, skips the frames it cannot keep
@@ -510,7 +510,7 @@ class HistogramPanel(QWidget):
         """The canvas at `image_shape` (the lock if there is one, else the area selection: `AreaSelectionModule.canvas_mask`), or
         `None` when there is none or the View controls are not in front of the person (the View ribbon beside the image is rolled up, 2026-11-22;
         it was "the ribbon's View tab is not the open one"). A lock keeps the histogram on its area while
-        selections are made inside it (2026-11-15)."""
+        selections are made inside it."""
         if not self._image_panel.view_controls_open():
             return None
         return self._image_panel.area_selection().canvas_mask(image_shape)
@@ -589,7 +589,7 @@ class HistogramPanel(QWidget):
     def _on_roi_geometry_changed(self, _change: object) -> None:
         self._roi_masks.invalidate()
         self._selected_masks.invalidate()
-        # Redraw on our own (2026-10-21): the ROI curves used to come back because a ROI edit re-rendered the
+        # Redraw on our own: the ROI curves used to come back because a ROI edit re-rendered the
         # image and `_on_image_rendered` redrew this panel. The Image panel now redraws only its overlay when the
         # pixels cannot have changed, so nothing else would ask for these curves again. The plane counts are
         # recomputed with them - wasted work in principle, but it happens on this panel's worker thread, not the
@@ -722,7 +722,7 @@ class HistogramPanel(QWidget):
         last = self._last_drawn
         if last is not None and last[0].generation == self._generation and not self._gate.defer():
             # Only the scaling changes, not the counts: draw the last counts again in the new units, at once
-            # (2026-12-16; it used to count the whole frame again). A redraw still on its way draws in the new mode too.
+            # (it used to count the whole frame again). A redraw still on its way draws in the new mode too.
             with timed(logger, "histogram.draw"):
                 self._apply_counts(*last)
             return

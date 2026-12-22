@@ -1,4 +1,4 @@
-"""What the user does to the scale bar on the image (2026-12-21): its right-click menu, the double-click that switches the units, and remembering its look.
+"""What the user does to the scale bar on the image: its right-click menu, the double-click that switches the units, and remembering its look.
 
 Right-click menu (only what can be done now is offered):
 

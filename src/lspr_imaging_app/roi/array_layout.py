@@ -5,7 +5,7 @@ nodes of a lattice. This module is the only place that knows where the nodes are
 Apply cannot disagree. Positions are processed-image pixel-index coordinates (x right, y down), the same as
 `AreaRoi.center_x / center_y`; the 0.5 px canvas shift is the overlay's business (`lspri-roi-model.md`).
 
-Definitions (maintainer, 2026-11-25)
+Definitions (maintainer)
 - The selection is the **seed**: it stays where it is and is the node ``(seed_row, seed_col)`` of the array.
   *Start corner* says where in the array the seed sits: ``(0, 0)`` top-left (the array grows right and
   down), ``(1, 1)`` bottom-right (grows left and up), ``(0.5, 0.5)`` the middle, and so on. With an even

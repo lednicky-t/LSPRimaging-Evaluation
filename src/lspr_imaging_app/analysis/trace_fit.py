@@ -1,4 +1,4 @@
-"""The metric of one ROI at every cube, in one go (2026-10-24). Pure numpy, no Qt, no h5py: a worker process starts from this file.
+"""The metric of one ROI at every cube, in one go. Pure numpy, no Qt, no h5py: a worker process starts from this file.
 
 **What it replaces.** ``scan_trace.metric_trace`` used to call ``query.fit_and_metric`` once per cube: a ``Polynomial.fit``, a ``convert``, a
 companion-matrix root search and a few evaluations, a dozen tiny numpy calls and ~2 ms per cube. For 10 ROIs x 314 cubes that is 4-20 s of Python
@@ -191,8 +191,8 @@ def row_patterns(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """``np.unique(mask, axis=0, return_inverse=True)`` for a 2-D bool array, with the inverse flattened: the distinct rows in the same
     (lexicographic) order and, per row, the index of its pattern.
 
-    ``np.unique(..., axis=0)`` sorts the rows as raw byte strings, which took ~300 of the ~460 ms of preparing a Sensorgram of 160 ROIs x 314 cubes
-    (2026-11-02). Each row's bits packed into one big-endian integer (first wavelength = highest bit) sort in exactly the same order, as plain
+    ``np.unique(..., axis=0)`` sorts the rows as raw byte strings, which took ~300 of the ~460 ms of preparing a Sensorgram of 160 ROIs x 314 cubes.
+    Each row's bits packed into one big-endian integer (first wavelength = highest bit) sort in exactly the same order, as plain
     integers. Up to 64 wavelengths; more go the original way."""
     mask = np.asarray(mask, dtype=bool)
     if mask.ndim != 2 or mask.shape[1] > 64 or mask.shape[0] == 0:
@@ -268,7 +268,7 @@ def _gaussian_group(x: np.ndarray, y: np.ndarray, metric: MetricSettings, band: 
             found[converged] = values
             return good, found
         curve = sampled_curve(fitted_x, amplitude, centre, sigma, offset)
-        # The two trapezoid integrals as one matrix product with the trapezoid weights (2026-11-02): the same sums in another order, so the
+        # The two trapezoid integrals as one matrix product with the trapezoid weights: the same sums in another order, so the
         # centroid differs from np.trapezoid's by rounding only (<= 1e-12 nm measured), at a third of the cost (no curve * x array).
         sums = curve @ trapezoid_weights(fitted_x)
         area = sums[:, 0]

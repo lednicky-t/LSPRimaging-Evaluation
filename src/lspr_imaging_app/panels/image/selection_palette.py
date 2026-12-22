@@ -5,7 +5,7 @@ Every combine gesture has three sets, and each has its colour:
 
 * **past**: the selection as it stands (pink). Also the colour of the outline when nothing is being dragged: it is "the selection".
 * **present**: the shape being dragged now: the rectangle, the lasso, the brush stroke (green).
-* **result**: what will be selected once the gesture is let go. It is drawn in the **past's colour** (2026-11-16, the maintainer found a third colour and
+* **result**: what will be selected once the gesture is let go. It is drawn in the **past's colour** (the maintainer found a third colour and
   a third row in the View pop-up confusing): it is the selection as it will stand. So the image shows two colours, pink and green.
 
 On the mode icons (`combine_mode_icons.py`) the left circle is the past (pink outline), the right circle the present (green outline) and the fill the
@@ -46,7 +46,7 @@ COLORS = {PAST: PAST_COLOR, PRESENT: PRESENT_COLOR}
 OUTLINE_ROLES = (PAST, PRESENT, RESULT)
 LOOK_OF = {PAST: PAST, PRESENT: PRESENT, RESULT: PAST}
 
-# The infill of an outline (2026-11-16, maintainer: "opacity, only 5 steps, when 0 then no fill"): the share of its colour that tints the pixels
+# The infill of an outline ("opacity, only 5 steps, when 0 then no fill"): the share of its colour that tints the pixels
 # inside it. Step 0 = no fill (the default: the image shows borders only, as before). One tuple, so a different ladder is one edit.
 FILL_OPACITY_STEPS: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0)
 

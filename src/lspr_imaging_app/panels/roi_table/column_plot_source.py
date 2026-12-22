@@ -1,4 +1,4 @@
-"""What the column plot reads from the ROI / Groups table (2026-12-03), and the table toolbar's button that opens it. A helper object of `RoiTablePanel`
+"""What the column plot reads from the ROI / Groups table, and the table toolbar's button that opens it. A helper object of `RoiTablePanel`
 (the panel is at its size budget).
 
 The table keeps no rows up to date while its dock is hidden or a ROI is dragged. `read` makes it catch up first when something changed meanwhile, so the plot never draws an

@@ -1,4 +1,4 @@
-"""How a selection looks: the colour and the infill of each of its three outlines (2026-11-16, maintainer request: a View pop-up in the selection
+"""How a selection looks: the colour and the infill of each of its three outlines (a View pop-up in the selection
 toolbar, "able to change the colour of the Venn borders, and the opacity, only 5 steps, when 0 then no fill; the colours are for the borders and
 also the infill; the defaults are the colours the borders have now; synced with the Venn icons").
 

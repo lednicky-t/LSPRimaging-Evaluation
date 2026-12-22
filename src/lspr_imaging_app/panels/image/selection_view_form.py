@@ -1,4 +1,4 @@
-"""The selection toolbar's View pop-up (2026-11-16, maintainer request): how the selection looks on the image.
+"""The selection toolbar's View pop-up: how the selection looks on the image.
 
 Screen purpose: change the colour of the selection's outlines and give them an infill, without leaving the image.
 Main user actions: click the eye button at the bottom of the selection toolbar; in the pop-up click a swatch to pick a colour, click or drag
@@ -6,7 +6,7 @@ on a wedge to pick the infill's opacity (5 steps; the first, empty position = no
 Layout: compact, like the View rail's mask pop-up: one row per look, a caption, a border switch (a dashed circle, crossed
 out when the border is hidden), a colour swatch and a wedge (as narrow as the ROI overlay's). With the border off only the infill is drawn and nothing animates.
   * **Selection** (past): the selection as it stands, and also what a Subtract or Intersect drag will leave of it (the "result" outline wears this
-    look: it was a third row until the maintainer found it confusing, 2026-11-16). Its colour is the left circle of the Venn mode icons.
+    look: it was a third row until the maintainer found it confusing). Its colour is the left circle of the Venn mode icons.
   * **Drawn shape** (present): the rectangle, lasso or brush stroke being dragged. The right circle of the Venn icons.
 Important states: fill step 0 = no fill (the default, borders only as before); the colours start as the palette's (`selection_palette.py`).
 Validation: the opacity has five positions; a colour the dialog cancels changes nothing.
@@ -69,7 +69,7 @@ _ROWS = (
 
 
 class _ScrollWedge(CompactWedgeSlider):
-    """The opacity wedge that also reads the mouse wheel (2026-11-16, maintainer: "make opacity controls scrollable"): one position per
+    """The opacity wedge that also reads the mouse wheel ("make opacity controls scrollable"): one position per
     notch, wheel up = more opaque, stopping at both ends. A local subclass, so the shared wedge (and the ROI overlay's) stays as it is; a smooth
     wheel or touch pad adds its small deltas up until a whole notch (120)."""
 

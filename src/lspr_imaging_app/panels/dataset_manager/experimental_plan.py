@@ -1,7 +1,7 @@
 """Dataset Manager -> "Experiment plan" page - the acquisition metadata (camera/
 illumination settings, per-image timing, operator notes, pump-plan/comment
 log) attached to the loaded dataset. Was the Workflow panel's "Experimental
-plan" section until that panel was retired (2026-11-11).
+plan" section until that panel was retired.
 
 **Import and export are plain functions** (`import_metadata_dialog`,
 `export_metadata_dialog`), called both by File -> Import / Export
@@ -168,7 +168,7 @@ class ExperimentalPlanSection(QWidget):
     """File path + Import/Export row, the existing read-only summary, and
     a live current-frame comment/step preview.
 
-    `header_stats_label` (2026-09-27, maintainer request; the Workflow
+    `header_stats_label` (the Workflow
     section's title row until 2026-11-11, now the line under the file
     row). Two independent completeness signals, shown together when both apply
     (`_experimental_data_file_counts`'s docstring explains why only

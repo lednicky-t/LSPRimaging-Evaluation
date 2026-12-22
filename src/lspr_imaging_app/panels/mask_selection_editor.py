@@ -1,5 +1,5 @@
-"""The Mask tab's "Selection" group: put the area selection into the mask, or take it out (2026-11-14); replace the mask by it, or load
-the mask as the selection (2026-11-15).
+"""The Mask tab's "Selection" group: put the area selection into the mask, or take it out; replace the mask by it, or load
+the mask as the selection.
 
 **Replace** (the mask in effect at the frame := the selection, at the Persistent / Individual scope) and **Selection from mask** (the
 mask in effect at the frame becomes the selection, combined as the mode button / Shift / Alt say) are what lets the selection tools
@@ -17,7 +17,7 @@ Scope group. One click = one undo step ("Add selection to mask" / "Subtract sele
 
 An inverted selection is used as it edits (everything outside the shape). Widget-free.
 
-**Remove blob takes the whole blob** (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`): the blob's raw footprint grown by one pixel over
+**Remove blob takes the whole blob** (`docs/mask_tab_audit_2026-12-16.md`): the blob's raw footprint grown by one pixel over
 mask pixels (`raster_tools.blob_in_mask`), because under a rotation some of its raw edge pixels are drawn by no displayed pixel and were
 left behind as invisible specks. **A persistent edit says how many later frames it does not reach** (D1): frames with an individual mask
 of their own keep it (`MaskModule.individual_masks_after`).

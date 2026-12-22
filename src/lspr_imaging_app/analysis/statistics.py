@@ -224,14 +224,14 @@ def apply_statistics(
     same order, but does it inline in the sensorgram controller, so the
     ordering rule lives in a comment rather than in one callable function.
 
-    `segments` (2026-10-26, optional): one label per point; smoothing is then
+    `segments` (optional): one label per point; smoothing is then
     done on each run of equal labels on its own, so it never blends the points
     on the two sides of an experiment-step boundary (`step_stats.smoothing_segments`
     makes the labels). The caller decides whether to pass it (the "smooth inside
     steps" switch and whether the dataset has steps); None smooths the whole
     trace. Spike rejection and the baseline are not affected by it.
 
-    `anchors` (2026-11-09): this ROI's anchor regions, one bool mask per
+    `anchors`: this ROI's anchor regions, one bool mask per
     anchor; the drift curve through them is subtracted instead of the
     window's mean.
 

@@ -1,4 +1,4 @@
-"""The ROI / Groups table's step columns and the Sensorgram's plan-bar steps are one selection (2026-11-26).
+"""The ROI / Groups table's step columns and the Sensorgram's plan-bar steps are one selection.
 
 Selecting step columns by clicking their headers (`SubscriptHeader.column_clicked`) says which steps were chosen (`selected`); the app selects them on the plan bar. Selecting steps
 on the bar comes back here as `set_selected` (the table's columns are selected without it being announced again) and `reveal` (scrolls the table to the step's column). The app

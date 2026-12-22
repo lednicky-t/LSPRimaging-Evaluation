@@ -1,4 +1,4 @@
-"""The position window (2026-12-05; reworked 2026-12-06): where each frame sat during a run against the reference cube.
+"""The position window (reworked 2026-12-06): where each frame sat during a run against the reference cube.
 
 Layout, top to bottom::
 

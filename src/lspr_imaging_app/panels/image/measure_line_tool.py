@@ -5,7 +5,7 @@ distance and calibrate microns-per-pixel.
 
 Placement is a near-twin of `rotate_line_tool.py`'s two-click state machine
 (same rubber-band-line UX, same right-click-cancels / Esc-cancels-point-1
-split). **Once placed, the two points are draggable** (2026-09-29, added
+split). **Once placed, the two points are draggable** (added
 after the maintainer tried the click-twice-only version and asked for it) -
 closer to the stable app's draggable ruler crosses
 (`gui/measurement_calibration_mixin.py`'s `_on_measurement_marker_moved` on
@@ -65,7 +65,7 @@ from ...image_tools import GeometryModule
 from ...shortcuts import key_matches
 
 _TOOL_COLOR = "#38bdf8"  # same blue as CropTool's own _TOOL_COLOR - maintainer's preferred tool color
-# (2026-09-29: was green, matching the stable app's icon literal - the maintainer asked for this
+# (was green, matching the stable app's icon literal - the maintainer asked for this
 # blue instead, "similar like cropping rectangle... please keep it for most of the tools").
 _HIT_MARGIN_PX = 8  # constant *screen*-pixel grab zone around a placed point, any zoom - matches crop_tool.py's
 

@@ -1,4 +1,4 @@
-"""Mask candidates computed off the GUI thread (2026-10-29).
+"""Mask candidates computed off the GUI thread.
 
 The Mask tab's Threshold and Local contrast tools turn the **raw** image of a frame into a boolean "candidate" (which pixels the tool
 selects). That is two to four Gaussian filters over a 1.2 MP plane: 0.2 s to 4 s depending on sigma, far too long for the GUI thread.
@@ -16,7 +16,7 @@ pressed Add) always starts at once.
 
 **Stale results.** ``invalidate()`` (the dataset or the session was replaced) clears the cache and makes every computation still
 running deliver ``None`` to its callbacks. A request made after it never joins such a computation, even with the same key: running
-computations are told apart by (key, generation) (2026-12-16, `docs/mask_tab_audit_2026-12-16.md` S1; before, it joined and got ``None``).
+computations are told apart by (key, generation) (`docs/mask_tab_audit_2026-12-16.md` S1; before, it joined and got ``None``).
 A failed computation also delivers ``None`` (logged as an ERROR with the traceback).
 
 The key is a hashable tuple whose first element names the kind (``"relative"``, ``"local_contrast"``, ``"morphology"``): it is the
@@ -184,7 +184,7 @@ class MaskCandidates(QObject):
 
 
 class PlaneCache:
-    """The **slow half** of a two-stage candidate, kept (2026-11-16, for the Threshold tool's live preview): a few float planes computed from a
+    """The **slow half** of a two-stage candidate, kept (for the Threshold tool's live preview): a few float planes computed from a
     frame by a worker thread and reused while only the cheap second stage changes (the Threshold's percentage: the blur does not depend on
     it, so dragging it costs milliseconds, not the 0.2 to 4 s of the blur).
 

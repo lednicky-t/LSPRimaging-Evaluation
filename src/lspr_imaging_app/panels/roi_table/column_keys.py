@@ -1,4 +1,4 @@
-"""Which column is which, in a form that survives the columns being renumbered and a restart (2026-11-06). Pure: no Qt.
+"""Which column is which, in a form that survives the columns being renumbered and a restart. Pure: no Qt.
 
 The user can hide a column of the ROI / Groups table (`hide_columns.py`). The table's column numbers cannot name it: the step columns come after the eight fixed ones and are
 renumbered whenever a step is added, removed or merged, and a comparison column has no number of its own. So a column is named by a **key**:

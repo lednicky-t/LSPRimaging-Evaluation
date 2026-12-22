@@ -14,7 +14,7 @@ selection), and panning is the middle button's job.
 
 A tool that needs a drag gesture claims it for itself, in its own row of
 `_TOOL_CONTROLS` - it does not re-enable the view's default drags. Crop
-(2026-09-29, `crop_tool.py`) was the first: `ImageViewBox.set_left_drag_
+(`crop_tool.py`) was the first: `ImageViewBox.set_left_drag_
 handler` lets it intercept left-button drags while it is active. Measure
 (also 2026-09-29, added later the same day - dragging an already-placed
 point) is the second; `panel.py`'s `_on_left_drag_event` dispatches a drag
@@ -96,7 +96,7 @@ class ImageViewBox(pg.ViewBox):
     """`pg.ViewBox` with the drag rules above: only the middle button drags
     (pans), unless a tool has claimed the left button for itself (see
     `set_left_drag_handler`). Wheel zoom is pyqtgraph's, except that Ctrl + wheel zooms in finer steps
-    (`CTRL_WHEEL_FINENESS`, 2026-10-24); clicks are untouched (they reach the scene's ``sigMouseClicked`` as before)."""
+    (`CTRL_WHEEL_FINENESS`); clicks are untouched (they reach the scene's ``sigMouseClicked`` as before)."""
 
     CTRL_WHEEL_FINENESS = 0.2  # Ctrl + wheel zooms this fraction of a plain wheel notch (about 6 % instead of 26 % per notch)
 
@@ -106,7 +106,7 @@ class ImageViewBox(pg.ViewBox):
         self._right_drag_handler: Callable[[object], bool] | None = None
 
     def set_right_drag_handler(self, handler: Callable[[object], bool] | None) -> None:
-        """Like `set_left_drag_handler`, for the right button (2026-11-15: the wand's right-drag sets its threshold and Grow,
+        """Like `set_left_drag_handler`, for the right button (the wand's right-drag sets its threshold and Grow,
         `wand_drag.py`). A handler that declines (or none) leaves the right button as before: ignored. A right *click*
         is not a drag and still reaches the scene's `sigMouseClicked` (the context menus)."""
         self._right_drag_handler = handler

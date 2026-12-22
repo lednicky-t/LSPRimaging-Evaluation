@@ -1,4 +1,4 @@
-"""The lower part of File -> Session (2026-12-03): Recent Sessions (over every dataset) and Find Sessions.
+"""The lower part of File -> Session: Recent Sessions (over every dataset) and Find Sessions.
 
 Holds the two menu entries and what they need (the remembered list, the search and its window). Opening is the owner's: both end in ``open_requested(home, session id)``,
 which the File menu handles (`panels/file_menu.py`: switch, or load the dataset with that session).

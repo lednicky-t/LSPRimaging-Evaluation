@@ -1,4 +1,4 @@
-"""Persistent/Individual mask-edit scope toggle (2026-10-02), the Mask tab's "Scope" group: a two-button icon-only ``QButtonGroup``
+"""Persistent/Individual mask-edit scope toggle, the Mask tab's "Scope" group: a two-button icon-only ``QButtonGroup``
 that reads and drives the shared ``MaskScopeModule`` (``image_tools/mask_scope.py``: shared state, so any second copy of the toggle can
 never disagree about where an edit lands). It owns no state itself. (It was also in the Workflow panel's Mask section until that
 section was removed; the icons "stack-3" / "focus-2" come from there.)

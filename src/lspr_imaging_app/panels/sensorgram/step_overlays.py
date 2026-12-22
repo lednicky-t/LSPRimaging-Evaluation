@@ -4,10 +4,10 @@ The steps come from ``ExperimentPlanModule`` (the dataset's measured steps with 
 
 - the **bar of steps** on the plot and its "Steps" menu on the View tab (`PlanBarControls`), and the bar's gestures (`PlanBarActions`, which edits the module);
   the bar's structure tools in the right-click menu (remove, add, unify, the roles) are offered only while that tab is the active one (`set_structure_tools`);
-- the group "Edit" (`PlanEditControls`, 2026-11-10): add (at the cursor, in front of / behind the selected step) / remove / merge / split / restore buttons, the same commands as that
+- the group "Edit" (`PlanEditControls`): add (at the cursor, in front of / behind the selected step) / remove / merge / split / restore buttons, the same commands as that
   menu plus add at the cursor and split at the cursor (through `PlanBarActions`); their
   enabled state follows the selection and the plan (`_update_edit_tools`);
-- the group "Batch edit" (`BatchEditControls`, 2026-11-26): two pop-ups that shrink or offset the selected steps (all when none is selected). While one is open the new edges are previewed on the
+- the group "Batch edit" (`BatchEditControls`): two pop-ups that shrink or offset the selected steps (all when none is selected). While one is open the new edges are previewed on the
   bar (`_on_batch_preview`, `PlanBarItem.set_preview`); the tick applies one undo step (`_on_batch_apply`); rules in `plan/batch_edit.py`;
 - the group "Evaluation" (`EvaluationControls`): one icon whose pop-up holds a picker per baseline / signal step of each evaluation pair (B1, S1, B2, S2 ...), which write the plan
   module's roles; taking the last pair out clears its roles in the module;
@@ -119,11 +119,11 @@ class StepOverlays(QObject):
         self.evaluation = EvaluationControls(parent)
         self.evaluation.role_chosen.connect(self._on_role_chosen)
         self.evaluation.pair_removed.connect(self._on_pair_removed)
-        self.bulk = BulkControls(parent)  # the S_bulk set (2026-11-12): add / remove the steps selected on the bar, clear
-        self.lbl = LblControls(parent)  # the LbL series (2026-11-22): start step + steps per cycle
+        self.bulk = BulkControls(parent)  # the S_bulk set: add / remove the steps selected on the bar, clear
+        self.lbl = LblControls(parent)  # the LbL series: start step + steps per cycle
         self.actions = None if experiment_plan is None else PlanBarActions(experiment_plan, plot, self.plan_context, self, cursor=self.cursor_unix_ms)
-        self.edit_controls = PlanEditControls(parent)  # add / remove / merge steps (2026-11-10): the right-click menu's commands on the steps selected on the bar
-        self.batch_controls = BatchEditControls(parent)  # shrink / offset many steps with a live preview on the bar (2026-11-26)
+        self.edit_controls = PlanEditControls(parent)  # add / remove / merge steps: the right-click menu's commands on the steps selected on the bar
+        self.batch_controls = BatchEditControls(parent)  # shrink / offset many steps with a live preview on the bar
         if self.actions is not None:
             self.edit_controls.add_requested.connect(self._on_add_requested)
             self.edit_controls.remove_requested.connect(self.actions.remove_selected)
@@ -223,7 +223,7 @@ class StepOverlays(QObject):
         self._ask_for_numbers(on)
 
     def set_numbers_for_lbl_plot(self, on: bool) -> None:
-        """The same for the LbL plot (2026-11-22): either plot being open is enough."""
+        """The same for the LbL plot: either plot being open is enough."""
         self._numbers_for_lbl = bool(on)
         self._ask_for_numbers(on)
 
@@ -257,7 +257,7 @@ class StepOverlays(QObject):
         return (membership_segments(membership) if pieces else None), (membership if numbers else None)
 
     def anchor_steps_marked(self) -> bool:
-        """The Range baseline has plan steps marked as its anchors (2026-11-09)."""
+        """The Range baseline has plan steps marked as its anchors."""
         return uses_anchor_steps(self._settings.statistics_settings())
 
     def baseline_step_regions(self, stored: StoredScan) -> tuple[np.ndarray, ...] | None:
@@ -356,7 +356,7 @@ class StepOverlays(QObject):
         return None if found is None else found.ri
 
     def bars_on(self, cubes: Sequence[int], x: Sequence[float]) -> tuple[tuple[PlanBarStep, ...], PlanBarSettings]:
-        """The plan bar as set here, on another plot's x axis (the position window, 2026-12-06): `x` is where each of `cubes` stands on it, in the
+        """The plan bar as set here, on another plot's x axis (the position window): `x` is where each of `cubes` stands on it, in the
         app's current cube / time unit. Same texts, colours, hover text and settings as on the Sensorgram; without the data levels of the Data text mode
         (`section_levels_per_step`: the other plot knows its own data). No steps, or no timing: no bars. Nothing needs to be drawn here for it."""
         settings = self.plan_controls.settings()
@@ -432,7 +432,7 @@ class StepOverlays(QObject):
         self.batch_controls.set_time_available(not self._plan.by_cube())  # no image timestamps: no amount in seconds
         self.batch_controls.set_state(self._plan.has_steps(), self._batch_target_text(), has_axis=has_axis)
 
-    # -- the ribbon's Batch edit group (2026-11-26) -------------------------------------------------------------------------------
+    # -- the ribbon's Batch edit group -------------------------------------------------------------------------------
 
     def _batch_targets(self) -> list[int]:
         """The steps a batch edit acts on: the ones selected on the bar, or every step when none is selected."""

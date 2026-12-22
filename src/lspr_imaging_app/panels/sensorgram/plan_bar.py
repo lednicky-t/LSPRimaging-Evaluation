@@ -1,4 +1,4 @@
-"""``PlanBarItem``: the experiment steps drawn as a coloured bar along the top or bottom of the Sensorgram plot (2026-10-26).
+"""``PlanBarItem``: the experiment steps drawn as a coloured bar along the top or bottom of the Sensorgram plot.
 
 Screen purpose: show which solution ran when, on the same x axis as the traces (time or cube number), in the way the singleLSPR Acquisition sensorgram shows its
 pump-plan steps, and let the user change them with the pointer. Design: ``docs/experimental_plan_bar_design_2026-10-26.md``; what is drawn and where the text goes is computed
@@ -15,7 +15,7 @@ the axes). It is drawn **behind** the traces and behind the baseline selector (z
 - left-drag on an edge of a **selected** step (5 px either side): ``edge_drag_started`` / ``edge_dragged`` (the data x under the pointer, and whether the boundary is moved with its
   neighbour: Shift is held, or both steps that meet there are selected) / ``edge_drag_finished``. Only selected steps' edges can be grabbed, so two steps that meet at one boundary
   never compete for it. A left-drag anywhere else is not accepted, so the plot behaves as before.
-- **Move mode** (2026-11-29; the step menu's "Move", `set_move_armed`): the next left-drag that starts on a selected step slides every selected step along time, lengths kept
+- **Move mode** (the step menu's "Move", `set_move_armed`): the next left-drag that starts on a selected step slides every selected step along time, lengths kept
   (``move_started`` / ``move_dragged`` / ``move_finished``; the data x of the press, then of the pointer). The pointer over a selected step is the four-way arrow. The mode ends
   after that one drag, or when the selection changes. Armed, edges are not resized: the whole step is the handle.
 - left double-click on a step (its bar, or its label in the Data mode): ``text_edit_requested``.
@@ -126,7 +126,7 @@ class PlanBarItem(DeviceSpaceItem):
     # -- what to draw ---------------------------------------------------------------------------------------------------
 
     def set_x_map(self, x_map) -> None:
-        """The plot's axis has breaks (2026-11-27, `domain/axis_breaks.BreakMap`; None or an inactive map: none): the steps and the preview are given in data x and drawn at their drawn x,
+        """The plot's axis has breaks (`domain/axis_breaks.BreakMap`; None or an inactive map: none): the steps and the preview are given in data x and drawn at their drawn x,
         and a dragged edge is reported in data x again. The bar keeps both, so a changed map re-draws them without being asked for the steps again."""
         self._x_map = x_map
         self.set_plan(self._data_steps, self._settings)
@@ -151,7 +151,7 @@ class PlanBarItem(DeviceSpaceItem):
         self.update()
 
     def set_preview(self, extents: tuple[tuple[float, float], ...] | list[tuple[float, float]], *, force: bool = False) -> None:
-        """The batch edit's preview (2026-11-26): `(x start, x end)` in data x of each step as it would be after the edit; empty clears it. Drawing only (`_paint_preview`)."""
+        """The batch edit's preview: `(x start, x end)` in data x of each step as it would be after the edit; empty clears it. Drawing only (`_paint_preview`)."""
         extents = tuple((float(a), float(b)) for a, b in extents)
         if extents != self._data_preview or force:
             self._data_preview = extents
@@ -163,14 +163,14 @@ class PlanBarItem(DeviceSpaceItem):
 
     def set_keep_out(self, top_px: float, bottom_px: float) -> None:
         """The band at the top / bottom edge of the plot that the step stats table (with the legend) takes, in pixels: the names of a Full bar, whose strip is the whole plot, are
-        placed outside it (2026-11-13), so they never overlap the rows. (0, 0): nothing to keep out of. Display only: it moves text, nothing else."""
+        placed outside it, so they never overlap the rows. (0, 0): nothing to keep out of. Display only: it moves text, nothing else."""
         keep = (max(float(top_px), 0.0), max(float(bottom_px), 0.0))
         if keep != self._keep_out:
             self._keep_out = keep
             self.update()
 
     def set_baseline_anchors(self, indices: frozenset[int] | set[int]) -> None:
-        """The steps (by index) marked as anchors of the Range baseline (2026-11-09): each gets a small anchor in its lower left corner."""
+        """The steps (by index) marked as anchors of the Range baseline: each gets a small anchor in its lower left corner."""
         indices = frozenset(int(i) for i in indices)
         if indices != self._baseline_anchors:
             self._baseline_anchors = indices
@@ -317,7 +317,7 @@ class PlanBarItem(DeviceSpaceItem):
         return grab_edge(self._steps, self._selected, local.x(), EDGE_TOLERANCE_PX * self._pixel_width())
 
     def set_locked(self, locked: bool) -> None:
-        """Locked (the Sensorgram's anchor-point edit mode, 2026-11-09): the bar is still drawn but takes no pointer gesture at all (no select, no boundary
+        """Locked (the Sensorgram's anchor-point edit mode): the bar is still drawn but takes no pointer gesture at all (no select, no boundary
         drag, no text edit, no menu, no resize cursor), so every click goes to the plot underneath."""
         self._locked = bool(locked)
         if self._locked:
@@ -328,7 +328,7 @@ class PlanBarItem(DeviceSpaceItem):
         return self._locked
 
     def set_move_armed(self, armed: bool) -> None:
-        """Move mode on or off (2026-11-29): armed, the next left-drag on a selected step slides every selected step along time (`move_started` / `move_dragged` / `move_finished`)
+        """Move mode on or off: armed, the next left-drag on a selected step slides every selected step along time (`move_started` / `move_dragged` / `move_finished`)
         instead of resizing; the mode ends after that one drag, when the selection changes, or when the menu's "Cancel move" is chosen. Only a selected step can be armed."""
         armed = bool(armed) and bool(self._selected) and not self._moving
         if armed == self._move_armed:
@@ -464,7 +464,7 @@ class PlanBarItem(DeviceSpaceItem):
             return []
         metrics = QFontMetricsF(self.font())
         text_height = metrics.height()
-        strip = min(settings.strip_height_px(area.height(), text_height), area.height())  # never lower than one line of text: the names stay (2026-11-13)
+        strip = min(settings.strip_height_px(area.height(), text_height), area.height())  # never lower than one line of text: the names stay
         if settings.is_full:
             bar_top, bar_bottom = area.top(), area.bottom()
         elif settings.position == POSITION_TOP:
@@ -491,7 +491,7 @@ class PlanBarItem(DeviceSpaceItem):
                     keep_top=self._keep_out[0], keep_bottom=self._keep_out[1],
                 )
                 if top is not None:
-                    # the evaluation chips sit in the bar too: a name on the same line as them gives way sideways (2026-11-13)
+                    # the evaluation chips sit in the bar too: a name on the same line as them gives way sideways
                     chips = self._chip_block(step, rect, area, chip_metrics)
                     name_left, available = self._clear_of_chips(step.text, rect, chips, top, text_height, metrics)
                     if available >= MIN_TEXT_WIDTH_PX:
@@ -612,7 +612,7 @@ class PlanBarItem(DeviceSpaceItem):
 
     def _chip_top(self, rect: QRectF, height: float) -> float:
         """Device y of the top of the chips of the step whose bar segment is `rect`. The chips are always inside the step's own segment of the bar, so they follow its height
-        (2026-11-13: they used to hang below / above a bar that is not full height, among the traces and the stats rows, which the maintainer did not want). ``roles_edge``
+        (they used to hang below / above a bar that is not full height, among the traces and the stats rows, which the maintainer did not want). ``roles_edge``
         top: at the segment's top; bottom: at its bottom; auto: in the middle of a bar of a few percent, at the top of a full-height bar (where the middle of the plot is the data).
         A segment barely higher than a chip keeps the chip inside it: the margin shrinks before the chip leaves."""
         settings = self._settings

@@ -1,4 +1,4 @@
-"""The scan file's staleness check in a worker process of its own (2026-12-01).
+"""The scan file's staleness check in a worker process of its own.
 
 **Why.** The check (which cubes of ``scan.h5`` no longer match the ROIs, masks and settings: plan, cell hashes, comparison) is pure Python and
 ran on a thread of the app: 4-13 s after every dataset open and ROI edit on the 71,685-plane LbL session. Only one thread runs Python at a time,

@@ -171,11 +171,11 @@ class RoiTableDelegate(QStyledItemDelegate):
         # Only the height matters: the header sizes every column itself (stretch /
         # interactive, never "resize to contents"). Not asking the base class (which
         # formats every cell's text again) made `expandAll()` on 1500 ROIs 1.3 s -> 0.2 s
-        # (2026-10-07).
+        #.
         #
-        # **Every column answers with the real height** (2026-11-27). Qt takes a row's height as the largest answer over the columns it asks, and it asks only the columns on
+        # **Every column answers with the real height**. Qt takes a row's height as the largest answer over the columns it asks, and it asks only the columns on
         # screen: while the table is scrolled sideways, column 0 is not one of them, and an answer of 0 from the others made every row 0 px high after a rebuild (a sort):
-        # a blank table until the view was scrolled back to the start. The same happened while #/ROIs is hidden (2026-11-06). A column that says 0 can never be safe.
+        # a blank table until the view was scrolled back to the start. The same happened while #/ROIs is hidden. A column that says 0 can never be safe.
         metrics = option.fontMetrics
         height = group_row_height(metrics) if index.data(KIND_ROLE) == "group" else row_height(metrics)
         return QSize(0, height)
@@ -333,7 +333,7 @@ class RoiTableDelegate(QStyledItemDelegate):
     @staticmethod
     def _last_column_on_screen(view, model) -> int:
         """The column drawn rightmost that is not hidden: it gets no hairline on its right. Not simply the model's last column: the shape and the area sit in the
-        middle on screen (2026-11-19), so with no step column the model's last one is no longer the rightmost."""
+        middle on screen, so with no step column the model's last one is no longer the rightmost."""
         header = view.header() if hasattr(view, "header") else None
         if header is not None:
             for visual in range(header.count() - 1, -1, -1):
@@ -457,7 +457,7 @@ class RoiTableDelegate(QStyledItemDelegate):
 
     @staticmethod
     def _step_columns_on_screen(view, first_column: int = COLUMN_COUNT) -> list[int]:
-        """The visible step columns that are within the viewport (2026-11-26). A group header is one cell spanning every column and Qt does not clip what the delegate draws
+        """The visible step columns that are within the viewport. A group header is one cell spanning every column and Qt does not clip what the delegate draws
         in it, so drawing all step columns of every header on every paint cost 0.6-2 s with 241 step columns and 16 groups (log of 2026-11-26: `roi_table.slow_paint`); the
         ones outside the viewport are never seen. (A frozen table draws a header a second time, translated; the step columns are clipped away there, so the viewport's
         range being a little off for that copy changes nothing.) `first_column=0` gives the fixed columns on screen too."""

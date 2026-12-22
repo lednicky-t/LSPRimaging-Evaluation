@@ -1,4 +1,4 @@
-"""The layout check before an export starts (2026-11-20): will it fit on the destination drive, and is its file layout slow there?
+"""The layout check before an export starts: will it fit on the destination drive, and is its file layout slow there?
 
 On the maintainer's USB exFAT drive (2 MiB allocation unit) the "one file per image" layout wrote 3.9 images/s and needed 560 GiB
 on disk for 162 GB of data, against 28 images/s and 171 GiB for "one file per cube" (`docs/export_slow_on_exfat_2026-11-20.md`).

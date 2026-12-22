@@ -1,4 +1,4 @@
-"""From a stored scan to what the Spectra panel draws (2026-10-23). Pure, no Qt.
+"""From a stored scan to what the Spectra panel draws. Pure, no Qt.
 
 ``compute_spectra`` takes the numbers of ``scan.h5`` (:class:`~.scan_store.StoredScan`) and, for some ROIs on one cube, applies the layers of
 ``query.py``: the formula (absorbance by default), the fit and the metric. Formula, fit and metric are **never stored** (CLAUDE.md): this
@@ -200,7 +200,7 @@ def _fill_response(result: RoiSpectrum, response: dict[int, np.ndarray] | str, r
 
 
 def _batch_solved(jobs: list[SpectrumFitJob], metric: MetricSettings) -> dict[int, np.ndarray | None]:
-    """For the iterative fits (Gaussian, Voigt): every job's coefficients from one solver call per set of windowed wavelengths (2026-11-03: 160
+    """For the iterative fits (Gaussian, Voigt): every job's coefficients from one solver call per set of windowed wavelengths (160
     spectra one at a time took 0.67 s Gaussian / 0.85 s Voigt per cube). Job index -> coefficients, or None where the batch did not converge
     (that spectrum goes to scipy, as the per-spectrum path sends it). Jobs not listed are fitted the usual way. The solvers fit each row alone, so
     the coefficients are those of a one-row call."""

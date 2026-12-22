@@ -1,4 +1,4 @@
-"""How a number of the ROI / Groups table is written, per column (2026-11-26). Pure: no Qt. Display only: nothing stored, copied or edited is changed by it.
+"""How a number of the ROI / Groups table is written, per column. Pure: no Qt. Display only: nothing stored, copied or edited is changed by it.
 
 **Notation** (the right-click menu of a column's header, "Display"):
 

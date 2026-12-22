@@ -1,4 +1,4 @@
-"""A click on a greyed-out ribbon button says why it cannot act (2026-11-29).
+"""A click on a greyed-out ribbon button says why it cannot act.
 
 Screen purpose (none of its own): a ribbon button that cannot act is greyed out and its tooltip says what is missing (`edit_group.py`, `bulk_group.py` ...), but that tooltip only
 shows after the pointer rests on the button. A user who simply clicks it saw nothing happen. This puts the same text next to the pointer at the click, for a few seconds.

@@ -1,4 +1,4 @@
-"""Where an OME-Zarr export is written, and what an interrupted one leaves behind (2026-12-17, `docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2).
+"""Where an OME-Zarr export is written, and what an interrupted one leaves behind (`docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2).
 Pure (no Qt).
 
 **Every export is written to a temporary sibling first** (``<name>.exporting-<pid>-<hex>.ome.zarr``) and renamed to its real name only when it

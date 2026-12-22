@@ -1,4 +1,4 @@
-"""The numbers behind the ROI / Groups table's step columns (2026-11-05). Pure, no Qt, no files.
+"""The numbers behind the ROI / Groups table's step columns. Pure, no Qt, no files.
 
 Screen purpose: for every ROI and every group, the mean and the SD in each experiment step, so the user can see which group does best at a step and sort by it. This
 file computes those numbers; ``step_table_module.py`` decides when, and ``panels/roi_table`` shows them.
@@ -97,7 +97,7 @@ class StepValue:
 OP_DIFFERENCE = "difference"
 OP_SNR = "snr"
 OPERATIONS = (OP_DIFFERENCE, OP_SNR)  # the operations of an evaluation pair's column (its header menu)
-OP_BULK = "bulk"  # the S_bulk column (2026-11-12): not a pair's operation; one column at most, added by its own button
+OP_BULK = "bulk"  # the S_bulk column: not a pair's operation; one column at most, added by its own button
 
 
 def compare_values(op: str, baseline: StepValue, signal: StepValue) -> tuple[int, float, float, float]:
@@ -175,7 +175,7 @@ def bulk_values(numbers: RowNumbers, points: Sequence[BulkPoint], weighting: str
 
 
 def bulk_excess(numbers: RowNumbers, values: BulkValues, terms: Mapping[object, tuple[float, float, float]]) -> Excess | None:
-    """Measured minus what the row's own bulk sensitivity predicts (2026-11-12) for a step (``{ref: (1, RI, RI uncertainty)}``) or the difference of two
+    """Measured minus what the row's own bulk sensitivity predicts for a step (``{ref: (1, RI, RI uncertainty)}``) or the difference of two
     (``{signal: (1, ...), baseline: (-1, ...)}``), with its uncertainty from the steps' SEMs (`bulk_sensitivity.excess`). None when the row has no slope or no number in
     one of the steps. The means are the row's numbers as the other columns show them (Subtract on or off: the line is fitted to the same means)."""
     fit = values.fit_sem

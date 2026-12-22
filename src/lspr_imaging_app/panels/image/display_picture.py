@@ -1,4 +1,4 @@
-"""What the Image panel needs to put a frame on screen, worked out on the render thread (2026-10-14).
+"""What the Image panel needs to put a frame on screen, worked out on the render thread.
 
 The frame itself (float32, the measured values) is never changed here; this only prepares how it is
 *shown* and one number the panel keeps (the frame's value range). Doing it on the render thread takes

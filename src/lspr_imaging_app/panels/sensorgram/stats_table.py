@@ -1,4 +1,4 @@
-"""``StepStatsItem``: the mean +/- SD of every plotted line in every experiment step, written on the Sensorgram plot (2026-10-26).
+"""``StepStatsItem``: the mean +/- SD of every plotted line in every experiment step, written on the Sensorgram plot.
 
 Screen purpose: compare the steps with each other without leaving the plot. One row per line (in the line's colour), one column per step, each cell in the middle of
 its step, along the top or the bottom edge of the plot, next to the plan bar. What is written, and how it is shortened to fit a narrow step, is decided by
@@ -76,7 +76,7 @@ class _Slot:
 
 class StepStatsItem(DeviceSpaceItem):
     # Class-level defaults: pyqtgraph's constructor already asks for `boundingRect`, before `__init__` below has set
-    # these - that printed "no attribute '_table'" tracebacks (2026-11-15).
+    # these - that printed "no attribute '_table'" tracebacks.
     _table: StatsTable | None = None
     _data_table: StatsTable | None = None
     _x_map = None  # the plot's `BreakMap` while its x axis has breaks (`set_x_map`)
@@ -99,7 +99,7 @@ class StepStatsItem(DeviceSpaceItem):
         self.update()
 
     def set_x_map(self, x_map) -> None:
-        """The plot's axis has breaks (2026-11-27, `domain/axis_breaks.BreakMap`; None or an inactive one: none): the columns are given in data x and drawn at their drawn x."""
+        """The plot's axis has breaks (`domain/axis_breaks.BreakMap`; None or an inactive one: none): the columns are given in data x and drawn at their drawn x."""
         self._x_map = x_map
         self.set_table(self._data_table, self._settings)
 

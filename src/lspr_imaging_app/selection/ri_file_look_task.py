@@ -1,4 +1,4 @@
-"""Looks for ``RIs.txt`` in the dataset folder off the GUI thread (2026-12-18).
+"""Looks for ``RIs.txt`` in the dataset folder off the GUI thread.
 
 **Why.** The look lists the dataset folder and reads the file: disk work whose time depends on the drive and on the folder (an image-stack folder
 holds tens of thousands of files). Done on the GUI thread when a session started, it froze the window for ~30 minutes on a 79,000-file folder on a

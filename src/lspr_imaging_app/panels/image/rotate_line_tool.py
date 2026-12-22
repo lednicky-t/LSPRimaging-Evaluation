@@ -30,7 +30,7 @@ redraws through the module's usual signal, like every other edit. The angle
 math is `image_tools/geometry/alignment.py` (pure, tested against the real
 transform).
 
-**Rounding** (maintainer's decision, 2026-09-28): the two-click result is
+**Rounding** (maintainer's decision): the two-click result is
 rounded to 0.01 deg. The rounding error is at most 0.005 deg, i.e. ~0.2px at
 2500px from the image centre - far below the method's own uncertainty (one
 pixel of click error over a 1000px baseline is already 0.057 deg), and the
@@ -54,7 +54,7 @@ from ...undo import undo_manager
 _TOOL_COLOR = "#fbbf24"  # same amber as the rotate button's active state
 _CLICK_ANGLE_DECIMALS = 2  # two-click result: 0.01 deg
 _STEP_ANGLE_DECIMALS = 6  # arrow steps: float-noise cleanup only
-# Arrow nudges this close together are one undo step (2026-12-16, maintainer: holding or tapping an arrow is one adjustment, not 50
+# Arrow nudges this close together are one undo step (holding or tapping an arrow is one adjustment, not 50
 # Ctrl+Z). Each nudge sets an absolute angle and every ROI's position, so a merged step undoes to before the first nudge exactly.
 _NUDGE_RUN = object()
 _NUDGE_MERGE_WINDOW_S = 1.5
@@ -82,7 +82,7 @@ class RotateLineTool(QObject):
         self._band = pg.PlotCurveItem(pen=pen)
         # symbol="+": a cross marks the exact clicked pixel more precisely
         # than the default filled circle, which hides it under the mark
-        # itself (2026-09-29, maintainer's request).
+        # itself.
         self._marker = pg.ScatterPlotItem(
             size=11, symbol="+", brush=pg.mkBrush(QColor(_TOOL_COLOR)), pen=pg.mkPen(None)
         )

@@ -1,4 +1,4 @@
-"""The fit window found per spectrum (2026-10-25). Pure numpy, no Qt: the Spectra panel, the Sensorgram batch fit and the caches all use it.
+"""The fit window found per spectrum. Pure numpy, no Qt: the Spectra panel, the Sensorgram batch fit and the caches all use it.
 
 A fixed window ("manual") is the same wavelength range for every ROI at every cube. A peak that shifts during a measurement drifts out of it, so two
 more modes give **each spectrum its own window**, centred on that spectrum's own maximum:

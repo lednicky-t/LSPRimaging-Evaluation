@@ -1,7 +1,7 @@
 """Which timeline a mask edit lands in: persistent (from this frame on) or individual (this exact (cube, wavelength) frame only).
 
 One tiny shared object, mirroring ``active_tool.py``'s ``ActiveToolModule``, so every toggle shows and drives the same state. The
-rule of what it shows and what a click does is `scope_choice.py` (2026-12-04): the frame's own mask where it has one, else the
+rule of what it shows and what a click does is `scope_choice.py`: the frame's own mask where it has one, else the
 user's choice. `panels/image/scope_binding.py` connects it to the mask. Two out-of-sync toggles would make "which scope does
 Add / Subtract use" ambiguous, a real correctness risk for where an edit lands.
 

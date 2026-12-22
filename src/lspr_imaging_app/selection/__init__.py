@@ -5,17 +5,17 @@ cube/wavelength, current ROI selection) - an intentional, acknowledged
 exception to "nothing is shared" (CLAUDE.md, "Module boundaries"), not
 license to add more shared state elsewhere.
 
-``ReferenceFrameModule`` (2026-09-25) lives in this package too - not part
+``ReferenceFrameModule`` lives in this package too - not part
 of the original sketch, added because "which frame is the reference"
 needed a new, small owner (see that module's own docstring for why it
 isn't `SelectionModule` itself or an existing module).
 
-``HighlightRangeModule`` (2026-09-29) is the same pattern applied a second
+``HighlightRangeModule`` is the same pattern applied a second
 time: the Histogram panel's intensity-range selection, needed independently
 by Mask and ROI Toolbox - see its own docstring for why it is not
 Histogram-specific pub/sub.
 
-``AreaSelectionModule`` (2026-10-03): the rectangle/lasso area selection that
+``AreaSelectionModule``: the rectangle/lasso area selection that
 restricts editing tools and the Histogram plot - same transient shared-state
 shape; see its own docstring.
 

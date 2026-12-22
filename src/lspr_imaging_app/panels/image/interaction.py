@@ -107,7 +107,7 @@ INVERT_SELECTION = "Invert selection"
 DESELECT_SELECTION = "Deselect"
 EXIT_TOOL = "Exit tool"  # always the last entry of a tool's right-click menu (`_context_menu`)
 
-# The icon of each entry of the tools' right-click menus (2026-11-19), as a key of `panels/menu_icons.py` (one icon per command in every menu).
+# The icon of each entry of the tools' right-click menus, as a key of `panels/menu_icons.py` (one icon per command in every menu).
 _TOOL_MENU_ICONS = {
     "Cancel rotation": "cancel",
     "Cancel measurement": "cancel",
@@ -208,7 +208,7 @@ class CanvasInteraction:
         self._combine_badge = combine_badge  # the + / - / x beside the pointer; follows it while a selection tool is armed
         self._armed_cursor = False  # whether the cursor on the canvas is a selection tool's (the cross, or the brush's blank)
         self._roi_cursor: Qt.CursorShape | QCursor | None | object = _NO_CURSOR_YET  # what the ROI hover last set (a QCursor is the rotate cursor: compared by identity)
-        # The keys of the right-click menus' entries (2026-12-21): the menus below run the same commands (`menu_keys.py`).
+        # The keys of the right-click menus' entries: the menus below run the same commands (`menu_keys.py`).
         self.menu_keys = MenuKeys(
             action_parent=menu_parent, area_selection=area_selection, selection=selection, roi_toolbox=roi_toolbox, roi_creation=roi_creation,
             notify=notify, pointer_xy=self.pointer_xy, roi_at=roi_at, image_shown=lambda: image_shape() is not None,
@@ -228,7 +228,7 @@ class CanvasInteraction:
         )
 
     def _apply_crop_key(self, key: int, modifiers: Qt.KeyboardModifier) -> bool:
-        """Enter while Crop is on: apply the crop, as the menu's "Apply crop" (2026-12-21); with nothing to apply it says so. Other tools: not used."""
+        """Enter while Crop is on: apply the crop, as the menu's "Apply crop"; with nothing to apply it says so. Other tools: not used."""
         if self._active_tool.active() is not ImageTool.CROP or not key_matches(key, modifiers, "tools.crop_apply"):
             return False
         if self._crop_tool.has_pending_changes():
@@ -342,7 +342,7 @@ class CanvasInteraction:
         else:
             self._click_select(event, scene_pos, button)
 
-    # -- one handler per tool (split from one 72-line method, 2026-10-07) ---------------
+    # -- one handler per tool (split from one 72-line method) ---------------
 
     def _click_point_tool(
         self, tool: _ClickTool, show_menu: Callable[[object], None], scene_pos: object, button: object
@@ -453,7 +453,7 @@ class CanvasInteraction:
     def _show_roi_menu(self, scene_pos: object) -> None:
         """Right click on the ROIs tab: add a ROI here, group / ungroup / delete
         the selection. A click on an unselected ROI selects it first, so the
-        menu always acts on what the cursor is on. While the ROI selection is locked (2026-11-16) the click selects
+        menu always acts on what the cursor is on. While the ROI selection is locked the click selects
         nothing: the menu acts on the locked ROIs (its entries say how many) and carries the "Lock selection" check."""
         point = self._plot.vb.mapSceneToView(scene_pos)
         x, y = float(point.x()), float(point.y())
@@ -581,7 +581,7 @@ class CanvasInteraction:
 
     def _show_rotate_context_menu(self, scene_pos: object) -> None:
         """Right-click while Rotate is active: a menu with a single "Cancel
-        rotation" action, always enabled (2026-09-29, maintainer's spec) -
+        rotation" action, always enabled (maintainer's spec) -
         it exits Rotate mode entirely, the same as clicking the Workflow
         panel's Rotate button again (`ActiveToolModule.set_active(ROTATE,
         False)` already drops any in-progress point 1 as a side effect of
@@ -627,8 +627,8 @@ class CanvasInteraction:
             self._active_tool.set_active(ImageTool.CROP, False)
 
     def _show_select_area_context_menu(self, scene_pos: object) -> None:
-        """Right-click while a selection tool is armed: "Select ROIs in selection" (2026-11-15, maintainer request: the
-        ROIs inside or partly inside it become the ROI selection), "Add ROI > Current selection > ..." (2026-11-19, maintainer
+        """Right-click while a selection tool is armed: "Select ROIs in selection" (the
+        ROIs inside or partly inside it become the ROI selection), "Add ROI > Current selection > ..." (maintainer
         request: the same submenu as the ROIs tab's menu; only while there is an area selection to make ROIs from), "Exit tool"
         (leaves the draw tool, keeps the selection), plus Invert/Deselect inside it."""
         can_pick = (
@@ -639,7 +639,7 @@ class CanvasInteraction:
         # 2026-11-23: Add ROI also offers Circle / Rectangle at the click, where the ROIs tab's menu does (the point is editable under the selection).
         can_add_shapes = self.in_selection(x, y)
         can_add_from_selection = self._roi_creation.has_pixel_selection()
-        fit_to_blob = self._roi_creation.has_single_blob()  # (2026-11-24) one blob selected: Circle / Rectangle are fitted to it
+        fit_to_blob = self._roi_creation.has_single_blob()  # one blob selected: Circle / Rectangle are fitted to it
         chosen = self._context_menu(
             [
                 (SELECT_ROIS_IN_SELECTION, can_pick),
@@ -711,7 +711,7 @@ class CanvasInteraction:
         chosen. Selection entries are always enabled, so the menu never opens
         with nothing clickable (see `context_menu.py`). `submenus` turns a tool
         entry's label into a submenu (see `show_tool_context_menu`)."""
-        # Order (2026-11-16, maintainer): the tool's own entries, Lock / Unlock, Invert + Deselect together, and "Exit tool" always last.
+        # Order: the tool's own entries, Lock / Unlock, Invert + Deselect together, and "Exit tool" always last.
         entries = [entry for entry in actions if entry[0] != EXIT_TOOL]
         exit_entries = [entry for entry in actions if entry[0] == EXIT_TOOL]
         inside = self._point_in_selection(scene_pos)
@@ -741,7 +741,7 @@ class CanvasInteraction:
         entries += exit_entries
         if not entries:
             return None
-        # The key beside each entry (2026-12-21): the key runs the same command (`menu_keys.py`). Lock / Unlock share one key, shown on the one it does now.
+        # The key beside each entry: the key runs the same command (`menu_keys.py`). Lock / Unlock share one key, shown on the one it does now.
         lock_key = {UNLOCK if self._area_selection.has_lock() else LOCK_TO_SELECTION: "selection.lock_toggle"}
         shown_keys = {
             SELECT_ROIS_IN_SELECTION: "selection.select_rois_inside", INVERT_SELECTION: "selection.invert", DESELECT_SELECTION: "selection.deselect_area",

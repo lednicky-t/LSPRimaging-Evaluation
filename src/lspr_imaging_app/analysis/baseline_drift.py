@@ -1,4 +1,4 @@
-"""Drift baseline from anchor points (2026-11-09). Pure, no Qt, no files.
+"""Drift baseline from anchor points. Pure, no Qt, no files.
 
 The Sensorgram's first baseline ("window") takes the mean of one stretch of the trace and subtracts that single number: it removes an offset, not a
 drift. This module is the second method ("anchors"): the user clicks points on the plot where the trace is known to be "only baseline" (e.g. the end
@@ -21,7 +21,7 @@ each marked step minus a border offset (cubes at each end) is an anchor region, 
 **Shapes** (`SHAPES`) and how many anchors each needs (`MIN_ANCHORS`). A shape is never swapped for a simpler one when there are too few anchors: the
 trace is then left uncorrected and the reason is returned (the controls mean the same for every selection).
 
-**What is fitted (2026-11-10, maintainer's decision: "replace the original").** The curve of ``constant`` / ``linear`` / ``quadratic`` / ``cubic`` is
+**What is fitted ("replace the original").** The curve of ``constant`` / ``linear`` / ``quadratic`` / ``cubic`` is
 fitted through *every cube* of the anchors (each cube once, equal weight), not through one averaged point per anchor. So it follows the trend inside an
 anchor step too: with one mean per step a slope inside a step was thrown away, and a line through two steps could not see that the buffer was already
 creeping. Consequences, all deliberate: a longer anchor counts more (it has more cubes); two anchors are enough for any polynomial degree, as far as
@@ -151,7 +151,7 @@ class StepMembership(Protocol):
 
 
 def step_regions(membership: StepMembership, refs: Sequence[tuple], trim_cubes: int) -> tuple[np.ndarray, ...]:
-    """The Range method's anchor steps (2026-11-09): one ``bool [cube]`` per step whose `ref` is in `refs` (time order), holding its cubes minus
+    """The Range method's anchor steps: one ``bool [cube]`` per step whose `ref` is in `refs` (time order), holding its cubes minus
     `trim_cubes` at each border (right after a solution change, and right before the next, the signal is not baseline). Only cubes wholly inside the
     step count (`step_stats.assign_cubes`, the rule used everywhere else); `membership` must be of the *whole* steps. A step with no cube left after the
     trim gives no region (the fit then says how many anchors it found)."""
@@ -186,7 +186,7 @@ def anchor_steps_after_unify(marked: Sequence[tuple], groups: Sequence[tuple[tup
 
     The step that stays now covers the cubes of the steps it took in, so when any member of a group was an anchor, the step that stays is one. The marks of the steps taken in
     stay as they are: they match no step now (so they change nothing), but "restore removed steps" and an undo bring those steps back with their mark. Without a marked member the
-    marks come back unchanged. Without this the Range baseline lost an anchor silently (2026-12-19: a merged step 2 left the Linear shape with one anchor, lines uncorrected)."""
+    marks come back unchanged. Without this the Range baseline lost an anchor silently (a merged step 2 left the Linear shape with one anchor, lines uncorrected)."""
     kept = {tuple(ref) for ref in marked}
     for stays, taken in groups:
         if any(tuple(ref) in kept for ref in (stays, *taken)):
@@ -227,7 +227,7 @@ def points_for(roi_id: int, points: Sequence[tuple[int, int]]) -> tuple[int, ...
 
 
 def share_points(points: Sequence[tuple[int, int]], roi_ids: Sequence[int]) -> tuple[tuple[int, int], ...]:
-    """Make the anchor points that the ROIs `roi_ids` keep for themselves points of every ROI (2026-11-13: "transfer the anchors of the selected lines to
+    """Make the anchor points that the ROIs `roi_ids` keep for themselves points of every ROI ("transfer the anchors of the selected lines to
     all others").
 
     Why it is needed: the "lines shown only" scope stores a clicked point as an *own* point of the ROIs shown at that moment, and changing the scope

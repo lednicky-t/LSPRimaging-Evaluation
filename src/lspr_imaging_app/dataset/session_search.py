@@ -1,4 +1,4 @@
-"""Find the saved sessions under a folder and say what each holds (2026-12-03; File -> Session -> Find Sessions). No Qt. **Reads only: nothing is written.**
+"""Find the saved sessions under a folder and say what each holds (File -> Session -> Find Sessions). No Qt. **Reads only: nothing is written.**
 
 A dataset's home folder is one that holds ``sessions/index.json`` (`storage/session_index.py`). For each one found:
 

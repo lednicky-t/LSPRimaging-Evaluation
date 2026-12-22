@@ -1,4 +1,4 @@
-"""Structured events and timings on top of stdlib logging (2026-10-14).
+"""Structured events and timings on top of stdlib logging.
 
 - ``log_event(logger, "domain.action", level, **fields)``: one record carrying an
   event name and typed fields (the message text is ``domain.action k=v ...`` for

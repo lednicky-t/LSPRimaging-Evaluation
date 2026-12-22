@@ -79,7 +79,7 @@ class GeometryModule(QObject):
 
     geometry_changed = pyqtSignal(GeometryComputationalChange)
     cosmetic_changed = pyqtSignal(GeometryCosmeticChange)
-    # Every cosmetic change **except the ruler's anchors** (2026-12-16): what a display needs to redraw for (units, calibration, scale
+    # Every cosmetic change **except the ruler's anchors**: what a display needs to redraw for (units, calibration, scale
     # bar). The Measure tool moves the anchors on every mouse move, and each move redrew the image, refreshed the ROI table and restyled
     # every length field, none of which shows the anchors (`docs/image_tools_tab_audit_2026-12-16.md` P2). Displays connect here;
     # `cosmetic_changed` (all of them) is for the session autosave.
@@ -97,7 +97,7 @@ class GeometryModule(QObject):
         self._raw_shape_source = source
 
     def _crop_after(self, new: GeometrySettings) -> CropDefinition:
-        """The crop to store with a new rotation / flip: moved so it keeps showing the same part of the sample (2026-12-16, maintainer)."""
+        """The crop to store with a new rotation / flip: moved so it keeps showing the same part of the sample."""
         raw_shape = self._raw_shape_source() if self._raw_shape_source is not None else None
         if raw_shape is None:
             return replace(self._settings.crop)
@@ -361,7 +361,7 @@ class GeometryModule(QObject):
         "um" before a real calibration exists, mirroring the old app's
         status-bar refusal ("Calibrate the ruler first...").
 
-        **"mm" was added then reverted the same day** (2026-09-29): briefly
+        **"mm" was added then reverted the same day**: briefly
         extended for the Measure tool's unit toggle, but the toggle itself
         was cut from scope before shipping - "we can skip the switch, do
         only px to um... no other units for now" - so the third value went

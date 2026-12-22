@@ -1,4 +1,4 @@
-"""Array (2026-11-25): build a regular array from the selected ROI(s), with a live preview on the canvas.
+"""Array: build a regular array from the selected ROI(s), with a live preview on the canvas.
 
 Screen purpose: the ROIs tab's "Array" section is one button. It opens a panel (`ArrayPanel`) that sits **inside the app window**, over the image, just under
 the button, like a context menu that stays open (it is a child widget of the Image panel, not a separate window, since 2026-11-25). While it is open the copies the

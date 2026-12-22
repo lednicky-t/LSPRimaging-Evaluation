@@ -45,7 +45,7 @@ def grid_lines(
     ``xy[i]`` is the position of ``ids[i]`` (pixels, y pointing down) and ``bands_px[i]`` its own tolerance
     (`grid_bands_px`: about 0.75 of the ROI's width across the line). A ROI joins the row (column) whose mean y (x)
     lies within the mean of its own band and the line's band, so a slightly uneven array still sorts into its rows.
-    Per ROI (2026-12-18), not one band for all: a narrow, tall stripe rectangle is far narrower across a column than
+    Per ROI, not one band for all: a narrow, tall stripe rectangle is far narrower across a column than
     its diagonal, and thin reference rectangles in the gaps between stripes must not join the stripe next to them."""
     if not (len(ids) == len(xy) == len(bands_px)):
         raise ValueError("ids, xy and bands_px must be the same length")
@@ -91,7 +91,7 @@ def order_by_grid_from_corner(
     from_right: bool = False,
     from_bottom: bool = False,
 ) -> list[int]:
-    """``ids`` in the order a numbering of the array visits them (2026-11-25, the Array "Numbering" picker): ``by`` "rows" or "columns", starting at the top-left
+    """``ids`` in the order a numbering of the array visits them (the Array "Numbering" picker): ``by`` "rows" or "columns", starting at the top-left
     corner, or at the right (``from_right``) and / or bottom (``from_bottom``) one. The lines (rows or columns) are found as in `grid_lines`; ``from_bottom`` (rows) /
     ``from_right`` (columns) says which line comes first, the other flag which end each line is read from. With the defaults this is `order_by_grid`."""
     if by not in ("rows", "columns"):

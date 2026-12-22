@@ -1,6 +1,6 @@
 """The ribbons' icon-button look, shared by every panel.
 
-Moved out of `image/general_group.py` (2026-11-02), which still re-exports it: panels outside the Image panel (Sensorgram, ROI table, the
+Moved out of `image/general_group.py`, which still re-exports it: panels outside the Image panel (Sensorgram, ROI table, the
 Live and unit toggles) imported it from there, which loaded the whole Image package and closed an import cycle
 (`sensorgram` -> `live_toggle` -> `image` -> `analysis_tab` -> `live_toggle`).
 """

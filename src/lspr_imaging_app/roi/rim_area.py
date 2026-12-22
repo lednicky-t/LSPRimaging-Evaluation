@@ -1,4 +1,4 @@
-"""The rim thickness that gives a rim the same area as its sample ROI (2026-11-24, maintainer's request: "change rim width to have the same area as the sample ROI").
+"""The rim thickness that gives a rim the same area as its sample ROI ("change rim width to have the same area as the sample ROI").
 
 Pure geometry, no Qt, no image: the rim keeps its **offset** (gap from the shape's edge, `Border.gap_px`) and only its **thickness** is solved, so that
 

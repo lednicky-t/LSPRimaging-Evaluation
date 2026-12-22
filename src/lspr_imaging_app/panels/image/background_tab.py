@@ -1,4 +1,4 @@
-"""The Image panel's "Background" ribbon tab (2026-10-06, maintainer request:
+"""The Image panel's "Background" ribbon tab (maintainer request:
 move the Workflow panel's "Background removal" form here, and add a
 show-background toggle).
 
@@ -309,7 +309,7 @@ class BackgroundTab(QWidget):
 
     def _push_settings(self, *_args: object, merge_key: object = None) -> None:
         """Send the whole form to the module. `merge_key` (Sigma, dilatation): a run of steps of the same field less than
-        `_STEP_MERGE_WINDOW_S` apart (mouse-wheel notches, arrow keys) becomes one undo step (2026-12-16, audit B4). Safe: each
+        `_STEP_MERGE_WINDOW_S` apart (mouse-wheel notches, arrow keys) becomes one undo step (audit B4). Safe: each
         command sets the whole settings, never a delta (`UndoManager._RunCommand`). Not inside another open batch (it would raise)."""
         if self._syncing:
             return

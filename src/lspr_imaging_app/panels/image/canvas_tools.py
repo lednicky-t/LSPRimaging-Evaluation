@@ -1,6 +1,6 @@
 """Shared look and size of the Image panel's top-bar icon buttons, and a flyout-group button.
 
-History (2026-09-30): this module held the Image panel's own on-canvas tool bar, `CanvasToolsBar` (Select, Add ROI). The bar was taken off the
+History: this module held the Image panel's own on-canvas tool bar, `CanvasToolsBar` (Select, Add ROI). The bar was taken off the
 screen on 2026-10-07 (commit fa61b11) and **deleted 2026-11-24** with the Shape picker that only fed it and `ImageTool.ADD_ROI`: nothing could
 turn the click-to-add tool on any more. A ROI is added from the right-click menu, Add ROI (`roi_creation.py`). Pan and zoom need no tool at all
 (`image_controls.py`: middle-drag pans, wheel zooms, always).
@@ -11,7 +11,7 @@ What is left, still used elsewhere:
   match), used by `panel.py`'s cursor-readout and "i" icons, the Histogram plot and the ribbons. `_BUTTON_SIZE`, `_ICON_SIZE` and `_BAR_MARGIN` are
   the numbers other modules import.
 - **`_ToolGroupButton` / `ToolVariant`**: a reusable flyout-group button (Photoshop style: click-and-hold or the small arrow shows the group's
-  other members; Qt's `MenuButtonPopup`). It has no member on screen today; it is kept ready on the maintainer's explicit direction (2026-09-30)
+  other members; Qt's `MenuButtonPopup`). It has no member on screen today; it is kept ready on the maintainer's explicit direction
   for a future multi-member tool group.
 """
 
@@ -35,7 +35,7 @@ _BAR_MARGIN = 2
 
 def style_bar_icon_button(button: QToolButton, *, fixed_width: bool = True) -> None:
     """Applies this bar's shared icon-button look - size, hover chrome - to
-    *button*. The single place that look lives (2026-09-30, maintainer
+    *button*. The single place that look lives (maintainer
     request: "make cursor and i icon same as other icons in the bar...
     this apply for all icons later applied, they should have same style"),
     so `panel.py`'s cursor-readout/"i" icons, `_ToolGroupButton` below, and

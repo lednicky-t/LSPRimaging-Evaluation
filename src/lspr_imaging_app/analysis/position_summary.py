@@ -1,4 +1,4 @@
-"""What a position result says: the position of each cube, the events worth looking at, and the report of the numbers (2026-12-05). Pure (no Qt).
+"""What a position result says: the position of each cube, the events worth looking at, and the report of the numbers. Pure (no Qt).
 
 "How far apart" two positions are is the largest distance between where they send the four corners of the image, so a rotation counts for what it
 does there. The position of a cube is the median over its measured wavelengths.
@@ -91,9 +91,9 @@ class StepPosition:
     cubes: int  # how many of the step's cubes were measured
     jitter_px: tuple[float, float]  # SD of the cube-to-cube differences / sqrt(2): the shake, steady drift largely removed
     range_px: tuple[float, float]  # largest minus smallest position
-    jitter_r_px: float = float("nan")  # the 2-D shake: sqrt(jitter x^2 + jitter y^2) (2026-12-06)
+    jitter_r_px: float = float("nan")  # the 2-D shake: sqrt(jitter x^2 + jitter y^2)
     range_r_px: float = float("nan")  # the largest distance between two positions of the step, in the plane (not "largest r minus smallest r":
-    # an image moving around the reference can keep its distance r and still move far) (2026-12-06)
+    # an image moving around the reference can keep its distance r and still move far)
 
 
 def largest_distance(points: np.ndarray) -> float:

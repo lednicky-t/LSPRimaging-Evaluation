@@ -384,7 +384,7 @@ class TaskIndicator(QWidget):
 
     def dismiss_result(self) -> None:
         """Drop the finished result shown on the row (it stays in History), as the dismiss button does. Running tasks stay.
-        Called when the slideshow starts (2026-11-11, maintainer): the result took the bar's free width and hid the live fps line."""
+        Called when the slideshow starts: the result took the bar's free width and hid the live fps line."""
         self._last = None
         self._refresh()
 

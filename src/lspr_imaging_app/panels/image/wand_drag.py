@@ -1,5 +1,5 @@
 """Dragging with the right mouse button on the image, with the magic wand armed, sets the wand's two everyday numbers
-without opening its settings (2026-11-15, maintainer request; the idea is Photoshop's right-drag for the brush size).
+without opening its settings (the idea is Photoshop's right-drag for the brush size).
 
 Screen purpose: change how much the next wand click selects, with the hand already on the mouse.
 Main user actions: hold the right button on the image and move. **Right = a bigger region**: the threshold of the picked

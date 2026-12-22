@@ -1,5 +1,5 @@
 """``ReferenceFrameModule`` - which (cube, wavelength) counts as the
-"reference frame", auto or manual (2026-09-25, maintainer request to
+"reference frame", auto or manual (maintainer request to
 replace the stable app's standalone "Reference" section with a compact
 row - see ``panels/workflow/reference_frame_row.py``).
 
@@ -21,7 +21,7 @@ Workflow panel's reference-frame row) reads `SelectionModule.current_cube()`/
 "manual" - the same "commands take already-resolved values" convention
 `RoiToolbox.detect_rois`/`MaskModule.apply_candidate` already established.
 
-**Auto = "Find reference" (2026-10-11)**: like the stable app, the best-contrast
+**Auto = "Find reference"**: like the stable app, the best-contrast
 wavelength of the cube being viewed (`reference_scoring.best_contrast_wavelength`,
 run in the background by `reference_auto_task.ReferenceAutoFind`), cached here
 per cube. It no longer mirrors the wavelength slider. Manual = "Set reference".
@@ -98,7 +98,7 @@ class ReferenceFrameModule(QObject):
             return None
         return (self._manual_cube, self._manual_wavelength)
 
-    # -- commands (undoable, 2026-12-18) -------------------------------------------
+    # -- commands (undoable) -------------------------------------------
     # What a command changes is exactly (mode, manual cube, manual wavelength); the Auto cache is a
     # computed value, not a choice, so undo leaves it alone. A session load goes through `restore`,
     # which is not a step.

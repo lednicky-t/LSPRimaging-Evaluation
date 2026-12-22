@@ -1,4 +1,4 @@
-"""A path item that draws itself from pictures when that is cheaper than stroking it (2026-11-16, maintainer: "can the ants animation be optimized?
+"""A path item that draws itself from pictures when that is cheaper than stroking it ("can the ants animation be optimized?
 Cos it is basically repeating pattern").
 
 **The idea.** The selection's outline is a hairline (white, or coloured dashes that crawl). Its dash pattern repeats every 8 screen pixels and the crawl

@@ -1,6 +1,6 @@
 """A small floating widget - a 3x3 grid (header row + read-only px row +
 editable um row, columns dx/dy/d) plus an apply checkmark - shown next to
-the Measure tool's placed ruler line (2026-09-29, maintainer's spec).
+the Measure tool's placed ruler line (maintainer's spec).
 
 Structurally a twin of `crop_size_controls.py`: a real `QWidget` of real
 input widgets (`QDoubleSpinBox`/`QToolButton`, CLAUDE.md's GUI-testability
@@ -100,7 +100,7 @@ _TEXT_COLOR = "#f8fafc"  # fixed light text - readable on the fixed dark chip in
 _TEXT_DIM_COLOR = "#e2e8f0"
 _HEADER_TEXT_COLOR = "#94a3b8"  # dimmer than the data rows - reads as a subordinate label row
 _ZERO_PX_EPSILON = 1e-6  # below this, a pixel span is "no delta to derive a scale from"
-# Micrometer decimals (2026-12-16; was 0). With whole micrometers, typing d on a slanted ruler rounded the dx / dy it fills in, and Apply
+# Micrometer decimals (was 0). With whole micrometers, typing d on a slanted ruler rounded the dx / dy it fills in, and Apply
 # calibrated x and y from those rounded values: 7 % apart in the audit's example (`docs/image_tools_tab_audit_2026-12-16.md` B3).
 # Apply also sends the exact values behind the fields (`_um`), so the shown decimals only limit what is typed, never the calibration.
 _UM_DECIMALS = 3

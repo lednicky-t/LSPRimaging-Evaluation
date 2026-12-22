@@ -1,4 +1,4 @@
-"""The result window of a Chromatic Run with "Check stability across dataset" ticked in the gear popover (2026-12-01).
+"""The result window of a Chromatic Run with "Check stability across dataset" ticked in the gear popover.
 
 Screen purpose: say, in one sentence and one small table, whether the one chromatic correction the app applies fits every cube of the run -
 and if not, which cube is worst and by how many pixels.
@@ -6,8 +6,8 @@ Main user actions: read it; close it. (Display only: the numbers are `chromatic/
 nothing in the app changes when this window opens or closes.)
 Layout:
 - Top: the verdict sentence (green "Stable." / red "Not stable.") with the worst cube, its px shift and the size of the correction itself.
-- Top, second sentence when three or more cubes were measured: which cube is most unlike the others when they are compared with each other
-  (2026-12-22), and how far the others differ among themselves.
+- Top, second sentence when three or more cubes were measured: which cube is most unlike the others when they are compared with each other,
+  and how far the others differ among themselves.
 - Centre: one row per cube measured (the reference cube first marked "reference"): cube, place in the run, landmarks kept, the worst-point
   and rms difference from the reference cube's correction (px), the wavelength where it is worst, the worst point inside the area both
   cubes' landmarks cover and that area's share of the image, the median worst point to the other cubes, and the cube's own fit error.

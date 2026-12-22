@@ -1,4 +1,4 @@
-"""A plot as an Inkscape-friendly SVG (2026-11-03): named layers, one named group per line, vector only, nothing invisible.
+"""A plot as an Inkscape-friendly SVG: named layers, one named group per line, vector only, nothing invisible.
 
 **How.** Qt's ``QSvgGenerator`` writes a plot as one flat list of unnamed groups, in drawing order. So the plot is drawn **one part at a time**
 (one ROI's line, its points, the plan bar, an axis...; every other item made fully transparent, the part's parents told not to paint themselves),
@@ -360,7 +360,7 @@ _STYLE_KEYS_EXCLUDED = {"transform", "id", f"{{{INKSCAPE_NS}}}label", f"{{{INKSC
 
 
 def normalize_part(part: ET.Element) -> None:
-    """Make one named part easy to restyle in Inkscape (2026-11-03, maintainer: "possible to change matching elements together").
+    """Make one named part easy to restyle in Inkscape ("possible to change matching elements together").
 
     Inkscape applies a fill or stroke set on a group to everything inside it unless a child has its own, and Edit > Select Same compares the
     style of the shapes (never of groups; it looks inside groups), inherited values included (``selection-chemistry.cpp``). So:

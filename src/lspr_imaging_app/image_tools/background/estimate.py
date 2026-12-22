@@ -12,12 +12,12 @@ pre-split inline version); this only moves the "cheap formula" half into its
 own reusable function, per ``apply.py``'s docstring for why it isn't a
 cached "model" object.
 
-The ``mask_settings`` parameter below (``AreaRoiDetectionSettings``) is **no longer read** (2026-12-16, Background tab audit B1):
+The ``mask_settings`` parameter below (``AreaRoiDetectionSettings``) is **no longer read** (Background tab audit B1):
 the ignore mask used to reach the estimate only when its ``ignore_marked_pixels`` field was on, a field nothing in the app sets, so
 the Background tab's "Exclude mask" did nothing. Now ``external_mask`` is excluded whenever it is given; the callers give it only with
 "Exclude mask" on (`preprocess.py`). The parameter is kept so the many callers need no change.
 
-**What is excluded (2026-12-16, audit B2 and S1).** Only *sample* ROIs: a reference ROI is clean substrate, and cutting it out made
+**What is excluded (audit B2 and S1).** Only *sample* ROIs: a reference ROI is clean substrate, and cutting it out made
 the estimate under it a guess from far away (synthetic, 150 px reference: ratio 0.776 instead of 0.797, truth 0.800). The exclusion
 dilatation grows the excluded zone by a true disk (every pixel whose centre is within N px of an excluded pixel's centre), measured by
 an exact distance transform; before, `binary_dilation` grew a diamond (20 px along the axes, 14 px along the diagonals) and was redone
@@ -218,7 +218,7 @@ def _background_and_baseline(
     median background level over the valid pixels - the "typical white" that
     `apply_background` re-centres on).
 
-    **cv2 fast path (2026-10-06) for `binning > 1`** - the same maths as the
+    **cv2 fast path for `binning > 1`** - the same maths as the
     unbinned path below (cv2 full-resolution blur too), done on a reduced grid: area-average the
     image and the validity weights by `binning`, blur both with a Gaussian
     of `sigma / binning`, divide (weighted mean), upsample linearly. Measured
@@ -233,7 +233,7 @@ def _background_and_baseline(
     no structure finer than one bin, so this equals the full-resolution
     median to within noise) - no full-resolution median needed.
 
-    The weights half (2026-10-19, `_weights_part`) depends only on the valid mask and may come from `weights_cache`;
+    The weights half (`_weights_part`) depends only on the valid mask and may come from `weights_cache`;
     the operations are the same either way, so the result is identical.
     """
     sigma = max(float(sigma_px), 1.0)
@@ -284,7 +284,7 @@ def roi_exclusion_mask(
     rois: list[AreaRoi] | None = None,
 ) -> np.ndarray:
     """Pixels near any **sample** ROI's aperture that the background estimate must not use (not grown by the dilatation).
-    Reference ROIs are left in: they are clean substrate, exactly what the estimate should read (2026-12-16, audit B2).
+    Reference ROIs are left in: they are clean substrate, exactly what the estimate should read (audit B2).
     Depends only on the ROI geometry and roles and the image shape (not on the pixel values or on the wavelength), so a run
     that analyses many frames can compute it once: see `grown_roi_exclusion`.
 

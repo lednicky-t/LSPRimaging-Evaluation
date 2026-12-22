@@ -1,4 +1,4 @@
-"""File -> Dataset Manager... (2026-11-11): the dataset's details in one non-modal window.
+"""File -> Dataset Manager...: the dataset's details in one non-modal window.
 
 Replaces the Workflow panel (retired 2026-11-11, maintainer decision: a dataset is not looked at often enough to
 keep a dock open for it). The actions moved to the File menu (`panels/file_menu.py`); what is left to *look at* or
@@ -6,7 +6,7 @@ keep a dock open for it). The actions moved to the File menu (`panels/file_menu.
 
 - **Overview**: folder, type, size, counts, OME-Zarr details (`summary.py`).
 - **Experiment plan**: the acquisition metadata and pump-plan steps, with Import / Export (`experimental_plan.py`), and
-  the refractive indices of the steps' solutions (`refractive_indices.py`, 2026-11-12). An editable step manager is
+  the refractive indices of the steps' solutions (`refractive_indices.py`). An editable step manager is
   meant to grow here.
 - **Sessions**: list, open, new (`sessions.py`).
 
@@ -71,7 +71,7 @@ class DatasetManagerDialog(QDialog):
         self.summary = DatasetSummarySection(dataset, self)
         self.plan = ExperimentalPlanSection(dataset, selection, self, cube_display=cube_display)
         self.sessions = SessionsPage(session_coordinator, self)
-        # The refractive indices of the steps' solutions sit under the plan (2026-11-12; None in a test without the plan module).
+        # The refractive indices of the steps' solutions sit under the plan (None in a test without the plan module).
         self.refractive = None if experiment_plan is None else RefractiveIndexView(experiment_plan, self)
         plan_page = QWidget(self)
         plan_layout = QVBoxLayout(plan_page)

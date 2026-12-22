@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's "Checks" group (2026-11-07): one button that opens the data-checks report and says at a glance whether the data look fine.
+"""The Sensorgram ribbon's "Checks" group: one button that opens the data-checks report and says at a glance whether the data look fine.
 
 Screen purpose: tell the user when the data behave systematically wrong (a noisy step, a drifting step, a method that wastes signal, ROIs that change pixels ...), without
 asking them to know where to look. The checks themselves are `analysis/step_diagnostics.py`; the report is `panels/check_report_window.py`.

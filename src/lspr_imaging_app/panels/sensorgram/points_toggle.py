@@ -1,7 +1,7 @@
-"""The Sensorgram's Points toggle (2026-11-13): it shows itself off while the dot limit holds, and asks before the limit is overridden.
+"""The Sensorgram's Points toggle: it shows itself off while the dot limit holds, and asks before the limit is overridden.
 
 Why: dots are drawn only for up to a number of lines (the View tab's Dot limit, 10 at first: 64,000 dots cost ~1 s per redraw). With more lines the toggle used to stay "on" and draw
-nothing, which read as a dead control (maintainer, 2026-11-13). Now, while there are more lines than the limit:
+nothing, which read as a dead control (maintainer). Now, while there are more lines than the limit:
 
 - the picture is the "off" one (crossed out, dim) and the tool tip says why (`set_capped`);
 - the remembered choice is **not** changed: the toggle is still checked, `isChecked()` is still what the user chose, and the dots come back by themselves when fewer lines are drawn;

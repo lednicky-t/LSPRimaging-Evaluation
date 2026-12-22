@@ -1,4 +1,4 @@
-"""Makes the masks of the scan's particle pointers ("Auto mask", 2026-10-17) and commits them to `MaskModule` as ONE undoable step.
+"""Makes the masks of the scan's particle pointers ("Auto mask") and commits them to `MaskModule` as ONE undoable step.
 
 The pure part is `mask/transient_masks.py` (which events count, what mask a frame gets). This QObject is the thread / progress /
 Cancel wrapper the rule in CLAUDE.md asks for ("Heavy work reports progress and can be cancelled"), with the same signals as

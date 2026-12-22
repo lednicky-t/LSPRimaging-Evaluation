@@ -2,7 +2,7 @@
 opposed to `affine.py`'s point-based math. Depends only on `affine.py`'s
 `invert_affine_matrix` and `scipy.ndimage` - no landmark detection, no Qt.
 
-Split out of the former single `fitting.py` (2026-09-21) - see the rewrite
+Split out of the former single `fitting.py` - see the rewrite
 build log for the file-split reasoning.
 """
 
@@ -27,7 +27,7 @@ def warp_image_affine(
         output_shape = image.shape[:2]
     inverse_xy = invert_affine_matrix(affine_matrix)
     if order == 0 and image.ndim == 2 and image.dtype in (np.float32, np.float64, np.uint8):
-        # OpenCV (2026-10-11): `inverse_xy` is already the output->input map in
+        # OpenCV: `inverse_xy` is already the output->input map in
         # (x, y) order that WARP_INVERSE_MAP wants. Same pixel-centre convention
         # as scipy. Nearest-neighbour only: bilinear differs from scipy at the image
         # edge (measured), and nothing in the rewrite warps a grey-level image this way.

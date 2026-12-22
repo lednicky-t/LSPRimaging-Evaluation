@@ -1,7 +1,7 @@
 """Dataset Manager -> Overview page: the loaded dataset's folder, type, size and counts.
 
 Display only, live from `DatasetModule`. Was the Workflow panel's "Summary" section until the Workflow panel was
-retired (2026-11-11); the one-line header readouts it fed there are gone (the menu bar's info row,
+retired; the one-line header readouts it fed there are gone (the menu bar's info row,
 `panels/dataset_info_bar.py`, shows type / size / cubes / wavelengths at all times).
 
 Plus a **conditional OME-Zarr block**, visible only when the loaded dataset is an OME-Zarr export with persisted
@@ -93,7 +93,7 @@ class DatasetSummarySection(QWidget):
         self._dataset_module.dataset_loaded.connect(self._on_dataset_loaded)
         self._dataset_module.metadata_changed.connect(self._on_dataset_loaded)  # the summary shows metadata too
         self._dataset_module.dataset_cleared.connect(self._on_dataset_cleared)
-        self._dataset_module.file_stats_ready.connect(self._on_file_stats_ready)  # size and date are counted in the background (2026-10-24)
+        self._dataset_module.file_stats_ready.connect(self._on_file_stats_ready)  # size and date are counted in the background
         # No catch-up read of an already-loaded dataset: the Dataset Manager is built (hidden) with the window, before any
         # dataset opens, so it hears every `dataset_loaded` like the Workflow panel did.
 

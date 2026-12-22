@@ -1,4 +1,4 @@
-"""LSPRi's side of `lspr_core.perf` (2026-10-22): where the learned settings live, and the user's choices from Edit -> Preferences.
+"""LSPRi's side of `lspr_core.perf`: where the learned settings live, and the user's choices from Edit -> Preferences.
 
 `lspr_core.perf` decides how many workers a parallel job (export, scan) may use and tunes the number while the job runs
 (`docs/performance_tuning.md` at the repo root). This file is the only place that knows LSPRi's paths and its saved-state keys:

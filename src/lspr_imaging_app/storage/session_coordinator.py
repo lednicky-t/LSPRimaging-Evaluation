@@ -1,6 +1,6 @@
 """``SessionCoordinator`` - which named session is active for the currently
 loaded dataset, and the Qt signal that tells the rest of the app to restore
-into it (2026-09-26).
+into it.
 
 Lives beside ``session_autosave.py`` rather than under ``dataset/``: like
 that class, this is a ``QObject`` coordinating *around* the dataset, not a
@@ -42,7 +42,7 @@ class SessionCoordinator(QObject):
     window; call :meth:`bind_dataset`/:meth:`unbind` from `DatasetModule`'s
     `dataset_loaded`/`dataset_cleared` signals.
 
-    **Never raises into a slot** (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B1): an index that cannot be read or written
+    **Never raises into a slot** (`docs/session_save_load_audit_2026-12-17.md` B1): an index that cannot be read or written
     is reported through :attr:`failed`, and the dataset is then open with **no session** (blank, nothing saved), never with the previous
     dataset's session still attached. Before, `bind_dataset` raised after taking the new dataset, so nothing was restored and the previous
     dataset's ROIs and masks stayed in place - and were autosaved into the previous dataset."""

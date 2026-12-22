@@ -1,4 +1,4 @@
-"""``PlanBarActions``: turns the plan bar's pointer gestures into commands of ``ExperimentPlanModule`` (2026-10-26).
+"""``PlanBarActions``: turns the plan bar's pointer gestures into commands of ``ExperimentPlanModule``.
 
 Screen purpose (none of its own): the gestures are reported by ``plan_bar.PlanBarItem`` through ``SensorgramPlot``; the module holds the edits, the undo and the session state. This object
 is the one place that knows both, so the plot stays free of commands and the panel free of gesture code.
@@ -6,11 +6,11 @@ is the one place that knows both, so the plot stays free of commands and the pan
 - **Drag an edge of the selected step**: the pointer's x is converted to a time (`AxisMap`), the module moves the edge, snapped to a cube point (it knows the grid). Only that step
   changes; with Shift held, a boundary it shares with its neighbour moves both. The whole drag is one undo step (`undo_manager.begin_batch` ... `end_batch`). While it lasts a small
   label shows where the edge is (seconds, or the cube number).
-- **Right-click the plot beside the bar** (2026-12-03): the view menu's "Add experimental step: start to here" / "...: here to end" put a step up to or from the pointer's x
+- **Right-click the plot beside the bar**: the view menu's "Add experimental step: start to here" / "...: here to end" put a step up to or from the pointer's x
   (`add_at_x`), on any control tab; they also work on a dataset without steps, where they start the experimental plan.
 - **Double-click a step**: the in-place editor opens over it with the whole note; a changed text becomes `set_label` (empty = back to the measured note).
 - **Right-click a step**: a menu with Edit text, Colour, Default colour, Reset step and Reset all; each is one undo step. The colour dialog is the system one.
-- **The ribbon's Edit group** (2026-11-10): add / remove / merge the steps selected on the bar and restore the removed ones (`add_at_selection`, `remove_selected`, `merge_selected`,
+- **The ribbon's Edit group**: add / remove / merge the steps selected on the bar and restore the removed ones (`add_at_selection`, `remove_selected`, `merge_selected`,
   `restore_removed`), the menu's Add step, Remove step, Unify and Restore removed steps commands without the pointer; and two commands the menu has not: `add_at_cursor`, a new step
   up to or from the cube cursor with no step chosen, and `split_at_cursor`, the step the cursor is inside cut in two there.
 
@@ -83,10 +83,10 @@ class PlanBarActions(QObject):
         self._batch_open = False
         self._editing_ref = None  # the step whose note the in-place editor is open for (by reference: its position can change while the editor is open)
         self._structure_tools = True  # remove / add / unify steps and the baseline / signal roles in the menu: on until the owner ties them to the Experimental plan tab
-        # (2026-11-09) set by the Sensorgram panel: adds the Range baseline's anchor-step items at the top of a step's right-click menu and returns True
+        # set by the Sensorgram panel: adds the Range baseline's anchor-step items at the top of a step's right-click menu and returns True
         # while that edit is on; adds nothing and returns False otherwise
         self.baseline_menu: Callable[[QMenu, list], bool] | None = None
-        # (2026-12-19) set by the Sensorgram panel: told which step took in which when steps are unified (``(step that stays, steps taken in)`` per group), so the Range
+        # set by the Sensorgram panel: told which step took in which when steps are unified (``(step that stays, steps taken in)`` per group), so the Range
         # baseline's anchor marks follow. Called inside the unify's undo step.
         self.anchor_handover: Callable[[list], object] | None = None
         plan.notice.connect(self._say)
@@ -131,7 +131,7 @@ class PlanBarActions(QObject):
         QToolTip.hideText()
         self.drag_running.emit(False)
 
-    # -- moving whole steps (Move mode, 2026-11-29) ---------------------------------------------------------------------------
+    # -- moving whole steps (Move mode) ---------------------------------------------------------------------------
 
     def arm_move(self) -> None:
         """The menu's "Move": the next drag on a selected step slides the selected steps (`PlanBarItem.set_move_armed`). Says so at the pointer, as no cursor has changed yet."""
@@ -236,7 +236,7 @@ class PlanBarActions(QObject):
     def build_menu(self, index: int) -> QMenu | None:
         """The menu for step `index` (None when there is no such step). Colour, Default colour, Reset, Remove and Unify act on all selected steps when the clicked one is
         selected; Edit text, Add step and the roles on the clicked step only. Each action is connected; `_show_menu` pops it up. An entry is in the menu only
-        while it can be done (2026-11-19, maintainer): Default colour needs a colour of its own, Reset an edited step, Reset all an edit, Unify steps that touch, Restore
+        while it can be done: Default colour needs a colour of its own, Reset an edited step, Reset all an edit, Unify steps that touch, Restore
         a removed step, Add step the plotted axis, Use as a single step."""
         steps = self._plan.steps()
         if not 0 <= index < len(steps):
@@ -254,7 +254,7 @@ class PlanBarActions(QObject):
         give_icon(menu.addAction("Colour..."), "colour").triggered.connect(lambda _checked=False: self._choose_colour(index, targets))
         if any(self._has_own_colour(steps[i]) for i in targets):
             give_icon(menu.addAction("Default colour"), "colour_clear").triggered.connect(lambda _checked=False: self._plan.set_colors(targets, None))
-        if self._plot.step_guides(targets):  # a reference line at the step's mean (2026-11-27); only while the step table has a number for a step
+        if self._plot.step_guides(targets):  # a reference line at the step's mean; only while the step table has a number for a step
             guide = give_icon(menu.addAction("Add guides from steps" if many else "Add guide from step"), "guide_from_step")
             guide.triggered.connect(lambda _checked=False: self._plot.request_guides_from_steps(targets))
         same = same_label_indices([s.label for s in steps], index)
@@ -368,7 +368,7 @@ class PlanBarActions(QObject):
                 removed_before += len(run) - 1
             self._plot.plan_bar().select_many(became, anchor=became[0])  # the steps they became
 
-    # -- the ribbon's Edit group (2026-11-10): the right-click menu's commands, applied to the steps selected on the bar ------------------
+    # -- the ribbon's Edit group: the right-click menu's commands, applied to the steps selected on the bar ------------------
 
     def selected_steps(self) -> list[int]:
         """The indices of the steps selected on the bar that exist in the plan (the bar's selection can briefly name a step that has just gone)."""

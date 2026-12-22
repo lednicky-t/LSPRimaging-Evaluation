@@ -1,4 +1,4 @@
-"""The response-shape readout (2026-11-06). Pure numpy / scipy, no Qt.
+"""The response-shape readout. Pure numpy / scipy, no Qt.
 
 **What it measures.** A shift readout (template, fitted peak) asks "how far did the peak move?". This asks "how much of the expected change is in this
 spectrum?", where the expected change is *measured*: the mean spectrum of a signal cube range minus the mean of a baseline cube range. Each spectrum is

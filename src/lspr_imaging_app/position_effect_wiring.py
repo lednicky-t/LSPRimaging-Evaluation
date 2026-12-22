@@ -1,4 +1,4 @@
-"""The Position menu's **Estimate effect**, wired to the app's modules (2026-12-06; out of `app_rewrite.py` for its size budget,
+"""The Position menu's **Estimate effect**, wired to the app's modules (out of `app_rewrite.py` for its size budget,
 `test_lspri_panel_size_budget.py`).
 
 * `position_effect_request`: what the estimate compares, built on the GUI thread (the scan sources are snapshots taken now), or why it cannot run.

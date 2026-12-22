@@ -13,7 +13,7 @@ in that second row to justify its own space - Measure's floating
 on-canvas controls, `measure_controls.py`, carry the fields/apply the
 stable app put in a second row of this same widget).
 
-Icon choices, per the maintainer's spec (2026-09-28):
+Icon choices, per the maintainer's spec:
 
 - **Rotate tool**: same vendored tabler `rotate-clockwise-2` glyph as the
   stable app (`MainWindowIcons._make_rotate_icon`), amber `#fbbf24` when
@@ -35,14 +35,14 @@ Icon choices, per the maintainer's spec (2026-09-28):
   stable app (`MainWindowIcons._make_measure_icon`), but blue `#38bdf8`
   when active rather than the source's green literal - last group in the
   row, see module docstring. Deliberately *not* matching the stable app's
-  color here: the maintainer's explicit preference (2026-09-29, "similar
+  color here: the maintainer's explicit preference ("similar
   like cropping rectangle... keep it for most of the tools") overrides the
   "match the stable app" default this file otherwise follows.
 
 **Every cluster is now its own captioned group**: "Rotation" (rotate tool +
 reset - "2 rotation icons"), "Flip" (H + V), "Crop" (crop
 tool + reset - "2 crop icons"), "Calibrate" (Measure). Measure was split
-out first (2026-10-02, maintainer request: "first free icons be Rotate,
+out first ("first free icons be Rotate,
 then Flip, and Crop, last icon is in Calibrate section" - Rotate/Flip/Crop
 were initially left as one plain, uncaptioned row, "free icons", since
 that request read as contrasting a *remaining* ungrouped cluster against
@@ -68,9 +68,9 @@ width budget.
 **One instance** (since the Workflow panel's copy went): `image_ribbon.ImageRibbon` puts it in the Image panel's "Image tools"
 ribbon tab. It owns no state: every button calls `GeometryModule` / `ActiveToolModule`, and the row re-syncs from their signals
 (`_sync_tool_buttons`, `_refresh_from_settings`), so undo, redo and a session load show up here too. Every geometry command is one undo
-step together with the ROI move it causes (`GeometryModule._command`, 2026-12-16).
+step together with the ROI move it causes (`GeometryModule._command`).
 
-**The rotate and crop tool buttons drive `ActiveToolModule`** (2026-09-28) -
+**The rotate and crop tool buttons drive `ActiveToolModule`** -
 the shared "which canvas tool is on" state the Image panel reads. That makes
 the tools mutually exclusive without the buttons knowing about each other:
 switching one on switches the other off, and the buttons re-sync when the
@@ -106,8 +106,8 @@ _ACTIVE_COLOR = "#fbbf24"
 _CROP_ACTIVE_COLOR = "#38bdf8"
 _FLIP_H_ACTIVE_COLOR = "#22c55e"
 _FLIP_V_ACTIVE_COLOR = "#2dd4bf"
-_MEASURE_ACTIVE_COLOR = "#38bdf8"  # same blue as Crop's - maintainer's preferred tool color (2026-09-29, was green)
-# Auto crop: green when all three dependencies are met, amber while any is missing (maintainer, 2026-10-21).
+_MEASURE_ACTIVE_COLOR = "#38bdf8"  # same blue as Crop's - maintainer's preferred tool color (was green)
+# Auto crop: green when all three dependencies are met, amber while any is missing (maintainer).
 _AUTO_CROP_READY_COLOR = "#22c55e"
 _AUTO_CROP_WAITING_COLOR = "#f59e0b"
 # Its dependencies, in the order the maintainer works through them: (key, label, where it is done, icon). The key
@@ -124,7 +124,7 @@ _AUTO_CROP_STEPS = (
 # single-line 9px-font caption, the same height `ribbon_group.py`'s other
 # captioned groups land on (`ribbon_icon_size.CAPTIONED_GROUP_HEIGHT`).
 # The row's total height is that tallest child. No margin round the row
-# (2026-10-19): it used to have 4 px on every side, which put this tab's icons
+#: it used to have 4 px on every side, which put this tab's icons
 # and captions 4 px lower (and 4 px further right) than every other tab's, and
 # made this tab, and so the whole ribbon, 8 px taller than any content needs.
 # Exposed so `panels/image/tool_ribbon.py` can size its fixed-height stack to
@@ -148,7 +148,7 @@ def _tabler(name: str, color: str) -> QIcon:
 
 @lru_cache(maxsize=128)
 def _cached_icon(name: str, color: str, extra_paths: str, _light_theme: bool) -> QIcon:
-    """Every icon of this row, drawn once per (glyph, colour, theme brightness) and reused (2026-12-16): each geometry change, so every
+    """Every icon of this row, drawn once per (glyph, colour, theme brightness) and reused: each geometry change, so every
     rotation arrow step, used to render four SVGs again (1.5 ms; `docs/image_tools_tab_audit_2026-12-16.md` P4). The theme brightness
     is part of the key because `tabler_icon_svg` darkens colours on a light theme."""
     if not extra_paths:
@@ -184,7 +184,7 @@ class _AutoCropState(NamedTuple):
 
 def _auto_crop_icon(color: str) -> QIcon:
     """The crop glyph with the same small "A" (auto) inside it that `_auto_rotate_icon` puts in the rotate arc,
-    so the two automatic tools read as a pair (2026-10-21)."""
+    so the two automatic tools read as a pair."""
     return _glyph_with_paths("crop", color, '<path d="M9.6 15.2l2.4 -6.4l2.4 6.4m-3.5 -2.3h2.2" />')
 
 
@@ -258,7 +258,7 @@ def _cluster(parent: QWidget, *widgets: QWidget) -> QWidget:
 class TransformsSection(QWidget):
     """Rotate/crop/measure tool toggles, auto rotate, auto crop, reset rotation/crop, flip H/V.
 
-    **Auto crop's two states** (2026-10-21): it depends on three things the user does elsewhere - the array
+    **Auto crop's two states**: it depends on three things the user does elsewhere - the array
     levelled, the ROIs placed, the chromatic correction fitted - which the owner measures and pushes in through
     `set_auto_crop_state`. All three met: the icon is green and a click crops (`auto_crop_requested`). Any
     missing: the icon is amber and a click opens a pick-up menu of **only the missing steps**, each row leading to
@@ -330,7 +330,7 @@ class TransformsSection(QWidget):
         )
         self._measure_button.toggled.connect(self._on_measure_toggled)
 
-        # Every cluster is now a captioned group (2026-10-02, maintainer
+        # Every cluster is now a captioned group (maintainer
         # request: "rotation section containing 3 rotation icons, and flip
         # section containing flipping icons, and crop section containing 2
         # crop icons" - "Calibrate" already was one, from the previous
@@ -469,7 +469,7 @@ class TransformsSection(QWidget):
         if all(self._auto_crop_met().values()):
             self.auto_crop_requested.emit()
             return
-        # Amber: guide instead of cropping on half the information (maintainer's choice, 2026-10-21).
+        # Amber: guide instead of cropping on half the information (maintainer's choice).
         self._auto_crop_menu.popup(self._auto_crop_button.mapToGlobal(self._auto_crop_button.rect().bottomLeft()))
 
     def _on_reset_crop_clicked(self) -> None:
@@ -509,7 +509,7 @@ class TransformsSection(QWidget):
 
         for button, name, active_color, is_on in (
             # The tabler names are swapped on purpose: tabler's "flip-horizontal" draws the mirror line horizontal (it flips
-            # top-bottom), which read as the opposite of this button's left-right flip (maintainer, 2026-12-19).
+            # top-bottom), which read as the opposite of this button's left-right flip (maintainer).
             (self._flip_h_button, "flip-vertical", _FLIP_H_ACTIVE_COLOR, bool(settings.flip_horizontal)),
             (self._flip_v_button, "flip-horizontal", _FLIP_V_ACTIVE_COLOR, bool(settings.flip_vertical)),
         ):

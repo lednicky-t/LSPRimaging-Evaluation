@@ -172,7 +172,7 @@ class ImageRenderer(QObject):
     class testable with a plain function and makes the one thing it reads
     from another module explicit.
 
-    **Read-ahead has its own threads (2026-10-14, testing7/8).** It used to run on the render thread between
+    **Read-ahead has its own threads (testing7/8).** It used to run on the render thread between
     two renders. A plane read takes 20-40 ms and cannot be interrupted, so every render request that arrived
     during one waited for it (`thread_ms` ~26-29 ms of a ~57 ms Play cycle, "100 % behind a read-ahead"), and one
     thread doing read + render caps Play at ~20 frames/s. Now ``READER_THREADS`` plain threads read the planes
@@ -211,7 +211,7 @@ class ImageRenderer(QObject):
         self._prefetch_not_before = 0.0
         self._reading: dict[tuple[int, float], threading.Event] = {}
         self._reader_threads: list[threading.Thread] = []
-        # Per-frame work that is the same for every frame of a Play (2026-10-21, see `_frame_caches`). Only the render
+        # Per-frame work that is the same for every frame of a Play (see `_frame_caches`). Only the render
         # thread touches `_roi_exclusion_cache`; `BackgroundWeightsCache` has its own lock.
         self._weights_cache = BackgroundWeightsCache()
         self._roi_exclusion_cache: tuple[tuple, RoiExclusion] | None = None
@@ -392,7 +392,7 @@ class ImageRenderer(QObject):
 
     def _frame_caches(self, request: RenderRequest, raw_shape: tuple[int, int]) -> dict:
         """The two per-frame results of the background flatten that do not depend on the frame's pixels, so Play
-        works them out once instead of for every frame (2026-10-21, Play at 12-15 instead of 20-25 frames/s: with
+        works them out once instead of for every frame (Play at 12-15 instead of 20-25 frames/s: with
         160 ROIs the flatten cost ~50 ms of every ~55 ms render, ~14 ms of it the ROI exclusion mask built by a
         Python loop over the ROIs and ~5 ms the valid-mask weights).
 
@@ -421,7 +421,7 @@ class ImageRenderer(QObject):
 
     def _reuse_if_unchanged(self, request: RenderRequest, processed: np.ndarray) -> tuple[np.ndarray, bool]:
         """`(frame, unchanged)`: the previous processed array itself when this request is the same (cube, wavelength)
-        again and its pixels are bit for bit the previous ones, else `processed` (2026-12-16).
+        again and its pixels are bit for bit the previous ones, else `processed`.
 
         Many re-renders do not change a pixel: a Display-range edit (display only), a mask or chromatic change while
         the background flatten is off, an ROI edit that the image does not depend on. Handing back the *same object*

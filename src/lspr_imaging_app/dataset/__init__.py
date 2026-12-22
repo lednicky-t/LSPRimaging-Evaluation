@@ -4,7 +4,7 @@ Owns ``ImageDataset``, acquisition metadata, format load/convert. Per the
 feature inventory this layer was already clean in the old app
 (``io/dataset.py``, git tag ``legacy-final``) - ported largely as-is into ``io.py``.
 
-**Correction to sketch §10 (2026-09-20)**: the sketch proposed splitting
+**Correction to sketch §10**: the sketch proposed splitting
 this into ``io_tiff.py``/``io_ome_zarr.py``. The real file doesn't support
 that split - format-agnostic dispatch, caching, and discovery code
 (``dataset_load_plane_roi``, ``dataset_get_record``, ``discover_dataset_
@@ -19,7 +19,7 @@ actual shape; format-specific internals (``_load_tiff_stack_dataset``,
 
 __all__ = ["DatasetModule"]
 
-# Qt classes load lazily (2026-10-19): importing a pure sub-module of this package (settings, geometry maths) must not
+# Qt classes load lazily: importing a pure sub-module of this package (settings, geometry maths) must not
 # load Qt, so analysis worker processes start fast and the pure files stay testable without Qt. Names stay importable
 # from here exactly as before.
 _LAZY = {

@@ -1,91 +1,27 @@
-"""``RoiToolbox`` (sketch §7 "ROI Toolbox", §10).
+"""``RoiToolbox`` (sketch §7 "ROI Toolbox", §10): one backend, several front doors.
 
-Owns ``AreaRoi``/``AreaRoiGroup``/``RoiArrayGroup`` and detection settings -
-the single owner of every invariant (ROI IDs, "at most one group per ROI",
-ordering). Meant to be called from multiple UI surfaces (Workflow panel's
-Finding/Editing/Groups sub-tabs, the Image panel, the ROI/Group table panel)
-- that's intended duplication of *affordances*, not of logic (sketch §7,
-"Revised 2026-09-20: one backend, several front doors").
+Owns ``AreaRoi``/``AreaRoiGroup``/``RoiArrayGroup`` and the detection settings, and is the single owner of every invariant (ROI ids, "at most
+one group per ROI", ordering). The Image panel, the ROI / Groups table and the ribbon tabs all call the same command methods here: the UI
+duplicates *affordances*, never logic. Dialogs, status text and drawing stay in the panels, which ask for input and then call a command with
+already-resolved values.
 
-**Real command methods ported/built 2026-09-20**, replacing the earlier
-scaffold stubs. Source logic is scattered across `gui/roi_geometry_mixin.py`
-(553 lines) and `gui/roi_table_controller.py` (732 lines) on `develop`/
-`main`, entangled with dialogs, undo snapshots, status-bar text, and table/
-overlay redraw calls directly on `MainWindow` - the textbook god-object
-pattern this rewrite exists to fix (see `docs/rewrite_feature_inventory_
-2026-09.md`). This is consolidation + extraction of the real state-mutation
-and invariant-enforcement logic, not a mechanical port: dialogs/status-text/
-table-rendering stay in the not-yet-built panel layer, which will prompt for
-input then call these command methods with already-resolved values.
+**ROI ids are contiguous (1..N).** `delete_rois()` renumbers every surviving ROI, as the original app did; the renumbering is undoable through
+an explicit ``old_id -> new_id`` map (see its docstring). A module that keeps a ROI id across a delete (``SelectionModule.remap_roi_ids``, the
+analysis settings) subscribes to `roi_ids_renumbered` (``{old_id: new_id}`` for every survivor; an id missing from it is gone) and remaps its
+own state: this module never reaches into another's.
 
-**ROI IDs renumber contiguously on delete, matching the old app - reverted
-back to this after a first attempt at stable IDs, per explicit maintainer
-instruction 2026-09-20.** `delete_rois()` renumbers every surviving ROI to
-stay contiguous (1..N), the same as the old app's `_reindex_detected_rois`,
-instead of leaving gaps. The maintainer asked for this specifically *because*
-undo/redo needed to be designed to handle it properly, not despite that -
-see `delete_rois()`'s own docstring for how the renumbering itself is made
-undoable (an explicit `old_id -> new_id` map, reversed on undo, not a generic
-diff). `add_roi`/`detect_rois` were already contiguous-by-construction and
-needed no change.
+**Undo / redo**: every mutating command pushes one `undo.FunctionCommand` to the shared `undo.undo_manager` (design: that module's docstring).
+A command's change signal is emitted from *inside* its `apply` / `revert` closures, so an undo or redo emits the same signal a fresh call
+would. Selection is **not** undoable and does not live here: it is `SelectionModule`'s, the one shared piece of selection state.
 
-**Cross-module consequence**: renumbering on delete means any *other*
-module holding onto a roi_id across a delete (`SelectionModule`'s current
-selection; the future analysis store's per-ROI provenance, keyed by
-roi_id) goes stale unless it also remaps. `delete_rois()` emits
-`roi_ids_renumbered` (an `{old_id: new_id}` dict, for survivors only)
-precisely so those modules *can* subscribe and remap their own state
-without this module reaching into theirs (CLAUDE.md's "no module reads or
-writes another module's internals" rule). **`SelectionModule` now
-subscribes** (`selection/module.py`'s `remap_roi_ids()`, wired in
-`app_rewrite.build_main_window()`) - built 2026-09-20. (The former
-`AnalysisEngine` subscribed too, because its stored results were keyed by
-roi_id; it was removed on 2026-10-29.) The signal's map covers every ROI that
-survives; an id absent from it is dropped (empty map = a fresh detection, no
-old ROI survives).
+**`display_position()`** takes the frame's `affine_matrix` as a plain argument (the caller gets it from the corrections), never a reference to
+the module that made it, like the other cross-module seams (`roi/rasterize.py`). A manual per-wavelength nudge (`AreaRoi.per_wavelength`) wins
+outright for its `image_key`, since it is already in that wavelength's display space.
 
-**Undo/redo**: every mutating command below pushes one
-`undo.FunctionCommand` to the shared `undo.undo_manager` (see that module's
-docstring for the cross-module design - the maintainer asked for a "proper,
-not minimal" design scoped to handle every module, not just this one).
-Every command's change signal is emitted from *inside* its `apply`/`revert`
-closures, not once after the initial call - so an undo or a redo re-emits
-the same signal a fresh call would, and panels/other modules actually learn
-about a state change that happened via Ctrl+Z, not just a direct call.
-Selection is deliberately **not** undoable, matching the old app (selecting/
-deselecting was never wrapped in `_push_undo_point` there either) and
-CLAUDE.md's "selection changes must never implicitly trigger computation"
-spirit - undo history is for state that affects results, not where the
-cursor/selection happens to be.
+Renumbering ROIs into row / column order is `reorder_subset` (the ROIs tab's Reorder button, `panels/image/array_reorder.py`); `reorder_group`
+is unrelated (the *group* display order).
 
-**Selection ownership fixed, not duplicated**: the original scaffold stub
-had both a `set_selection`/`selection_changed` pair here *and* on
-`SelectionModule` - CLAUDE.md is explicit that `selection/` is "the one
-intentionally shared piece of state (current cube/wavelength/ROI
-selection)". Removed the duplicate here; selection lives only on
-`SelectionModule`, and callers that need both ROI mutation and selection
-state talk to both modules directly (RoiToolbox never reaches into
-SelectionModule per the "no module reaches into another's internals" rule).
-
-**`display_position()` built 2026-09-21**, settled by strong precedent
-rather than a fresh decision: every other cross-module boundary built this
-session (`roi/rasterize.py`'s dispatchers, `MaskModule.resolve_mask_
-source()`) takes an already-resolved `affine_matrix`/warp result as a
-plain parameter rather than holding a reference to the module that
-produced it, so `display_position()` follows the same shape - it takes
-`affine_matrix` (the caller's job to obtain via `ChromaticModule.
-affine_for(image_key)`), never reaching into Chromatic itself. A manual
-per-wavelength nudge (`AreaRoi.per_wavelength`, see that field's own
-docstring in `model.py`) wins outright when one exists for the queried
-`image_key`, since it's already expressed in that wavelength's own display
-space with nothing left to transform.
-
-Renumbering ROIs into row / column order (the old app's
-`_reorder_rois_by_position`) is `reorder_subset`, driven by the ROIs tab's
-Reorder button (`panels/image/array_reorder.py`); `reorder_group` is unrelated
-(the *group* display order).
-
-**Bulk commands for the ROI/Group table (2026-10-06)**: a ROI's id is its
+**Bulk commands for the ROI/Group table**: a ROI's id is its
 place in the list, so `reorder_rois`/`move_in_order` permute the ids (one undo
 step; `roi_ids_renumbered` carries the full old->new map, which is how
 selection and stored analysis results follow their ROI). Groups: `group_rois`,
@@ -197,8 +133,7 @@ def _restore(snapshot: tuple[object, object]) -> None:
 
 
 POSITION_DECIMALS = 1
-"""ROI centres are always stored to 0.1 px. (Until 2026-10-19 this was an Options-menu preference, on by default;
-the preference was removed, the rounding stayed.)"""
+"""ROI centres are always stored to 0.1 px."""
 
 
 @dataclass(frozen=True)
@@ -289,7 +224,7 @@ class RoiToolbox(QObject):
 
     def _next_roi_id(self) -> int:
         """The id a new ROI gets: one more than the highest id now (1 without ROIs). Asked when a command runs, never kept between commands
-        (2026-12-16, audit B1: a stored counter that undo / redo did not always rewind handed out an id already in use, and the new ROI replaced
+        (audit B1: a stored counter that undo / redo did not always rewind handed out an id already in use, and the new ROI replaced
         that one). Undo is linear, so the ids a command takes are free again whenever its redo runs."""
         return max(self._rois, default=0) + 1
 
@@ -307,16 +242,10 @@ class RoiToolbox(QObject):
         """The shared ROI detection/reduction settings - a defensive copy,
         same guarantee `GeometryModule.settings()` makes.
 
-        **Ownership decided 2026-09-23, while wiring the former `AnalysisEngine`**:
-        nothing owned `AreaRoiDetectionSettings` anywhere in the rewrite -
-        every module took it as a function *parameter* (`roi/detection.py`, removed 2026-12-22,
-        `image_tools/background/estimate.py`, `image_tools/preprocess.py`,
-        `image_tools/chromatic/landmark_autotrack.py`, removed 2026-10-29), so there was no
-        module to read it from when the engine needed
-        the default reference ring (since 2026-11-18 `default_border()`: its gap and
-        thickness for ROIs that have no border of their own) and `reduction_method`. Put here
-        because this is the ROI stage's state owner and the dataclass is
-        ROI-stage settings throughout.
+        **Why the ROI Toolbox owns `AreaRoiDetectionSettings`**: the analysis needs the default rim
+        (`default_border()`: gap and thickness for ROIs with no border of their own) and
+        `reduction_method`, and this is the ROI stage's state owner; the dataclass is ROI-stage
+        settings throughout.
 
         **Open question, deliberately not answered here**: `reduction_method`
         and `formula_key` are arguably analysis-stage rather than ROI-stage
@@ -657,7 +586,7 @@ class RoiToolbox(QObject):
         undo_manager.push(FunctionCommand("Add ROI from selection" if len(new_rois) == 1 else f"Add {len(new_rois)} ROIs from selection", undo_fn=revert, redo_fn=apply))
         return ids
 
-    # -- copy / paste of whole ROIs (2026-11-24) -------------------------------------------------------------------
+    # -- copy / paste of whole ROIs -------------------------------------------------------------------
 
     def copy_rois(self, roi_ids: Collection[int], *, cube: int | None = None) -> RoiClip:
         """A `RoiClip` of ``roi_ids`` as they are at ``cube`` (``None``: their base geometry). Changes nothing (no undo step, no signal). An unknown id raises
@@ -802,9 +731,9 @@ class RoiToolbox(QObject):
         undo_manager.push(FunctionCommand(label, undo_fn=revert, redo_fn=apply))
         return tuple(id_map.get(i, i) for i in new_ids)  # the new ROIs' numbers as they are now
 
-    # -- command API: rim pair <-> linked pair (plan 2026-11-19, "Rim pairs, linked pairs, the Type column") ----------
+    # -- command API: rim pair <-> linked pair ----------
 
-    # The rim's on / off switch belongs to the ROI, not to a cube (maintainer, 2026-11-19): a ROI is "with rim" or "rim-less" on every cube. A rim's *size* (offset, thickness) is
+    # The rim's on / off switch belongs to the ROI, not to a cube (maintainer): a ROI is "with rim" or "rim-less" on every cube. A rim's *size* (offset, thickness) is
     # a geometry edit and follows the scope rules like every other; the switch is read and written over every state the ROI has (its base geometry and each timeline change).
 
     @staticmethod
@@ -1044,7 +973,7 @@ class RoiToolbox(QObject):
                 cubes.update(roi.timeline.cubes())
         return tuple(sorted(cubes))
 
-    # -- the layout timeline (2026-10-16): all ROIs together ---------------------------------------
+    # -- the layout timeline: all ROIs together ---------------------------------------
     #
     # The *layout* is the set of every ROI's geometry. Storage stays per ROI (so a change recomputes only the cells of
     # the ROIs it touched), but a cube is one kind of point for the whole layout: persistent (from this cube on) or
@@ -1127,7 +1056,7 @@ class RoiToolbox(QObject):
         cube). Otherwise ``("segment", n)``: the cubes between two consecutive *persistent* changes (a persistent change is valid
         from its cube on), or ``("single", cube)``: a cube with an *individual* change (valid on that cube only).
 
-        The Image panel's overlay cache keys on this instead of the cube number (2026-10-14, testing12: three ROIs with one
+        The Image panel's overlay cache keys on this instead of the cube number (testing12: three ROIs with one
         persistent change at cube 79 made all 314 cubes look different, and nothing the cache kept was ever used again)."""
         if cube is None:
             return ()
@@ -1159,7 +1088,7 @@ class RoiToolbox(QObject):
 
     def rois_for_cubes(self, cubes: Sequence[int]) -> dict[int, tuple[AreaRoi, ...]]:
         """`rois_at(cube)` for every cube of `cubes` at once, with the same values, sharing objects: cubes on which every timeline ROI has the same geometry get
-        **one** tuple, and a timeline ROI is resolved once per geometry it takes (2026-12-01: the scan check's snapshot asked `rois_at` for each of 2,655 cubes,
+        **one** tuple, and a timeline ROI is resolved once per geometry it takes (the scan check's snapshot asked `rois_at` for each of 2,655 cubes,
         425,000 `resolved_at` calls and as many copies for 4 timeline ROIs out of 160: 1.1-3.5 s of frozen window after every edit). `resolved_at` depends only on
         what `RoiTimeline.geometry_at` answers (a change's own geometry object, or None = the base), so equal answers give equal ROIs. Do not mutate the result."""
         if not self.has_timeline():
@@ -1197,7 +1126,7 @@ class RoiToolbox(QObject):
         """Set the geometry of each ROI at (`cube`, `scope`) as one undo step; a no-op (no undo entry) if nothing
         differs from what is already valid there.
 
-        The layout rule (maintainer, 2026-10-16): a cube is one kind of point for all ROIs together.
+        The layout rule (maintainer): a cube is one kind of point for all ROIs together.
         - Individual on a cube that starts a persistent layout: refused (``ValueError``, `edit_refusal`).
         - Persistent on a cube with individual points: the individual changes of **every** ROI there become persistent
           too (same geometry, now valid from this cube on), in the same undo step. A ROI nobody edited can therefore
@@ -1206,7 +1135,7 @@ class RoiToolbox(QObject):
             raise ValueError(f"scope must be one of {GEOMETRY_SCOPES}, got {scope!r}")
         # Stage timing, DEBUG only, one line per write (CLAUDE.md's performance rule: instrument the hot path,
         # aggregate, never log per ROI). A geometry write is the hot path of a ROI drag - one per mouse step - and
-        # the 2026-10-21 "GUI slow while moving ROIs" report could not be told apart from its listeners without
+        # a "GUI slow while moving ROIs" report cannot be told apart from its listeners without
         # this split: `emit_ms` is every listener on `geometry_changed`, `states_ms` the timeline arithmetic.
         started = time.perf_counter()
         refusal = self.edit_refusal(cube, scope)
@@ -1657,8 +1586,8 @@ class RoiToolbox(QObject):
                 roi.border = base.border
                 roi.timeline = timeline if timeline else None
             # `emit` runs every listener synchronously, so its time is part of the command the user sees in the
-            # log (a 2026-10-21 drag report measured 300-660 ms on `translate_rois`, of which the write itself
-            # was ~1 ms - everything else was in here). `_write_geometry` logs the split.
+            # log (a drag measured 300-660 ms on `translate_rois`, of which the write itself
+            # was ~1 ms: everything else was in here). `_write_geometry` logs the split.
             emit_started = time.perf_counter()
             self.geometry_changed.emit(
                 RoiComputationalChange(roi_ids=tuple(sorted(roi.area_roi_id for roi, _o, _n in states)), reason=reason)
@@ -1765,7 +1694,7 @@ class RoiToolbox(QObject):
                 roi.area_roi_id = old_id
                 restored[old_id] = roi
             restored.update(removed_rois)
-            self._rois = dict(sorted(restored.items()))  # in id order, as before the delete (audit B3: the restored ROIs used to land at the end)
+            self._rois = dict(sorted(restored.items()))  # in id order, as before the delete (not at the end)
             for roi, links in links_before:
                 roi.reference_roi_ids = links
             for snapshot in groups_before:

@@ -1,4 +1,4 @@
-"""Where the experiment steps are placed: in time, or counted in cubes (2026-12-03). Pure, no Qt, no files.
+"""Where the experiment steps are placed: in time, or counted in cubes. Pure, no Qt, no files.
 
 A dataset with image timestamps places its steps in unix milliseconds. A dataset without any has no times, so its steps are counted in cubes: on this *cube clock*
 cube ``c`` covers the positions ``[c * CUBE_TICK, (c + 1) * CUBE_TICK)``. Everything that works with positions (the edits, the snapping, which cubes belong to a

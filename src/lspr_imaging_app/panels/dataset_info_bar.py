@@ -1,4 +1,4 @@
-"""The info row at the right end of the menu bar (2026-10-22): which dataset is open and what it carries.
+"""The info row at the right end of the menu bar: which dataset is open and what it carries.
 
 Layout (one line, in the menu bar, right of File / Edit / View / Help):
 
@@ -76,7 +76,7 @@ class DatasetInfoBar(QWidget):
         dataset.dataset_loaded.connect(self._on_loaded)
         dataset.metadata_changed.connect(self._on_loaded)  # a metadata import changes the time and plan shown
         dataset.dataset_cleared.connect(self._on_cleared)
-        dataset.file_stats_ready.connect(self._on_file_stats_ready)  # the size is counted in the background (2026-10-24)
+        dataset.file_stats_ready.connect(self._on_file_stats_ready)  # the size is counted in the background
         self.refresh()
 
     def _on_loaded(self, loaded: ImageDataset) -> None:

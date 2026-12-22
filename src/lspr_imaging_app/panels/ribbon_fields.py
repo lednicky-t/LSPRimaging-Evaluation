@@ -1,4 +1,4 @@
-"""The one look of a number field and a drop-down in the Image panel's ribbon tabs (2026-10-19).
+"""The one look of a number field and a drop-down in the Image panel's ribbon tabs.
 
 No frame, no fill, exactly one icon button high (`BUTTON_SIZE`) and only as wide as the widest text the
 field can show. Same height as the icons beside it means the caption of a group (`ribbon_group.

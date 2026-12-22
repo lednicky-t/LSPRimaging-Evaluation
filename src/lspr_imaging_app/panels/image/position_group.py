@@ -1,8 +1,8 @@
-"""The "Position" group of the Image panel's Corrections tab (2026-12-06; the button was in the Analysis tab, named "Motion", until then).
+"""The "Position" group of the Image panel's Corrections tab (the button was in the Analysis tab, named "Motion", until then).
 
 Screen purpose: start and stop the **position check** (where each frame sits on the sensor against the reference cube) and reach its window.
 The position check changes with time (cube); the chromatic correction beside it changes with wavelength. The check measures; the **position
-correction** made from it is optional (2026-12-06, plan: `docs/corrections_unification_plan_2026-12-06.md` section 13).
+correction** made from it is optional (plan: `docs/corrections_unification_plan_2026-12-06.md` section 13).
 
 One captioned icon group, like the Chromatic groups beside it:
 

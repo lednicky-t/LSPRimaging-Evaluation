@@ -1,4 +1,4 @@
-"""Which stored scan cells are still the numbers of a ROI after the ROI list changed (2026-12-04, maintainer request: adding or removing a
+"""Which stored scan cells are still the numbers of a ROI after the ROI list changed (adding or removing a
 ROI must not throw the other ROIs' results away).
 
 The scan file has one row per ROI, and deleting or reordering ROIs renumbers them, so a stored row may now belong to another number. **A cell

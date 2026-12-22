@@ -3,7 +3,7 @@
 **Create + switch only** (the deliberate scope of `CLAUDE.md`'s "Sessions" section): no rename, duplicate or delete.
 Display only: it owns no session state, it shows `SessionCoordinator.sessions_changed` and calls the coordinator's
 `switch_to` / `create_new` commands. Was the Workflow panel's session picker row until that panel was retired
-(2026-11-11).
+.
 """
 
 from __future__ import annotations

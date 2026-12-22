@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's "Evaluation" group (2026-10-29, one icon since 2026-10-30): which steps are the baseline and the signal of each evaluation pair.
+"""The Sensorgram ribbon's "Evaluation" group (one icon since 2026-10-30): which steps are the baseline and the signal of each evaluation pair.
 
 Screen purpose: say once, in the plan, which stretch of the experiment is the baseline (``B1``) and which is the signal (``S1``) of evaluation pair 1, and the same for further pairs
 (``B2`` / ``S2`` ...). Everything that compares a signal with a baseline (the map of which ROI or group gives the best signal) reads these steps from the plan
@@ -210,7 +210,7 @@ class EvaluationControls(QObject):
             picker.show()
 
     def _style_labels(self) -> None:
-        """Bold role names in the colour of their chip on the plan bar (2026-11-13, `plan/role_colors.py`): a pair is one colour, its baseline's a little darker (not as dark as the chip,
+        """Bold role names in the colour of their chip on the plan bar (`plan/role_colors.py`): a pair is one colour, its baseline's a little darker (not as dark as the chip,
         which has its text on it: this is the text)."""
         for index, label in enumerate(self._labels):
             color = pair_color(index // 2 + 1)

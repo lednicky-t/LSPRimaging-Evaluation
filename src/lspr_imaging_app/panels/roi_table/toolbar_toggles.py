@@ -1,4 +1,4 @@
-"""What the ROI / Groups table's toggle buttons show and what they switch off (2026-11-26), kept out of `RoiTablePanel` (its method budget: `tests/unit/test_lspri_panel_size_budget.py`).
+"""What the ROI / Groups table's toggle buttons show and what they switch off, kept out of `RoiTablePanel` (its method budget: `tests/unit/test_lspri_panel_size_budget.py`).
 
 Each function takes the widgets it sets and `restyle(button, icon_name)`, the panel's own `_style_tool_button` (the icon in the accent colour while the button is on).
 """

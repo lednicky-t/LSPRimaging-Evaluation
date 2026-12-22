@@ -1,4 +1,4 @@
-"""Where the time goes when the application is closed (2026-11-28; `docs/startup_and_close_2026-11-28.md`).
+"""Where the time goes when the application is closed (`docs/startup_and_close_2026-11-28.md`).
 
 Before this, the log ended at ``warm worker pool closed`` and nothing said how long the rest of the close took. Four marks, all INFO, each with
 ``since_quit_ms`` (time since the first ``aboutToQuit`` slot ran):

@@ -3,7 +3,7 @@ all / Hide all, one checkable, shortcut-bound toggle per dock; a "Panels"
 submenu until 2026-10-19) plus an off-screen safety net
 for a floating panel restored onto a monitor that's since gone.
 
-**Why this exists** (2026-09-27, found via the maintainer undocking the
+**Why this exists** (found via the maintainer undocking the
 Workflow panel and then being unable to get it back): every panel here is
 a real ``QDockWidget`` (``PanelContainer``), which already provides exactly
 the right recovery mechanism for free - ``toggleViewAction()``, a checkable
@@ -14,7 +14,7 @@ restarting the app. Ported from the stable app's proven pattern
 (``gui/main_window_icons.py``'s ``Ctrl+1``-``Ctrl+5`` + "Panels" submenu,
 ``gui/layout_state_controller.py``'s ``ensure_floating_panels_on_screen``) -
 scaled down to this app's much simpler fixed five-panel shell (six until
-the Workflow panel was retired, 2026-11-11), not the stable app's full
+the Workflow panel was retired), not the stable app's full
 per-section layout-reset machinery.
 
 **Not the same bug as "closed" vs. "floating off-screen"** - both read as

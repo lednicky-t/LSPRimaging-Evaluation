@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's S_bulk button (2026-11-12), in the "Evaluation" group next to the evaluation pairs: which steps make the bulk sensitivity fit.
+"""The Sensorgram ribbon's S_bulk button, in the "Evaluation" group next to the evaluation pairs: which steps make the bulk sensitivity fit.
 
 Screen purpose: put the steps of a refractive index series (water, 10 % EG, 20 % EG ...) into the S_bulk set, see which ones are in it with their refractive indices, and
 choose how the fit weights them. The numbers are shown in the ROI / Groups table's S_bulk column (`analysis/bulk_sensitivity.py`).
@@ -67,8 +67,8 @@ class BulkControls(QObject):
     remove_requested = pyqtSignal()
     clear_requested = pyqtSignal()
     weighting_changed = pyqtSignal(str)
-    plot_toggled = pyqtSignal(bool)  # the floating S_bulk plot (2026-11-12, `bulk_plot.py`) shown / hidden
-    ri_requested = pyqtSignal()  # the "Refractive indices..." link (2026-11-22): the owner opens the Dataset Manager on its Experiment plan page
+    plot_toggled = pyqtSignal(bool)  # the floating S_bulk plot (`bulk_plot.py`) shown / hidden
+    ri_requested = pyqtSignal()  # the "Refractive indices..." link: the owner opens the Dataset Manager on its Experiment plan page
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)

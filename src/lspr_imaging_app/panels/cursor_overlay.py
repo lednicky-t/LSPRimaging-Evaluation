@@ -71,7 +71,7 @@ class CursorOverlay(QObject):
         the same "called on every update" shape stable's own `reposition()`
         calls in `_handle_mouse_moved`/`_toggle_cursor` follow.
 
-        `readout_sink` (2026-10-03, Image panel): when given, the live text
+        `readout_sink` (Image panel): when given, the live text
         goes to `readout_sink(text)` (an empty string = hide) instead of into
         the button, which then stays a fixed-size icon that only shows an
         on/off tint - so the button can sit in a left-aligned ribbon group
@@ -121,7 +121,7 @@ class CursorOverlay(QObject):
         self.refresh_theme(theme)
 
         # At most `READOUT_RATE_HZ` updates a second: a live per-pixel readout with no throttling floods the event loop.
-        # 30, not the stable app's 60 (2026-12-16, `docs/image_panel_perf_audit_2026-12-16.md` finding 2): each update moves the
+        # 30, not the stable app's 60 (`docs/image_panel_perf_audit_2026-12-16.md` finding 2): each update moves the
         # crosshair lines, and the Image view repaints the whole canvas for that (FullViewportUpdate), 11-19 ms at 4K even with the
         # overlay cached, so 60 a second used the whole GUI thread. 30 still follows the mouse smoothly.
         self._proxy = pg.SignalProxy(scene_view.scene().sigMouseMoved, rateLimit=READOUT_RATE_HZ, slot=self._on_mouse_moved)

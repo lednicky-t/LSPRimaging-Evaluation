@@ -1,4 +1,4 @@
-"""Which other ROIs a scan of selected ROIs also reads: the ones the selected ROIs' edit put out of date (2026-12-04, maintainer's choice).
+"""Which other ROIs a scan of selected ROIs also reads: the ones the selected ROIs' edit put out of date.
 
 A ROI's reference ring leaves out the sample pixels of every other ROI, so moving, resizing or adding a ROI changes the numbers of the ROIs
 whose ring it can reach, now or where it was before. A scan limited to the selection would leave those behind, still marked out of date.

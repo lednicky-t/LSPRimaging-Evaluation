@@ -2,7 +2,7 @@
 icon buttons - a vertical divider line, and a small muted caption centered
 under a row of icons.
 
-Factored out of `panels/image/panel.py` (2026-10-02, where this pattern was
+Factored out of `panels/image/panel.py` (where this pattern was
 first built for the "Mask" tab's State/Visibility/Manual edit/Automatic
 edit groups) into this neutral, `panels/`-level home when
 `image/transforms_settings.py` needed the identical pattern for its own
@@ -53,7 +53,7 @@ class RibbonSeparator(QFrame):
         return self._top_offset, self._top_offset + BUTTON_SIZE
 
     def set_horizontal(self, horizontal: bool) -> None:
-        """The divider of a *column* of icons (the View side ribbon, 2026-11-21): a 1 px line, a little narrower than an icon button, instead of
+        """The divider of a *column* of icons (the View side ribbon): a 1 px line, a little narrower than an icon button, instead of
         the row's vertical one. The same widget either way, so a row's layout keeps its items."""
         self._horizontal = bool(horizontal)
         if self._horizontal:
@@ -120,7 +120,7 @@ def labeled_icon_group(parent: QWidget, content: QWidget, label_text: str) -> tu
     `text_dim`, no bold) rather than reusing that style verbatim.
 
     The content and the caption are both pinned to the top at their own natural height, with the spare
-    room of the (taller) ribbon row left empty below (2026-10-19). Before that the content was only
+    room of the (taller) ribbon row left empty below. Before that the content was only
     centred, so a content widget that is free to grow (`ROIs` tab, `Groups`: a plain `QWidget` row) took
     the whole spare 8 px, which put its caption 8 px lower than every other group's and its buttons 4 px
     off the neighbours' line. Now a caption sits `content height + 2 px` below the top, whatever the

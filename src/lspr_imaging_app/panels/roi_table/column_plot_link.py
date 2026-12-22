@@ -1,4 +1,4 @@
-"""The column plot's wiring (2026-12-03): the table's toolbar button opens `ColumnPlotWindow`, and the window follows the column selection, the ROI selection and the numbers.
+"""The column plot's wiring: the table's toolbar button opens `ColumnPlotWindow`, and the window follows the column selection, the ROI selection and the numbers.
 
 Changes are gathered for ~150 ms and then read once. A closed window does no work; during a ROI drag it waits for the drag's end (as the table does). A click in the plot is
 a ROI selection through `SelectionModule`, the same one the table and the image make (and it is refused with their message while the selection is locked).

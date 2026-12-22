@@ -134,7 +134,7 @@ def _existing_mask_versions(
     ``present``: the directory's filenames, when the caller has already
     listed them. Saving a session with 411 masks called this 411 times and
     each call globbed the whole directory again - quadratic in the number of
-    masks (2026-10-21)."""
+    masks."""
     import cv2
 
     prefix = f"mask_{naming.frame_tag(cube_index, wavelength_nm)}_{tag}_v"
@@ -235,7 +235,7 @@ def persist_mask_snapshot_with_status(
     present: Collection[str] | None = None,
 ) -> tuple[MaskSnapshotRef, bool]:
     """`persist_mask_snapshot`, also saying whether a file was written (``True``) or an identical one was already on disk
-    (``False``). The session writer counts these for its log line (2026-10-17), and passes the directory listing
+    (``False``). The session writer counts these for its log line, and passes the directory listing
     it already has as ``present``."""
     ref, is_new = resolve_mask_snapshot_ref(
         masks_dir, mask_8bit, cube_index=cube_index, wavelength_nm=wavelength_nm, tag=tag, naming=naming,
@@ -244,7 +244,7 @@ def persist_mask_snapshot_with_status(
     if is_new:
         import cv2
 
-        # Encoded in memory and written through `atomic_files` (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` S1): a power cut
+        # Encoded in memory and written through `atomic_files` (`docs/session_save_load_audit_2026-12-17.md` S1): a power cut
         # can then leave the old state or the complete PNG, never a half-written file under the mask's real name. Same encoder and
         # bytes as the `cv2.imwrite` it replaces.
         ok, encoded = cv2.imencode(".png", np.asarray(mask_8bit, dtype=np.uint8))
@@ -373,7 +373,7 @@ def sample_exclusion_digest(rois: list[AreaRoi] | tuple[AreaRoi, ...]) -> list:
     """Every ROI's *sample*-side geometry - the fingerprint input that
     makes `"exclude_all_sample_rois"` mode safe to cache.
 
-    **Independent of ROI numbering** (2026-10-06): ids are left out and the
+    **Independent of ROI numbering**: ids are left out and the
     entries are sorted by geometry, so renumbering or reordering the same
     ROIs gives the same digest. The exclusion depends on which circles exist,
     not on what they are called; with ids in it, a pure reorder marked every
@@ -413,7 +413,7 @@ def background_exclusion_digest(
 ) -> dict | None:
     """What the *background estimate* excluded - the fingerprint half of
     actually wiring `rois`/`mask_settings` into `apply_preprocessing`
-    (2026-09-23; see `tasks.py`'s `compute_cell` for the compute half).
+    (see `tasks.py`'s `compute_cell` for the compute half).
 
     Returns `None` whenever background flattening is off or neither
     exclusion toggle is on, and `SettingsSnapshot.as_json()` then omits the
@@ -440,7 +440,7 @@ def background_exclusion_digest(
       the snapshot's `mask`). `detection_settings` is kept in the signature
       for the callers and not read.
 
-    Only **sample** ROIs are recorded (2026-12-16, audit B2): reference ROIs
+    Only **sample** ROIs are recorded (audit B2): reference ROIs
     are no longer excluded from the estimate, so moving one cannot change it.
 
     **Computed from every ROI, never a selected subset** - same reasoning as

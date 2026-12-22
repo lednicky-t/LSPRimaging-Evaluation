@@ -1,4 +1,4 @@
-"""What the area selection amounts to, in numbers (2026-11-23; widened the same day to the full set below): coverage, blob count and density, and the
+"""What the area selection amounts to, in numbers (widened the same day to the full set below): coverage, blob count and density, and the
 size distribution of the blobs. Pure functions, no Qt (the overlay that shows them is `selection_stats_overlay.py`).
 
 Definitions (all from the boolean pixel map alone; "px" = pixels, lengths in px until `format_*` converts them):

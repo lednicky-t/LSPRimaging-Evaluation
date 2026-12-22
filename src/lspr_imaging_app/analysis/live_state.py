@@ -1,4 +1,4 @@
-"""``AnalysisLiveModule``: are the analysis displays live or paused? (2026-10-24)
+"""``AnalysisLiveModule``: are the analysis displays live or paused?
 
 One flag shared by the Analysis tab, the Spectra panel, the Sensorgram panel and the scan-results checker. **Live** (the start state): the plots
 follow every change (a ROI moved, a setting changed, a cube picked) and the background check of which cubes are out of date runs after a

@@ -1,4 +1,4 @@
-"""Edit -> Preferences "Draw the image with the graphics card" (2026-11-02): the Image panel's canvas painted through an OpenGL viewport.
+"""Edit -> Preferences "Draw the image with the graphics card": the Image panel's canvas painted through an OpenGL viewport.
 
 Measured on the real display of the dev laptop (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``, a standalone benchmark with an
 800 x 1275 picture swapped every frame): the frame cycle 17.4 -> 14.8 ms with 160 ROI circles, 11.3 -> 8.7 ms for the picture alone. Qt's

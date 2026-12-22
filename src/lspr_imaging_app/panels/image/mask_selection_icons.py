@@ -1,4 +1,4 @@
-"""Two-pictogram "source -> target" icons of the Mask tab's Selection group (2026-11-16): the source is always top left, the target
+"""Two-pictogram "source -> target" icons of the Mask tab's Selection group: the source is always top left, the target
 bottom right, and a bent arrow in the free top-right quadrant leads from one to the other. Selection -> mask is Replace, mask ->
 selection is Selection from mask.
 

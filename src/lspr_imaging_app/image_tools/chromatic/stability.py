@@ -1,4 +1,4 @@
-"""Is one static chromatic correction good for the whole run? An extension of the landmark Run (2026-12-01).
+"""Is one static chromatic correction good for the whole run? An extension of the landmark Run.
 
 The app applies **one** correction (fitted on the reference cube) to every cube. That is right only while the optics do not change during the
 measurement. When "check stability" is ticked in the Chromatic settings, Run does its normal landmark search on the reference cube and then
@@ -12,7 +12,7 @@ fit (the one Run installs) is the baseline and is not repeated.
   itself left out, it is the identity in both) the two corrections are applied to a grid of points over the *whole* image and the distance
   between where they send each point is taken. `max_px` is the largest such distance over all points and wavelengths ("the worst point"),
   `rms_px` the root mean square over all of them.
-- **Two diagnostics next to it (2026-12-22)**, to tell a real change of the optics from a weak measurement:
+- **Two diagnostics next to it**, to tell a real change of the optics from a weak measurement:
   - *Inside the landmarks*: the same worst point, but only over the area both cubes' landmarks cover (the overlap of the two convex
     hulls at the reference wavelength). Outside that area each fit extrapolates, so a large whole-image number with a small inside number
     points at too few or bunched landmarks, not at drift. The difference of two 2x3 corrections is itself affine, so its length is largest

@@ -1,4 +1,4 @@
-"""The "super highlight" (2026-11-23, maintainer's name): a yellow frame round a chosen icon button, for a choice that the icon colour alone does not
+"""The "super highlight" (maintainer's name): a yellow frame round a chosen icon button, for a choice that the icon colour alone does not
 make obvious enough (first use: the ROIs tab's Persistent / Individual scope). A thin yellow line with rounded corners and no fill (a soft fill and
 then a radial glow were tried the same day and dropped); the icon keeps its own colour. Use it on any checkable, fixed-size `QToolButton`:
 

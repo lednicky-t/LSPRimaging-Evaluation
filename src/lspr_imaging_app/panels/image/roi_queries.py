@@ -98,7 +98,7 @@ class RoiQueries:
     def region_at(
         self, x: float, y: float, shape: tuple[int, int], *, sample: bool = True, reference: bool = True
     ) -> tuple[np.ndarray, str] | None:
-        """The ROI layer's wand (2026-11-16, `layer_wand.py`): the pixels of the sample disk under display point (x, y), or, when the point
+        """The ROI layer's wand (`layer_wand.py`): the pixels of the sample disk under display point (x, y), or, when the point
         is on no disk, of the reference ring under it; ``(mask of shape, what it is)`` or ``None``. Only the parts drawn are looked at
         (``sample`` / ``reference``: the ROIs tab's show switches). The pixels are the scan's own (`rasterize_sample` / `rasterize_reference`
         at the frame's chromatic affine), so a selection from them covers what the ROI measures."""
@@ -111,7 +111,7 @@ class RoiQueries:
             roi_id = self.roi_at(x, y)
             if roi_id is not None:
                 roi = next(r for r in rois if r.area_roi_id == roi_id)
-                if reference if is_reference(roi) else sample:  # a reference ROI is shown by the Reference switch (2026-11-22)
+                if reference if is_reference(roi) else sample:  # a reference ROI is shown by the Reference switch
                     return rasterize_sample(roi, shape, affine), f"ROI {roi_id} disk"
         if not reference:
             return None
@@ -152,7 +152,7 @@ class RoiQueries:
     def rois_touching(self, mask: np.ndarray) -> set[int]:
         """Ids of the ROIs (at the frame on screen) whose sample aperture overlaps at least one ``True`` pixel of *mask*
         (display space, ``mask[row, col]`` covers x in [col, col + 1), y in [row, row + 1)) - inside or partly inside an
-        area selection (2026-11-15, maintainer request). Exact disc-square overlap: the point of each pixel's square
+        area selection. Exact disc-square overlap: the point of each pixel's square
         nearest to the ROI centre lies within the sample radius. Only a box around each ROI is looked at."""
         frame = (self._current_cube(), self._current_wavelength())
         rois = self._roi_toolbox.rois_at(frame[0])

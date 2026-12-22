@@ -1,4 +1,4 @@
-"""What "Ignore ROI" can do to a selection (2026-12-19): one place for the menus of the Image panel and the ROI table, so both offer the same entries.
+"""What "Ignore ROI" can do to a selection: one place for the menus of the Image panel and the ROI table, so both offer the same entries.
 
 Pure (no Qt): ``AreaRoi.ignored`` is the flag, `RoiToolbox.set_roi_ignored` the command. Only sample ROIs can be ignored; a reference ROI is left as it is.
 """

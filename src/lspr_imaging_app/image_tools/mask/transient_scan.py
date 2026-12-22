@@ -1,4 +1,4 @@
-"""Scan a whole dataset for transients (2026-10-16): the orchestration around `transient_detection.py`, still Qt-free. It takes
+"""Scan a whole dataset for transients: the orchestration around `transient_detection.py`, still Qt-free. It takes
 the dataset as a plain `{cube: wavelengths}` map and a `load_plane(cube, wavelength)` callable, so it runs from a worker thread
 of the app (`threading.Thread`, never `QThreadPool`: CLAUDE.md, zarr) or from a command line (`tools/scan_transients.py`) alike.
 Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
@@ -128,7 +128,7 @@ def scan_transients(
 
     # How many reading threads work at once. Fixed: exactly `params.workers`. Automatic: both pools are created at the largest size
     # `lspr_core.perf` allows, a gate (a counting semaphore whose limit the tuner moves) lets only the tuned number of readers
-    # run, and the screening stage reports each finished frame so the tuner can settle on the best count (2026-10-22). Only the
+    # run, and the screening stage reports each finished frame so the tuner can settle on the best count. Only the
     # entry points submitted to the pool are gated; the calls inside them are not, or a task holding a slot would wait for a second.
     perf_run = None if params.workers is not None else get_runtime().begin("mask.scan.screen", total_units=total, start_hint=_default_workers())
     workers = max(int(params.workers), 1) if perf_run is None else perf_run.maximum
@@ -179,7 +179,7 @@ def scan_transients(
 
     with timed(logger, "mask.transient_scan", frames=len(order), stride=stride, cubes=len(cubes)) as timing:
         # Two pools of plain threads: one reads (decoding is the floor), one screens (cv2 / numpy release the GIL). Screening on the
-        # scan's own thread measured 3.4 ms a frame, as much as the reading itself (2026-10-17).
+        # scan's own thread measured 3.4 ms a frame, as much as the reading itself.
         # The third context gives the run's share of the cores back when the whole scan ends, however it ends (finished, cancelled, failed):
         # the screening stage is reported earlier (`report()`), but the later stages run on the same threads and keep the share.
         with (

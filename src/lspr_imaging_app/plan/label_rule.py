@@ -4,7 +4,7 @@ A note is the text the experimenter typed for a step, e.g. ``30perEG_-_ch2_to_50
 separator, then pump details. By default the whole note is shown; the optional rule shows only the text before the first separator (usually the solution).
 
 ``_--_`` does not contain ``_-_``, so one separator is not enough for both notations in use; the list is editable and remembered like any control
-(maintainer, 2026-10-26).
+(maintainer).
 """
 
 from __future__ import annotations

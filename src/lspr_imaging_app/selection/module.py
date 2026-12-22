@@ -23,7 +23,7 @@ internals" rule). Drops any selected id that was deleted (absent from the
 map) and rewrites survivors to their new id, so a delete-driven renumber in
 `RoiToolbox` never leaves this module's selection silently stale.
 
-**The ROI selection lock (2026-11-16, maintainer request: "lock selection of ROIs, so clicking and so on would not influence
+**The ROI selection lock ("lock selection of ROIs, so clicking and so on would not influence
 it").** While it is on, `set_roi_selection` changes nothing: every gesture that selects (a click or a rubber band on the image, a click
 in the ROI table, "Select whole group", "Select ROIs in selection", a new ROI) goes through that one method, so one check there covers them all,
 and each refused change emits `roi_selection_refused` so the panels can say why nothing happened (a refusal is never silent). Three things
@@ -34,7 +34,7 @@ holds (`SessionState.selection_locked`, session schema 1.10, written only when l
 so a blank or older session opens unlocked and each session has its own. It is not a UI setting that is remembered across restarts. Like the
 selection, it is not undoable.
 
-**The ROI view filter (2026-12-19, maintainer request: hide reference ROIs, or one shape, in the table and in every select-all).** The module holds the
+**The ROI view filter (hide reference ROIs, or one shape, in the table and in every select-all).** The module holds the
 *types* that are switched off (`roi/view_filter.py`; which ROI has which type is that file's business) and, from the app wiring, a **resolver** that turns them into
 the ids of the ROIs they hide on the cube on screen. Every change of the selection (`set_roi_selection`, so a click, a rubber band, Ctrl+A, "Select whole group")
 drops the hidden ROIs and says how many in `roi_selection_trimmed`; the filter is a view setting, so the hidden ROIs stay in every calculation. Switching a type off
@@ -85,7 +85,7 @@ class SelectionModule(QObject):
         self._wavelength_range: Bounds | None = None
         self._range_suspended = False  # the Range panel is open: the sliders' own gestures may leave the range (it is being edited)
 
-    # -- the range (2026-12-04): limits the sliders and Play; never moves the selection, so an explicit jump may leave it ----------
+    # -- the range: limits the sliders and Play; never moves the selection, so an explicit jump may leave it ----------
 
     def cube_range(self) -> Bounds | None:
         return self._cube_range

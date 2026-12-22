@@ -1,4 +1,4 @@
-"""One cached picture of the whole ROI overlay per overlay *state* (2026-10-14, testing10 analysis).
+"""One cached picture of the whole ROI overlay per overlay *state* (testing10 analysis).
 
 **The problem.** While the slideshow plays, the image under the overlay changes every frame, so Qt repaints every overlay
 item every frame: circles, rings, labels, group labels. Measured on the maintainer's data (160 ROIs): +26 ms of the
@@ -125,7 +125,7 @@ class _Entry:
     """One cached picture. Drawn in device pixels (world scale 1 / pixel ratio, a ratio-1 picture), which is pixel-identical to
     `drawPixmap(offset, picture)` (checked by `tests/integration/test_lspri_play_paint_savings.py`).
 
-    **Only the tiles that hold anything are drawn** (2026-11-11, `tile()` on the first hit): the overlay is the size of the view but
+    **Only the tiles that hold anything are drawn** (`tile()` on the first hit): the overlay is the size of the view but
     ROI outlines cover a small part of it, and blending the whole picture over the image was ~5 ms of every Play frame at 4K
     (`docs/play_diagnosis_2026-11-11.md` section 10). `QPainter.drawPixmapFragments` draws all of them in one call; runs of
     neighbouring tiles in a row are one piece. A fully transparent tile changes nothing under it, so skipping it is exact."""
@@ -480,7 +480,7 @@ class OverlayLayers:
 
     @contextmanager
     def drawn_plainly(self) -> Iterator[None]:
-        """For a figure export (2026-12-19): inside the ``with`` the overlay is painted from its items, never from a kept picture. A kept picture
+        """For a figure export: inside the ``with`` the overlay is painted from its items, never from a kept picture. A kept picture
         is in the device pixels of the screen view (``_Entry.draw`` resets the transform), so an export at another size would place it wrongly and an
         SVG would hold it as a bitmap. The items are first brought up to the state on screen (after a cache hit they may hold an earlier one). The
         effects are switched back on as they were, and nothing in the cache changes."""

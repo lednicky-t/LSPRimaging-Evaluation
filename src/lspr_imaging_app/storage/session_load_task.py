@@ -1,4 +1,4 @@
-"""Reads a session from disk off the GUI thread (2026-10-22). The pure part is `session.load_session`; this is the thread / progress /
+"""Reads a session from disk off the GUI thread. The pure part is `session.load_session`; this is the thread / progress /
 Cancel wrapper the rule in CLAUDE.md asks for ("Heavy work reports progress and can be cancelled"), with the same signals as the other
 tasks (`task_progress`, `task_finished` for the status bar's task indicator).
 
@@ -15,7 +15,7 @@ read (411 PNGs: about 4 s after the decode got its thread pool), and the window 
    A load that fails or is cancelled leaves autosave off for that session (``ended`` says so), so the file on disk is never replaced
    by the blank state; the failure text is shown in the status bar (before this, a failed read was only written to the log).
 
-**Parts that could not be read** (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B3, maintainer D1): when the read left
+**Parts that could not be read** (`docs/session_save_load_audit_2026-12-17.md` B3, maintainer D1): when the read left
 something out (`SessionState.load_notes`), this thread also copies the file as it was read (`session.keep_copy_as_read`) before
 anything can save over it, and ``completed`` carries the notes and the copy so the app can say what was left out and where the copy is.
 

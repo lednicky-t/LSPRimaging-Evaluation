@@ -1,4 +1,4 @@
-"""Statistics of the experiment steps, per ROI and per group (2026-10-26). Pure, no Qt, no files.
+"""Statistics of the experiment steps, per ROI and per group. Pure, no Qt, no files.
 
 The backbone for comparing the steps of an experiment (buffer, sample, rinse, ...) with each other: for every step, the cubes that lie inside it, and from the
 metric value of those cubes a few plain numbers. Nothing here is stored. Like the formula, the fit and the metric, the numbers are recomputed from the traces
@@ -41,8 +41,8 @@ apart on the example dataset), so on absolute means it measures that, not the ex
 0.01 - 1 nm.
 
 **Which values go in** (`trace_matrix`): the per-ROI traces exactly as the Sensorgram plots them, i.e. through whatever spike rejection, smoothing and baseline
-correction the user selected (maintainer's choice, 2026-10-26). The plain baseline (the mean of a range) shifts every mean by a constant per ROI and leaves ``std`` and
-``noise`` alone; a drift *curve* (``baseline_drift``, 2026-11-09) also changes the differences between steps and a step's ``std``. Two things about **smoothing** (measured on the example dataset, `docs/step_statistics_backbone_2026-10-26.md`):
+correction the user selected (maintainer's choice). The plain baseline (the mean of a range) shifts every mean by a constant per ROI and leaves ``std`` and
+``noise`` alone; a drift *curve* (``baseline_drift``) also changes the differences between steps and a step's ``std``. Two things about **smoothing** (measured on the example dataset, `docs/step_statistics_backbone_2026-10-26.md`):
 
 - Smoothing the whole trace and then cutting it into steps lets the first and last cubes of a step carry the neighbouring step's level (a window of 15 cubes is
   about half a step): ``std`` and ``noise`` came out *larger* than unsmoothed (0.09 -> 0.23 nm). So with the "smooth inside steps" switch on (the default) and
@@ -340,7 +340,7 @@ def trace_matrix(
     `x`: the Sensorgram's x of each cube (the baseline window and the drift curve are in its units). `segments`: smooth each run of equal labels on its
     own (`smoothing_segments`); None smooths the whole trace. `traces` must hold every ROI.
 
-    `anchors` (2026-11-10): each ROI's anchor regions of the drift baseline, one ``bool [cube]`` per anchor (`baseline_drift.regions_by_roi` /
+    `anchors`: each ROI's anchor regions of the drift baseline, one ``bool [cube]`` per anchor (`baseline_drift.regions_by_roi` /
     `window_step_regions`, as `scan_trace.build_series` passes them); the curve through them is then taken off, as on the Sensorgram. None: no curve
     (anchor points: the trace stays uncorrected; Range: the window's mean). The Sensorgram and the ROI table's step columns go through `scan_trace.build_series`."""
     if not roi_ids:

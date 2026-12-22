@@ -1,4 +1,4 @@
-"""The toolbar's "Modify selection" menu (2026-11-15, maintainer: the Mask tab's Morphology becomes a modifier of the *selection*).
+"""The toolbar's "Modify selection" menu (the Mask tab's Morphology becomes a modifier of the *selection*).
 
 Screen purpose: grow, shrink or clean the current selection without redrawing it.
 Main user actions: click the button, pick Grow / Shrink / Open / Close / Fill holes / Invert; the radius field in the same menu is
@@ -36,7 +36,7 @@ from ..ribbon_icon_size import ICON_SIZE
 from .selection_menu_icons import FILL_HOLES_ICON, INVERT_ICON
 
 # (operation, menu text, icon, what it does). The first four icons are the old Morphology tool's: the maintainer knows them from the stable app;
-# Fill holes and Invert (2026-11-16) have a new one (`selection_menu_icons.py`).
+# Fill holes and Invert have a new one (`selection_menu_icons.py`).
 OPERATIONS: tuple[tuple[str, str, str | None, str], ...] = (
     ("dilate", "Grow", "arrows-maximize", "Grow the selection by the radius."),
     ("erode", "Shrink", "arrows-minimize", "Shrink the selection by the radius."),

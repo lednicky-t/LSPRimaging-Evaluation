@@ -27,7 +27,7 @@ __all__ = [
     "MaskScopeModule",
 ]
 
-# Qt classes load lazily (2026-10-19): importing a pure sub-module of this package (settings, geometry maths) must not
+# Qt classes load lazily: importing a pure sub-module of this package (settings, geometry maths) must not
 # load Qt, so analysis worker processes start fast and the pure files stay testable without Qt. Names stay importable
 # from here exactly as before.
 _LAZY = {

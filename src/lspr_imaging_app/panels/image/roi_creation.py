@@ -4,17 +4,17 @@ One small object between the Image panel's gestures (the right-click ROI menu, t
 commands, so none of that goes into `panel.py` (which has a size budget) and a refusal always reaches the status bar:
 
 * **Add ROI > Circle / Rectangle** at the point clicked (a 20 px circle, a 20 x 20 px square; their size and angle are edited afterwards).
-* **Add ROI > Circle / Rectangle fitted to selection** (2026-11-24, replaces the two plain entries while the area selection is exactly one blob): a circle of the
+* **Add ROI > Circle / Rectangle fitted to selection** (replaces the two plain entries while the area selection is exactly one blob): a circle of the
   blob's area at its centre of mass, or the smallest rectangle that contains it (`roi/shape_fit.py`), a sample ROI whose rim has the shared default gap and the
-  thickness that gives it the area of the ROI itself (`rim_area.equal_area_thickness`, as "Rim as large as ROI"; maintainer, 2026-11-24).
-* **Add ROI > Current selection > All together / Separate blobs** (maintainer's choice, 2026-11-18): the area selection becomes pixel-mask ROIs, by default
+  thickness that gives it the area of the ROI itself (`rim_area.equal_area_thickness`, as "Rim as large as ROI"; maintainer).
+* **Add ROI > Current selection > All together / Separate blobs** (maintainer's choice): the area selection becomes pixel-mask ROIs, by default
   **references, linked to nothing**. The selection is made on the frame on screen, so it is first carried back into the reference frame the ROIs
   are stored in (the inverse of the frame's chromatic affine; nothing to do for the identity).
 * **Make this ROI > Sample / Reference**, **Link** and **Unlink** of the selected ROIs (`roi.link_actions` decides which ROIs a selection means).
 
 * **Ctrl+A** selects all ROIs while the ROIs tab is open.
-* **Delete / Ctrl+D** (2026-11-24): Delete removes the selected ROIs; Ctrl+D drops the ROI selection and the area selection.
-* **Copy / Paste** (2026-11-24, Ctrl+C / Ctrl+V on the Image panel and the right-click menu): the selected ROIs are copied (`RoiToolbox.copy_rois`) and pasted
+* **Delete / Ctrl+D**: Delete removes the selected ROIs; Ctrl+D drops the ROI selection and the area selection.
+* **Copy / Paste** (Ctrl+C / Ctrl+V on the Image panel and the right-click menu): the selected ROIs are copied (`RoiToolbox.copy_rois`) and pasted
   with the middle of their box on the pointer (`paste_rois`). The copy is held here, in this app only: not saved, and not on the system clipboard.
 
 Every command is one undo step (the toolbox's); a refusal says why in the status line and changes nothing. No domain state of its own (only the copy).
@@ -94,7 +94,7 @@ class RoiCreation(QObject):
             bind_action(action, binding_id, context=Qt.ShortcutContext.ApplicationShortcut)
             action.triggered.connect(lambda _checked=False, run=command: run())
             action_parent.addAction(action)
-        # Delete / Ctrl+D on the Image panel (2026-11-24): delete the selected ROIs; drop the ROI selection and the area selection. Text fields keep their own keys.
+        # Delete / Ctrl+D on the Image panel: delete the selected ROIs; drop the ROI selection and the area selection. Text fields keep their own keys.
         self.delete_action = QAction("Delete selected ROIs", action_parent)
         self.deselect_action = QAction("Deselect", action_parent)
         self.select_all_action = QAction("Select all ROIs", action_parent)

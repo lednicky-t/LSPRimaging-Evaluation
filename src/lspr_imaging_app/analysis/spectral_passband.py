@@ -1,4 +1,4 @@
-"""Spectral correction: what the LCTF passband of each image really looked like (2026-11-20). Pure numpy, no Qt, no files.
+"""Spectral correction: what the LCTF passband of each image really looked like. Pure numpy, no Qt, no files.
 
 **The problem.** The camera takes the image of wavelength ``lambda_k`` through the tunable filter (LCTF). The filter does not pass one wavelength: it passes a
 band (FWHM about 4 nm at 420 nm, 10 nm at 600 nm, 15 nm at 700 nm) whose centre is not exactly where it was told to be (measured: 0.3 nm too blue on
@@ -9,7 +9,7 @@ spectrum *averaged over that point's passband*. A spectrometer looking at the fi
 **The model.** For setting ``k`` let ``w_k(lambda)`` be the weight of the light that reaches the camera (lamp x filter band x optics x camera sensitivity),
 normalised to an area of 1. The camera signal of a ROI with transmittance ``tau(lambda)`` is ``I_k = integral w_k tau``. The spectrometer is taken as flat
 (the maintainer's assumption: calibrated, response flat). The camera is flat too unless a **camera response** ``R(lambda)`` is imported (``CameraResponse``, a relative
-spectral sensitivity from the manufacturer's data, 2026-11-20): the band is then weighted by it, ``w_k ~ S_k(lambda) R(lambda)``, before it is normalised. *This matters at the
+spectral sensitivity from the manufacturer's data): the band is then weighted by it, ``w_k ~ S_k(lambda) R(lambda)``, before it is normalised. *This matters at the
 red end*: a slope ``s`` of the lamp x camera response shifts the true centre of gravity by ``sigma_k^2 s`` (a camera sensitivity falling by 0.4 %/nm gives 0.17 nm at 700 nm,
 where ``sigma`` is 7 nm); the real Basler a2A3840-45umBAS curve moves the August bands by -0.03 nm below 620 nm and -0.11 to -0.13 nm at 700-720 nm. The microscope's own optics are
 not in any table.
@@ -32,7 +32,7 @@ The three ways to use it (``MODES``):
 
               The curve that is drawn and whose maximum / centroid is read is ``P`` itself: the *underlying* spectrum with the band's broadening taken out
               (an apparent width too large by 1-9 nm and a height too small by 1-10 % in the simulation, ``docs/spectral_correction_2026-11-20.md``).
-              **Gaussian and Voigt** (2026-11-20, analytic band approximation): each band is taken as a Gaussian of its own width. A Gaussian peak ``exp(-d^2 / 2 sigma^2)``
+              **Gaussian and Voigt** (analytic band approximation): each band is taken as a Gaussian of its own width. A Gaussian peak ``exp(-d^2 / 2 sigma^2)``
               averaged over a Gaussian band of variance ``s_k^2`` is ``(sigma / tau_k) exp(-d_k^2 / 2 tau_k^2)`` with ``tau_k^2 = sigma^2 + s_k^2``: a wider, lower Gaussian, in closed form
               (``gaussian_fit``: same cost as before, exact derivatives). The Voigt fit works in photon energy, where the band's mean ``E_k`` and standard deviation ``S_k`` (eV) come from the
               measured band; a Gaussian band turns a Voigt ``(sigma, gamma)`` into ``(sigma', gamma)``, ``sigma'^2 = sigma^2 + S_k^2``, scaled by ``sigma / sigma'`` (``voigt_fit``). The

@@ -44,7 +44,7 @@ from .session import SessionParts, SessionWiring
 
 @dataclass(frozen=True)
 class AppModules:
-    """Every module `build_main_window` constructs, in one place (2026-10-07: the single 630-line function was split by what it wires)."""
+    """Every module `build_main_window` constructs, in one place (the single 630-line function was split by what it wires)."""
 
     dataset: DatasetModule
     geometry: GeometryModule

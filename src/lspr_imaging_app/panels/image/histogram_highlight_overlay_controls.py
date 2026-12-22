@@ -1,4 +1,4 @@
-"""Histogram highlight display controls (2026-10-02; built for the Image panel's
+"""Histogram highlight display controls (built for the Image panel's
 "Histogram" ribbon tab, which became "View" on 2026-10-06 and left the ribbon on
 2026-11-22: the controls now sit in the View rail's Masks menu, and the Histogram
 range tool's pop-up carries a copy of the switch, `histogram_overlay_toggle.py`): a
@@ -113,7 +113,7 @@ class HistogramHighlightOverlayControls(QWidget):
 
     def take_toggle(self) -> QToolButton:
         """Hand the show / hide button to the caller, which puts it in its own layout (the View tab shows it as the overlay's icon and keeps the
-        colour and transparency in a menu on its right-click, 2026-11-21). It is the same button: it keeps reporting through this control."""
+        colour and transparency in a menu on its right-click). It is the same button: it keeps reporting through this control."""
         self.layout().removeWidget(self._toggle_button)
         return self._toggle_button
 

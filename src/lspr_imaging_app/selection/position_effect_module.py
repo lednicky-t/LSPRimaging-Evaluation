@@ -1,4 +1,4 @@
-"""``PositionEffectModule``: runs **Estimate effect** of the position correction off the GUI thread (2026-12-06).
+"""``PositionEffectModule``: runs **Estimate effect** of the position correction off the GUI thread.
 
 The work is `analysis/position_effect.run_effect` (two scans of a few stretches of cubes, the session's fits in the Sensorgram's helper
 process, a comparison). This module owns the run: it asks the app for a request (``make_request``, on the GUI thread: the scan sources are

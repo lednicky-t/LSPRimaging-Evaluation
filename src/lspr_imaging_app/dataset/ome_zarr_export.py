@@ -137,7 +137,7 @@ def export_ome_zarr_dataset(
     `_export_ome_zarr_dataset_to_path` for what actually writes it.
 
     **Always written to a temporary sibling first** (`export_destination.temp_target`) and renamed to `destination` only once it has
-    fully succeeded, so a half-written export never carries the real name (2026-12-17, audit B2 of `docs/ome_zarr_tab_audit_2026-12-17.md`;
+    fully succeeded, so a half-written export never carries the real name (audit B2 of `docs/ome_zarr_tab_audit_2026-12-17.md`;
     before, only a replacement went this way). Any failure, cancellation included, deletes the temporary folder; a killed app leaves it, and
     `export_destination.find_interrupted` finds it.
 

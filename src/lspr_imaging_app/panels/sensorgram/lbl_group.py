@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's LbL button (2026-11-22), in the "Evaluation" group after S_bulk: which steps make a layer-by-layer series.
+"""The Sensorgram ribbon's LbL button, in the "Evaluation" group after S_bulk: which steps make a layer-by-layer series.
 
 Screen purpose: a layer-by-layer (LbL) deposition repeats one cycle (water - PAH - water - PSS - water ...). Name the starting step and the number of steps in a cycle once;
 the series then takes the start step and every n-th step after it (steps 1, 7, 13 ... for start 1, 6 per cycle), numbers them 0, 1, 2 ... on the plan bar, and the LbL plot shows

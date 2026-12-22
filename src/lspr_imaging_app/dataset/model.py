@@ -9,7 +9,7 @@ logic changed from the original - see the original's own docstrings
 (preserved here) for why ``CompactImageTimings`` exists (a documented
 PyQt6-sip crash-correlation mitigation, not a style choice).
 
-``cube_interval_stats``/``CubeIntervalStats`` (2026-09-30) are a third
+``cube_interval_stats``/``CubeIntervalStats`` are a third
 companion pair, **not part of the verbatim port** - same "new on the
 rewrite branch" category as `ImageDataset.wavelengths_for_cube` below.
 Added as a free function operating on `CompactImageTimings` rather than a
@@ -180,7 +180,7 @@ class ImageDataset:
     def wavelengths_for_cube(self, spectral_cube_index: int) -> list[float]:
         """The wavelengths *this one cube* actually has records for, sorted.
 
-        **New on the `rewrite` branch (2026-09-23), not part of `domain/
+        **New on the `rewrite` branch, not part of `domain/
         models.py`'s verbatim port** - added while wiring the former `AnalysisEngine`
         to real modules. `wavelengths_nm` above is dataset-*global* (the
         union across every cube); using it per-cube would silently pretend
@@ -315,7 +315,7 @@ def mean_frame_interval_seconds(per_frame_ms: "dict[tuple[int, float], int | flo
 def mean_cube_sweep_seconds(per_frame_ms: "dict[tuple[int, float], int | float]") -> float | None:
     """Average time one cube's wavelengths take, in seconds: the mean time between two images of a cube
     (`mean_frame_interval_seconds`) times the mean number of images per cube. What "1x" means in the slideshow's cube modes
-    (maintainer, 2026-12-17): a step there is a whole cube, so at 1x it takes as long as the Wavelengths mode takes to play
+    (maintainer): a step there is a whole cube, so at 1x it takes as long as the Wavelengths mode takes to play
     that cube through, the experiment's own time. The pause between cubes is left out, as in the Wavelengths mode. `None`
     when no cube has two timed images."""
     interval = mean_frame_interval_seconds(per_frame_ms)
@@ -342,7 +342,7 @@ def cube_interval_stats(compact: CompactImageTimings) -> CubeIntervalStats | Non
     "midpoint") only ever changes a *display* preference (the Cube/Time
     spinbox text, the sensorgram x-axis label), never which frame counts as
     a cube's time. This rewrite does not carry that display toggle
-    (deliberately simplified, maintainer's explicit call, 2026-09-30) - the
+    (deliberately simplified, maintainer's explicit call) - the
     earliest frame is the only definition, full stop.
 
     **Named "cube interval", not "sampling interval" or "period"**

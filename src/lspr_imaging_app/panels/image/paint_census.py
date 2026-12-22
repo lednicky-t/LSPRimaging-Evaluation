@@ -1,4 +1,4 @@
-"""Which widgets repaint while the slideshow plays, and how much (diagnostic, 2026-11-11).
+"""Which widgets repaint while the slideshow plays, and how much (diagnostic).
 
 After the Play fixes of 2026-11-11 the GUI thread still spent ~65 ms per frame inside Qt itself (py-spy: no Python frame),
 outside the Image view. That is widgets repainting: Qt paints a widget's whole dirty region, with its style sheet, and a label

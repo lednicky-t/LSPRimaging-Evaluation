@@ -1,4 +1,4 @@
-"""A second show / hide button for the histogram highlight overlay, for the Histogram range tool's pop-up (2026-11-16, maintainer request:
+"""A second show / hide button for the histogram highlight overlay, for the Histogram range tool's pop-up (maintainer request:
 "in the left ribbon, the histogram selection, add to the right-click menu an icon of histogram (copied) that shows / hides the histogram
 overview mask from the View tab, Masks menu").
 

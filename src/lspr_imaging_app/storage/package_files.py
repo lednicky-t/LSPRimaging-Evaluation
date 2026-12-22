@@ -1,4 +1,4 @@
-"""File helpers shared by the session package and the dataset package (2026-12-15). No Qt. Design: `docs/packages_2026-12-15.md`.
+"""File helpers shared by the session package and the dataset package. No Qt. Design: `docs/packages_2026-12-15.md`.
 
 Both packages are **plain folders** (the maintainer's choice, 2026-12-15: easier to look into than a zip, and the HDF5 files would not
 shrink in one) with a `package.json` at the top that lists every file with its size and SHA-256 checksum. The checksum is worked out

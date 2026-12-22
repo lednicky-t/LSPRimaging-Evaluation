@@ -1,5 +1,5 @@
 """One shared right-click menu builder for every Image panel canvas tool
-(2026-09-29, maintainer's spec: "this context menu can be some general
+(maintainer's spec: "this context menu can be some general
 function/worker/tool, we will use it in more tools but maybe content will
 differ a bit, but design will stay").
 
@@ -50,11 +50,11 @@ def show_tool_context_menu(
 
     `icons` gives a label its icon; `separate_before` puts a separator line
     above those labels (never above the first entry), so a caller can group
-    its entries (2026-11-16: the selection menu's Invert / Deselect pair and
+    its entries (the selection menu's Invert / Deselect pair and
     its last entry, Exit tool). `submenus` turns a label into a submenu
-    (2026-11-19: the selection tools' "Add ROI"): the filler adds the submenu's
-    entries and returns the string each one stands for. `keys` (2026-12-21) gives a label the id of its row in `shortcuts.py`: the key is shown
-    beside the entry (`shortcuts.show_key`; the label returned stays the plain label). `checked` (2026-12-22) makes a label a switch, shown checked or not
+    (the selection tools' "Add ROI"): the filler adds the submenu's
+    entries and returns the string each one stands for. `keys` gives a label the id of its row in `shortcuts.py`: the key is shown
+    beside the entry (`shortcuts.show_key`; the label returned stays the plain label). `checked` makes a label a switch, shown checked or not
     (choosing it returns its label: the caller flips it)."""
     offered = [label for label, available in actions if available]
     if not offered:

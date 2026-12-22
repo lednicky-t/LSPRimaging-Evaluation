@@ -1,4 +1,4 @@
-"""Which corner of the plot area the legend sits in (2026-11-22). Pure rule, no Qt.
+"""Which corner of the plot area the legend sits in. Pure rule, no Qt.
 
 The Legend menu of every plot (Sensorgram, LbL, S_bulk) has a 2 x 2 block of cells, one per corner of the plot area (`legend_corner_picker.py`); this module is what the plots
 read to turn the pick into a position. pyqtgraph's `LegendItem.setOffset((x, y))` anchors the legend to the corner its signs name: a positive number is a distance from the

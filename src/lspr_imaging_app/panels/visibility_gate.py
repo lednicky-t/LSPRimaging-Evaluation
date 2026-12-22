@@ -1,4 +1,4 @@
-"""``HiddenPanelGate`` - a display panel does no drawing work while nobody can see it (2026-10-14).
+"""``HiddenPanelGate`` - a display panel does no drawing work while nobody can see it.
 
 Measured: with the slideshow playing, the Histogram redraw alone was ~30 ms of GUI time per redraw and
 the ROI table rebuilt all its rows; both kept running with their docks closed. The rule (also in
@@ -21,7 +21,7 @@ How a panel uses it::
 built without a dock (a test, an embedding) behaves exactly as before. Qt reports a dock hidden when it is
 closed, when it is behind another tab, and when the main window is minimised.
 
-**A second reason to wait, "held" (2026-11-19).** While the user is dragging a ROI the panel is visible but
+**A second reason to wait, "held".** While the user is dragging a ROI the panel is visible but
 must not rebuild either: its refresh waits for a quiet moment (~100 ms), and a pause of the mouse *is* a quiet
 moment, so the rebuild ran in the middle of the drag and the next mouse move waited behind it (the ROI / Groups
 table: ~0.5 s with 162 ROIs on a 8,478-plane dataset, measured from the app log). ``set_held(True)`` at the

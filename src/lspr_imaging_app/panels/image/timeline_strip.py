@@ -1,4 +1,4 @@
-"""``TimelineStrip`` - a thin row of marks under a slider (2026-10-16, maintainer request). Used for the ROIs row (the ROI
+"""``TimelineStrip`` - a thin row of marks under a slider. Used for the ROIs row (the ROI
 *layout*, all ROIs together) and the two Mask rows (under the Cube slider and under the wavelength slider). Named
 `RoiLayoutStrip` until the Mask rows came.
 
@@ -20,7 +20,7 @@ slider as its own drag would, obeying the Range and the slideshow's Skip setting
 one per wheel notch, wheel up = next, like the sliders), and a right click on a mark as `mark_menu_requested` (the
 menu itself: `roi_layout_menu.py` / `mask_rows.py`).
 
-**Zoom** (2026-10-16): the row draws through an `AxisWindow`, its slider's own (`set_window`), so it always shows the same
+**Zoom**: the row draws through an `AxisWindow`, its slider's own (`set_window`), so it always shows the same
 stretch as the slider above it, and Ctrl + wheel, Shift + wheel, a side wheel, a middle-button drag and a middle
 double-click work here exactly as on the slider (the window does the work). Which marks exist, and the text of each tooltip,
 is the owner's call (`RoiToolbox.layout_points` for ROIs, `MaskModule` for the Mask rows).
@@ -210,7 +210,7 @@ class TimelineStrip(QWidget):
 
     def paintEvent(self, _event) -> None:
         """The line and the marks come from a picture made once per change (`_static_picture`); only the cursor is drawn each time.
-        During Play the cursor moves at every frame and every strip was redrawn mark by mark (2026-11-11: ~1 ms of the GUI thread
+        During Play the cursor moves at every frame and every strip was redrawn mark by mark (~1 ms of the GUI thread
         per frame at 4K over the strips)."""
         if self._count < 1 or not self.isEnabled():
             return

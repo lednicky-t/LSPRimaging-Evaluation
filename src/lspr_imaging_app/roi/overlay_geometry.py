@@ -1,4 +1,4 @@
-"""Qt-free geometry for drawing ROI outlines on an image (2026-10-07).
+"""Qt-free geometry for drawing ROI outlines on an image.
 
 Why this is its own module: the Image panel used to build each ROI's circle
 one at a time (about 0.27 ms per ROI, so 0.5 s per redraw at 2000 ROIs, on

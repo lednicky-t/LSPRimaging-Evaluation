@@ -1,8 +1,8 @@
-"""The slider ribbon's "Range" section (2026-12-04, maintainer request): a From - To for the cubes and for the wavelengths.
+"""The slider ribbon's "Range" section: a From - To for the cubes and for the wavelengths.
 
 The icon opens a small floating panel (not a menu: a menu closes on any click outside it, and the sliders must stay usable) with the four
 boxes. Each box has the whole dataset to choose from and an "all" icon clears its row. **Entering a box makes it the active one** (blue) and
-moves the slider to its value; from then on **moving the slider on that axis writes its position into the box** (2026-12-19). The panel
+moves the slider to its value; from then on **moving the slider on that axis writes its position into the box**. The panel
 closes with its tick button, Esc, or the Range icon again. While it is open both sliders show the range with a margin on each side
 (`padded_bounds`: a start can still be dragged past the range it is meant to widen), rescale when the range changes (once the mouse button
 is up, never under the pointer: `AxisWindow.set_limits`) and go back to the range when it closes. The Cube row is in the unit the Cube

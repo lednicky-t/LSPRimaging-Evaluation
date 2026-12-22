@@ -6,9 +6,9 @@ Selection group turns a selection into mask pixels: `panels/image/selection_by_v
 `mask_selection_editor.py`; record `docs/selection_lock_and_tool_move_2026-11-15.md`). 2026-11-16: the Eraser went too (maintainer's
 request; a wand click plus the Selection group's Subtract does a similar job), the picker with it, so the Feature map is the one tool left and the section carries its name.
 
-**Feature map** (2026-11-04, replaced the ROI features tool of 2026-10-29): not a live preview but a Process button
+**Feature map** (replaced the ROI features tool of 2026-10-29): not a live preview but a Process button
 (~20-30 s, worker processes, progress and Cancel in the status bar), a settings popup with the search limits and the cubes, then
-(2026-11-05) a kinds popup (one check box per kind) and a margin field that act on the finished map at once. No ROIs: the result stays
+ a kinds popup (one check box per kind) and a margin field that act on the finished map at once. No ROIs: the result stays
 right when ROIs move.
 **2026-11-23 (maintainer: "simplification / unification"): the map is a *selection*, not a mask.** When a run ends, the pixels of the enabled
 kinds become a new selection (Replace; undoable, cut to the lock) and the Selection group's Add puts them in the mask, like any other selection.
@@ -71,7 +71,7 @@ class _FeatureMapPopover(QWidget):
     """The map's **search** settings, in the popup of the settings button (the ribbon row has no room): what decides which features are
     found. The widgets are the panel's own (it reads and remembers them). `numbers_changed` fires for a number (they need Process
     again: ~2 s with the kept slow part, a full run for another cube count). What only picks or grows the features already found, the
-    kinds and the margin, is not here: those are on the ribbon row and act on the map at once (2026-11-05)."""
+    kinds and the margin, is not here: those are on the ribbon row and act on the map at once."""
 
     numbers_changed = pyqtSignal()
 
@@ -174,7 +174,7 @@ _KIND_TIPS = {
 
 
 class _KindsPopover(QWidget):
-    """Which kinds of feature Apply adds, one check box each, in the popup of the ribbon's kinds button (2026-11-05; they were in the
+    """Which kinds of feature Apply adds, one check box each, in the popup of the ribbon's kinds button (they were in the
     settings popup). A kind only picks features the map already holds, so a click acts at once. `kinds_changed` fires on every click."""
 
     kinds_changed = pyqtSignal()
@@ -205,7 +205,7 @@ class _KindsPopover(QWidget):
 
 
 class FeatureMapEditPanel(QWidget):
-    """The Feature map tool: settings, Process, kinds, margin (2026-11-04; replaces the ROI features tool of 2026-10-29; the eye and the
+    """The Feature map tool: settings, Process, kinds, margin (replaces the ROI features tool of 2026-10-29; the eye and the
     Apply button went 2026-11-23).
 
     Screen purpose: map every small feature of the image (light-blocking spots, light-adding spots, faint light-blocking spots, disks

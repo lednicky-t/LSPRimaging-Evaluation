@@ -1,4 +1,4 @@
-"""The "Scan" and "Auto mask" groups of the Mask tab (2026-10-17).
+"""The "Scan" and "Auto mask" groups of the Mask tab.
 
 **Scan:** look through the dataset for dark, sharp objects that crossed the field while one
 wavelength was captured (a particle, a hair, a bubble) and **mark** those frames with pink pointers on the Mask rows. It changes

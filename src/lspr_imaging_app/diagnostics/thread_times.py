@@ -1,4 +1,4 @@
-"""CPU time of the calling thread, split into *user* and *kernel* time (2026-10-14, testing10).
+"""CPU time of the calling thread, split into *user* and *kernel* time (testing10).
 
 `time.thread_time()` gives the sum. The split matters for one question: when the GUI thread burns CPU per frame that
 no Python code accounts for (testing10: ~20 ms per frame with every overlay off), is it Qt's own C++ painting and event

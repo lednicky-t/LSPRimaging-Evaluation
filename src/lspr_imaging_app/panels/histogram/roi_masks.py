@@ -1,6 +1,6 @@
 """The union of every ROI's sample and reference region, for the Histogram
 panel's two ROI curves: cached, and computed off the GUI thread when there
-are many ROIs (2026-10-07).
+are many ROIs.
 
 Why this exists: the Image panel re-renders on every ROI change **and on every
 ROI selection click**, and each render makes the Histogram redraw. Rebuilding

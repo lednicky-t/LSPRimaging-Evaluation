@@ -39,7 +39,7 @@ reasoning:
    trade-off is that a change signal that carries no real change still costs
    one write; that is a cheap wrong answer, where rebuilding a payload to
    find out is an expensive right one.
-2. **The write runs on its own thread** (2026-10-17). It used to run on the
+2. **The write runs on its own thread**. It used to run on the
    GUI thread ("needs a real measurement first"); the measurement
    (`docs/session_autosave_blocking_analysis_2026-10-17.md`) showed 3-4 s
    freezes with ~400 masks, and the maintainer's rule is that saving has no
@@ -306,7 +306,7 @@ class SessionAutosave(QObject):
         self._timer.start()
 
     def set_busy_check(self, busy: Callable[[], bool] | None) -> None:
-        """**Save after the computations, not during them** (2026-11-26). ``busy()`` says whether a background task is running (the app passes
+        """**Save after the computations, not during them**. ``busy()`` says whether a background task is running (the app passes
         ``TaskIndicator.has_running``: every fit, scan, export, load and check that reports there). When the debounce elapses while it is,
         the save waits and looks again every `HOLD_RECHECK_MS`, up to `MAX_HOLD_S`. Why: the capture runs on the GUI thread (0.2-0.7 s) and the write holds
         the interpreter lock for most of its 0.7-0.9 s (a 44 MB JSON); landing in the middle of a Sensorgram run they added 1-2 s to it (measured: the pool's

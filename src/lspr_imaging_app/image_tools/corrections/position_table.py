@@ -1,4 +1,4 @@
-"""The position correction that is applied: one rigid shift per cube, snapped to a grid (2026-12-06). Pure (no Qt).
+"""The position correction that is applied: one rigid shift per cube, snapped to a grid. Pure (no Qt).
 
 Made from a position check (`image_tools/position/`, per-cube medians: `analysis/position_summary.cube_position`), and saved **in the session**
 (schema 1.22), because the check's own file (`analysis/position.h5`) is replaced by the next check while scan results depend on what was applied.
@@ -81,7 +81,7 @@ class PositionTable:
         return int(np.unique(np.column_stack([self.shift_px, self.angle_rad[:, None]]), axis=0).shape[0]) if self.cubes.size else 0
 
     def following_geometry(self, change_xy: np.ndarray, processed_shape: tuple[int, int]) -> PositionTable:
-        """The same table after a rotation, flip or crop (2026-12-16, `docs/image_tools_tab_audit_2026-12-16.md`): every cube's motion
+        """The same table after a rotation, flip or crop (`docs/image_tools_tab_audit_2026-12-16.md`): every cube's motion
         ``P`` becomes ``G P G^-1`` (``change_xy``: old -> new processed pixel, a rotation and / or flip plus a shift), written again as
         "rotate about the new image centre, then shift". Exact; the pure-math pieces:
 
@@ -110,7 +110,7 @@ class PositionTable:
         ))
 
     def rebased(self, base_cube: int) -> PositionTable:
-        """The same table with ``base_cube`` as the cube that is not moved (2026-12-16, maintainer decision D1(a) of
+        """The same table with ``base_cube`` as the cube that is not moved (maintainer decision D1(a) of
         `docs/corrections_tab_audit_2026-12-16.md`): the chromatic correction was run again on another cube. ``P'(c) = P(c) o P(k)^-1``, the
         algebra `build_table` uses: angle ``a_c - a_k``, shift ``t_c - R(a_c - a_k) t_k``. Exact on the stored values; **not snapped** again
         (as `following_geometry`: equal cubes stay equal, cube ``k`` becomes exactly the identity). ``self`` when ``base_cube`` is already

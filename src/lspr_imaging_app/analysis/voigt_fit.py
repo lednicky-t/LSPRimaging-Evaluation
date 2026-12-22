@@ -1,4 +1,4 @@
-"""A Voigt fit of many spectra at once (2026-11-02). Pure numpy + ``scipy.special.wofz``, no Qt.
+"""A Voigt fit of many spectra at once. Pure numpy + ``scipy.special.wofz``, no Qt.
 
 **The model.** ``y = amplitude * Re w(z) + offset`` with ``z = (E - centre + i gamma) / (sigma sqrt 2)``, where ``E`` is the photon energy in eV
 (``E = 1239.84198 / wavelength in nm``) and ``w`` the Faddeeva function. ``Re w(z) / (sigma sqrt(2 pi))`` is the Voigt profile: a Gaussian of
@@ -122,7 +122,7 @@ def _derivatives_complex(energy: np.ndarray, centre: np.ndarray, sigma: np.ndarr
 
 
 def _derivatives_zero_gamma(energy: np.ndarray, centre: np.ndarray, sigma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The same ``(shape, derivatives)`` for rows with gamma = 0, in real arithmetic (2026-12-01). For real ``z``: ``w(z) = exp(-z^2) + i (2 / sqrt pi) D(z)`` with ``D`` Dawson's function, so
+    """The same ``(shape, derivatives)`` for rows with gamma = 0, in real arithmetic. For real ``z``: ``w(z) = exp(-z^2) + i (2 / sqrt pi) D(z)`` with ``D`` Dawson's function, so
     ``Re w = e``, ``Im w = d``, ``dw/dz = -2 z w + 2 i / sqrt pi`` has ``Re = -2 z e`` and ``Im = 2 / sqrt pi - 2 z d``, and the three derivatives (the real parts of ``dw/dz`` times ``dz/dtheta``) are
     ``2 z e s``, ``2 z^2 e / sigma`` and ``s (2 z d - 2 / sqrt pi)`` with ``s = 1 / (sigma sqrt 2)``. 99.6 % of the cubes of the maintainer's scan end at gamma = 0, where the complex route
     spent most of its time on complex products whose imaginary parts are thrown away. Rounding-level differences from ``_derivatives_complex`` (pinned by a test)."""

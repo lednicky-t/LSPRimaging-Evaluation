@@ -1,4 +1,4 @@
-"""The position result file ``analysis/position.h5`` of a session (schema ``lspri_position`` 1.0, 2026-12-05). No Qt. Layout: `docs/format_versioning.md`.
+"""The position result file ``analysis/position.h5`` of a session (schema ``lspri_position`` 1.0). No Qt. Layout: `docs/format_versioning.md`.
 
 It holds the last **quick** check and the last **full** check side by side (groups ``quick`` and ``full``), so a quick look never throws away a long
 full run. Saving one rewrites the file through a temporary one and keeps the other. It is a derived result: nothing reads it to change a number yet,

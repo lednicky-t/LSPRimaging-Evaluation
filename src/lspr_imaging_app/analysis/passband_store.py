@@ -1,4 +1,4 @@
-"""Reading a spectral sweep from the illumination probe, and the session file that keeps it (2026-11-20). No Qt.
+"""Reading a spectral sweep from the illumination probe, and the session file that keeps it. No Qt.
 
 **The import** reads what ``spikes/lspri_acq_phase0/illumination_probe.py`` writes, tab 4 ("spectral sweep"), as it is::
 

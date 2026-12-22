@@ -1,6 +1,6 @@
 """``AreaSelectionModule`` - the Photoshop-style "area selection" (rectangle
 or lasso) that restricts the Image panel's *editing* tools and the Histogram
-plot to a region of the image (2026-10-03, maintainer request).
+plot to a region of the image.
 
 **What it restricts, and what it deliberately does not.** It limits where
 mask edits (Histogram-selection Add/Subtract, Morphology, Draw), ROI
@@ -32,7 +32,7 @@ What is not a step is ``reset`` (the pixel grid changed: rotate / flip / crop): 
 **version token**, so an older step, which holds pixels of the old grid, is skipped with a message (``undo_skipped``)
 instead of restoring a map that does not fit the image (same guard as ``MaskModule``'s row commands).
 
-**The lock (2026-11-15, maintainer's idea: "a temporary crop without cropping")** separates two roles that the selection
+**The lock (maintainer's idea: "a temporary crop without cropping")** separates two roles that the selection
 used to play at once: the *fence* (where tools may act) and the *product* (what a selection tool picked). The lock is the
 fence: a pixel map, **one level only** (a new lock replaces the old one, Unlock drops it). Everything outside it is
 dimmed by the Image panel, and **every selection is clipped to it**: a rectangle, lasso or wand result can never reach
@@ -41,9 +41,9 @@ turns the selection into the lock and clears the selection ("a locked selection 
 nothing selected a lock does not make "everything" selected (``selected_mask`` stays ``None``, so Add selection to the
 mask adds nothing). The lock is transient like the selection (not saved, not a ``ComputationalChange``, never touches
 analysis), is part of every undo step's snapshot, and is dropped by ``reset``. The tools compute on the whole image and
-are cut to the lock afterwards (maintainer, 2026-11-15), so a result inside a lock equals the unlocked result AND the lock.
+are cut to the lock afterwards (maintainer), so a result inside a lock equals the unlocked result AND the lock.
 
-**Combine modes**: Replace / Add / Subtract / **Intersect** (2026-11-15). The *sticky* mode (``combine_mode``) is what the
+**Combine modes**: Replace / Add / Subtract / **Intersect**. The *sticky* mode (``combine_mode``) is what the
 toolbar's mode button shows; Shift / Alt / Shift+Alt at the gesture override it for one gesture (Photoshop's keys).
 
 **Two queries**: ``selected_mask(shape)`` is the selection itself (clipped to the lock; ``None`` when nothing is
@@ -52,7 +52,7 @@ editable): the selection if there is one, else the lock if there is one, else ``
 tool that merely stays inside (mask edits, Histogram, ROI placement, the preview) keeps reading ``mask``; none of them
 had to change when the lock arrived. Consumers never read the shape themselves, so inversion is handled in one place.
 
-**Pixel-map selections** (2026-11-14, the magic wand): besides a polygon the
+**Pixel-map selections** (the magic wand): besides a polygon the
 module can hold a boolean *region* of the displayed image (``combine_region``).
 A click replaces the selection, Shift+click adds to it and Alt+click takes away
 from it; adding to or taking from a rectangle / lasso first turns that shape into
@@ -127,7 +127,7 @@ def rasterize_polygon(vertices: np.ndarray, shape: tuple[int, int]) -> np.ndarra
     *vertices* is ``(N, 2)`` of ``(x, y)`` view coordinates (pixel ``(row, col)`` has its center at ``(col + 0.5, row + 0.5)``). Pure
     computation - no Qt - so it is unit-testable on its own.
 
-    **Scanline fill** (2026-11-16; it was ``skimage.draw.polygon2mask``). That tests every pixel of the polygon's bounding box against every
+    **Scanline fill** (it was ``skimage.draw.polygon2mask``). That tests every pixel of the polygon's bounding box against every
     vertex, so a hand-drawn lasso (hundreds to thousands of points) froze the window at every release: measured on 1275 x 800, 385 ms for 500
     points over 400 x 300 px, 1.3 s for 2000 points, 3.1 s for 1500 points over 900 x 600 px, twice per release. Here each pixel row is cut by the
     edges that cross it (numpy, rows x edges) and the stretches between the crossings are filled by counting crossings: 7, 12 and 18 ms for the same
@@ -167,7 +167,7 @@ class _Snapshot:
     region_shape: tuple[int, int] | None
     region_packed: bytes | None
     inverted: bool
-    lock_shape: tuple[int, int] | None = None  # the lock (2026-11-15), packed like the region
+    lock_shape: tuple[int, int] | None = None  # the lock, packed like the region
     lock_packed: bytes | None = None
 
     @staticmethod
@@ -310,7 +310,7 @@ class AreaSelectionModule(QObject):
         return self.lock_mask(shape)
 
     def canvas_mask(self, shape: tuple[int, ...]) -> np.ndarray | None:
-        """The region that is the *canvas* (2026-11-15): the lock if there is one (it stays put while selections are made inside
+        """The region that is the *canvas*: the lock if there is one (it stays put while selections are made inside
         it), else the selection (before the lock existed the Histogram narrowed to a selection; with nothing locked it still does),
         else ``None`` (the whole image). What the Histogram plots."""
         fence = self.lock_mask(shape)

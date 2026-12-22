@@ -1,4 +1,4 @@
-"""The ROI / Groups table's "Hide column" and "Show hidden column" entries (2026-11-06): in the menu a right-click on a column header opens, after the view choice.
+"""The ROI / Groups table's "Hide column" and "Show hidden column" entries: in the menu a right-click on a column header opens, after the view choice.
 
 **Screen purpose**: take a column out of the way (a diameter, a step, a comparison column) and get it back.
 **Main user actions**: right-click a column header -> "Hide column “<that column>”"; right-click any header -> "Show hidden column" (a list of the hidden columns: pick one) or
@@ -71,7 +71,7 @@ class HideColumns(QObject):
         self._section = section
         key = self._tree.column_key(section) if section >= 0 else None
         self._hide.setText(f"Hide column “{self._title(section)}”" if key is not None else "Hide column")
-        self._hide.setVisible(key is not None)  # (2026-11-19: an entry that cannot be used is left out, not greyed) only on a column's header
+        self._hide.setVisible(key is not None)  # (an entry that cannot be used is left out, not greyed) only on a column's header
         self._hide.setToolTip(HIDE_TIP)
         hidden = self.hidden_columns()
         self._show_menu.clear()

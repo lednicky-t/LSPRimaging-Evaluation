@@ -1,4 +1,4 @@
-"""The sessions opened last, over every dataset (2026-12-03; File -> Session -> Recent Sessions). Plain data, no Qt.
+"""The sessions opened last, over every dataset (File -> Session -> Recent Sessions). Plain data, no Qt.
 
 The list is an app-level convenience kept in the app's remembered UI state (`storage/ui_state_keys.RECENT_SESSIONS`), never in a dataset. An entry holds what is
 needed to open the session again (the dataset's home folder and the session id) and what the menu prints, so building the menu reads no file: a folder on a drive

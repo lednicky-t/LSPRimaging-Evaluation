@@ -1,4 +1,4 @@
-"""A smooth curve through measured points, for the Sensorgram's "Spline" line style (2026-11-13). Display only: no Qt, and nothing that is stored, fitted or exported
+"""A smooth curve through measured points, for the Sensorgram's "Spline" line style. Display only: no Qt, and nothing that is stored, fitted or exported
 as a number is ever read from it.
 
 The curve is a **PCHIP** (monotone piecewise cubic Hermite) interpolation: a cubic spline whose slope at every point is chosen so that the curve never leaves the range of the

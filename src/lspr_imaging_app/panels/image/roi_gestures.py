@@ -1,4 +1,4 @@
-"""Left-button gestures on the ROIs tab with no tool armed (maintainer's spec, 2026-10-07).
+"""Left-button gestures on the ROIs tab with no tool armed (maintainer's spec).
 
 What a left press-and-drag does depends on where it starts:
 

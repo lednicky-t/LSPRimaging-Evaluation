@@ -1,4 +1,4 @@
-"""Slider colours (2026-10-15, maintainer request): the colour of each kind of mark on
+"""Slider colours: the colour of each kind of mark on
 the Cube / Wavelength sliders - Dark background, Reference frame, Ignored -
 and the swatches where the user changes them.
 
@@ -12,7 +12,7 @@ panel talks to; the ribbon puts each swatch next to the icons it belongs to (Ref
 Ignore, Dark background).
 
 Dark, Reference and Ignored colour ticks on the sliders. The rows under the sliders
-(`timeline_strip.py`) have no colour control (2026-10-16, maintainer: they are sliders of their
+(`timeline_strip.py`) have no colour control (they are sliders of their
 own, so their colour needs no picker): the ROIs row is always the theme's blue, the Mask rows a
 fixed orange (`mask_rows.MASK_COLOR`).
 """

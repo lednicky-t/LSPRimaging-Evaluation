@@ -1,17 +1,17 @@
-"""Image panel's tool ribbon (2026-09-30): a two-row structure above the
+"""Image panel's tool ribbon: a two-row structure above the
 canvas - a top row of category tabs and a bottom row that swaps to show
 the active category's tools, Office/Inkscape/Photoshop-style (maintainer's
-own reference points, 2026-09-30).
+own reference points).
 
 Replaces the single-row bar `panel.py` used to embed directly: `image_ribbon.py`
-builds one `ImageToolRibbon` and embeds that instead. Its tabs today (2026-12-16):
+builds one `ImageToolRibbon` and embeds that instead. Its tabs today:
 "Image tools", "Mask", "ROIs", "Corrections", "Background", "Analysis",
 "OME-Zarr" (named "Export" until 2026-12-17). (It started with four - "Image tools", "Mask", "Histogram", "ROIs";
 "Histogram" was renamed "View" on 2026-10-06 and left the ribbon on
 2026-11-22 for the View rail beside the image, `side_rails.py`.) "Mask" holds
 `MaskOverlayControls` (show/hide + color + transparency for the mask-overlay
 tint) - it used to share "Image tools" with `TransformsSection`, separated
-by a vertical divider, until it got its own tab (2026-10-01, maintainer
+by a vertical divider, until it got its own tab (maintainer
 request - keep the mask icons out of "Image tools"). (The "ROIs" category once held
 the Image panel's own Select / Add ROI bar, `CanvasToolsBar`; it was deleted
 2026-11-24, see `canvas_tools.py`.)
@@ -80,7 +80,7 @@ from .transforms_settings import ROW_HEIGHT as _TRANSFORMS_ROW_HEIGHT
 from .canvas_tools import _BAR_MARGIN
 
 # The tabs' captioned icon groups (`ribbon_group.py`'s
-# `labeled_icon_group`, 2026-10-02) each carry a small caption under their
+# `labeled_icon_group`) each carry a small caption under their
 # icons: icon row (the ribbon's one icon-button size) + 2px group spacing +
 # 12px for one line of 9px-font caption text (measured via
 # `QLabel.sizeHint()`, not guessed). Both tabs land on the same height, so
@@ -114,7 +114,7 @@ def _tab_button_stylesheet(theme: GuiTheme, applied: bool = False) -> str:
     if applied:
         # A tab whose feature is currently *applied* (e.g. the chromatic
         # correction is on): a green fill, visible whether or not the tab is
-        # open (2026-10-04, maintainer request).
+        # open.
         green = QColor(theme.accent_green)
         fill = f"rgba({green.red()}, {green.green()}, {green.blue()}, 0.30)"
         return f"""
@@ -157,7 +157,7 @@ class ImageToolRibbon(QWidget):
     ``None`` content gets the standard "not built yet" placeholder (see
     `_category_placeholder`). The first category starts active.
 
-    `category_changed` (2026-10-03) announces the newly shown tab's label, so
+    `category_changed` announces the newly shown tab's label, so
     a panel elsewhere can react to which ribbon section is in focus (the app
     remembers the open tab across launches). Until 2026-11-22 the Histogram plot
     listened too: it honoured the area selection only while its tab was shown;
@@ -220,7 +220,7 @@ class ImageToolRibbon(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(6)
         if pinned is not None:
-            # Always-visible leading tab (2026-10-03): its content sits on the
+            # Always-visible leading tab: its content sits on the
             # content row, under a "General" caption in the tab-strip slot
             # (a plain label, not a switchable tab, since it is never hidden).
             pinned_column = QVBoxLayout()
@@ -237,7 +237,7 @@ class ImageToolRibbon(QWidget):
             pinned_column.addWidget(pinned, 0, Qt.AlignmentFlag.AlignTop)
             pinned_column.addStretch(1)
             outer.addLayout(pinned_column)
-            # Its line spans the General icons only (2026-10-18): they start below the "General" caption
+            # Its line spans the General icons only: they start below the "General" caption
             # in the tab-strip slot (`_TAB_HEIGHT`) plus the column's 1 px spacing. It used to run the full height.
             self._pinned_separator = ribbon_separator(self, top_offset=_TAB_HEIGHT + 1)
             outer.addWidget(self._pinned_separator)
@@ -287,7 +287,7 @@ class ImageToolRibbon(QWidget):
         return True
 
     def _size_to_current_page(self) -> None:
-        """Only the shown page counts for the ribbon's width (2026-10-24). A `QStackedWidget` is as wide as its widest
+        """Only the shown page counts for the ribbon's width. A `QStackedWidget` is as wide as its widest
         page, shown or not (Mask is the widest), so every tab would scroll as far as Mask does and the short tabs
         would have an empty stretch to scroll through. A page that is not shown is told to ignore its width."""
         current = self._stack.currentIndex()

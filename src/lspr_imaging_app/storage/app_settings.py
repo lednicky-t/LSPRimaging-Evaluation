@@ -1,5 +1,5 @@
 """App-level settings - the one thing that isn't scoped to a dataset or a
-session (2026-09-26): which dataset to reopen on launch, theme, window
+session: which dataset to reopen on launch, theme, window
 geometry, and named panel-layout-preset blobs.
 
 Before this module, the rewrite had **no app-level persistence at all** -

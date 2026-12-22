@@ -1,4 +1,4 @@
-"""The Image panel's figure export (2026-12-19, maintainer: "export image with overlays, same like plots, in PNG or SVG").
+"""The Image panel's figure export ("export image with overlays, same like plots, in PNG or SVG").
 
 Screen purpose: save the Image plot as it is drawn now (the image, the ROI circles / rings / labels, the selection, the scale bar ...) as a PNG or a layered SVG.
 Main user actions: right-click the image > **Export image with overlays...** (`interaction.py`, `roi_context_menu.py`) opens the same "Save figure" dialog as
@@ -14,7 +14,7 @@ Error messages: the button's own (a failed export says why in a dialog and in th
 from a kept picture. A kept picture is in the screen view's device pixels, so a PNG at twice the size would place it wrongly and an SVG would hold it as a
 bitmap instead of vector circles.
 
-**Image frame only** (2026-12-22, maintainer: "add option to export only frame area"; decided: the whole image at every zoom, a remembered switch in the export
+**Image frame only** ("add option to export only frame area"; decided: the whole image at every zoom, a remembered switch in the export
 menus): `frame_area` shows the whole image for the time of the drawing (the view range set to the image's rectangle, nothing repainted on screen, the range put
 back after), places the scale bar and the legend inside the image (`movable_decoration.MovableDecoration.set_frame_only`) and gives the image's rectangle in
 scene coordinates; the figure keeps only that rectangle (no axes, no empty space beside the image). The PNG is `FIGURE_SCALE` times the image's size on
@@ -61,7 +61,7 @@ def image_svg_parts(image_item: pg.ImageItem, overlay: RoiOverlay) -> list[SvgPa
 class ImageFigure:
     """How the Image plot becomes a figure: the plot, the names of its parts in an SVG, and the overlay drawn plainly. **Every export button of the Image plot is
     made here** (the right-click export, the signal map's Export), never as a bare `PlotExportButton`: the signal map's was, and its PNG had the ROIs shifted and
-    at the wrong scale (2026-12-21)."""
+    at the wrong scale."""
 
     def __init__(self, plot: pg.PlotItem, image_item: pg.ImageItem, overlay: RoiOverlay, decorations: Sequence[MovableDecoration] = ()) -> None:
         """``decorations``: the objects placed on the plot (scale bar, signal map legend), moved inside the image for a frame export."""

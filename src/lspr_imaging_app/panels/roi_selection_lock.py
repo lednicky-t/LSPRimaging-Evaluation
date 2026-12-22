@@ -1,4 +1,4 @@
-"""Words of the ROI selection lock (2026-11-16), in one place: the lock button on the ROIs tab, the "Lock selection" entry of both ROI
+"""Words of the ROI selection lock, in one place: the lock button on the ROIs tab, the "Lock selection" entry of both ROI
 context menus (the Image panel's and the table's) and the status line of a refused change say the same thing.
 
 The lock itself is `SelectionModule.set_roi_selection_locked` (`selection/module.py`: what it blocks and what passes it). Nothing here

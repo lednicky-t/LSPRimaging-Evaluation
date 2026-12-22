@@ -1,4 +1,4 @@
-"""Drawing pieces the LbL and S_bulk plot windows share (2026-11-22): the legend, the shaded uncertainty band and the look settings they follow. Display only.
+"""Drawing pieces the LbL and S_bulk plot windows share: the legend, the shaded uncertainty band and the look settings they follow. Display only.
 
 The windows draw from the shared look (`SharedPlotLook`: a `SensorgramViewSettings` and an `UncertaintyLook`); what is common to both is here so they cannot drift apart:
 
@@ -150,7 +150,7 @@ def mean_of(values: Sequence[float]) -> float:
 
 
 class StepCursor(QObject):
-    """The cursor of the LbL and S_bulk plots (2026-11-22): the Image panel's own cursor (`AxisCursor`: dashed line + circle on the x axis, the Cube slider's gold) that **jumps from one
+    """The cursor of the LbL and S_bulk plots: the Image panel's own cursor (`AxisCursor`: dashed line + circle on the x axis, the Cube slider's gold) that **jumps from one
     step to the next** (a cycle in the LbL plot, a step's refractive index in the S_bulk plot), because "the value at a step" has to be a measured one. It picks the step the Legend's
     order reads when it sorts by the value At step. Drawn only while that order is on and the plot's Cursor toggle is on; the place is remembered (`key`)."""
 
@@ -267,7 +267,7 @@ class PlotAreaButton(QPushButton):
 
 @dataclass(frozen=True)
 class DrawnState:
-    """What a plot window drew last (2026-11-22): the look it drew with, its legend entries and, per entry, the plot items of that line. With it a change that only re-orders (the legend's order,
+    """What a plot window drew last: the look it drew with, its legend entries and, per entry, the plot items of that line. With it a change that only re-orders (the legend's order,
     the Draw order, the legend's corner, the cursor: `SensorgramViewSettings.differs_only_in_order`) puts the rows and the stacking in the new order **without drawing the lines again**
     (~80-120 ms -> ~30 ms). A window sets it at the end of `redraw` and drops it (None) whenever its lines, steps or weighting change."""
 

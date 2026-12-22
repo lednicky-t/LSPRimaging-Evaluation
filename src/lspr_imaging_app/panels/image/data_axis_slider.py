@@ -14,7 +14,7 @@ that don't exist on this branch yet - see the rewrite status doc's gap
 list. Wiring it up is a follow-up, not a reason to leave the paint support
 out now.
 
-``_large_gap_boundaries``/``_paint_gap_break`` (2026-09-30) are **not**
+``_large_gap_boundaries``/``_paint_gap_break`` are **not**
 part of the port - a real, unusually large consecutive gap in the values
 passed to ``set_ticks`` gets a scale-break glyph drawn on the rail between
 the two real ticks on either side of it. **Both ticks stay real, labeled
@@ -90,7 +90,7 @@ def axis_index(x: float, count: int, widget_width: float, view: tuple[float, flo
 
 
 class AxisWindow(QObject):
-    """Which stretch of a data axis is on screen (2026-10-16, maintainer request: zoom for the sliders).
+    """Which stretch of a data axis is on screen (zoom for the sliders).
 
     Positions are float tick *indices*: the full axis is ``(0, count - 1)``. Everything drawn on an axis maps an index to a
     pixel through `axis_x(..., window.view_for(count))`, so the Cube slider and the ROI row under it share **one** window and
@@ -100,7 +100,7 @@ class AxisWindow(QObject):
       (horizontal scroll) pan; **middle-button drag** pans (`start_pan` / `drag_pan` / `end_pan`); `reset()` (the widgets
       call it on a middle-button double click) shows everything again.
     - The deepest zoom shows about `MIN_VISIBLE_TICKS` ticks. A new tick count (another dataset) resets to the full axis.
-    - **The value stays in the middle, the axis moves** (2026-10-17, maintainer request: like the rails seen from a train).
+    - **The value stays in the middle, the axis moves** (like the rails seen from a train).
       `follow(index)` - called by the slider whenever its value changes (a click, the wheel, the keys, Play) - slides the window
       so that tick `index` is in the middle, keeping the zoom. Near the first / last tick the window cannot go further (there is
       nothing beyond them), so there the handle leaves the middle and runs to the end of the rail. While a pointer is held on a
@@ -336,9 +336,9 @@ class DataAxisSlider(QSlider):
     (up) or first (down) tick emits `edge_step_requested` (+1 / -1) instead of doing nothing. The slider does not know what
     lies beyond its ends; the owner decides (the Image panel makes it the next / previous cube for the wavelength slider).
 
-    **Zoom** (2026-10-16): the ticks are drawn through an `AxisWindow` (see there for the gestures): only the stretch of
+    **Zoom**: the ticks are drawn through an `AxisWindow` (see there for the gestures): only the stretch of
     indices in the window is on screen, the rest is off to the sides (small triangles at the rail ends say so). The window
-    follows the slider's own value and keeps the handle **in the middle** (2026-10-17): when the value changes, also while
+    follows the slider's own value and keeps the handle **in the middle**: when the value changes, also while
     Play runs, the ticks slide past it (`AxisWindow.follow`); only near the ends of the axis does the handle leave the middle.
     A left-button press on the slider holds the window still until the button is up. The caller re-labels the
     ticks for the visible stretch when the window changes (`axis_window().changed` -> `set_ticks`). `set_window` replaces it, so
@@ -392,7 +392,7 @@ class DataAxisSlider(QSlider):
         self._window.changed.connect(self.update)
         self.setFixedHeight(32)
 
-    # -- positions the owner leaves out (2026-11-21, `slider_skip.py`) ------------------------------------------------
+    # -- positions the owner leaves out (`slider_skip.py`) ------------------------------------------------
 
     def set_index_filter(self, index_filter: IndexFilter | None) -> None:
         """Let the owner rule which positions this slider's own gestures may land on (the frames the slideshow skips). The filter gets
@@ -825,7 +825,7 @@ class DataAxisSlider(QSlider):
             return False
         direction = 1 if delta > 0 else -1  # up = higher value, as QSlider's own wheel
         if not self._step_is_blocked(direction):  # at the end, or (with a filter) nothing allowed lies that way
-            # (2026-11-21: with Skip on, the last allowed frame is an end even when skipped ticks follow it)
+            # (with Skip on, the last allowed frame is an end even when skipped ticks follow it)
             self._edge_wheel = 0
             return False
         if self._edge_wheel * direction < 0:  # turned the other way since: start counting again

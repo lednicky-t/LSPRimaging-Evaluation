@@ -74,7 +74,7 @@ def carried_parts(parts: SessionParts) -> SessionParts:
 
 
 def capture_session(parts: SessionParts) -> SessionState:
-    """Read every module's current state into a plain, Qt-free :class:`SessionState` (2026-09-23).
+    """Read every module's current state into a plain, Qt-free :class:`SessionState`.
 
     Lives in the wiring because this is the one place that knows about every module, and keeping the knowledge here leaves
     ``storage/session.py`` a pure data layer that a test can drive with dataclasses and no Qt at all.
@@ -168,7 +168,7 @@ def frame_naming(dataset: DatasetModule) -> FrameNamingScheme:
 
 
 def cached_frame_naming(dataset: DatasetModule) -> Callable[[], FrameNamingScheme]:
-    """`frame_naming`, worked out once per loaded dataset instead of on every save (2026-10-17): it walks every cube (16 ms for 314
+    """`frame_naming`, worked out once per loaded dataset instead of on every save: it walks every cube (16 ms for 314
     cubes), and the autosave asks for it on the GUI thread each time it saves. The scheme depends only on the cubes and wavelengths,
     which cannot change while a dataset stays loaded; loading or clearing one forgets it."""
     cache: list[FrameNamingScheme | None] = [None]
@@ -188,7 +188,7 @@ def cached_frame_naming(dataset: DatasetModule) -> Callable[[], FrameNamingSchem
 
 
 def build_session_autosave(dataset: DatasetModule, parts: SessionParts) -> SessionAutosave:
-    """Build the debounce, and wire every module's own change signal to ``schedule()`` it (2026-09-23).
+    """Build the debounce, and wire every module's own change signal to ``schedule()`` it.
 
     This is the one place that knows about every module, so the knowledge of *what counts as a change* lives here rather than inside
     ``storage/session_autosave.py``, which stays a pure debounce.
@@ -197,7 +197,7 @@ def build_session_autosave(dataset: DatasetModule, parts: SessionParts) -> Sessi
     may be stale (sketch §3); it says nothing about what is worth persisting, and a relabelled or recoloured ROI is exactly as worth
     keeping as a moved one.
 
-    **Does not itself decide *where* to save** (2026-09-26): now that a dataset can hold several named sessions
+    **Does not itself decide *where* to save**: now that a dataset can hold several named sessions
     (`storage/session_index.py`), *which* folder is active is `SessionCoordinator`'s job; `wire_session_coordinator` below is what
     calls `autosave.set_root()`."""
     p = parts

@@ -1,4 +1,4 @@
-"""``LogTableModel`` - the Log tab's table (2026-10-14).
+"""``LogTableModel`` - the Log tab's table.
 
 A plain list of `LogEntry` rows. The panel appends a batch per timer tick
 (`append_entries`: one `beginInsertRows`, not one per record) and trims from

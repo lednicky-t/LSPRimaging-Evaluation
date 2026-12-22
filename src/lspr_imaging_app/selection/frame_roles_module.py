@@ -1,5 +1,5 @@
 """``FrameRolesModule`` - what role each (cube, wavelength) frame plays:
-``normal``, ``reference``, ``dark`` or ``ignored`` (2026-10-13, maintainer request).
+``normal``, ``reference``, ``dark`` or ``ignored``.
 
 One owner and one saved value (`FrameRolesState`) for all four, so every panel
 asks the same question (`role_of`) and a session saves them in one block.

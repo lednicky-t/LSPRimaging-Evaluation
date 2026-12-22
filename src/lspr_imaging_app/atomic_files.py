@@ -1,4 +1,4 @@
-"""Write a file so that it is either the old one or the complete new one, even after a power cut (2026-12-17).
+"""Write a file so that it is either the old one or the complete new one, even after a power cut.
 
 The one place the app writes its own small files (session JSON, mask PNGs, the session index, app settings, metadata sidecars,
 package manifests). Before, two copies of a JSON writer existed (`storage/session.py`, `storage/workspace.py`) and mask PNGs

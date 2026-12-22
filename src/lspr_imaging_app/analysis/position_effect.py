@@ -1,4 +1,4 @@
-"""**Estimate effect** of the position correction (2026-12-06): how much switching it on would change the ROI signals, measured on the user's own data.
+"""**Estimate effect** of the position correction: how much switching it on would change the ROI signals, measured on the user's own data.
 Pure (no Qt); the runner works off the GUI thread.
 
 Maintainer decision (`docs/corrections_unification_plan_2026-12-06.md` section 13): the position correction is optional and the user decides from a

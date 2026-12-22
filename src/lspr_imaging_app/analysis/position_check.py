@@ -1,4 +1,4 @@
-"""The position check of a dataset: which frames are read how, and the fan-out over worker processes (2026-12-05). Pure (no Qt).
+"""The position check of a dataset: which frames are read how, and the fan-out over worker processes. Pure (no Qt).
 
 The measurement is `image_tools/position/engine.py`; this module only feeds it. Planes are the **processed** image (rotate / flip / crop applied, raw
 intensities, no background removal), the space ROIs and the chromatic correction live in. Of an OME-Zarr export with no spatial transform only the
@@ -51,8 +51,8 @@ class PositionCheckRequest:
     fast_tiff_decoder: bool = True
 
 
-DEFAULT_EVERY = 5  # measure one frame in five (maintainer, 2026-12-06): on the bulk run within 0.021 px of measuring all
-DEFAULT_SECONDS_PER_FRAME = 0.022  # wall time per measured frame before this machine has measured its own (bulk run, 4 workers, 2026-12-05)
+DEFAULT_EVERY = 5  # measure one frame in five (maintainer): on the bulk run within 0.021 px of measuring all
+DEFAULT_SECONDS_PER_FRAME = 0.022  # wall time per measured frame before this machine has measured its own (bulk run, 4 workers)
 
 
 def recording_order(frames: Iterable[tuple[int, float]], times_ms: Mapping[tuple[int, float], int]) -> tuple[tuple[int, float], ...]:
@@ -74,7 +74,7 @@ def max_every(frames: Iterable[tuple[int, float]]) -> int:
 @dataclass(frozen=True)
 class Sampling:
     """Which frames a check at density ``every`` measures: one in every ``every`` of them **in recording order**, from the first. The gap between
-    two measured frames is then ``every`` frames everywhere, across the boundary between cubes too (2026-12-06, maintainer: skipped frames are
+    two measured frames is then ``every`` frames everywhere, across the boundary between cubes too (skipped frames are
     skipped time). Each frame is still compared with its own wavelength of the reference cube, so which wavelength is measured does not matter."""
 
     every: int

@@ -1,4 +1,4 @@
-"""The "Ignore ROI" / "Stop ignoring ROI" entries of the ROI / Groups table's menus (2026-12-19): the ROI row's menu and the group header's menu.
+"""The "Ignore ROI" / "Stop ignoring ROI" entries of the ROI / Groups table's menus: the ROI row's menu and the group header's menu.
 
 The same entries as the Image panel's menu (`panels/image/roi_context_menu.py`), from the same rule (`roi/ignoring.py`): each only while it would change something, so
 a reference ROI (which cannot be ignored) never offers it. Kept out of `panel.py` (size budget).

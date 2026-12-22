@@ -1,4 +1,4 @@
-"""Runs Find Sessions (`dataset/session_search.py`) off the GUI thread (2026-12-03): rows arrive as each dataset is read, the status bar shows the progress, Cancel keeps
+"""Runs Find Sessions (`dataset/session_search.py`) off the GUI thread: rows arrive as each dataset is read, the status bar shows the progress, Cancel keeps
 what was found. A search does not belong to the open dataset, so opening or closing one leaves it running."""
 
 from __future__ import annotations

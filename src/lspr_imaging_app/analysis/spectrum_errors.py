@@ -1,4 +1,4 @@
-"""Error bars for a formula spectrum, from the stored pixel spread (2026-10-23). Pure, no Qt.
+"""Error bars for a formula spectrum, from the stored pixel spread. Pure, no Qt.
 
 ``scan.h5`` keeps, per ROI, cube, wavelength and side, the mean, the STD of the valid pixels and their count. The standard error of the mean
 is ``SEM = STD / sqrt(n_valid)``. A formula combines the sample and the reference value, so the error of the result follows from first-order

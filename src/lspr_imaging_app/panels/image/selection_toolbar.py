@@ -1,4 +1,4 @@
-"""The always-visible selection toolbar at the left edge of the image (2026-11-14, maintainer request; reorganised into sections 2026-11-15).
+"""The always-visible selection toolbar at the left edge of the image (reorganised into sections 2026-11-15).
 
 **The idea (the maintainer's Photoshop metaphor).** Selection tools work on the *image* and make a selection (a pixel
 map); the mask and the ROIs are layers over the image. The selection does nothing by itself except limit where the
@@ -12,10 +12,10 @@ Screen purpose: make and refine a selection on the image from any ribbon tab.
 Layout: a narrow column of icon buttons left of the image canvas, below the ribbon, in **sections divided by horizontal lines** (maintainer,
 2026-11-15; reordered 2026-11-16: View first, Lock last); the part under View scrolls (arrows at its ends) when the panel is too short for all
 of it (`panels/scrolling_column.py`). Top to bottom:
-  1. **View** (2026-11-16): an eye button **pinned at the top** of the toolbar (above the scrolling column, so it never scrolls away). Its pop-up
+  1. **View**: an eye button **pinned at the top** of the toolbar (above the scrolling column, so it never scrolls away). Its pop-up
      (`selection_view_form.py`, like View -> Masks of the main ribbon) sets the colour of the selection's three outlines and an infill for each
      (5 opacity steps, none by default); the Venn circles of the mode button wear the same colours (`selection_style.py`).
-  1b. **Layers** (2026-11-16, `layers.py`, `layers_button.py`, `docs/image_layers_2026-11-16.md`): pinned under View. Its face is the active
+  1b. **Layers** (`layers.py`, `layers_button.py`, `docs/image_layers_2026-11-16.md`): pinned under View. Its face is the active
      layer's icon (Image / ROI / Ignore mask); the wheel changes the active layer, a click opens the layers with an eye each. The wand reads
      the active layer; Histogram range / Threshold / Local contrast are greyed out unless Image is active (`set_value_tools_allowed`).
   2. **Mode**: one button showing the Venn diagram of the picked mode (`combine_mode_icons.py`: pink circle = the selection now, green circle = the new region, grey fill = ends up selected);
@@ -24,13 +24,13 @@ of it (`panels/scrolling_column.py`). Top to bottom:
   3. **Selection tools**: Rectangle, Lasso, Wand, Draw (the selection brush).
   4. **Select by value**: Histogram range, Threshold, Local contrast (`selection_by_value.py`), with the Mask tab's old icons.
   5. **Modify selection**: Grow / Shrink / Open / Close / Fill holes / Invert (`selection_modify.py`), with the old Morphology icon.
-  6. **Lock / Unlock, one button** (2026-11-16): Lock turns the selection into the fence (`AreaSelectionModule.lock_selection`; enabled with a
+  6. **Lock / Unlock, one button**: Lock turns the selection into the fence (`AreaSelectionModule.lock_selection`; enabled with a
      selection); while a lock is on the same button is Unlock (open padlock, amber) and leaves it. Locking the selection *inside* a lock (to
      narrow it) is the button's second face: the wheel over it flips Unlock <-> Lock (`lock_action()`; needs a selection, goes back to Unlock after
      a click); the right-click menu on the image has both entries too. They only ask (`lock_requested` / `unlock_requested`): the Image panel
      knows the image size and says in the status bar what happened.
 Main user actions: pick a tool (picking the armed one again leaves it, the selection stays). **Every menu of the toolbar opens on a right-click of
-its button** (2026-12-20: View, Layers, the mode picker and Modify selection also open on a left click; the tools' numbers on a right-click only, as a left click arms the tool), **and on the image a drag with the right button changes the numbers of a tool** (`tool_drag.py`; the wand: threshold sideways, Grow up;
+its button** (View, Layers, the mode picker and Modify selection also open on a left click; the tools' numbers on a right-click only, as a left click arms the tool), **and on the image a drag with the right button changes the numbers of a tool** (`tool_drag.py`; the wand: threshold sideways, Grow up;
 Threshold / Local contrast: threshold sideways, sigma up; Draw: size sideways). The wand's method is switched by the wheel over its button (Contrast /
 Brightness / Edges; its icon shows it); so is the Threshold's side (Brighter / Darker than the background: the coloured part of its icon is over
 or under its line), and while it is armed the pixels a click would select are tinted on the image, live (`mask_edit_preview.py`). Every selection
@@ -157,7 +157,7 @@ _TOOLS: dict[AreaSelectionMode, _Tool] = {
     ),
 }
 
-# The wand button shows the picked method (2026-11-15): the Tabler wand with a small glyph where its second sparkle was -
+# The wand button shows the picked method: the Tabler wand with a small glyph where its second sparkle was -
 # contrast = a half-filled disc, brightness = a sun, edges = a dotted outline. The three SVGs are drawn by hand in Tabler's
 # style (24 x 24, stroke 2), vendored in `lspr_ui/icon_assets/`; none is the Rectangle's or the Lasso's icon.
 _METHOD_ICONS = {
@@ -166,8 +166,8 @@ _METHOD_ICONS = {
     WandMethod.EDGES: "wand-edges",
 }
 
-# The mode picker (2026-11-15): the Venn-diagram icon of the picked mode on the button and in its menu (`combine_mode_icons.py`).
-_MODE_LABELS = {  # short on purpose (maintainer, 2026-11-16): the Venn picture says the rest
+# The mode picker: the Venn-diagram icon of the picked mode on the button and in its menu (`combine_mode_icons.py`).
+_MODE_LABELS = {  # short on purpose (maintainer): the Venn picture says the rest
     REPLACE: "Replace",
     ADD: "Add",
     SUBTRACT: "Subtract",
@@ -204,7 +204,7 @@ class WandSettingsForm(QWidget):
         form.setContentsMargins(10, 8, 10, 8)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
-        # The method: three icon buttons, one checked (2026-11-16, maintainer: "replace dropdown menu with icons"); the pictures are the wand
+        # The method: three icon buttons, one checked ("replace dropdown menu with icons"); the pictures are the wand
         # button's own for each method. The wheel over the wand button steps through them too.
         self._picked = _METHOD_LABELS[0][0]
         self.method_buttons: dict[WandMethod, QToolButton] = {}
@@ -431,7 +431,7 @@ class SelectionToolbar(QFrame):
         self.setObjectName("selectionToolbar")
         self._selection = selection
         self._active_tool = active_tool
-        # The buttons sit in `ScrollingColumn` (2026-11-15): 11 buttons and 4 dividers are about 330 px tall; without the column they made the Image
+        # The buttons sit in `ScrollingColumn`: 11 buttons and 4 dividers are about 330 px tall; without the column they made the Image
         # panel's minimum height 573 px (289 px without them). The column reports a small minimum and scrolls (arrows at its ends, wheel over a
         # gap) when short.
         self._content = QWidget(self)
@@ -451,7 +451,7 @@ class SelectionToolbar(QFrame):
         self._separators: list[QFrame] = []  # the one under the pinned View button, then the four dividers of the column
         self._popups: dict[AreaSelectionMode, QMenu] = {}
 
-        # 1. View (2026-11-16, maintainer: the top of the toolbar): the pop-up that changes how the selection looks. Pinned above the scrolling
+        # 1. View (the top of the toolbar): the pop-up that changes how the selection looks. Pinned above the scrolling
         # column (`outer`), not inside it, so it is always at the top whether or not the column scrolls.
         self._view_form = SelectionViewForm(self._style, self)
         self._view_menu = QMenu(self)
@@ -466,7 +466,7 @@ class SelectionToolbar(QFrame):
         self._style.changed.connect(lambda: self._refresh_view_icons(get_active_theme()))  # the lit eye wears the selection's colour
         outer.addSpacing(4)
         outer.addWidget(self._view_button, 0, Qt.AlignmentFlag.AlignHCenter)
-        if layers_button is not None:  # 1b. Layers (2026-11-16): the active layer and the layers' eyes, pinned under View
+        if layers_button is not None:  # 1b. Layers: the active layer and the layers' eyes, pinned under View
             layers_button.setParent(self)
             _style_button(layers_button)
             show_layers = getattr(layers_button, "show_menu", None)
@@ -540,7 +540,7 @@ class SelectionToolbar(QFrame):
             layout.addWidget(self._modify_button)
             self._add_separator(layout)
 
-        # 6. Lock / Unlock, one button (2026-11-16, maintainer): Lock while nothing is locked, Unlock while a lock is on. The wheel over it flips it
+        # 6. Lock / Unlock, one button: Lock while nothing is locked, Unlock while a lock is on. The wheel over it flips it
         # to its Lock face while locked (lock the selection inside the lock: narrow it); the right-click menu on the image has both as well.
         self._lock_button = WheelToolButton(self, wheel_wanted=self._selection.has_lock)  # with no lock the wheel scrolls the column
         _style_button(self._lock_button)
@@ -574,7 +574,7 @@ class SelectionToolbar(QFrame):
 
     @staticmethod
     def _open_on_right_click(button: QToolButton, show: Callable[[], None]) -> None:
-        """A right-click on `button` calls `show` (opens its menu): the one gesture for every menu of this toolbar (2026-12-20, maintainer: the
+        """A right-click on `button` calls `show` (opens its menu): the one gesture for every menu of this toolbar (the
         tools' numbers already opened on a right-click, View / Layers / mode / Modify only on a left one). A disabled button stays shut, as it
         does for a left click (Modify with no selection)."""
         button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -678,7 +678,7 @@ class SelectionToolbar(QFrame):
         return self._style
 
     def set_side(self, side: str) -> None:
-        """The side of the image the toolbar stands on (2026-11-22, it can be docked on either): its pop-ups and tool tips open over the image, to the
+        """The side of the image the toolbar stands on (it can be docked on either): its pop-ups and tool tips open over the image, to the
         right of the toolbar on the left and to the left of it on the right (`side_rails.beside_point`)."""
         self._side = valid_side(side, self._side)
         if self._layers_button is not None and hasattr(self._layers_button, "set_side"):
@@ -707,7 +707,7 @@ class SelectionToolbar(QFrame):
         if self._value_tool is not None and self._value_menu is not None:
             self._value_tool.form.set_method(MODE_METHODS[mode])
             # A QMenu measures its widget once and keeps the size, but the three methods differ (Histogram range is one icon, the others
-            # have number fields): taking the action out and putting it back makes the menu measure the form again (2026-11-16).
+            # have number fields): taking the action out and putting it back makes the menu measure the form again.
             self._value_menu.removeAction(self._value_action)
             self._value_menu.addAction(self._value_action)
             self._popup_beside(self._value_menu, self._tool_buttons[mode])
@@ -788,7 +788,7 @@ class SelectionToolbar(QFrame):
 
     def show_held_mode(self, how: str | None) -> None:
         """A held Shift / Alt (or the keys a drag began with) make the next selection combine as *how*: the mode button shows that mode's
-        picture while the keys are down (2026-11-16, maintainer: the mode "linked to the keyboard keys"). ``None`` = no key: the picked mode
+        picture while the keys are down (the mode "linked to the keyboard keys"). ``None`` = no key: the picked mode
         shows again. The picked mode itself is not changed (the sticky choice stays what it was)."""
         if how == self._held_mode:
             return

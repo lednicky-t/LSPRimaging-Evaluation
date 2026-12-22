@@ -1,4 +1,4 @@
-"""Image panel, ROIs tab, "Groups" section: three separate icon buttons (2026-11-25, maintainer: the Group pick-up menu is split up).
+"""Image panel, ROIs tab, "Groups" section: three separate icon buttons (the Group pick-up menu is split up).
 
 - **Group / Ungroup** (one place, as in the ROI table): Group (the selected ROIs under a name, an empty group if none is
   selected). When the selection holds grouped ROIs the same place shows Ungroup, which takes the selected ROIs out of
@@ -6,7 +6,7 @@
 - **Group by rows** and **Group by columns**: split the array (the selected ROIs, or all) into one group per row / column,
   each in its own palette colour.
 
-The group-label menu is no longer shown here (the View ribbon's Groups icon has it; maintainer, 2026-11-25). It stays built, hidden,
+The group-label menu is no longer shown here (the View ribbon's Groups icon has it; maintainer). It stays built, hidden,
 because it holds the original controls the View ribbon's copy mirrors and that are remembered (`RoiTab.group_label_menu`), as the
 Display section does.
 

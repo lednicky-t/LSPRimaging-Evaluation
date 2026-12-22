@@ -1,4 +1,4 @@
-"""File -> Export -> Session Package... / Dataset with Sessions..., File -> Import -> Session Package... (2026-12-15).
+"""File -> Export -> Session Package... / Dataset with Sessions..., File -> Import -> Session Package....
 Design: `docs/packages_2026-12-15.md`.
 
 Display and dialogs only: what is packed and how is in `storage/session_package.py` and `dataset/packages.py`; the copying runs on

@@ -1,4 +1,4 @@
-"""Arrow keys on the Image view's ROIs tab, with no tool armed (2026-12-19, maintainer request).
+"""Arrow keys on the Image view's ROIs tab, with no tool armed.
 
 - **Arrow**: select the ROI nearest to the selection in that direction (`roi/neighbour.py`; it replaces the selection, so it goes through
   `SelectionModule.set_roi_selection` like every selection change: a locked selection refuses). Reference ROIs and the ROIs the Show filter hides are

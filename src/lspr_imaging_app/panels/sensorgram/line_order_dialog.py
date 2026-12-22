@@ -1,4 +1,4 @@
-"""The Line order table (2026-11-22): the Manual draw order of a plot's lines, edited as a list.
+"""The Line order table: the Manual draw order of a plot's lines, edited as a list.
 
 Screen purpose: choose by hand which line lies over which where the lines of a plot overlap (Points & lines menu -> Draw order -> Manual -> "Order..."). Display only: no number changes.
 Opened from that menu, one per plot (Sensorgram, LbL, S_bulk), a small window that stays open beside the plot while the order is tried; the plot follows every change at once.

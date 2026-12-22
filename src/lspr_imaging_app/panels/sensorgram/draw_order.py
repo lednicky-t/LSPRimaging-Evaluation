@@ -1,4 +1,4 @@
-"""The order the lines of a plot are drawn in, i.e. which line lies on top where they overlap (2026-11-22). Pure: no Qt, no dataset. Display only: no number changes.
+"""The order the lines of a plot are drawn in, i.e. which line lies on top where they overlap. Pure: no Qt, no dataset. Display only: no number changes.
 
 Three modes (the Points & lines menu's "Draw order"):
 

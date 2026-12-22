@@ -1,4 +1,4 @@
-"""Guides: horizontal reference lines at a y value (2026-11-27; the value is always written on the line, 2026-11-29). No Qt, no numbers of the analysis.
+"""Guides: horizontal reference lines at a y value (the value is always written on the line). No Qt, no numbers of the analysis.
 
 A guide is a line across the plot at a y value (a baseline of 650 nm, a threshold, the value of a control) with an optional label (which can be dragged along the line), a colour and a dash style. It is drawn behind the data,
 never changes the autoscale and never changes a number: it only marks a place on the axis. Guides belong to the **y quantity** an axis shows (a guide at 650 means a position in nm, not

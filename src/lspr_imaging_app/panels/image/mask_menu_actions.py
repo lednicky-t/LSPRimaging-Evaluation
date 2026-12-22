@@ -1,19 +1,19 @@
-"""The mask commands of the image's right-click menu (2026-11-23, maintainer request).
+"""The mask commands of the image's right-click menu.
 
 Three groups of entries:
 
 * **Mask > Add / Subtract / Convert to selection**: Add and Subtract (only while there is an area selection) are the Mask tab's Selection group
   (`MaskSelectionEditor.apply`), one undo step each. **Convert to selection** (only while the frame has a mask) is the Mask tab's "Selection
   from mask": the mask stays as it is and the selection is made from it (combined as the mode button / Shift / Alt say).
-  Keys (2026-12-21): Ctrl+M, Ctrl+Shift+M, Ctrl+Alt+M (the last takes the mode button's way alone), shown in the submenu.
+  Keys: Ctrl+M, Ctrl+Shift+M, Ctrl+Alt+M (the last takes the mode button's way alone), shown in the submenu.
 * **On a mask pixel**: *Remove blob*
   (the 8-connected blob under the pointer is taken out of the mask, one undo step; the blob is found in the displayed mask and mapped back to
   raw pixels like a selection is: exact without a rotation, about one pixel at the edge under one).
-* **On a mask pixel, and anywhere on the image while the Mask tab is open** (2026-12-04), while the frame has a mask: *Delete mask
+* **On a mask pixel, and anywhere on the image while the Mask tab is open**, while the frame has a mask: *Delete mask
   (this frame only)* or *(from this frame on)*, whichever the Scope buttons show (`MaskModule.delete_mask_here`, one undo step), and
   *Clear whole mask* (every cube and wavelength, both scopes; not undoable, so it asks first: the one confirmation of the Mask
   commands, as the removed Clear button did).
-* **Extend mask to the start of this cube** (2026-12-22, maintainer), while the frame reads a persistent mask that starts later in its cube and
+* **Extend mask to the start of this cube**, while the frame reads a persistent mask that starts later in its cube and
   is the cube's first (`MaskModule.extendable_to_cube_start`): an ignore mask drawn at the reference wavelength then also covers the
   wavelengths recorded before it. One undo step; no key (a rare timeline change, like Delete mask).
 
@@ -79,7 +79,7 @@ class MaskMenuActions:
         self._displayed_mask = displayed_mask
         self._status = status
         self._dialog_parent = dialog_parent
-        # Ctrl+M / Ctrl+Shift+M / Ctrl+Alt+M on the Image panel (2026-12-21, maintainer), on any ribbon tab. They always run and say in the
+        # Ctrl+M / Ctrl+Shift+M / Ctrl+Alt+M on the Image panel, on any ribbon tab. They always run and say in the
         # status bar why nothing happened (no selection, no mask). The key's own Alt must not read as "subtract": Convert takes the mode button's.
         self.add_action = QAction(MASK_ADD, dialog_parent)
         self.subtract_action = QAction(MASK_SUBTRACT, dialog_parent)

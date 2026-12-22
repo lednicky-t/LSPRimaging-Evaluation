@@ -19,13 +19,13 @@ hash, ``recipe_id`` and ``layout_id`` are written. A crash at any point leaves a
 hash can never sit on half-written values. The file is created under a temporary name and renamed, so a half-made file is never taken for a
 result. One writer at a time (the scan task's thread); readers open it read-only.
 
-``write_batch`` (2026-10-27) writes several cubes with one opening of the file, in the same order for the whole batch (all their hashes to 0,
+``write_batch`` writes several cubes with one opening of the file, in the same order for the whole batch (all their hashes to 0,
 all values, all real hashes); ``ScanWriter`` runs it on a thread of its own so the collector of results never waits for the disk.
-``write_cells`` (2026-10-27) refreshes only some ROI rows of a cube, in the same order (those hashes to 0, values flushed, real hashes last);
+``write_cells`` refreshes only some ROI rows of a cube, in the same order (those hashes to 0, values flushed, real hashes last);
 the other rows of the cube are not touched. ``state/layout_id`` of such a cube then names the layout of the latest write: still true for every
 cell, because a cell that was not rewritten depends only on geometry that is identical in the old and the new layout (``scan_fingerprint``).
 
-**No compression (2026-10-28, maintainer's choice).** The big arrays are stored plain, in one chunk per cube. A refresh that rewrites some ROI
+**No compression.** The big arrays are stored plain, in one chunk per cube. A refresh that rewrites some ROI
 rows of every cube made each gzip chunk a different size, HDF5 put the new chunk at the end and lost the old space when the file was closed: a
 one-ROI refresh of 314 cubes added 3-7 MB (the test session's file was 96 MB where the same numbers written fresh take 38.5 MB), and the writer spent
 half its time compressing. Plain chunks never change size and are rewritten in place: constant file size (74 MB for 314 cubes x 160 ROIs x 26
@@ -35,11 +35,11 @@ once by ``prepare`` (:meth:`ScanStore._convert_to_uncompressed`): copied into a 
 **When the file does not fit** (other ROI ids, wavelength axis, cube list or reduction methods; or an unknown schema) the old file is
 moved to ``scan.previous.h5`` (one backup slot) and a new one is made; nothing is deleted without a copy.
 
-**Added, deleted or reordered ROIs keep their numbers (2026-12-04).** When only the ROI list differs, or the same ids now name other
+**Added, deleted or reordered ROIs keep their numbers.** When only the ROI list differs, or the same ids now name other
 ROIs, ``prepare`` (given the current cell hashes) carries every cell whose stored hash proves it is still current into its ROI's new row
 (``scan_carry``), under the new hash. The other cells of the new file are "never computed".
 
-**A run limited to selected ROIs (2026-12-04)** also reads the ROIs the selected ones' edit put out of date (``scan_neighbours``) and
+**A run limited to selected ROIs** also reads the ROIs the selected ones' edit put out of date (``scan_neighbours``) and
 leaves the other rows of a cube as they were, possibly out of date. Their hash says so;
 ``state/layout_id`` and the acquisition times of such a cube describe the latest write only.
 """
@@ -244,7 +244,7 @@ def stale_cube_positions(stored: np.ndarray, current: np.ndarray) -> list[int]:
 
 @dataclass(frozen=True, eq=False)
 class RoiStaleness:
-    """Which ROIs' cells are not current, cube by cube (2026-12-04: a display judges only the ROIs it shows). Plain data: it travels back
+    """Which ROIs' cells are not current, cube by cube (a display judges only the ROIs it shows). Plain data: it travels back
     from the check process. ``roi_ids`` are the ROIs of the current setup; empty when the whole file cannot be compared."""
 
     cube_indices: tuple[int, ...]  # the dataset cubes of the rows
@@ -680,7 +680,7 @@ class ScanStore:
             raise ValueError("a cube appears twice in one batch")
 
         # One read-patch-write per dataset and per run of neighbouring cubes (the results of a task are four neighbours), not twenty small h5py calls per
-        # cube (2026-10-28: 4.5 s of writer time for 314 cubes in the app). Only rows that are in the batch are ever rewritten, never the gaps between
+        # cube (4.5 s of writer time for 314 cubes in the app). Only rows that are in the batch are ever rewritten, never the gaps between
         # runs: those cubes are current and a torn write must not be able to reach them.
         batch.sort(key=lambda item: item[1])
         runs: list[tuple[int, int]] = []  # [first, stop) positions in ``batch`` whose file rows are consecutive
@@ -746,7 +746,7 @@ class ScanStore:
 
 
 class ScanWriter:
-    """Writes finished cubes to the scan file on a thread of its own (2026-10-27).
+    """Writes finished cubes to the scan file on a thread of its own.
 
     Why: the thread that collects results from the worker processes used to write each cube itself, and ``scan_cubes`` hands the pool new work
     only when its consumer comes back, so every write (17 ms idle, ~50 ms with the workers busy) left the workers waiting; in the 63-cube

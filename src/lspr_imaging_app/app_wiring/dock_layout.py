@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Bump this whenever a change reshapes the dock area *topology* - which
 # splitDockWidget/addDockWidget calls build the tree, not just panel
-# content (2026-09-27, found the hard way: reordering the Spectra/Image/
+# content (found the hard way: reordering the Spectra/Image/
 # ROI-table split calls to fix a resize bug - see the comments around
 # those calls below - silently corrupted every existing saved layout.
 # QMainWindow.restoreState() maps a saved blob's per-node sizes onto the
@@ -37,13 +37,13 @@ logger = logging.getLogger(__name__)
 # incompatible old blob outright (restoreState returns False, nothing is
 # applied) instead of silently mis-applying it - falls back to this
 # function's own fresh layout instead of a corrupted one.
-# Bumped to 2 (2026-09-27): tabifyDockWidget(spectra_dock, sensorgram_dock)
+# Bumped to 2: tabifyDockWidget(spectra_dock, sensorgram_dock)
 # replaced with a plain splitDockWidget - a saved blob from before this
 # change still had Spectra/Sensorgram tabified, and restoreState() was
 # reapplying that tabbed grouping on every launch regardless of what this
 # function's own layout calls built, which is exactly the silent-stale-blob
 # failure mode this version guard exists to catch.
-# Bumped to 3 (2026-09-28): dragging one panel onto another to merge them
+# Bumped to 3: dragging one panel onto another to merge them
 # into a tab group was manually done at least once (Histogram onto Image)
 # before `window.setDockOptions(...)` below dropped AllowTabbedDocks and
 # removed that drop target - that manual tab group got saved under version
@@ -54,20 +54,20 @@ logger = logging.getLogger(__name__)
 # drag instead of a code change - restoreState() reconstructs whatever
 # topology a saved blob describes (including tab groups) regardless of
 # what setDockOptions currently allows *creating* interactively.
-# Bumped to 4 (2026-10-18): Workflow moved from its own LeftDockWidgetArea into
+# Bumped to 4: Workflow moved from its own LeftDockWidgetArea into
 # the shared split tree (see `build_dock_layout`). A version-3 blob puts it in
 # the left area; restoring that onto the new tree is exactly the silent
 # mis-mapping described above, so it is rejected instead. Cost, once: a window
 # layout and any custom layout presets saved before this are dropped (the
 # default layout is built, and a preset falls back to showing/hiding panels).
-# Bumped to 5 (2026-11-11): the Workflow dock was removed (its actions are in the File
+# Bumped to 5: the Workflow dock was removed (its actions are in the File
 # menu, its displays in File -> Dataset Manager). A version-4 blob still holds a column
 # for it; same one-time cost as above.
 DOCK_LAYOUT_STATE_VERSION = 5
 
 
 def wire_roi_table_title(dock: PanelContainer, panel: RoiTablePanel) -> None:
-    """Make the "ROI / Groups" dock title the switch of the table's Groups-only view (2026-10-24): "Groups" highlighted = Groups-only
+    """Make the "ROI / Groups" dock title the switch of the table's Groups-only view: "Groups" highlighted = Groups-only
     (double-click it); "ROI" = every ROI (click it).
 
     The title must **start from the panel's real state**. The panel restores its saved Groups-only view before the dock exists, so a
@@ -108,7 +108,7 @@ def build_dock_layout(
     roi_table_dock = PanelContainer("ROI / Groups", roi_table_panel, window, help_text=help_for("ROI / Groups"))
     wire_roi_table_title(roi_table_dock, roi_table_panel)
     # The counts (ROIs, groups, selected) and the panel's notices are fields of the dock's title bar, like the Image panel's frame
-    # status (2026-11-06, maintainer request: the row under the table is gone). Seeded once: the panel built its first fields before
+    # status (the row under the table is gone). Seeded once: the panel built its first fields before
     # this connection existed.
     roi_table_panel.title_columns_changed.connect(roi_table_dock.set_subtitle_columns)
     roi_table_dock.set_subtitle_columns(roi_table_panel.title_columns())
@@ -116,7 +116,7 @@ def build_dock_layout(
     sensorgram_dock = PanelContainer("Sensorgram", sensorgram_panel, window, help_text=help_for("Sensorgram"))
 
     # The frame status ("Cube X", "550 nm", time, comment) shown in the Image
-    # dock's own title bar (2026-09-30, maintainer request) rather than in a
+    # dock's own title bar rather than in a
     # row under the canvas - see `ImagePanel.frame_status_changed`'s docstring
     # for why render errors are deliberately not routed here too. Since
     # 2026-10-16 as left-aligned fields at fixed places (`frame_columns_changed`
@@ -128,7 +128,7 @@ def build_dock_layout(
     image_dock.set_subtitle_columns(image_panel.frame_columns())
 
     # Every panel lives in ONE nested split tree inside RightDockWidgetArea
-    # (2026-10-18): inside the tree, a window resize is shared out among the
+    #: inside the tree, a window resize is shared out among the
     # panels, `resizeDocks` is exact, and every separator drags. A panel that
     # owned an area of its own got 100% of any extra window width (measured
     # with the old Workflow dock: a 1900 px window gave it 798 px).
@@ -177,7 +177,7 @@ def build_dock_layout(
     window.splitDockWidget(spectra_dock, sensorgram_dock, Qt.Orientation.Vertical)
 
     # Order here fixes each panel's place in the View menu and its Ctrl+1..5
-    # shortcut (2026-10-19, maintainer: ROI / Groups sits right under
+    # shortcut (ROI / Groups sits right under
     # Histogram; 2026-11-11: Workflow, Ctrl+1 until then, was retired).
     return {
         "Image": image_dock,

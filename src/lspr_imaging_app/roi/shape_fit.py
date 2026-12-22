@@ -1,4 +1,4 @@
-"""Fit a circle or a rectangle to one blob of pixels (2026-11-24; the right-click menu's "Circle / Rectangle fitted to selection"). Pure: numpy and scipy only.
+"""Fit a circle or a rectangle to one blob of pixels (the right-click menu's "Circle / Rectangle fitted to selection"). Pure: numpy and scipy only.
 
 A blob is a bool plane with one 8-connected region (`mask_regions.EIGHT_CONNECTED`). Coordinates are **pixel-index** coordinates (pixel ``(row, col)`` is the
 point ``(col, row)``; a pixel covers ``col - 0.5 .. col + 0.5``), the space ROI centres are stored in.

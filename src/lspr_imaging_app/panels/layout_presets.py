@@ -135,11 +135,11 @@ class LayoutPresetManager:
     def custom_blobs(self) -> dict[str, QByteArray]:
         """Every preset slot that has been saved-to at least once, keyed by
         preset name - what `storage/app_settings.py`'s persistence layer
-        reads to serialize (2026-09-26)."""
+        reads to serialize."""
         return dict(self._custom_blobs)
 
     def load_custom_blobs(self, blobs: dict[str, QByteArray]) -> None:
-        """Restore previously-saved preset blobs (2026-09-26) - call once at
+        """Restore previously-saved preset blobs - call once at
         startup, before any preset is applied. A real setter rather than
         reaching into `_custom_blobs` from outside: this class owns that
         dict, matching CLAUDE.md's "no module reaches into another's

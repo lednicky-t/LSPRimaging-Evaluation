@@ -14,7 +14,7 @@ four kinds of edit since schema 1.5, the rest since 1.6):
 - the **evaluation pairs**: which step is the baseline and which is the signal of pair 1, 2, ... (shown as ``B1`` / ``S1`` on the bar). A step is named by its *reference*:
   ``("m", step, measured_start, measured_note)`` for a measured step, ``("a", uid)`` for an added one. Other panels keep a reference, never an index or a number: the number a user
   sees is the step's place in time, and that changes when a step is added or removed.
-- the **S_bulk set** (since 1.8, 2026-11-12): the steps whose means are fitted against their solutions' refractive indices for the bulk sensitivity (``"bulk"``, a list of
+- the **S_bulk set** (since 1.8): the steps whose means are fitted against their solutions' refractive indices for the bulk sensitivity (``"bulk"``, a list of
   references in time order of adding; shown as ``Sb`` on the bar). Any number of steps; a step gone from the plan is dropped from the set by the operation that removed it.
 
 - the **LbL series** (since 1.15, 2026-11-22; layer-by-layer deposition): one starting step and the number of steps in one cycle (``"lbl"``: ``{"start": ref, "period": n}``). The
@@ -233,7 +233,7 @@ class PlanEditsState:
     next_uid: int = 1  # the uid of the next added step: never reused, even after a restart
     pairs: tuple[EvalPair, ...] = ()  # ordered by number; a pair with nothing set is dropped
     bulk: tuple[StepRef, ...] = ()  # the S_bulk set, no duplicates, in the order the steps were added
-    lbl: LblSeries | None = None  # the layer-by-layer series (2026-11-22), None: not set
+    lbl: LblSeries | None = None  # the layer-by-layer series, None: not set
 
     def edit_for(self, key: tuple[int, int, str]) -> PlanEdit | None:
         return next((edit for edit in self.edits if edit.key == key), None)

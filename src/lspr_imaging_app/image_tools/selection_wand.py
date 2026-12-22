@@ -1,4 +1,4 @@
-"""The magic wand of the selection toolbar (2026-11-14): one click on the image -> the connected region of pixels that belong
+"""The magic wand of the selection toolbar: one click on the image -> the connected region of pixels that belong
 to the feature under it. Pure computation, no Qt (contract ``lspri-science-no-qt``), so it is tested on its own.
 
 Three ways of deciding which pixels belong (``WandMethod``); the maintainer asked for all three:
@@ -23,7 +23,7 @@ resampling) makes the factor only approximate; the tolerance is then still consi
 exact z-score.
 
 **Always connected, no size limit.** The result is the 8-connected region that contains the clicked pixel. There is no
-maximum size (2026-11-15, maintainer: with the selection undoable, a wand that ran out into the background is one Ctrl+Z
+maximum size (with the selection undoable, a wand that ran out into the background is one Ctrl+Z
 away, so the "Max size" leak guard that refused such a region was removed). Pixels without a value (NaN: outside the
 rotated image) are never selected.
 

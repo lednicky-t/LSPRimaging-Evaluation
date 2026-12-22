@@ -1,4 +1,4 @@
-"""The View tab's "Display range" group (2026-10-14, maintainer request: every frame must be comparable).
+"""The View tab's "Display range" group (every frame must be comparable).
 
 Screen purpose: choose how pixel values map to grey on screen. By default each frame is scaled to its own
 range (black point = about its lowest value, white point = about its highest), so a frame that is twice as
@@ -166,7 +166,7 @@ class DisplayRangeControls(QWidget):
         the target of the fit button. Called for every frame that is displayed.
 
         `playing` (a frame drawn during Play): the greyed fields are rewritten at most every `_PLAY_FIELD_REFRESH_S`
-        (2026-11-11: ~0.6 ms of the GUI thread per frame; numbers changing 30-60 times a second are not readable). The
+        (~0.6 ms of the GUI thread per frame; numbers changing 30-60 times a second are not readable). The
         fit button's target is always this frame's, and Play draws the frame it stops on again with `playing` False."""
         self._frame_levels = None if levels is None else (_whole(levels[0]), _whole(levels[1]))
         if not self._fixed:

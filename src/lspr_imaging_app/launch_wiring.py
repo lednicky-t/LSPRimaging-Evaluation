@@ -2,7 +2,7 @@
 
 * `start_gui_stall_watchdog`: the GUI-thread stall recorder (`applog/gui_stall.py`).
 * `wire_file_stats_after_startup`: the dataset's size label (remembered between launches, counted after the start-up).
-* `hide_windows_when_quitting`: no window is on screen while the process tears itself down (a ghost frame was left on screen, 2026-11-29).
+* `hide_windows_when_quitting`: no window is on screen while the process tears itself down (a ghost frame was left on screen).
 
 Imports only PyQt6, `applog` and `storage`; the saved-UI-state store and the modules are passed in.
 """
@@ -54,7 +54,7 @@ def start_gui_stall_watchdog(app: QApplication, system: LogSystem) -> None:
 
 
 def hide_windows_when_quitting(app: QApplication) -> None:
-    """Hide every visible window at the end of the quit, while the process is still healthy (2026-11-30).
+    """Hide every visible window at the end of the quit, while the process is still healthy.
 
     Why: on Windows a window that is still on screen when its process ends abnormally (or in the 0.15 - 0.6 s of Python teardown after the event loop, where the app log's
     `app.exit` comes from) can be left behind by the desktop compositor as an empty frame that clicks pass through and that only goes when the user locks the screen. This
@@ -80,7 +80,7 @@ def hide_windows_when_quitting(app: QApplication) -> None:
 
 
 def wire_file_stats_after_startup(dataset: _Dataset, startup: _Startup, ui_state: _Store) -> None:
-    """The dataset's size label (2026-11-28). Counting the files of a big OME-Zarr takes ~21 s even on an idle machine (89 GB in 71,720
+    """The dataset's size label. Counting the files of a big OME-Zarr takes ~21 s even on an idle machine (89 GB in 71,720
     files in 146,042 folders) and 41 s during a launch, so (a) the count of the last time is shown at once (kept in the saved UI state,
     one entry per dataset folder) and replaced when the new one is in, and (b) the new count starts when the start-up has ended, not
     while the dataset, session and scan are loading. A launch whose start-up never ends (nothing reopened, never finished) lets the

@@ -1,4 +1,4 @@
-"""Keep the long-lived objects of a loaded dataset out of Python's full garbage collections (2026-12-01).
+"""Keep the long-lived objects of a loaded dataset out of Python's full garbage collections.
 
 **What this means.** Python frees most objects the moment nothing refers to them. Objects that refer to each other in a loop wait for
 the *cyclic garbage collector*, which now and then walks **every** tracked object ("a full collection") and stops every thread while it

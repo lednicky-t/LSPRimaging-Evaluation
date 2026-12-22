@@ -24,7 +24,7 @@ def spot_peak_separation(image: np.ndarray, *, bins: int = 256, spot_floor_fract
     the tallest other peak below it and above ``spot_floor_fraction`` x the background level (a darker population is
     unlit pixels or debris, not spots). Returns 0.0 when there is no such peak (a blank or one-population frame).
 
-    History (2026-12-16, maintainer's choice; `docs/histogram_value_step_2026-12-16.md`): until then this was the stable
+    History (`docs/histogram_value_step_2026-12-16.md`): until then this was the stable
     app's `bimodal_dip_contrast` (briefly renamed `background_to_darkest_peak_separation`), which took the **darkest** peak
     of any kind. On 04_Bulk (5 cubes x 26 wavelengths) that was a dark band along the bottom ~15 % of the rows
     (~700-3600 DN against ~47000-61000), not the particles: the score was ~0.97 at every wavelength and the winner won by

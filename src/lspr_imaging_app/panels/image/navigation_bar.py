@@ -1,4 +1,4 @@
-"""The Image panel's navigation bar: an object that owns its widgets (2026-12-22, maintainability audit F2; it replaces
+"""The Image panel's navigation bar: an object that owns its widgets (maintainability audit F2; it replaces
 `navigation_build.py`, which built the same widgets onto the panel's private fields).
 
 What it owns (public attributes): the Cube and wavelength sliders with their titles, the ROI row and the two Mask rows under them,
@@ -255,7 +255,7 @@ class NavigationBar(QWidget):
         return self.mask_rows.state_cubes() if mode == MODE_MASK_STATES else self.slider_marks.roi_state_cubes()
 
     def refresh_theme(self) -> None:
-        """No border: the bar sits flush against the canvas (maintainer, 2026-09-30). Kept as the theme-switch hook of the bar and its drawer."""
+        """No border: the bar sits flush against the canvas (maintainer). Kept as the theme-switch hook of the bar and its drawer."""
         self.setStyleSheet("#imageNavigationBar { border: none; }")
         if hasattr(self, "ribbon_drawer"):
             self.ribbon_drawer.refresh_theme()

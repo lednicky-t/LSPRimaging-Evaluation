@@ -6,7 +6,7 @@ so that `roi/` can use the same contrast map without importing from another
 module's package: `image_tools/chromatic` stays private except for its
 `affine_for()` / `warp_mask()`.
 
-Assumption (maintainer, 2026-10-04): features of interest are *darker* than the
+Assumption (maintainer): features of interest are *darker* than the
 background. `contrast_map` makes them positive; for bright features flip the sign
 of the image before calling it.
 """

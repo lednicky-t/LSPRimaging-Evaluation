@@ -1,4 +1,4 @@
-"""The Layers button of the selection toolbar and its pop-up (2026-11-16, maintainer request; the layers themselves: `layers.py`).
+"""The Layers button of the selection toolbar and its pop-up (the layers themselves: `layers.py`).
 
 Screen purpose: see which layer the selection tools work on, change it, and show / hide each layer.
 Main user actions: the wheel over the button steps the active layer (Ignore mask / ROI / Image, wrapping); a click or a right-click opens the pop-up; in the

@@ -1,4 +1,4 @@
-"""What the Histogram plot *draws* when a curve has far more bins than the plot has pixels (2026-12-16).
+"""What the Histogram plot *draws* when a curve has far more bins than the plot has pixels.
 
 At bin width 1 a curve has 65 535 bins; six curves made one repaint of the plot take ~420 ms (offscreen, 700 px wide),
 and the plot repaints on every cursor move over the image (the value tick). Thousands of bins inside one screen pixel

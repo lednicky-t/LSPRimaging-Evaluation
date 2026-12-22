@@ -1,5 +1,5 @@
 """Every UI-state value that is wired by hand (not a widget `bind`) as one
-table (2026-10-07), and the one-time migration from the `AppSettings` fields
+table, and the one-time migration from the `AppSettings` fields
 some of them replaced. A widget's own `ui_state.bind("area/name", widget)` key
 stays next to the widget (that is the one-line convention); everything else is
 named here, so no key is a string literal in two places.
@@ -122,7 +122,7 @@ IMAGE_SCALE_BAR_LENGTH: dict[str, UiKey] = {
 SELECTION_COMBINE_MODE = UiKey("selection/combine_mode", "replace", str)  # the selection toolbar's mode button: replace / add / subtract / intersect
 SELECTION_WAND_METHOD = UiKey("selection/wand_method", "contrast", str)  # the magic wand's method: contrast / brightness / edges (WandMethod values)
 IMAGE_ROI_LABELS = UiKey("image/roi_labels", False, bool)
-# The Image panel's layers (panels/image/layers.py, 2026-11-16): the Image layer's eye and the active layer ("image" / "roi" / "mask").
+# The Image panel's layers (panels/image/layers.py): the Image layer's eye and the active layer ("image" / "roi" / "mask").
 IMAGE_LAYER_IMAGE_VISIBLE = UiKey("image/layer_image_visible", True, bool)
 IMAGE_ACTIVE_LAYER = UiKey("image/active_layer", "image", str)
 # The signal map legend's decimals (panels/image/signal_map_group.py, Settings > Decimals). The default is `analysis.signal_map.LEGEND_DECIMALS_DEFAULT`
@@ -130,7 +130,7 @@ IMAGE_ACTIVE_LAYER = UiKey("image/active_layer", "image", str)
 SIGNAL_MAP_LEGEND_DECIMALS = UiKey("signal_map/legend_decimals", 2, int)
 # The selection toolbar's View pop-up (panels/image/selection_style.py): per look ("past" / "present", the names of selection_palette.py:
 # storage may not import panels) a colour (None = the palette's), a fill step (0 = no fill) and whether the border (the crawling dashes) is
-# drawn at all (2026-11-16: with every border off nothing animates). The drag's "result" outline wears the past's look; it had keys of its own
+# drawn at all (with every border off nothing animates). The drag's "result" outline wears the past's look; it had keys of its own
 # (`selection/result_*`) for a few hours on 2026-11-16, which are no longer read.
 SELECTION_STYLE_KEYS = {
     role: {
@@ -152,7 +152,7 @@ IMAGE_OVERLAY_CACHE_MB = UiKey("image/overlay_cache_mb", 256, int)  # Edit -> Pr
 # Edit -> Preferences: draw the image view with the graphics card (OpenGL viewport). Off by default since 2026-11-11 (faster Play at 4K:
 # docs/play_diagnosis_2026-11-11.md section 6d). The removed keys "display/resolution" and "image/own_window" may linger in old settings: unread.
 IMAGE_GPU_DRAWING = UiKey("image/gpu_drawing", False, bool)
-# The Image panel's two side ribbons (2026-11-22, `panels/image/side_rails.py`): which side of the image each stands on ("left" | "right"; anything else in a
+# The Image panel's two side ribbons (`panels/image/side_rails.py`): which side of the image each stands on ("left" | "right"; anything else in a
 # settings file falls back to the default) and whether it is rolled down (True) or up. They replace "image/view_placement" (Edit -> Preferences, 2026-11-21;
 # the View tab of the top ribbon is gone): that key may linger in an old settings file, unread.
 IMAGE_SELECTION_RAIL_SIDE = UiKey("image/selection_rail_side", "left", str)
@@ -163,9 +163,9 @@ RAIL_KEYS: dict[str, tuple[UiKey, UiKey]] = {  # the rail's key in `SideRails` -
     "selection": (IMAGE_SELECTION_RAIL_SIDE, IMAGE_SELECTION_RAIL_OPEN),
     "view": (IMAGE_VIEW_RAIL_SIDE, IMAGE_VIEW_RAIL_OPEN),
 }
-# Edit -> Preferences, Refractive indices (2026-11-12, plan/refractive_index.py): the refractometer's measuring wavelength in nm, stamped on an RI table
+# Edit -> Preferences, Refractive indices (plan/refractive_index.py): the refractometer's measuring wavelength in nm, stamped on an RI table
 # when it is imported (0 = not given), and the age in days above which an RI measurement is shown in amber (maintainer: 7). Default wavelength: the lab's
-# refractometer, a Rudolph Research J357 with a 589.3 nm LED source (maintainer, 2026-11-12).
+# refractometer, a Rudolph Research J357 with a 589.3 nm LED source (maintainer).
 RI_WAVELENGTH_NM = UiKey("refractive_index/wavelength_nm", 589.3, float)
 RI_AGE_WARNING_DAYS = UiKey("refractive_index/age_warning_days", 7, int)
 # Edit -> Preferences, Performance (display_options.py): how sharp the window is drawn. "full" | "standard" (Windows draws a 96-dpi window and
@@ -330,7 +330,7 @@ CHECKS_WINDOW_SIZE = "checks_window/size"  # [width, height] of the Sensorgram's
 CHECKS_WINDOW_NUMBERS = "checks_window/numbers_open"  # bool: its table of numbers per step is unfolded
 POSITION_WINDOW_SIZE = "position_window/plot_size"  # [width, height] of the position window (with a plot since 2026-12-05; the older keys "position_window/size" and "position_window/compact_size" are ignored)
 POSITION_WINDOW_VIEW = "position_window/view"  # "shift" | "steps": what its plot shows
-POSITION_EVERY = UiKey("position/every", 5, int)  # the position check's density: one frame in every N, recording order (2026-12-06)
+POSITION_EVERY = UiKey("position/every", 5, int)  # the position check's density: one frame in every N, recording order
 POSITION_GRID = UiKey("position/grid_px", 0.05, float)  # the position correction's grid (px): 0.02 / 0.05 / 0.1 (2026-12-07)
 POSITION_SECONDS_PER_FRAME = UiKey("position/seconds_per_frame", None, float)  # this machine's last measured speed, for the run-time estimate
 ROI_TABLE_COLUMN_WIDTHS = "roi_table/column_widths"  # one width per column (11; a list of the old 7 or 8 is still read)
@@ -347,7 +347,7 @@ IMAGE_VIEW_RANGE = "image/view_range"
 `image_view_*` fields. Applied only when all four numbers are present."""
 
 HIGHLIGHT_RANGE = "histogram/highlight_range"
-# The last file count (bytes, oldest file time) of each dataset folder, ``{folder: {"bytes": int, "oldest": float | None}}``, newest last (2026-11-28):
+# The last file count (bytes, oldest file time) of each dataset folder, ``{folder: {"bytes": int, "oldest": float | None}}``, newest last:
 # counting a big OME-Zarr takes ~21 s, so the size is shown from here at once and replaced when the new count is in.
 FILE_STATS = "dataset/file_stats"
 FILE_STATS_KEPT = 12  # datasets remembered; the oldest entry is dropped first

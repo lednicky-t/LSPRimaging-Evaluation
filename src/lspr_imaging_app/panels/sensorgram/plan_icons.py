@@ -1,12 +1,12 @@
-"""Pictograms of the Sensorgram ribbon's "Experimental plan" group (2026-10-26), painted like the other Sensorgram icons (``stat_icons.py``, whose helpers they share):
+"""Pictograms of the Sensorgram ribbon's "Experimental plan" group, painted like the other Sensorgram icons (``stat_icons.py``, whose helpers they share):
 not vendored icon files (``lspr_ui/ICONS.md``), a plot frame with a bar of steps is not in the icon library.
 
-``plan_bar_icon`` the toggle: a plot frame with a bar of three steps along its top and a trace under it; ``role_chips_icon`` the Evaluation menu and its toggle (2026-11-13): a step's bar with a dim and a solid chip inside it; ``position_picture`` where the bar sits (top / bottom);
+``plan_bar_icon`` the toggle: a plot frame with a bar of three steps along its top and a trace under it; ``role_chips_icon`` the Evaluation menu and its toggle: a step's bar with a dim and a solid chip inside it; ``position_picture`` where the bar sits (top / bottom);
 ``text_content_picture`` the whole note or only the solution before the separator; ``align_picture`` what the text position is measured against (the bar, or the data of the step);
 ``evaluation_picture`` the Evaluation menu (a baseline bar and a signal bar over a stepped trace); ``add_step_to_cursor_icon`` / ``add_step_at_cursor_icon`` / ``add_step_before_icon`` / ``add_step_after_icon`` /
-``remove_step_icon`` / ``merge_steps_icon`` / ``split_step_icon`` / ``restore_steps_icon`` the buttons of the Edit group (2026-11-10), each a few outlined boxes standing for steps;
+``remove_step_icon`` / ``merge_steps_icon`` / ``split_step_icon`` / ``restore_steps_icon`` the buttons of the Edit group, each a few outlined boxes standing for steps;
 the step that a command changes is in an accent colour (add green, remove red, restore blue; split has two ink halves and a gold cut line, merge is all ink);
-``shrink_steps_icon`` / ``offset_steps_icon`` the Batch edit group's two buttons (2026-11-26): the step as it was (dashed ink) and as it becomes (solid gold).
+``shrink_steps_icon`` / ``offset_steps_icon`` the Batch edit group's two buttons: the step as it was (dashed ink) and as it becomes (solid gold).
 """
 
 from __future__ import annotations
@@ -223,7 +223,7 @@ def shrink_steps_icon(color: str, accent: str) -> QIcon:
 
 
 def shrink_side_icon(from_start: bool, from_end: bool, color: str, accent: str) -> QIcon:
-    """The Shrink pop-up's "From" choices (2026-11-27): the step as it was (a dashed box in ``color``), what is left of it (solid, ``accent``) and a chevron in ``accent`` on each
+    """The Shrink pop-up's "From" choices: the step as it was (a dashed box in ``color``), what is left of it (solid, ``accent``) and a chevron in ``accent`` on each
     side the amount comes off. ``from_start`` only = Start, ``from_end`` only = End, both = Both (the same picture as `shrink_steps_icon`)."""
     pixmap, painter = _canvas()
     _step_rect(painter, QColor(color), 0.05, 0.22, 0.95, 0.78, ghost=True)
@@ -333,7 +333,7 @@ def bulk_picture() -> PictureFor:
 
 
 def lbl_picture() -> PictureFor:
-    """The LbL menu (2026-11-22): four layers stacked, alternating the accent colour and the ink, the way a layer-by-layer film grows."""
+    """The LbL menu: four layers stacked, alternating the accent colour and the ink, the way a layer-by-layer film grows."""
 
     def draw_into(painter: QPainter, ink: QColor, theme) -> None:
         painter.setPen(Qt.PenStyle.NoPen)

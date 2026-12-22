@@ -1,4 +1,4 @@
-"""The report window of the data checks (2026-11-07): one non-modal window that shows a `CheckReport` (`analysis/check_report.py`), opened by the Sensorgram's
+"""The report window of the data checks: one non-modal window that shows a `CheckReport` (`analysis/check_report.py`), opened by the Sensorgram's
 "Checks" (``with_pairs=True``).
 
 Screen purpose: tell the user, in plain sentences, when the data behave systematically wrong, and give the numbers behind each sentence so they can judge it.

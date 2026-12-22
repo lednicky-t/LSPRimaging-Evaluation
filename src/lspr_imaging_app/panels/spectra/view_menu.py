@@ -1,4 +1,4 @@
-"""Spectra ribbon, "View" group: one icon button that opens a small panel with how the measured points are drawn (2026-10-25).
+"""Spectra ribbon, "View" group: one icon button that opens a small panel with how the measured points are drawn.
 
 Screen purpose: display options of the spectra plot in one place, in the look of the Image ribbon's "ROI display" menu (`image/roi_display_menu.py`): one icon button, an
 instant-popup menu holding a captioned grid, closed by a click outside it.

@@ -1,4 +1,4 @@
-"""``StepTextEditor``: the one-line editor that opens over a step of the plan bar when its text is double-clicked (2026-10-26).
+"""``StepTextEditor``: the one-line editor that opens over a step of the plan bar when its text is double-clicked.
 
 Screen purpose: change the note of one step. It floats over the plot (a child of the plot's viewport, as the Baseline range box is), shows the **whole** note even when the bar shows only the
 solution, and keeps nothing: Enter or leaving the field commits, Escape cancels. ``committed(index, text)`` is emitted only when the text changed; an empty text means "back to the measured

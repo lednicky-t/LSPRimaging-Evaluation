@@ -3,7 +3,7 @@
 Kept in its own file so ``storage/session.py`` can import it without pulling in
 the module (and Qt). One object holds all four roles' state - dark, ignored and
 reference - so reading it from a session and writing it back is one code path
-(2026-10-13, maintainer request to unify the reference with the other roles).
+(maintainer request to unify the reference with the other roles).
 """
 
 from __future__ import annotations

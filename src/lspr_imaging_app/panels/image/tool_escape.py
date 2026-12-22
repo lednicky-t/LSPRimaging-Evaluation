@@ -1,4 +1,4 @@
-"""Esc leaves the active canvas tool (2026-11-19, maintainer: "make every tool exit by Esc, add it as a shortcut").
+"""Esc leaves the active canvas tool ("make every tool exit by Esc, add it as a shortcut").
 
 Every canvas tool is an `ImageTool` of the shared `ActiveToolModule`: Rotate, Crop, Measure, and SELECT_AREA, which is the whole selection toolbar
 (Rectangle, Lasso, Wand, Draw, Histogram range, Threshold, Local contrast). One key, ``tools.cancel`` (`shortcuts.py`), leaves whichever is on.

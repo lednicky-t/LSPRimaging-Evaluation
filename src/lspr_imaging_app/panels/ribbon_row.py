@@ -1,4 +1,4 @@
-"""``RibbonRow`` - the control row of a display panel (Spectra, Sensorgram), in the look of the Image panel's ribbon (2026-10-24).
+"""``RibbonRow`` - the control row of a display panel (Spectra, Sensorgram), in the look of the Image panel's ribbon.
 
 Captioned groups (a field or two with a small muted caption underneath, `ribbon_group.labeled_icon_group`) separated by the
 thin dividers of the tool ribbon, the fields in the frameless ribbon look (`ribbon_fields.py`). The row is put in a

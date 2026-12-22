@@ -1,4 +1,4 @@
-"""The ROI nearest to the selection in one direction (arrow keys on the Image view, 2026-12-19). Pure: no Qt, no toolbox.
+"""The ROI nearest to the selection in one direction (arrow keys on the Image view). Pure: no Qt, no toolbox.
 
 "Nearest" is meant for the arrays ROIs usually sit in: from the middle of the selected ROIs, look the way the arrow points, prefer a ROI inside a
 45-degree cone around that direction (so a row neighbour wins over a closer one in the next row), and among those take the one with the smallest

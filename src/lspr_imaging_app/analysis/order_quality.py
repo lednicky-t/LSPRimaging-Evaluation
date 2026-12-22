@@ -1,4 +1,4 @@
-"""Is this polynomial order a good one? A verdict per order and per cube from leave-one-out cross-validation (2026-10-25). Pure numpy, no Qt.
+"""Is this polynomial order a good one? A verdict per order and per cube from leave-one-out cross-validation. Pure numpy, no Qt.
 
 **Why this test.** The in-sample error of a polynomial falls with every order, so it cannot show over-fitting (on the real scan the 12th order reaches the noise level because it
 follows the noise). The fit is judged by how well it predicts a point it did not see: leave one measured point out, fit the others, and compare with the point; do it for every point

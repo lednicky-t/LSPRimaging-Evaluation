@@ -1,4 +1,4 @@
-"""Maps every small feature of the image, off the GUI thread (the Mask tab's "Feature map" tool, 2026-11-04).
+"""Maps every small feature of the image, off the GUI thread (the Mask tab's "Feature map" tool).
 
 The method is `image_tools/mask/feature_map.py` (dirt, faint dirt, missing / extra nanostructure, found from the pictures alone, no
 ROIs); its heavy loops run on worker processes through `image_tools/mask/feature_map_run.py`. This QObject is the thread / progress /
@@ -21,7 +21,7 @@ maintainer: "map all dirt, so that changing ROIs never needs the mask again; the
 enabled kinds). **The slow part is kept** too (`Prepared`, ~25 MB): a run on the same image with other limits re-scores in ~2 s. The
 keep is tied to the frame, the cubes, the geometry, the chromatic matrices and the settings `prepare` depends on.
 
-**The margin is not a search setting** (2026-11-05): it only grows the masks of the features already found, as the last step
+**The margin is not a search setting**: it only grows the masks of the features already found, as the last step
 (`feature_map.grow_mask`). So the result keeps each kind's *ungrown* mask (``kind_cores``, in the processed picture) next to the
 grown raw pixels (``kind_pixels``), and `set_margin` grows them again, **off the GUI thread** (5 kinds: ~0.15 s of dilation and ~0.17 s
 of mapping to raw pixels, measured 2026-11-05 on 773 x 1287 px with a 1.4 deg rotation): a plain thread, the newest margin wins, the
@@ -123,7 +123,7 @@ def grown_raw_pixels(
     out: dict[str, np.ndarray] = {}
     for kind, core in cores.items():
         grown = fm.grow_mask(core, valid, margin_px)
-        raw = pp.area_selection_to_raw(grown, raw_shape, geometry)  # pulled: no 1-px holes under a rotation (2026-12-16)
+        raw = pp.area_selection_to_raw(grown, raw_shape, geometry)  # pulled: no 1-px holes under a rotation
         raw.setflags(write=False)
         out[kind] = raw
     return out

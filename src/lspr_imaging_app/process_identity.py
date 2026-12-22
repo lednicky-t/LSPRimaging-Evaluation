@@ -1,4 +1,4 @@
-"""Is a given process still the one that left a mark on disk? (2026-12-17)
+"""Is a given process still the one that left a mark on disk?
 
 A process id alone is not enough: Windows reuses ids, so a mark left by a process that has ended may name an id a new, unrelated
 process now has. A process is identified by its id **and its start time**. Used by the OME-Zarr export's leftover check

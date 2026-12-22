@@ -7,7 +7,7 @@ custom class) use `get`/`set` directly.
 
 Why a store and not one `AppSettings` field per control: the maintainer's
 rule is that every user-changeable control is remembered by default
-(2026-10-05), which would otherwise mean a field, a constructor argument and a
+, which would otherwise mean a field, a constructor argument and a
 signal for each one. Values live in `AppSettings.ui_state` (a plain
 JSON dict), written at most once per short pause so sliders and spin-box
 arrows do not rewrite the file on every tick.

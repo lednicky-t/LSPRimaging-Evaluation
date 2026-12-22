@@ -1,4 +1,4 @@
-"""Right-click menus for the View controls (2026-11-21, maintainer request): an overlay's icon *is* its show / hide switch (a left click),
+"""Right-click menus for the View controls: an overlay's icon *is* its show / hide switch (a left click),
 and a right-click opens a small menu with the rest of its controls (colour, transparency, ...).
 
 Screen purpose: one way to attach a settings menu to an icon button of the View ribbon (the column beside the image, `view_tab.py`, `view_ribbon.py`).

@@ -1,4 +1,4 @@
-"""A helper process for the Sensorgram's fits (2026-10-24). No Qt, no h5py: the process starts from this file (Windows "spawn" start).
+"""A helper process for the Sensorgram's fits. No Qt, no h5py: the process starts from this file (Windows "spawn" start).
 
 **Why a process.** Python lets one thread run Python code at a time. A fit in a worker *thread* is a dozen tiny numpy calls, and every one needs
 that lock; the GUI thread needs it back after every Qt call, and waited ~3.6 ms each time on average (measured 2026-10-24, 5 ms switch interval),
@@ -6,7 +6,7 @@ so a redraw of a thousand Qt calls froze for seconds while the Sensorgram was fi
 window at all. (The batch fits in ``trace_fit`` make the fits 10-100x shorter; the process is what keeps a fit that is still long - the "classic" Gaussian
 solver, a very narrow fit window, any future heavy fit - from freezing the window.)
 
-**One warm process, more when a run is long (2026-11-26).** The helper process starts once, on first use (``warm_up`` does it ahead of time, off the GUI thread), runs at low
+**One warm process, more when a run is long.** The helper process starts once, on first use (``warm_up`` does it ahead of time, off the GUI thread), runs at low
 priority when Preferences says so (the window keeps its turn) and exits with the app. A *long* run (the Gaussian fit took 8.5 s and the Voigt fit 28 s for 160 ROIs x 2655 cubes
 on one process) fans out over several processes, the count coming from ``lspr_core.perf`` (``get_runtime().begin("sensorgram.fits", ...)``: Standard = every core but one,
 capped by free memory at ``_WORKER_BYTES`` per worker; Fixed and Tune automatically as in Preferences). The pool is made at that size but a process starts only when a task finds
@@ -18,21 +18,21 @@ not worth the start-up. The extra processes (~145 MB each) are released after ``
 (``tests/unit/test_lspri_analysis_trace_pool.py``).
 
 **Results do not depend on where they are computed, to rounding:** the process runs exactly ``trace_fit.traces_from_inputs`` on the same arrays. Its traces are equal to the in-thread ones bit for bit
-except for the Gaussian and Voigt fits (2026-12-01): the helper runs the numba-compiled Gaussian solver (``COMPILED_SOLVER_IN_HELPERS``, ``gaussian_compiled``), this thread (the fallback, and the window's
+except for the Gaussian and Voigt fits: the helper runs the numba-compiled Gaussian solver (``COMPILED_SOLVER_IN_HELPERS``, ``gaussian_compiled``), this thread (the fallback, and the window's
 process) the numpy one, and the two agree to <= ~1e-7 nm (trace noise 0.13 nm). The traces are identical at any worker count either way (pinned by ``tests/unit/test_lspri_analysis_trace_pool.py``).
 
 **Failure is not silent.** If the process cannot start or dies, the run falls back to computing in the calling thread (same numbers, slower and
 the window may stutter), logs a WARNING (``sensorgram.pool_fallback``) and, after a second failure, stops trying for this session. An error
 *inside* a fit is not swallowed: it is raised to the caller, as it was in the thread.
 
-**Why it stopped, and where the time went (2026-10-24).** A helper that died left only "terminated abruptly" in the log (a launch on 2026-10-24 fell
+**Why it stopped, and where the time went.** A helper that died left only "terminated abruptly" in the log (a launch on 2026-10-24 fell
 back to the thread and the Sensorgram took 39 s; the cause was never seen). Now: the process writes a fatal-error traceback (``faulthandler``) to
 ``logs/lspri-<session>.jsonl.pool<n>.log`` beside the session log, and when it dies the WARNING carries its *exit code* (Windows NTSTATUS, e.g.
 ``0xC0000005`` = access violation; ``1`` = it raised while starting, and its traceback went to the console that launched the app). Each ``run`` logs
 one ``sensorgram.trace_run`` event: where it ran, the settings, and the time of each stage (``prep_ms`` / ``fit_ms`` / ``per_cube_ms``), plus, in the
 thread, how much of the wall time the thread was actually computing (``cpu_ms``; far below ``dur_ms`` = it waited for the interpreter lock).
 
-**Time outside the fits (2026-11-26).** ``prep_ms`` / ``fit_ms`` are summed over the workers' own clocks, so they do not add up to ``wall_ms``: the polynomial fit (1.7 s of fitting) took 3.0 s
+**Time outside the fits.** ``prep_ms`` / ``fit_ms`` are summed over the workers' own clocks, so they do not add up to ``wall_ms``: the polynomial fit (1.7 s of fitting) took 3.0 s
 of wall time. In the process the run therefore also logs ``setup_ms`` (until the first task is submitted), ``send_ms`` / ``send_max_ms`` (task submitted -> worker has its arguments: pickling, the
 pipe, waiting for a free worker, a new worker's start-up; sum / slowest task), ``back_ms`` / ``back_max_ms`` (traces ready in the worker -> parent has them), ``payload_mb`` (arrays sent),
 ``tasks``, ``pickle_one_ms`` / ``pickle_one_mb`` (one task pickled in the parent: the parent's own cost per task) and ``gil_lag_max_ms`` / ``gil_stalls`` (the longest wake-up of a sleeping thread of the app during the run, and how many took over
@@ -71,7 +71,7 @@ logger = logging.getLogger(__name__)
 _POLL_SECONDS = 0.05  # how often a waiting run looks at ``cancelled``
 _GIVE_UP_AFTER = 2  # failed starts / crashes of the helper process before this session stops using it
 TASK_KEY = "sensorgram.fits"  # the name `lspr_core.perf` keeps learned worker counts under
-_WORKER_BYTES = 250 * 1024 * 1024  # memory limit of one worker: measured 145 MB idle, 175 MB at the peak of a Voigt task (2026-11-26)
+_WORKER_BYTES = 250 * 1024 * 1024  # memory limit of one worker: measured 145 MB idle, 175 MB at the peak of a Voigt task
 _EXTRA_WORKER_PAYBACK_S = 3.0  # a process started now costs ~1-2 s of start-up (spawn + numpy / scipy imports): each extra one must get at least this much work
 TASK_ROWS = 6 * BATCH_ROWS
 """Cubes handed to a worker in one task (the ROIs are grouped until they reach this: 4 ROIs of 2655 cubes). Every task costs several interpreter-lock hand-offs in the parent
@@ -90,7 +90,7 @@ _fault_file = None  # in the helper process: kept open for as long as the proces
 def _init_worker(low_priority: bool, fault_path: str | None = None, parent: tuple[int, float] | None = None, compiled: bool = False) -> None:
     global _fault_file
     if parent is not None:
-        # Ends this helper when the app is gone (2026-12-01): ``shutdown`` does not wait for the helper to hear it, so a quick quit (or a crash)
+        # Ends this helper when the app is gone: ``shutdown`` does not wait for the helper to hear it, so a quick quit (or a crash)
         # left it waiting on its pipe for ever; 18 of them (~0.5 GB each) had piled up from one day's launches.
         start_parent_watch(parent[0], parent[1])
     if fault_path:
@@ -157,7 +157,7 @@ class SharedRoi:
 
 
 class SharedInputs:
-    """The ROI inputs of the Sensorgram's scan, kept in shared memory so a run sends the helpers a few hundred bytes per ROI instead of 190 MB (2026-12-01).
+    """The ROI inputs of the Sensorgram's scan, kept in shared memory so a run sends the helpers a few hundred bytes per ROI instead of 190 MB.
 
     **Why.** Every run pickled ~192 MB of arrays (one ROI's ``sample`` / ``reference`` / ``usable``, 1.2 MB each ROI), the same bytes again after each change of a fit setting. Measured with the
     real pool on the maintainer's scan, 160 ROIs x 2655 cubes: ``fit="none"`` (almost no work) took 1.2 s per run and the polynomial fit 2.4-2.7 s for 1.55 s of fitting: ~1 s of every run was
@@ -298,7 +298,7 @@ def _payload_bytes(chunk: list[tuple[int, TraceInput]]) -> int:
 
 
 class _GilProbe:
-    """Measures how late a sleeping thread of this process gets the interpreter lock back (2026-11-26). A thread that sleeps ``period_s`` and then needs the lock to
+    """Measures how late a sleeping thread of this process gets the interpreter lock back. A thread that sleeps ``period_s`` and then needs the lock to
     carry on is what the pool's own threads (submit, pickle, collect) do for every task; if another thread of the app is running Python (the window, the session autosave,
     a plot) it has to wait for that thread to let go, up to a whole switch interval (5 ms), and a long call that never lets go (a big ``json.dumps``) blocks it completely.
     The lateness of each wake-up is that wait.
@@ -493,7 +493,7 @@ class TracePool:
     # -- the Spectra panel's fits (one cube, several ROIs) -------------------------------------------------------------------------------
 
     def run_spectra(self, jobs: list[SpectrumFitJob], metric: MetricSettings) -> list[RoiSpectrum]:
-        """``scan_view.fit_spectra`` in the helper process (2026-11-02): the Spectra panel refits every selected ROI at each cube change, and
+        """``scan_view.fit_spectra`` in the helper process: the Spectra panel refits every selected ROI at each cube change, and
         in a thread of the app that took the interpreter lock from the window as the Sensorgram's fits did. Same function, same numbers; if the
         process is not available or dies, the fits run in the calling thread (logged, as for the traces). Shares the one process with the
         Sensorgram. Not used (the fits run in the calling thread, as before) while the process is not started yet (starting takes ~2 s; it is
@@ -621,7 +621,7 @@ class TracePool:
         pending: set[Future] = set()
         task_seconds: list[float] = []  # compute time of each finished task (the worker's own clock: no queueing, no pickling)
         next_task, peak = 0, 1
-        # Where the wall time goes outside the fits (2026-11-26: the polynomial fit took 1.7 s of fitting in 3.0 s of wall time): `setup_ms` = this call until the first
+        # Where the wall time goes outside the fits (the polynomial fit took 1.7 s of fitting in 3.0 s of wall time): `setup_ms` = this call until the first
         # submit (pool, worker count), `send_*` / `back_*` = the trip of each task to the worker and back (`_note_transfer`), `payload_mb` = what was pickled to the worker.
         stage = {"send_ms": 0.0, "send_max_ms": 0.0, "back_ms": 0.0, "back_max_ms": 0.0, "payload_mb": 0.0, "tasks": 0.0}
         sent_at: dict[Future, float] = {}

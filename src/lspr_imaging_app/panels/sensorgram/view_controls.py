@@ -1,4 +1,4 @@
-"""Sensorgram ribbon, "View" tab: how the plot is drawn (2026-11-13). Display only: nothing here changes a number.
+"""Sensorgram ribbon, "View" tab: how the plot is drawn. Display only: nothing here changes a number.
 
 Screen purpose: every option of the plot's looks in one place, instead of a few groups on the Plot tab and a few on the Experimental plan tab.
 
@@ -6,7 +6,7 @@ Main user actions (groups of the tab, left to right; each pop-up is a `GroupMenu
 - **Show** - four toggles: the shaded SD / SEM band of an average (`band`), the anchors and the baseline made from them (`anchors`: the hollow squares of the Anchor points
   method and the dashed baseline curve, which the Range method's anchor steps have too), and the two that were already here, the mask marks and the out-of-date marks (the panel
   owns those two and puts them in the group).
-- **Points & lines** and **Legend** - pop-ups (`lines_menu`, `legend_menu`) that are **`PlotLookControls`** (`plot_look.py`, 2026-11-22): the one definition of these menus, also used by the LbL and
+- **Points & lines** and **Legend** - pop-ups (`lines_menu`, `legend_menu`) that are **`PlotLookControls`** (`plot_look.py`): the one definition of these menus, also used by the LbL and
   S_bulk windows, each plot with its own values and remembered keys. Here they have the two extras only the Sensorgram needs: the Dot limit (dots are drawn only for up to that many lines;
   while more lines are drawn the Points toggle shows itself off and a click asks whether to raise the limit, `points_toggle.py`) and the legend's "at the edge of the plot" (it places the legend
   against the plan bar). The Legend's text size is the size the Steps and Stats menus' chain buttons link to (`text_link.py`); the step table's rows line up with the legend's rows, so the gap and the

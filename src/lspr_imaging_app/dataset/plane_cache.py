@@ -1,4 +1,4 @@
-"""The decoded-plane cache behind `dataset.io.load_image_array`, limited in bytes as well as in planes (2026-12-01).
+"""The decoded-plane cache behind `dataset.io.load_image_array`, limited in bytes as well as in planes.
 
 **Why.** It was `functools.lru_cache(maxsize=160)`: 160 float32 planes whatever their size. That is 0.75 GB at 900 x 1300, but 5.3 GB at
 3840 x 2160 (the planned primary camera) and 12.8 GB at 5472 x 3648 (maintainability audit 2026-11-01, item 6; sanity pass

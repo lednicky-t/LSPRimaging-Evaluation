@@ -1,4 +1,4 @@
-"""Axis breaks: the stretches of an x axis that are left out and drawn as a small gap (2026-11-27). No Qt, no numbers of the analysis.
+"""Axis breaks: the stretches of an x axis that are left out and drawn as a small gap. No Qt, no numbers of the analysis.
 
 A break `[start, end]` (data units) removes that stretch from the drawn axis and puts a small fixed gap in its place, as in a scientific figure with a broken axis. `BreakMap` is the
 whole of the arithmetic: `forward(x)` turns a data x into its *drawn* x (the number the plot's items are placed at), `inverse(v)` turns a drawn x back. Everything else in the plot

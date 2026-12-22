@@ -153,5 +153,5 @@ def build_status_bar(
     # the *static* controls; the *live* per-gesture text belongs here, on
     # the same bar every other panel's transient status already uses.
     image_panel.tool_status_changed.connect(status_bar.showMessage)
-    # Play shows its live fps on the bar; a finished task's result (kept until dismissed) would cover it (2026-11-11).
+    # Play shows its live fps on the bar; a finished task's result (kept until dismissed) would cover it.
     image_panel.playback_changed.connect(lambda playing: task_indicator.dismiss_result() if playing else None)

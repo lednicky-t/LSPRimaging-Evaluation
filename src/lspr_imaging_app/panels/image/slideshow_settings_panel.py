@@ -1,5 +1,5 @@
 """``SlideshowSettingsPanel`` - the content of the slider ribbon's settings
-pop-out (2026-10-14, maintainer request): icons and one slider instead of a
+pop-out: icons and one slider instead of a
 text menu.
 
 Speed and the mode (what the show steps through) used to be here; since 2026-10-18 they sit next to Play on the ribbon

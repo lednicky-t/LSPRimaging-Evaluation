@@ -1,11 +1,11 @@
-"""Scrolling the Cube and wavelength sliders by hand leaves out the frames the slideshow leaves out (2026-11-21, maintainer request).
+"""Scrolling the Cube and wavelength sliders by hand leaves out the frames the slideshow leaves out.
 
 The slideshow has two Skip settings (ignored frames, the dark frame: `SlideshowSettings.skip_ignored` / `skip_dark`). Play and the
 wheel over the ROI and Mask rows obey them; now the sliders do too. The same two settings, no new one: switch Skip
 off in the slideshow settings and the sliders visit every frame again.
 
 **What is filtered**: only the slider's own gestures (`DataAxisSlider.set_index_filter`): a press or drag on the track, the wheel,
-the arrow / page keys, Home / End, and (2026-12-17, maintainer) a click or drag on empty space of the ROI and Mask rows under a
+the arrow / page keys, Home / End, and a click or drag on empty space of the ROI and Mask rows under a
 slider (`DataAxisSlider.request_position`). A click on a mark of those rows, "Go to reference" and every other `setValue` is an
 explicit request and lands exactly where it was asked. The wheel past the end of the wavelength slider already goes through the
 slideshow's own stepping.

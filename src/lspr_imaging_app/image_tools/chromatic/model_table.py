@@ -1,4 +1,4 @@
-"""``ModelTable``: the fitted chromatic models, stored once per *run of cubes* instead of once per frame (2026-12-01).
+"""``ModelTable``: the fitted chromatic models, stored once per *run of cubes* instead of once per frame.
 
 Why. ``ChromaticModule.refit`` fits one transform per wavelength and applies it identically to every cube. A real session
 (2,655 cubes x 26 wavelengths) therefore held 69,030 model records that were only **26 different fits**: 27.5 MB of

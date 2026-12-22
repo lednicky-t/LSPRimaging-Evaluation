@@ -299,7 +299,7 @@ def _fast_read_zarr_plane(meta: dict, spectral_cube_pos: int, wavelength_pos: in
     return np.array(plane[:image_height, :image_width], dtype=dtype, copy=True)
 
 
-# -- partial plane reads: only the chunks around some pixels (2026-10-27) -----------------------------------------------------
+# -- partial plane reads: only the chunks around some pixels -----------------------------------------------------
 #
 # The analysis scan of an unrotated OME-Zarr export needs the pixels of the ROIs it computes, not the whole plane: one ROI of the
 # 50 px test export touches 6 of 442 chunks. `ome_zarr_plane_grid` says whether a record path can be read this way, `partial_read_plan`
@@ -403,7 +403,7 @@ def ome_zarr_plane_grid(path_str: str) -> ZarrPlaneGrid | None:
 def ome_zarr_chunks_are_small_integers(path_str: str) -> bool:
     """True when `read_plane_pixels` of this record path returns whole numbers of at most 16 bits (or NaN): the export stores an integer type of
     at most 2 bytes, and the read only converts it to float32, which holds every such number exactly. The scan uses it to take exact, faster sums
-    (`frame_reduce.reduce_frame(whole_counts=True)`, 2026-12-01). False when unsure."""
+    (`frame_reduce.reduce_frame(whole_counts=True)`). False when unsure."""
     root = _plane_root_of_dir(os.path.dirname(path_str))
     meta = _ome_zarr_fast_read_metadata(root) if root is not None else None
     if meta is None:
@@ -498,13 +498,13 @@ def read_plane_pixels(path_str: str, plan: PartialReadPlan) -> np.ndarray | None
 
                 codec = _blosc_codecs[meta["compression_cname"]] = Blosc(cname=meta["compression_cname"], clevel=1, shuffle=Blosc.BITSHUFFLE)
         # Tile k of this buffer holds chunk chunk_ids[k]; each chunk is decoded straight into its tile and the pixels are gathered from the
-        # tiles (2026-12-01: before, each chunk was decoded to new bytes and copied into a plane-sized canvas).
+        # tiles (before, each chunk was decoded to new bytes and copied into a plane-sized canvas).
         tiles = np.empty((plan.chunk_ids.size, grid.chunk_h, grid.chunk_w), dtype=meta["dtype"])
         try:
             handle = shard_path.open("rb")
         except OSError:
             return None
-        with handle:  # the index and the chunks through one open file (2026-12-01: before, stat + open for the index, a second open for the chunks)
+        with handle:  # the index and the chunks through one open file (before, stat + open for the index, a second open for the chunks)
             index = _shard_index(handle, shard_path, n_inner_total)
             if index is None:
                 return None
@@ -604,7 +604,7 @@ def _apply_valid_mask(plane: np.ndarray, root_str: str, y0: int = 0, x0: int = 0
 
 
 def load_image_array_uncached(path_str: str) -> np.ndarray:
-    """The same plane as `load_image_array`, but not remembered (2026-10-16): a scan that reads thousands of planes once each
+    """The same plane as `load_image_array`, but not remembered: a scan that reads thousands of planes once each
     (the Mask tab's transient scan) would push the planes the user is looking at out of the 160-plane cache in `dataset/io.py`. The array is
     the caller's own, writable."""
     return _load_image_array_uncached(path_str)
@@ -633,7 +633,7 @@ def _read_ome_zarr_plane_by_path(path: Path, ome_root: Path) -> np.ndarray:
     return np.asarray(array[spectral_cube_index, wavelength_index])
 
 
-# -- fast TIFF decoding for the Image panel's render thread (2026-10-14) -----------------------------
+# -- fast TIFF decoding for the Image panel's render thread -----------------------------
 #
 # Measured on the maintainer's dataset (LZW, 300 strips per file): the render thread spent 83 % of a Play
 # run inside plane reads, one ~80 ms read per frame, which capped Play at ~12 frames/s. Most of that is
@@ -668,7 +668,7 @@ if _imagecodecs is None or not getattr(getattr(_imagecodecs, "TIFF", None), "ava
 
 
 def use_fast_tiff_decoder(enabled: bool) -> None:
-    """Opt the CALLING thread in (or out of) the fast native TIFF decoder. Every thread starts opted in (2026-10-22)."""
+    """Opt the CALLING thread in (or out of) the fast native TIFF decoder. Every thread starts opted in."""
     _fast_tiff.enabled = bool(enabled)
 
 

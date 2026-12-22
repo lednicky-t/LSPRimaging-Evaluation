@@ -1,4 +1,4 @@
-"""The app's "pick a colour with one slider" control (2026-10-15): a rainbow slider that
+"""The app's "pick a colour with one slider" control: a rainbow slider that
 moves only the *hue*; saturation and brightness stay fixed, so every pick is a clear,
 clean colour that reads on both a dark and a light theme.
 

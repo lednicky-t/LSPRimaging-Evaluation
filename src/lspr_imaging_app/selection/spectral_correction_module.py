@@ -1,4 +1,4 @@
-"""``SpectralCorrectionModule``: the measured LCTF passbands of the session and the correction mode the user picked (2026-11-20).
+"""``SpectralCorrectionModule``: the measured LCTF passbands of the session and the correction mode the user picked.
 
 Owns two facts and nothing else (the maths is ``analysis/spectral_passband.py``; the display reads them through ``ScanResultsModule``, which ``app_rewrite`` tells):
 

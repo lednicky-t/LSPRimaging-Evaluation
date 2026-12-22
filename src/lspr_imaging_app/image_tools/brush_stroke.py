@@ -1,4 +1,4 @@
-"""The pixels a brush stroke covers (2026-11-15; the selection brush, the Mask tab's old Draw tool moved into the selection toolbar).
+"""The pixels a brush stroke covers (the selection brush, the Mask tab's old Draw tool moved into the selection toolbar).
 
 Pure numpy, no Qt. A stroke is a polyline of view points (pixel ``(row, col)`` covers ``[col, col+1) x [row, row+1)``, so its centre
 is ``(col + 0.5, row + 0.5)``) drawn with a round brush of a given diameter: the covered pixels are the ones whose **centre lies within

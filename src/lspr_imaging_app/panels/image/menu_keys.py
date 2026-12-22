@@ -1,4 +1,4 @@
-"""The keys of the Image panel's right-click menu entries (2026-12-21, maintainer: "for every function in the context menu add a corresponding
+"""The keys of the Image panel's right-click menu entries ("for every function in the context menu add a corresponding
 shortcut, so it is visible what shortcut to use").
 
 One command, two front doors: each method here is what the key runs **and** what the menu entry runs (`CanvasInteraction` calls these), so the
@@ -8,7 +8,7 @@ Every key works while the Image panel has the keyboard, on any ribbon tab (as th
 status bar instead of doing nothing silently. Keys that act on "the ROI / blob under the pointer" (Select whole group / array, Remove blob) read the
 pointer when pressed, as Ctrl+V does.
 
-Deliberately without a key (2026-12-21, maintainer): Add ROI > Circle / Rectangle (for now), Make Sample / Reference, Add to group (needs a group
+Deliberately without a key: Add ROI > Circle / Rectangle (for now), Make Sample / Reference, Add to group (needs a group
 picked), the four rim entries, Remove this cube's edit, Delete mask (this frame / from this frame on), Extend mask to the start of this cube (2026-12-22,
 a rare timeline change like Delete mask), and Clear whole mask (not undoable).
 """

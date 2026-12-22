@@ -1,4 +1,4 @@
-"""Pushing the Mask tools' tuning numbers into `MaskModule` (2026-11-15: lifted out of `panels/image/mask_edit_panels.py`).
+"""Pushing the Mask tools' tuning numbers into `MaskModule` (lifted out of `panels/image/mask_edit_panels.py`).
 
 `MaskModule.set_tool_settings` takes every tunable at once; a form that edits only some of them (the toolbar's "Select by value" and
 "Modify selection", the Mask tab's Draw / brush size) reads the current settings and overrides just its own fields. The numbers are

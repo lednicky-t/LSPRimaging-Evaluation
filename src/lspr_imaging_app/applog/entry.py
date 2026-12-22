@@ -1,4 +1,4 @@
-"""``LogEntry`` - one log record in the form every consumer shares (2026-10-14).
+"""``LogEntry`` - one log record in the form every consumer shares.
 
 The Log panel's table, the JSON Lines file, the CSV/text export and the timing
 aggregator all read this one immutable type, so nothing is ever parsed back out

@@ -39,7 +39,7 @@ def probe_ome_zarr_export_shape(
     itself and by the GUI to name/compare a destination folder before export
     actually starts, so the two must stay in exact agreement.
 
-    The dtype is the source's (2026-10-20): a rotated export of uint16 data stays uint16 (rounded; the pixels the
+    The dtype is the source's: a rotated export of uint16 data stays uint16 (rounded; the pixels the
     rotation creates are stored as 0 and listed in the `valid_mask` array) instead of float32, which doubled the
     file for the sake of NaN corners. Rounding adds 0.29 counts RMS against a pixel noise of ~490
     (docs/rotated_zarr_export_interpolation_2026-10-20.md).

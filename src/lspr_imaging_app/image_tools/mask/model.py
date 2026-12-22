@@ -25,7 +25,7 @@ class MaskComputationalChange:
     what the scan and the overlays read. Tool-tuning settings are
     `MaskCosmeticChange` instead (see that type's docstring).
 
-    `frame`/`scope` (2026-09-21, timeline storage): which frame(s) a change
+    `frame`/`scope` (timeline storage): which frame(s) a change
     affects: a `"persistent"` change means "this frame onward may be stale",
     an `"individual"` one "just this one frame"."""
 
@@ -94,11 +94,11 @@ class MaskChange:
     change that applies from the start of its cube, while `frame` stays the
     frame it was drawn at, which is the geometry its pixels are in: every
     persistent change of an older session (before schema 1.21), and one the
-    user extended to the start of its cube (`from_cube_start`, 2026-12-22). Persistent changes are stored as full
+    user extended to the start of its cube (`from_cube_start`). Persistent changes are stored as full
     replacements, not diffs, so each one can be verified independently and a
     lost/corrupted change can't silently corrupt every mask downstream of it.
 
-    **The pixels are kept compressed** (2026-10-17): a full-plane boolean mask is 1.2 MB at 900 x 1300, and the Auto mask step
+    **The pixels are kept compressed**: a full-plane boolean mask is 1.2 MB at 900 x 1300, and the Auto mask step
     makes hundreds of them (the test dataset has 35 particle passages of ~7 frames), so the mask is stored as zlib-compressed
     packed bits (a few KB) and decoded on access. `.mask` is the full boolean array as before - **read-only**, shared through a
     small cache; copy it before changing it. Constructing a `MaskChange` copies the pixels, so the caller's array is never
@@ -133,7 +133,7 @@ class MaskChange:
         """A 16-byte digest of the pixels (and the shape), computed from the stored bits *without decoding them to a plane* (~0.3 ms, a decode is
         ~2 ms). Equal pixels give an equal digest wherever the mask came from: it hashes the packed bits themselves (``np.packbits`` of the
         plane in C order), not the compressed bytes, which a different zlib could write differently. The scan's staleness fingerprint uses it
-        (`analysis/scan_fingerprint.py`, `authored_mask_digest` gives the same value for a plane). Memoised (2026-10-28): 0.28 ms x 411 masks was 0.12 s
+        (`analysis/scan_fingerprint.py`, `authored_mask_digest` gives the same value for a plane). Memoised: 0.28 ms x 411 masks was 0.12 s
         of every plan build, and a Fast scan builds two."""
         return _content_digest(self._packed, self.shape)
 

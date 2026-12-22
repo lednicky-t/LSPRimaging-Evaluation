@@ -1,4 +1,4 @@
-"""Which columns of the ROI / Groups table are selected, as a spreadsheet does it (2026-11-26). Pure: no Qt (`view.py` owns the mouse, `delegate.py` the painting).
+"""Which columns of the ROI / Groups table are selected, as a spreadsheet does it. Pure: no Qt (`view.py` owns the mouse, `delegate.py` the painting).
 
 A selected column is named by its **key** (`column_keys.py`), so the selection survives the step columns being renumbered, rebuilt or sorted. The step columns among them are
 the same selection as the steps selected on the Sensorgram's plan bar (the app wires the two together, `app_rewrite._follow_plan_bar`).

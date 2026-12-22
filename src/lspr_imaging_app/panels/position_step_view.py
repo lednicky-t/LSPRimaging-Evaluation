@@ -1,4 +1,4 @@
-"""The "Per step" view of the position window (2026-12-05, in place of the table per step): two plots over the same x axis as the shift plot.
+"""The "Per step" view of the position window (in place of the table per step): two plots over the same x axis as the shift plot.
 
 Layout::
 
@@ -11,7 +11,7 @@ judged in pixels, axis by axis, as the report does. Where the two calibrations d
 therefore be marked on the other side of it; the tool tip says so.
 
 **Range**: largest minus smallest position inside the step. **Jitter**: the cube-to-cube shake, with steady drift largely removed. The **r** bar
-(2026-12-06) is the same in the plane: range r = the largest distance between two positions of the step, jitter r = sqrt(jitter x^2 + jitter y^2)
+ is the same in the plane: range r = the largest distance between two positions of the step, jitter r = sqrt(jitter x^2 + jitter y^2)
 (`position_summary.StepPosition`). In micrometers r is scaled by the mean of the two calibrations (x and y are each scaled by their own). They are separate
 plots, not a value with an error bar: jitter is not the uncertainty of the range. A bar over its limit has a gold outline (the limits and who is over
 them are `analysis/position_summary.py`'s, in pixels). Hovering a bar gives the numbers; a click is the window's (it goes to the cube there).

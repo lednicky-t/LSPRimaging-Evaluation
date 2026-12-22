@@ -1,4 +1,4 @@
-"""The Image panel's "Analysis" ribbon tab (2026-10-24, maintainer request: move the Workflow panel's Analysis section here; the Workflow
+"""The Image panel's "Analysis" ribbon tab (move the Workflow panel's Analysis section here; the Workflow
 panel is on its way out).
 
 Screen purpose: start and stop the scan (step 1 of the analysis: mean / STD / pixel counts per ROI, cube, wavelength and side, saved to
@@ -18,18 +18,18 @@ Layout (one ribbon row, captioned groups):
     out of date, there is no scan yet or it is not known; the same icon dim with the caption "Up to date" when every stored cell is current (a
     click then checks and says "up to date"). While a scan runs it is a red **Stop** (as the OME-Zarr tab's), which stops it like the Cancel in
     the status bar's task indicator; cubes that were finished stay saved. No menu while a scan runs.
-- **Selected ROIs** (2026-12-04, maintainer request): with ROIs selected, Update and Complete scan cover those only (and the reference ROIs they
+- **Selected ROIs**: with ROIs selected, Update and Complete scan cover those only (and the reference ROIs they
   are linked to); with nothing selected, every ROI. The tooltip, the menu entries and the "i" text say which (``set_scope``). ROIs the
   selected ones' edit put out of date are read with them (``analysis/scan_neighbours.py``). The button's amber / "Up to date" face answers
   for what a click would read; the tooltip says how many more cubes are out of date for other ROIs only.
-- **Follow the cube range** (2026-12-04, maintainer request): a tick in the Update button's right-click menu, with the range icon; off by
+- **Follow the cube range**: a tick in the Update button's right-click menu, with the range icon; off by
   default and remembered. On, with a cube range set above the sliders, Update and Complete scan read the cubes inside it only, and the
   button's face answers for those cubes (the tooltip says how many outside are out of date). The wavelength range is **not** used: a scan
   file holds every wavelength of a cube.
 - **Worker processes:** the app keeps them ready between scans (``analysis/scan_pool.py``); there is no control any more (the Normal / Performance
   pick-up was retired 2026-12-04). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
-- **Position check** (2026-11-07; rebuilt 2026-12-05) moved to the Corrections tab on 2026-12-06: it is a correction by time, beside the chromatic one (``position_group.py``).
-- **Signal map** (2026-11-10): every ROI coloured by its response; its own widget and docstring, ``signal_map_group.py``.
+- **Position check** (rebuilt 2026-12-05) moved to the Corrections tab on 2026-12-06: it is a correction by time, beside the chromatic one (``position_group.py``).
+- **Signal map**: every ROI coloured by its response; its own widget and docstring, ``signal_map_group.py``.
 - **Scan file:** opens the folder that holds the scan file the Spectra and Sensorgram panels are showing. Visible only while the file exists.
 - **Text:** what the last scan did ("scanned in ...", "up to date", why it could not start) is the "i" icon's text while this tab is open and the
   Update button's tooltip; a message that must be seen (a refusal, an outcome) also goes to the status bar. Progress and Cancel are the
@@ -126,7 +126,7 @@ class AnalysisTab(QWidget):
 
         live_group, _ = labeled_icon_group(self, self.live_toggle, "Live")
         run_group, self._run_caption = labeled_icon_group(self, self.run_button, "Update")
-        self.signal_map = SignalMapGroup(self)  # ROIs coloured by their response (2026-11-10, `signal_map_group.py`); wired by `app_wiring.signal_map.wire_signal_map`
+        self.signal_map = SignalMapGroup(self)  # ROIs coloured by their response (`signal_map_group.py`); wired by `app_wiring.signal_map.wire_signal_map`
         self._folder_group, _ = labeled_icon_group(self, self.folder_button, "Scan file")
         self._folder_group.setVisible(False)  # until the owner says the file exists
 

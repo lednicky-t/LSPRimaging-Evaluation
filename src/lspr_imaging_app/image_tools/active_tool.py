@@ -7,7 +7,7 @@ for the stable app's ``window._active_tool`` string, which every part of
 the main window read and wrote directly.
 
 **One shared state machine for several toolbars, on purpose**
-(2026-09-30, maintainer's direction): only one canvas gesture can ever be
+(maintainer's direction): only one canvas gesture can ever be
 in progress at a time regardless of which toolbar it came from. Splitting
 the tools into several enums would let that invariant silently break; one
 shared enum makes it structural instead. (An ``ADD_ROI`` click-to-add tool

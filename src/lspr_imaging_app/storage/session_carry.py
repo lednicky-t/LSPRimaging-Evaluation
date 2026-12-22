@@ -1,4 +1,4 @@
-"""Carrying a session into the coordinates of an exported dataset (2026-10-22). Design record:
+"""Carrying a session into the coordinates of an exported dataset. Design record:
 `docs/session_carry_export_2026-10-22.md`.
 
 The OME-Zarr export writes the *processed* image: rotated, flipped, cropped, then placed in a frame whose origin may sit left
@@ -395,7 +395,7 @@ def carry_masks(
     """Every mask change on the stored grid, same frame, same scope, same order. A change whose shape is not the raw plane's (a
     session restored over another dataset) is left out and counted. Progress per mask; `cancelled` is checked at each.
 
-    The masks are warped on a small thread pool (2026-10-22; each one is a few ms of OpenCV and zlib, both of which release the GIL,
+    The masks are warped on a small thread pool (each one is a few ms of OpenCV and zlib, both of which release the GIL,
     and a mask-heavy session has hundreds). The results are taken **in the order of ``changes``**, so the output is the same as
     one at a time at any pool size."""
     stages = StageProgress({"masks": 1.0}, progress, cancelled)

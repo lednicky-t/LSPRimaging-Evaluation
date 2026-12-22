@@ -481,7 +481,7 @@ class RoiTreeModel(QAbstractItemModel):
 
     def _refresh_decimals(self) -> None:
         """The one number of decimals of the step columns: the median spread of every step cell (`table_decimals`), about 42 000 cell lookups for 160 ROIs and 241 step columns. Worked out
-        again only when something it depends on may have changed (2026-11-26): the numbers (`_numbers_version`: the step table's own signal, also while the panel is hidden, or a new set of
+        again only when something it depends on may have changed: the numbers (`_numbers_version`: the step table's own signal, also while the panel is hidden, or a new set of
         step columns), what is shown (the display mode), or which cells there are (rows, groups, roles, the step columns). A ROI that only moved changes none of these."""
         key = (
             self._numbers_version, self._display, self._grouped, self._linked,
@@ -651,7 +651,7 @@ class RoiTreeModel(QAbstractItemModel):
         selection, which groups are open, the scroll position and an open cell editor all stay, and the view does not lay out its rows again (a reset made it ask the delegate for the
         height of every cell: 20 - 30 ms for 160 ROIs, `docs/roi_table_performance_2026-11-19.md`).
 
-        Only the rows and headers that differ from what was on show are announced (2026-12-01: every adoption announced every cell, so moving one ROI repainted the whole table, 70-320 ms with
+        Only the rows and headers that differ from what was on show are announced (every adoption announced every cell, so moving one ROI repainted the whole table, 70-320 ms with
         161 step columns, although the move changed one row). Anything else that decides what a cell says is in ``_cells_context``: when that differs, every cell is announced as before."""
         context = self._cells_context()
         everything = context != self._adopted_context
@@ -781,7 +781,7 @@ class RoiTreeModel(QAbstractItemModel):
 
     def index(self, row: int, column: int, parent: QModelIndex = QModelIndex()) -> QModelIndex:
         # The same answers as `hasIndex` + `createIndex`, without `hasIndex` (it calls `rowCount` and `columnCount` back in Python): Qt asks for every cell of every row while it
-        # lays the tree out, 44 000 times for 160 ROIs and 241 step columns (2026-11-26, `tools/roi_table_timing.py`).
+        # lays the tree out, 44 000 times for 160 ROIs and 241 step columns (`tools/roi_table_timing.py`).
         if row < 0 or column < 0 or column >= COLUMN_COUNT + len(self._step_columns) or parent.column() > 0:
             return QModelIndex()
         if self._layout_column is not None and COLUMN_COUNT <= column != self._layout_column:
@@ -797,7 +797,7 @@ class RoiTreeModel(QAbstractItemModel):
         """While Qt lays the tree out (`expandAll`), answer for the fixed columns and for `first_shown_column` only (a logical column: the first one the view shows at its left edge).
         Qt takes a row's height as the largest size hint over the columns **from the first one on screen to the last one** (a shown tree; a tree not shown asks them all): at the
         left edge of 241 step columns that is 44 000 `sizeHint` calls, ~1 s. Every column gives the same height (`RoiTableDelegate.sizeHint`), so one valid column is enough, and it
-        must be one Qt asks: the first shown one always is (2026-11-27; the 2026-11-26 version dropped every step column, and a table scrolled to them got height 0 for every row).
+        must be one Qt asks: the first shown one always is (the 2026-11-26 version dropped every step column, and a table scrolled to them got height 0 for every row).
         Used by `RoiTablePanel._rebuild` only, around `expandAll`; nothing is drawn or edited while it is on."""
         self._layout_column = first_shown_column
         try:

@@ -1,4 +1,4 @@
-"""How the Sensorgram plot is drawn: the display options of the View tab (2026-11-13). No Qt, no numbers of the analysis.
+"""How the Sensorgram plot is drawn: the display options of the View tab. No Qt, no numbers of the analysis.
 
 Everything here changes how already-computed lines are drawn, never a value: the shaded SD / SEM band, the anchor squares and baseline curve, whether the dots and the lines are
 drawn, the size of the dots, the width of the lines, how the points are joined (straight, or a smooth spline) and the legend (when it is shown, its text size, the space between
@@ -53,18 +53,18 @@ class SensorgramViewSettings:
     # While the step table is on the legend sits just inside the plan bar (so does the table: its rows line up with the legend's). True: it ignores the bar and what hangs from
     # it and goes to the very edge of the plot, over the bar; the table's rows follow it, and the room made for the bar and the rows is the larger of the two, not their sum.
     legend_over_bar: bool = False
-    # Which corner of the plot area the legend sits in (2026-11-22, `legend_corner.py`). The Sensorgram's step table, while it is on, keeps the legend at its own edge (its rows line up with the cells).
+    # Which corner of the plot area the legend sits in (`legend_corner.py`). The Sensorgram's step table, while it is on, keeps the legend at its own edge (its rows line up with the cells).
     legend_corner: str = DEFAULT_CORNER
-    # The order of the legend's rows (2026-11-22, `legend_order.py`): Group (as the lines come), Name or Value, ascending or descending; Value = the line's mean or its value at a step.
+    # The order of the legend's rows (`legend_order.py`): Group (as the lines come), Name or Value, ascending or descending; Value = the line's mean or its value at a step.
     legend_sort: str = SORT_GROUP
     legend_descending: bool = False
     legend_value: str = VALUE_MEAN
-    # Which line lies over which where lines overlap (2026-11-22, `draw_order.py`): Auto (smoothest in front), Legend (the legend's first row in front) or Manual (the Line order table).
+    # Which line lies over which where lines overlap (`draw_order.py`): Auto (smoothest in front), Legend (the legend's first row in front) or Manual (the Line order table).
     draw_mode: str = DRAW_LEGEND
     show_cursor: bool = True  # the cursor of the plot (the Sensorgram's cube cursor; the LbL / S_bulk plots' step cursor, which is drawn only while the order reads the value at a step)
 
     def differs_only_in_order(self, other: SensorgramViewSettings) -> bool:
-        """True when the two differ at most in what a plot can change **without drawing its lines again** (2026-11-22): the order of the legend rows (key, direction, value), the Draw order,
+        """True when the two differ at most in what a plot can change **without drawing its lines again**: the order of the legend rows (key, direction, value), the Draw order,
         the legend's corner and the cursor toggle. Those move rows and set a z per line; every other option (colours, sizes, joints, the legend's text, what is named) changes an item."""
         neutral = dict(legend_sort=SORT_GROUP, legend_descending=False, legend_value=VALUE_MEAN, draw_mode=DRAW_LEGEND, legend_corner=DEFAULT_CORNER, show_cursor=True)
         return replace(self, **neutral) == replace(other, **neutral)
@@ -100,7 +100,7 @@ UNCERTAINTY_STYLES = (UNCERTAINTY_BARS, UNCERTAINTY_BAND)
 
 @dataclass(frozen=True)
 class UncertaintyLook:
-    """How the plot windows (LbL series, S_bulk) draw the uncertainty of their points (2026-11-22). Shared by both windows; display only (the numbers are all in the plot's own
+    """How the plot windows (LbL series, S_bulk) draw the uncertainty of their points. Shared by both windows; display only (the numbers are all in the plot's own
     data: the bars take whichever of SEM / SD is asked for)."""
 
     show: bool = True

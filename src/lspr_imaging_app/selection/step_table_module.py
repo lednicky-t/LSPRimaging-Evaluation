@@ -1,17 +1,17 @@
-"""``StepTableModule``: the step columns of the ROI / Groups table, as a module of their own (2026-11-05).
+"""``StepTableModule``: the step columns of the ROI / Groups table, as a module of their own.
 
 **What it is.** The owner of "the mean and SD of every ROI and group in every experiment step": which steps are the columns and what they are called, the numbers
 of each row, whether those numbers are still current, and the calculation that makes them. The table panel shows them and asks for a calculation; the Sensorgram and
 this module share the fitted traces (`TraceStore`), the x axis and the Subtract switch (`SensorgramAxis`) and the statistics settings (`AnalysisSettingsModule`), so
 the numbers here are the numbers of the Sensorgram's lines (`step_table.py`). Design record: ``docs/step_table_2026-11-05.md``.
 
-**Calculation is the user's decision** (maintainer, 2026-11-05): nothing is calculated until the user asks for the rows on screen (`recalculate`), so a table with hundreds of
+**Calculation is the user's decision** (maintainer): nothing is calculated until the user asks for the rows on screen (`recalculate`), so a table with hundreds of
 collapsed ROIs costs nothing. What is asked for is: every ROI row on screen, and every group row on screen. A group row needs the traces of **all** its member ROIs, expanded
 or not (its number is the average of all of them), so a collapsed group still fits its members; only the ROIs of a collapsed group get no row numbers of their own. The fits
 are the cost (a few ms per ROI for the polynomial fit, more for the Gaussian / Voigt ones, `scan_trace.py`) and are cached in the shared store, so everything after the
 first calculation (a moved step, the Subtract switch, another smoothing) costs only milliseconds.
 
-**Comparison columns** (step 2, 2026-11-05). After the step columns the table can show columns that compare two steps of an evaluation pair of the Sensorgram's Experimental plan
+**Comparison columns** (step 2). After the step columns the table can show columns that compare two steps of an evaluation pair of the Sensorgram's Experimental plan
 (S1 - B1: the signal step against the baseline step; later any pair of steps). They are *derived*: pure arithmetic on the step numbers already calculated (`step_table.compare_values`),
 so they need no calculation of their own, change the moment the user picks other steps for the pair, and are current exactly when the two step cells they use are. What a column
 computes is its operation (`OP_DIFFERENCE`, `OP_SNR`), chosen in the column's header. The list of comparison columns is a view setting (remembered by the table like its other
@@ -149,7 +149,7 @@ class CellValue:
     current: bool  # False: computed from inputs that have changed since
     sem: float = float("nan")  # standard error of the mean, SD / sqrt(n) (`step_table.sem_of`); for a difference the two steps' SEMs added in quadrature
     bulk: object | None = None  # the S_bulk column: `step_table.BulkValues` (both fits, for the tool tip)
-    excess: float = float("nan")  # measured minus the row's own bulk prediction (2026-11-12): a step column, or a difference column (S - B)
+    excess: float = float("nan")  # measured minus the row's own bulk prediction: a step column, or a difference column (S - B)
     excess_u: float = float("nan")  # its standard uncertainty (from the steps' SEMs, raised as S_bulk's u is)
     excess_note: str = ""  # why there is no excess where one could be ("NA ..."), shown as NA; empty where the column has none (S_bulk, S/N)
     predicted: float = float("nan")  # the prediction itself, for the tool tip
@@ -468,7 +468,7 @@ class StepTableModule(QObject):
         cell = CellValue(n, mean, sd, current=stamp is not None and row.stamp == stamp, sem=sem_of(n, sd))
         return self._with_excess(cell, row, {ref: 1.0}) if math.isfinite(mean) else cell
 
-    # -- measured minus the bulk prediction (2026-11-12) -------------------------------------------------------------------------
+    # -- measured minus the bulk prediction -------------------------------------------------------------------------
 
     def _row_bulk(self, row: _Row):
         """The row's own S_bulk fit (`step_table.BulkValues`), or None without points; cached per row's numbers, the set and the weighting."""

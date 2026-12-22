@@ -1,4 +1,4 @@
-"""``StaleMarksToggle``: the Sensorgram's View-section button that shows or hides the out-of-date marks (2026-11-03).
+"""``StaleMarksToggle``: the Sensorgram's View-section button that shows or hides the out-of-date marks.
 
 On = the clock icon in the marks' grey; off = the crossed-out clock (``clock-off``), dimmed. The marks themselves are drawn by ``SensorgramPlot``: a hollow grey diamond on every point of a cube whose
 scan results no longer match the app (a ROI moved or resized, a mask, the chromatic correction, the background or the geometry changed). Display only: the points and lines are

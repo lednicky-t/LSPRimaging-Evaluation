@@ -1,4 +1,4 @@
-"""The pure model behind the Sensorgram's step statistics table (2026-10-26): what is written where, no Qt.
+"""The pure model behind the Sensorgram's step statistics table: what is written where, no Qt.
 
 Screen purpose: next to the bar of experiment steps, write for every step the mean +/- SD of every plotted line in that step, in the colour of the line, so the steps
 can be compared at a glance. A row of the table is a line of the plot (and the entry of the legend that names it), a column is a step; a cell sits in the middle of its
@@ -8,7 +8,7 @@ step. The numbers are computed by ``analysis/step_stats.py`` (`LineStepValues`, 
 - **A cell has to fit its step**: `cell_variants` lists what could be written, longest first (``595.773 ± 0.087``, one decimal less, the mean alone); `fit_variant`
   takes the first that fits the width the step has on screen, and none if even the shortest does not. A shortened variant never rounds a real SD to zero (``2.0 ± 0.0``):
   it is left out and the mean alone is written. The tooltip (`cell_tooltip`) always has the full numbers.
-- **What the numbers are**: for every line, ROI or average alike, the mean and SD of the line **as drawn** over the cubes of the step (maintainer's choice, 2026-10-26), so
+- **What the numbers are**: for every line, ROI or average alike, the mean and SD of the line **as drawn** over the cubes of the step (maintainer's choice), so
   they follow smoothing, baseline and spike removal like the curve. (The spread *between* the ROIs of a group, which smoothing cannot change, is available in
   `step_stats.group_statistics` and `LineStepValues.between_rois`; the table does not use it now.)
 - **Matched by step, not by position** (2026-12-17 audit, B2): a line's numbers are looked up by the step they were computed for (`EffectiveStep.extent_key`). After an edit and
@@ -38,14 +38,14 @@ class StatsTableSettings:
     position: str = POSITION_TOP  # which edge of the plot the table sits on
     text_pt: int = 9
     # Room made on the left of the first step (before the start of the x axis) for the legend the table's rows line up with, in percent of what holds the legend and its margins:
-    # 100 = as the plot always made it, 0 = none made (2026-11-13). Less than 100 lets the first step's numbers start close to or under the legend (they never draw under it).
+    # 100 = as the plot always made it, 0 = none made. Less than 100 lets the first step's numbers start close to or under the legend (they never draw under it).
     legend_room_pct: int = 100
 
 
 @dataclass(frozen=True)
 class StatsLine:
     """One row: a plotted line and its numbers in every step (tuples indexed by the step's position in time order, the `PlanBarStep.index`), already matched to the steps
-    shown by their identity (`step_stats.LineStepValues.at`). `current[i]` False: the numbers of step i were computed before it was moved (drawn dimmed, 2026-12-17);
+    shown by their identity (`step_stats.LineStepValues.at`). `current[i]` False: the numbers of step i were computed before it was moved (drawn dimmed);
     NaN with n = 0: no number for it (a step added since)."""
 
     label: str

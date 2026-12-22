@@ -1,4 +1,4 @@
-"""Checks that tell the user when the data behave systematically "wrong" (2026-11-06). Pure numpy / scipy, no Qt.
+"""Checks that tell the user when the data behave systematically "wrong". Pure numpy / scipy, no Qt.
 
 Built from the S1/B1 investigation of 2026-11-06 (`docs/snr_methods_comparison_2026-11-06.md`), where three steps were 1.7x noisier because one pump ran
 faster, and the noise was in the sample ROIs, not in the reference ROIs or the light. Each check turns one such finding into a number with a

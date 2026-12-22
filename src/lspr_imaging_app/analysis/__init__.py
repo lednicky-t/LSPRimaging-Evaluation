@@ -9,7 +9,7 @@ that drive them. ``reduction.py`` turns masked pixel values into scalar results.
 (``tools/scan_golden_check.py``, the tests). The old ``AnalysisEngine`` that drove it (``data.h5``, recompute planner) was removed on
 2026-10-29: no UI ever started a run (``docs/old_generation_cutover_plan_2026-10-29.md``, phase 2e).
 
-Imported lazily (2026-10-19): the Qt class below loads only when asked for, so the pure files of this package (``frame_reduce``,
+Imported lazily: the Qt class below loads only when asked for, so the pure files of this package (``frame_reduce``,
 ``reduction``, ``query``, ...) import without Qt, as CLAUDE.md's testing rule requires, and an analysis worker process starts
 without loading Qt.
 """

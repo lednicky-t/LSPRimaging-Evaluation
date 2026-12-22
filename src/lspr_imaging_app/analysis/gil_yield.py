@@ -1,4 +1,4 @@
-"""Let the GUI thread have the interpreter lock now and then, from long pure-Python work on a background thread (2026-12-01).
+"""Let the GUI thread have the interpreter lock now and then, from long pure-Python work on a background thread.
 
 **Why.** Only one thread runs Python at a time (the GIL, see `gil_tuning.py`). A background thread that computes in Python without
 pause (the scan check: plan, hashes, comparison; 4-13 s after every dataset open and ROI edit on the 71,685-plane LbL session) is asked

@@ -1,4 +1,4 @@
-"""What an OME-Zarr export takes on a given drive, counting the drive's allocation unit (2026-11-20). Pure: no Qt, no GUI.
+"""What an OME-Zarr export takes on a given drive, counting the drive's allocation unit. Pure: no Qt, no GUI.
 
 Why it exists: on the maintainer's data drive (a 6 TB USB SSD, exFAT, **2 MiB allocation unit**) every folder costs 2 MiB and about
 1.5 s to create, and every file takes a whole number of 2 MiB units. The "one file per image" layout makes two folders and one

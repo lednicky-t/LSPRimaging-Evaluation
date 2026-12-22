@@ -5,7 +5,7 @@ Ported from the stable app's Cube/Time toggle (`MainWindow.
 _toggle_cube_time_display_mode` / `_cube_time_display_text_for` /
 `_format_elapsed_seconds`), with one deliberate scope-down: only the "first
 frame" timestamp rule is kept; the stable app's last / midpoint cycle is not
-ported (maintainer decision, 2026-10-11).
+ported (maintainer decision).
 
 Purely a display preference (a cosmetic change in the CLAUDE.md sense): it
 never changes a stored value, a selection, or a computation - every panel that

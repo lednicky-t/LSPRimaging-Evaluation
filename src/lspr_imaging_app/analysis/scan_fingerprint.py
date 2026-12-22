@@ -139,7 +139,7 @@ def masks_are_global(settings: ScanSettings) -> bool:
 
 
 class _MaskFootprints:
-    """What a mask looks like to a ROI, remembered for the life of the process (2026-10-28).
+    """What a mask looks like to a ROI, remembered for the life of the process.
 
     Per mask (its ``ignore_key`` and the geometry it was made under): a coarse occupancy grid of 16 px blocks as a summed-area table, so "does this
     mask touch this ROI's window?" is four lookups for every ROI at once; and, only for the few (mask, window) pairs that do touch, the exact digest of
@@ -290,7 +290,7 @@ def cell_hashes(plan: ScanPlan, *, local_masks: bool = True, identities: Sequenc
                 box_key = (job.rois.key, np.ascontiguousarray(frame.affine, dtype=np.float64).tobytes(), shape)
                 # What a frame adds to the ROIs depends only on (its mask, its affine, the ROI layout), and on a real run thousands of frames share all three (27 affines in
                 # 69,030 frames): work it out once per distinct triple, as ``{roi position: digest of the mask pixels in its window}``. Looking at it per frame cost 18 s
-                # (10.8 million `crop_digest` calls) when one mask touched 157 of 160 windows in every frame (2026-11-25).
+                # (10.8 million `crop_digest` calls) when one mask touched 157 of 160 windows in every frame.
                 window_id = window_ids.get((mask_key, box_key))
                 if window_id is None:
                     boxes = box_cache.get(box_key)

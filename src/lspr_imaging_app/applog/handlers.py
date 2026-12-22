@@ -1,4 +1,4 @@
-"""Log handlers (2026-10-14): the in-memory ring the Log panel reads, and the
+"""Log handlers: the in-memory ring the Log panel reads, and the
 background-thread JSON Lines file writer. See `docs/logging_design_2026-10-14.md`.
 
 **Ring buffer** (`RingBufferHandler`): a bounded deque of `LogEntry`. Appending is

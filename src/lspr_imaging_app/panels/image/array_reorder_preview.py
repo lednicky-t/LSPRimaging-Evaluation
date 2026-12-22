@@ -1,4 +1,4 @@
-"""Live preview of the Reorder button (2026-11-25): while its pick-up is open, the image shows the numbers the ROIs would get.
+"""Live preview of the Reorder button: while its pick-up is open, the image shows the numbers the ROIs would get.
 
 The ROIs in scope (the selected ones, all if none is selected) are labelled with their **new** numbers in the accent colour, in the place of their normal labels (those are
 muted for as long as the preview is up), and also when the ROI labels are switched off. Every click on the numbering picker redraws it; closing the pick-up, by the tick

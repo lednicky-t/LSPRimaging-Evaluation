@@ -124,7 +124,7 @@ class RoiOverlayControls(QWidget):
 
     def take_toggle(self) -> QToolButton:
         """Hand the show / hide button to the caller, which puts it in its own layout (the View tab shows it as the overlay's icon and keeps the
-        colour and transparency in a menu on its right-click, 2026-11-21). It is the same button: it keeps reporting through this control."""
+        colour and transparency in a menu on its right-click). It is the same button: it keeps reporting through this control."""
         self.layout().removeWidget(self._toggle_button)
         return self._toggle_button
 

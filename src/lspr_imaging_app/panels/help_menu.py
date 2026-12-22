@@ -1,4 +1,4 @@
-"""The first two entries of the Help menu: Getting started, Keyboard shortcuts (2026-11-30).
+"""The first two entries of the Help menu: Getting started, Keyboard shortcuts.
 
 Moved here from `app_rewrite.py` (Keyboard shortcuts, written 2026-10-30; the file was at its size budget) so the Help entries that open a
 window have one home. The rest of the Help menu is wired where it was: Log Console / Open Log Folder (`app_rewrite._wire_log_console`) and About

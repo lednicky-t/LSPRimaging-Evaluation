@@ -1,4 +1,4 @@
-"""The cursor of a plot whose x axis is one of the Image panel's sliders (2026-10-24, maintainer request): a dashed vertical line at the
+"""The cursor of a plot whose x axis is one of the Image panel's sliders: a dashed vertical line at the
 current value and, on the x axis, the same circle the slider's handle is (ring in the slider's colour, filled with the window colour).
 
 Used by the Sensorgram (x = cube or time; the Cube slider's gold) and the Spectra (x = wavelength; the Wavelength slider's blue). The circle sits on the x axis (a child of the

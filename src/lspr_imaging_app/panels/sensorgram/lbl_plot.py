@@ -1,4 +1,4 @@
-"""The LbL plot (2026-11-22): a floating window with the shift of each line against the cycle number (bilayers deposited) of a layer-by-layer experiment.
+"""The LbL plot: a floating window with the shift of each line against the cycle number (bilayers deposited) of a layer-by-layer experiment.
 
 Screen purpose: see how the resonance moves with every deposited bilayer, and whether the growth is regular. Two views of the same numbers: the **accumulated** shift (total
 shift from the start step, a growing curve) and the shift **per cycle** (the change from the previous cycle alone, a falling curve when the layers saturate). A floating window,
@@ -18,7 +18,7 @@ Layout::
 Display only: the numbers are the ones the Sensorgram's lines carry per step (computed with the curves while this window is open, `StepOverlays.stats_wanted`) or the ROI table's
 group rows (`StepTableModule.group_numbers`); the arithmetic is `analysis/lbl_series.py`. The window remembers its size, place and the Lines and Shift choices.
 
-**Ribbon (2026-11-22).** Lines and Shift are pairs of picture buttons (the Sensorgram's own "individual" and "average by group" pictures; a dashed baseline with strokes up from it for
+**Ribbon.** Lines and Shift are pairs of picture buttons (the Sensorgram's own "individual" and "average by group" pictures; a dashed baseline with strokes up from it for
 Accumulated, a staircase with a stroke between neighbouring dots for Per cycle). Points & lines, Uncertainty and Legend are the same menus as the Sensorgram's View tab and the S_bulk
 window (`plot_look.py`, one definition for every plot; **each plot keeps its own values**): points and lines on / off, size, width, Straight / Spline, the legend, and the bars or band of the points (SEM or SD of
 the steps).
@@ -127,7 +127,7 @@ class LblPlotWindow(QWidget):
 
         self._plot = pg.PlotWidget(parent=self, viewBox=GuideViewBox(), axisItems={"bottom": BrokenAxisItem("bottom")})  # the bottom axis counts from the Plot menu's zero
         self._plot.showGrid(x=True, y=True, alpha=0.15)
-        self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range (2026-11-27)
+        self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range
         self.axes = AxisControls(self, plot_axes, PLOT_LBL, lambda: self._labels, lambda: self._visible_range(), object_prefix="lbl_axes", zero_steps=self._zero_step_choices)
         self.guides = GuideControls(self, self.axes.module, PLOT_LBL, lambda: self._labels, object_prefix="lbl_guides", view_middle=lambda: self._guide_lines.view_middle())
         self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn after every redraw: `PlotItem.clear()` takes them out

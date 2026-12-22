@@ -1,4 +1,4 @@
-"""The ROI table's **Show** button and menu (2026-12-19): switch ROI types off, so they leave the table and every selection (the rule: `roi/view_filter.py`, the state:
+"""The ROI table's **Show** button and menu: switch ROI types off, so they leave the table and every selection (the rule: `roi/view_filter.py`, the state:
 `SelectionModule.set_hidden_roi_types`).
 
 The menu lists the types with the Type column's pictograms (`type_icons.paint_type_icon`, so a pictogram means one thing across the table). A tick = shown; clicking an entry

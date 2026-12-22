@@ -11,7 +11,7 @@ What triggers the roll-up is the owner's business (a double-click on the empty
 space of the bar): it calls `set_expanded(False)`. The drawer only does the
 rolling and reports `expanded_changed` so the owner can remember the state.
 
-**Scrolling (2026-10-24).** The ribbon sits in a `ScrollingRibbon`, so a panel narrower than the row gets an arrow
+**Scrolling.** The ribbon sits in a `ScrollingRibbon`, so a panel narrower than the row gets an arrow
 at each edge instead of a minimum width. `drawer.ribbon` is that wrapper (the widget that is shown, hidden and
 animated); `drawer.content` is the ribbon the caller passed in. `scrolling=False` keeps the old behaviour.
 """

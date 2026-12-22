@@ -1,4 +1,4 @@
-"""``PlotLineOrderModule``: the lines' stacking order the user set by hand in the Sensorgram, LbL and S_bulk plots (2026-11-22). A session value.
+"""``PlotLineOrderModule``: the lines' stacking order the user set by hand in the Sensorgram, LbL and S_bulk plots. A session value.
 
 Owns one fact per plot: the **Manual draw order**, a list of line names, **first = in front** (the Line order table of the Points & lines menu edits it; ``panels/sensorgram/draw_order.py``
 has the rules). Display only: it changes which line lies on top where lines overlap, never a number. Nothing here is recomputed because of it.

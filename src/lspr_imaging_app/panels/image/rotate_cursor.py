@@ -1,4 +1,4 @@
-"""The mouse cursor for turning a selected rectangle ROI (2026-11-18, maintainer: "when rotating, the cursor should change to rotate, not the hold handle").
+"""The mouse cursor for turning a selected rectangle ROI ("when rotating, the cursor should change to rotate, not the hold handle").
 
 Qt has no standard rotate cursor, so it is drawn from the glyph the Rotate tool already uses (the vendored Tabler ``rotate-clockwise-2``): a white stroke over a
 dark one, so it reads on a bright and on a dark image. It is shown while the pointer is over the knob above a selected rectangle and for the whole turning drag

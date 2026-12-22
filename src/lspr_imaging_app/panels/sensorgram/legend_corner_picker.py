@@ -1,4 +1,4 @@
-"""``LegendCornerPicker``: where the legend sits in the plot area, chosen on a 2 x 2 block of cells, one per corner (2026-11-22).
+"""``LegendCornerPicker``: where the legend sits in the plot area, chosen on a 2 x 2 block of cells, one per corner.
 
 Screen purpose: the "Corner" row of the Legend menu of every plot. Same look as the ROI labels' 3 x 3 picker (`image/label_placement_picker.py`) and the Evaluation menu's `PlacePicker`:
 small square cells that fill with the theme's blue when picked. The block stands for the plot area, so a cell is the corner the legend goes to:

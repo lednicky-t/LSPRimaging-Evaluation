@@ -1,4 +1,4 @@
-"""Gap filling for the transient scan (2026-10-17, maintainer request): find the frames of a passage that the normal threshold
+"""Gap filling for the transient scan: find the frames of a passage that the normal threshold
 missed. Pure numpy, no Qt. Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
 
 A faint particle can be below the threshold in some frames of its passage (cube 267 of the test dataset: 3 of 5 frames reached 60

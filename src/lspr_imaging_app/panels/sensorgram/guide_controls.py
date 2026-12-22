@@ -1,4 +1,4 @@
-"""The guides of the Plot group (Sensorgram View tab, LbL and S_bulk windows): horizontal reference lines at a y value (2026-11-27; the panel made simpler, 2026-11-29).
+"""The guides of the Plot group (Sensorgram View tab, LbL and S_bulk windows): horizontal reference lines at a y value (the panel made simpler).
 
 Screen purpose: mark a place on the y axis (a baseline position, a threshold, the value of a control) with a line behind the data, an optional label, a line style and a colour; its y value
 is written on it ("Label (650.123)"). A guide is made, moved and removed on the plot itself (below) or edited in this panel, which lists only the guides there are.

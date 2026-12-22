@@ -1,4 +1,4 @@
-"""The Sensorgram's "Stats" menu (View tab): the controls of the table of mean +/- SD per experiment step (2026-10-26; a menu since 2026-11-13).
+"""The Sensorgram's "Stats" menu (View tab): the controls of the table of mean +/- SD per experiment step (a menu since 2026-11-13).
 
 Screen purpose: show or hide, on the plot, the numbers of every line in every step and choose where they go. Display only: nothing here changes a number.
 
@@ -82,7 +82,7 @@ class StatsTableControls(QObject):
         self._size.setToolTip(SIZE_TIP)
         self.text_link = make_link_toggle(parent, "the stats numbers")  # links this size to the Legend menu's (`text_link.TextSizeLink`, made by the panel)
 
-        self._room = QSpinBox(parent)  # the room made for the legend before the start of the x axis (2026-11-13)
+        self._room = QSpinBox(parent)  # the room made for the legend before the start of the x axis
         self._room.setRange(*ROOM_RANGE)
         self._room.setSingleStep(ROOM_STEP)
         self._room.setValue(StatsTableSettings().legend_room_pct)

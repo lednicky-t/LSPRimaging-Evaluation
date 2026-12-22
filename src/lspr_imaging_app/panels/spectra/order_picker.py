@@ -1,4 +1,4 @@
-"""Spectra ribbon, Fit group: the polynomial order as a pick-up list, 1st to 13th, each order marked by how good it is (2026-10-25).
+"""Spectra ribbon, Fit group: the polynomial order as a pick-up list, 1st to 13th, each order marked by how good it is.
 
 Screen purpose: choose the order and see at a glance whether it suits the spectra. The button face shows the current order as its ordinal with a raised ending (3rd, 5th) and a
 coloured dot; the menu lists the 13 orders the same way, each with the verdict in words (colour alone is not enough for everyone). The mouse wheel over the button steps the order

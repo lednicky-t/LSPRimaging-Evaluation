@@ -1,15 +1,15 @@
-"""The Mask tab's "PNG" group: Load / Save one frame's mask as an image, Export all masks (2026-10-02; Clear moved to the image's
+"""The Mask tab's "PNG" group: Load / Save one frame's mask as an image, Export all masks (Clear moved to the image's
 right-click menu on 2026-11-23, `mask_menu_actions.py`).
 
 Load and Save act on the frame on screen at the scope the Scope buttons show (`MaskScopeModule`). The pure read / write is
 `image_tools/mask/io.py` (0/255 black-and-white, raw pixels; ported from the old app's `MaskController`).
 
-**Save writes the mask as it applies at the frame on screen** (2026-12-16, `docs/mask_tab_audit_2026-12-16.md` B1): the mask in effect,
+**Save writes the mask as it applies at the frame on screen** (`docs/mask_tab_audit_2026-12-16.md` B1): the mask in effect,
 warped into this frame's geometry if it was drawn at another one (`resolve_mask_edit_base`, through the `CorrectionsModule`, as every edit
 reads it). Until then it wrote the pixels as drawn at their own frame, named after this one, so Save then Load at a frame that inherits
 an earlier persistent mask moved the mask by the chromatic + position map between the two frames.
 
-**Load is one undo step** (2026-12-16, maintainer, audit D2; `MaskModule.load_mask`), says how many pixels it masked, and warns when the
+**Load is one undo step** (audit D2; `MaskModule.load_mask`), says how many pixels it masked, and warns when the
 file masks none. Clearing the whole mask stays not undoable and asks first (`mask_menu_actions.py`).
 """
 
@@ -76,7 +76,7 @@ class _FrameTrackingWidget(QWidget):
 class MaskPngActions(_FrameTrackingWidget):
     """"PNG" group - Load (download) / Save (upload) / Export all (archive).
 
-    **Export all** (2026-10-17, maintainer request): every mask of the timeline - persistent and individual - as one PNG per mask,
+    **Export all**: every mask of the timeline - persistent and individual - as one PNG per mask,
     named per frame (``mask_cube061_wl620_individual.png``) in a folder you choose, plus ``masks_index.csv`` (what each file is and what
     it applies to). Written off the GUI thread (`MaskExportTask`, progress and Cancel in the status bar); a folder that already holds
     files of those names asks before replacing them."""

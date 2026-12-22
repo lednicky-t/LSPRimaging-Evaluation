@@ -1,4 +1,4 @@
-"""Scale bar for the image canvas (2026-10-06).
+"""Scale bar for the image canvas.
 
 Two parts:
 
@@ -199,7 +199,7 @@ class ScaleBarItem(MovableDecoration):
         layout_key = (self._bar_px, self._label, box)
         if self.isVisible() and layout_key == self._layout_key:
             # Nothing to lay out again. Called at every Play frame: the needless update() used to make Qt repaint the whole Image
-            # view a second time per frame, ~10 ms with the OpenGL view (2026-11-11).
+            # view a second time per frame, ~10 ms with the OpenGL view.
             return
         self._layout_key = layout_key
         self.prepareGeometryChange()

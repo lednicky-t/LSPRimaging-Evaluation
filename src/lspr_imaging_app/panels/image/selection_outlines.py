@@ -1,4 +1,4 @@
-"""The selection's outlines on the image: "marching ants" in the three colours of a gesture (2026-11-16, moved out of `area_selection_tool.py`,
+"""The selection's outlines on the image: "marching ants" in the three colours of a gesture (moved out of `area_selection_tool.py`,
 which keeps the drag gesture; the colours and the table of what a drag shows are in `selection_palette.py`).
 
 **An outline** is two ``QGraphicsPathItem``s tracing the same path: a solid white line underneath and a dashed *coloured* one on top, so it is
@@ -21,7 +21,7 @@ a piece inside another one has a bounding box inside it, so a hole or island is 
 computation is followed by a pause of twice its own length (`_PAUSE_FACTOR`), after which one trailing update catches the picture up with the
 pointer, so the preview never takes more than a third of the GUI thread however big the selection is.
 
-**Colours and infill** (2026-11-16): each outline's colour is the user's (`SelectionStyle`, set in the toolbar's View pop-up; the defaults are the
+**Colours and infill**: each outline's colour is the user's (`SelectionStyle`, set in the toolbar's View pop-up; the defaults are the
 palette's). The pop-up has two looks, Selection and Drawn shape; **the result wears the selection's** (`LOOK_OF`), so every `style` call below goes
 through it. Under each outline lies an **infill**, a third ``QGraphicsPathItem`` with the same path and the colour at the picked opacity (5 steps,
 step 0 = none, the default). The fill sits under every line (z), so it never hides an outline; it follows the outline (not its border) and costs
@@ -29,7 +29,7 @@ nothing at step 0 (hidden, and it does not take the path). **The border can be s
 drawn, and since the crawl is what repaints the picture under the outline 6 times a second, the timer stops once no border is visible (`_update_timer`):
 a static infill is repainted only when the view changes (pan, zoom, a new frame).
 
-**Drawing the lines** (2026-11-16): both lines of an outline are `CachedLineItem`s (`cached_line_item.py`). The dash pattern repeats, so once the view holds
+**Drawing the lines**: both lines of an outline are `CachedLineItem`s (`cached_line_item.py`). The dash pattern repeats, so once the view holds
 still a dense outline is drawn from four pictures of its phases (and one of the white line) instead of being stroked again at every tick and at every
 repaint of the view; pixel-identical, used only where it is cheaper (many path elements, a view of modest size), so a rectangle or a lasso is stroked
 as before. A tick is `_advance_ants` -> `setPen` -> a repaint of what is under the outline's bounding box; the cost left is that repaint.
@@ -113,7 +113,7 @@ def region_outline(editable: np.ndarray) -> QPainterPath:
     one closed polygon per boundary, the outer ones and the holes with opposite orientation (so the even-odd fill is the region). An empty
     region gives an empty path; a region touching the image border is closed along the border.
 
-    **Traced, not filled** (2026-11-16, measured on 1275 x 800 with 300 particles: the old way, one rectangle per run of pixels merged by
+    **Traced, not filled** (measured on 1275 x 800 with 300 particles: the old way, one rectangle per run of pixels merged by
     `QPainterPath.simplified`, took 201 ms, 178 of them in `simplified`, on the GUI thread at every release of a selection stroke; this takes
     about a tenth). The boundary edges are found for the whole mask at once with numpy, joined into straight runs, and chained corner to corner
     through a lookup table; only the chaining is a Python loop (one step per corner). Cost follows the boundary, not the area, so a mostly

@@ -1,5 +1,5 @@
 """``SliderRibbon`` - the small tool ribbon above the Cube / Wavelength sliders
-(2026-10-13, maintainer request; also called the dataset preview ribbon).
+(also called the dataset preview ribbon).
 
 Left to right: the frame icon controls (`FrameToolsWidget`, inline: Reference, Ignore, Dark background; the unit toggle
 is only in the slider right-click menu), the "Range" section (a floating panel with the cube and wavelength From - To,
@@ -235,7 +235,7 @@ class SliderRibbon(QWidget):
 
 
 class SliderRibbonDrawer(RibbonDrawer):
-    """The slider ribbon plus a small handle on its left (2026-10-13). The ribbon
+    """The slider ribbon plus a small handle on its left. The ribbon
     rolls up on a double-click on its empty space; rolled up, only the handle
     (three dots) is left, as a thin strip above the sliders, and a click on it
     rolls the ribbon down again. The rolling is `RibbonDrawer`'s."""

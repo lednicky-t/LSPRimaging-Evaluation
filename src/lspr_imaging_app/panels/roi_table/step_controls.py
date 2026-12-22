@@ -9,7 +9,7 @@ This object owns that job's controls and decisions, so the panel only has to giv
 - **which rows are on screen** (every group header, because a group's number needs all its ROIs; the ROIs under open groups) and asking the module to calculate them;
 - the **refresh button's state**: lit, with a count in its tool tip, when rows on screen have no numbers or numbers that are out of date;
 - the **export** of the table as listed now;
-- the **width of the step columns** (2026-11-06): by default each is as wide as the widest of its title and what its cells show, and follows that whenever it changes (numbers
+- the **width of the step columns**: by default each is as wide as the widest of its title and what its cells show, and follows that whenever it changes (numbers
   arrive, the display or the decimals change, a step is retitled, columns come and go: `fit_if_auto`). Dragging the edge of one step column gives them all that width and stops the
   fitting (a manual width, remembered); a double-click on a step column's edge, or "Fit step columns to content" in the header's menu, fits them again;
 - the **remembered state** (columns on, what the cells show, the manual width if there is one).
@@ -315,7 +315,7 @@ class StepColumnControls(QObject):
         if not self._on or self._steps is None:
             return
         if self._host.deferred():
-            # hidden, or a plan boundary / a ROI is being dragged (2026-11-29): a rebuild per mouse move cost 0.15 - 0.75 s each (the decimals of ~42 000 cells, `roi_table.rebuild`
+            # hidden, or a plan boundary / a ROI is being dragged: a rebuild per mouse move cost 0.15 - 0.75 s each (the decimals of ~42 000 cells, `roi_table.rebuild`
             # model_decimals_ms). The table catches up once, from `refresh_now` (`apply_pending_columns`).
             self._columns_pending = True
             return
@@ -469,7 +469,7 @@ class StepColumnControls(QObject):
         self._steps.recalculate(rois, groups)
 
     def calculate_at_startup(self) -> None:
-        """The app has finished loading after launch (2026-11-06, maintainer: "recalculate it during the start"): calculate the rows on screen once, as the refresh button would,
+        """The app has finished loading after launch ("recalculate it during the start"): calculate the rows on screen once, as the refresh button would,
         so the step columns are filled when the user sits down. Quiet where the button would complain or where nobody asked for numbers: step columns off, the table hidden
         (a hidden panel does no work), no scan or no steps yet, or every row already current. It shows in the status bar's task indicator and can be cancelled there."""
         if self._steps is None or not self._on or self._host.deferred() or not self._steps.can_calculate():

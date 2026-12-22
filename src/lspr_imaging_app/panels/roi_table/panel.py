@@ -31,7 +31,7 @@ toolbox command, so Ctrl+Z undoes it like any other) and it drives the shared
   delete. Delete removes the selected ROIs; a selected group header counts as
   all its ROIs. Ungroup dissolves a group and keeps its ROIs.
 
-**Step columns (2026-11-05).** The toolbar's columns button adds one column per experiment step, titled as the Sensorgram's plan bar titles it, with the mean and / or
+**Step columns.** The toolbar's columns button adds one column per experiment step, titled as the Sensorgram's plan bar titles it, with the mean and / or
 SD (the pick-up next to it) of every ROI and group in that step: the same numbers as the Sensorgram's lines (``analysis/step_table.py``, kept by
 ``selection/step_table_module.py``). A group header shows its own numbers (the average line of all its ROIs) in the same columns. Click a step header to sort by it: the
 groups by their value, the ROIs inside each group by theirs (display only). Nothing is calculated until the refresh button is pressed (it calculates the rows on screen,
@@ -348,7 +348,7 @@ class RoiTablePanel(QWidget):
         toolbar = QHBoxLayout()
         toolbar.setContentsMargins(6, 4, 6, 4)
         toolbar.setSpacing(2)
-        # (2026-11-26, maintainer: no Group / Ungroup, colour or Delete buttons here: they are in the right-click menu and on their keys)
+        # (no Group / Ungroup, colour or Delete buttons here: they are in the right-click menu and on their keys)
         for button in (self._up_button, self._down_button, self._lock_toggle, self._filter_toggle):
             toolbar.addWidget(button)
         toolbar.addSpacing(8)
@@ -471,7 +471,7 @@ class RoiTablePanel(QWidget):
 
     def _schedule_refresh(self, *_args: object, follow: bool = False) -> None:
         """Rebuild ~100 ms later. Edits restart the timer, so a burst (arrow-key nudges) ends in one rebuild. A cube step
-        (`follow=True`) never restarts a running timer (2026-12-17): Play steps faster than 100 ms, and a restarted timer
+        (`follow=True`) never restarts a running timer: Play steps faster than 100 ms, and a restarted timer
         never ran out, so a table with per-cube ROI positions stood still until Play stopped."""
         self.column_plot_source.mark_stale()
         if self._gate.defer():
@@ -1412,7 +1412,7 @@ class RoiTablePanel(QWidget):
 
     def _fill_cell_menu(self, menu: QMenu) -> None:
         """Copy cells / Paste cells / Cancel cell selection: the same actions as the keys, for the picked cells (or the cell that was clicked). Each is in the menu
-        only while it can be done (2026-11-19): Copy needs picked cells or a number cell under the pointer, Paste something copied, Cancel a cell selection."""
+        only while it can be done: Copy needs picked cells or a number cell under the pointer, Paste something copied, Cancel a cell selection."""
         picked = bool(self._tree.cell_range()[0])
         cell = self._current_roi_cell()
         if picked or (cell is not None and cell[0].column() in NUMERIC_COLUMNS):
@@ -1426,7 +1426,7 @@ class RoiTablePanel(QWidget):
         menu.addSeparator()
 
     def _fill_roi_menu(self, menu: QMenu) -> None:
-        """The menu of a ROI row. An entry is in it only while its prerequisite holds (2026-11-19, maintainer): everything that acts on ROIs needs a selected ROI
+        """The menu of a ROI row. An entry is in it only while its prerequisite holds: everything that acts on ROIs needs a selected ROI
         (a locked, empty selection leaves none), Remove from group a grouped one, Clear color one with a colour of its own, Move an ordering that can be moved."""
         ids = self._selected_ids()
         self._fill_cell_menu(menu)

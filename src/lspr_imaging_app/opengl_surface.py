@@ -1,4 +1,4 @@
-"""OpenGL surface format for the app: no wait for the screen refresh (2026-11-11).
+"""OpenGL surface format for the app: no wait for the screen refresh.
 
 With "Draw the image with the graphics card" on (`panels/image/gpu_view.py`), Qt hands the whole window to the screen through
 OpenGL, and by default every hand-over (a buffer swap) waits for the monitor's next refresh: up to 16.7 ms at 60 Hz, and Play

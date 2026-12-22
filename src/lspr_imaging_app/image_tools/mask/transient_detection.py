@@ -1,5 +1,5 @@
 """Find dark, sharp objects that are *new in one frame*: a particle, a hair or a bubble crossing the field while one wavelength
-is being captured (2026-10-16, maintainer request: an automatic mode for the Mask tab). Pure numpy/OpenCV, no Qt, no dataset:
+is being captured (an automatic mode for the Mask tab). Pure numpy/OpenCV, no Qt, no dataset:
 the caller hands in frames. Design and measurements: `docs/auto_transient_mask_exploration_2026-10-16.md`, plan and decisions:
 `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
 
@@ -263,7 +263,7 @@ def depth_window(
     frame: np.ndarray, reference: np.ndarray, gain: float, smooth_px: float, window: tuple[int, int, int, int]
 ) -> np.ndarray:
     """The depth image (1 - ratio / gain, blurred by `smooth_px`) inside `window` = (x0, y0, x1, y1), worked out from the window
-    alone (2026-10-17: doing the whole frame took 15 of the 26 ms per hit frame, and only a few windows are ever looked at). The
+    alone (doing the whole frame took 15 of the 26 ms per hit frame, and only a few windows are ever looked at). The
     window is read `_blur_reach` pixels wider than asked, so the blur sees the same neighbours as it would in the whole frame and
     the same numbers come out, to within one float32 rounding step (about 1e-7 on a depth of order 1: OpenCV's vector code adds
     the terms in a slightly different order at a different position in the row; measured 2026-10-17, 0.6 % of the pixels of a

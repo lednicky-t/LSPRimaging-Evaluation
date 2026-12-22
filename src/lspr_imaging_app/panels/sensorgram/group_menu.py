@@ -1,4 +1,4 @@
-"""``GroupMenuButton``: the one icon button of a View-tab group that opens its options in a small captioned panel (2026-11-13).
+"""``GroupMenuButton``: the one icon button of a View-tab group that opens its options in a small captioned panel.
 
 Screen purpose: every group of the Sensorgram's View tab looks and works the same: one icon in the ribbon, a click opens a panel with the group's controls, a click outside
 closes it. Points & lines, Legend, Steps, Evaluation and Stats are all this button. Next to it, the helpers their panels share: `segmented_buttons` (a row of text buttons, one pressed), `icon_choice_buttons`

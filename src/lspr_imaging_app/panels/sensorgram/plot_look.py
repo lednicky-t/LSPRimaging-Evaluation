@@ -1,4 +1,4 @@
-"""``PlotLookControls``: the Points & lines and Legend menus of every plot, defined once (2026-11-22). Also ``UncertaintyControls`` (the Uncertainty menu of the plot windows).
+"""``PlotLookControls``: the Points & lines and Legend menus of every plot, defined once. Also ``UncertaintyControls`` (the Uncertainty menu of the plot windows).
 
 Screen purpose: the Sensorgram's View tab, the LbL window and the S_bulk window all offer the same options of how points, lines and the legend are drawn. **The code and the look of
 the menus are shared; the values are not**: every plot makes its own `PlotLookControls`, with its own remembered keys and its own defaults, so the LbL plot can have big dots while the

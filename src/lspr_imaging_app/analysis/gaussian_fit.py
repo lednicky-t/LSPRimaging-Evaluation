@@ -1,4 +1,4 @@
-"""A Gaussian fit of many spectra at once, iterating only the centre and the width (2026-10-24). Pure numpy, no Qt, no scipy.
+"""A Gaussian fit of many spectra at once, iterating only the centre and the width. Pure numpy, no Qt, no scipy.
 
 **The model** is the one of ``query.fit_gaussian``: ``y = amplitude * exp(-(x - centre)^2 / (2 sigma^2)) + offset``.
 
@@ -21,11 +21,11 @@ every step is damped Levenberg-Marquardt style and accepted only if the cost goe
 ``[spectra, wavelengths]`` array instead of ~40 model evaluations inside scipy per spectrum, and a spectrum that has converged leaves the batch.
 Measured 2026-10-24 on the real scan: 30-40x faster than ``scipy.optimize.curve_fit`` per spectrum, and *closer* to the exact optimum
 (``curve_fit`` stops at MINPACK's loose default tolerance, up to 5e-4 nm from it; this stops within ~1e-6 nm). It is the first choice for
-every Gaussian fit in the rewrite (2026-10-24; no switch back to scipy as a setting, scipy only for the spectra this cannot fit). A pass costs mostly numpy call
+every Gaussian fit in the rewrite (no switch back to scipy as a setting, scipy only for the spectra this cannot fit). A pass costs mostly numpy call
 overhead, so the cost per spectrum falls with the batch size up to ~2000 spectra (``trace_fit`` merges the ROIs it is given into such batches).
 ``docs/sensorgram_fit_freeze_2026-10-24.md``.
 
-**Bands (2026-11-20, spectral correction).** With ``band_sigma`` (the standard deviation of the measured filter band of each point, nm) the model is the Gaussian peak *averaged over each point's
+**Bands (spectral correction).** With ``band_sigma`` (the standard deviation of the measured filter band of each point, nm) the model is the Gaussian peak *averaged over each point's
 band*, the band taken as a Gaussian: ``g_k = (sigma / tau_k) exp(-d_k^2 / 2 tau_k^2)``, ``tau_k^2 = sigma^2 + s_k^2``, ``d_k = x_k - centre``. Everything else (variable projection, exact
 Newton steps) is unchanged; only the bell and its five derivatives change (``_reduced_terms``). With ``L_s = 1/sigma - sigma/u + sigma d^2/u^2`` (``u = tau^2``):
 ``g_c = g d/u``, ``g_s = g L_s``, ``g_cc = g (d^2/u^2 - 1/u)``, ``g_cs = g d (L_s/u - 2 sigma/u^2)``, ``g_ss = g (L_s^2 + dL_s/d sigma)``; for ``s = 0`` they are the formulas above (tested to
@@ -168,7 +168,7 @@ def _reduced_terms(
         return amplitude, residual, sum_bb, gradient, gauss_newton, None
     rb = residual * bell
     if band_var is None:
-        # The three residual sums, written with the moments of ``rb`` against the powers of d (2026-12-01; the same sums as ``rb . (d^2 / s^4 - 1 / s^2)`` etc., in another order: they
+        # The three residual sums, written with the moments of ``rb`` against the powers of d (the same sums as ``rb . (d^2 / s^4 - 1 / s^2)`` etc., in another order: they
         # agree to ~1e-12 relative, and the iteration stops at a slightly different point within its tolerance, centre <= 8e-8 nm). One ``einsum`` per power instead of ~10 passes over
         # the ``[row, point]`` array building the weights: the solver is bound by memory traffic over such passes, not by arithmetic.
         s4 = s2 * s2
@@ -200,7 +200,7 @@ def solve_gaussian(x: np.ndarray, y: np.ndarray, band_sigma: np.ndarray | None =
     (the other rows are NaN)."""
     x = np.asarray(x, dtype=np.float64)
     # C-contiguous rows, once: numpy sums a non-contiguous array (``y[:, order]``, as the Voigt first guess passes it) in another order than a contiguous one, so the same spectrum
-    # gave different last bits alone and in a batch. Every array the solver reduces is then a contiguous one (2026-12-01).
+    # gave different last bits alone and in a batch. Every array the solver reduces is then a contiguous one.
     y = np.ascontiguousarray(y, dtype=np.float64)
     n_spectra = y.shape[0]
     band_var = _band_variance(band_sigma)

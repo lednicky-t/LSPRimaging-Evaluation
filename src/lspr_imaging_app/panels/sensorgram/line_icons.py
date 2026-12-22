@@ -1,4 +1,4 @@
-"""Pictures of the View tab's "Points & lines" menu (2026-11-13), in the style of the baseline shape pictures (constant, linear, ... `baseline_controls.shape_picture`): **three dots in the
+"""Pictures of the View tab's "Points & lines" menu, in the style of the baseline shape pictures (constant, linear, ... `baseline_controls.shape_picture`): **three dots in the
 text colour and the line through them in the gold accent**, drawn in 20 x 20 shown pixels (`stat_icons._picture`). Not vendored icon files (`lspr_ui/ICONS.md`).
 
 ``joint_picture`` the Straight / Spline choice: the same three dots joined by straight segments (a sharp point at the middle dot) or by a smooth curve through them (a round hill),

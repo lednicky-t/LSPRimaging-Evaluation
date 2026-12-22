@@ -1,4 +1,4 @@
-"""Find small features (dust, scratches, edge defects, bright or dark spots) on or around ROIs, from the image alone (2026-10-29).
+"""Find small features (dust, scratches, edge defects, bright or dark spots) on or around ROIs, from the image alone.
 
 Maintainer request: small features that overlap a sample disk or a reference ring should be found and masked. Purely image-based:
 no sensorgram, no baseline or signal range is read. Pure numpy / scipy, no Qt, no ROI model (the caller hands over arrays), so it

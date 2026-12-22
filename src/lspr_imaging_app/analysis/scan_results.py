@@ -1,4 +1,4 @@
-"""``ScanResultsModule``: the scan file of the active session, in memory, and which of its cubes are out of date (2026-10-23).
+"""``ScanResultsModule``: the scan file of the active session, in memory, and which of its cubes are out of date.
 
 What the display panels (Spectra now, Sensorgram later) read. It owns two facts and nothing else:
 
@@ -11,7 +11,7 @@ What the display panels (Spectra now, Sensorgram later) read. It owns two facts 
   (a link exists: ~0.1-0.2 s for a full scan) runs on a thread of its own, and the old view stays until the new one is ready. The arrays are
   shared, read-only. The raw file's own numbers are what the staleness check compares with (``_stored``).
 * ``stale_cubes(roi_ids)``: the dataset cubes whose stored cells are *not* current for the app as it is now, or None while that is not known.
-  **Kept per ROI** (2026-12-04): a display asks about the ROIs it shows (a sample's linked references count with it), so one ROI that is out
+  **Kept per ROI**: a display asks about the ROIs it shows (a sample's linked references count with it), so one ROI that is out
   of date does not mark the others; without ``roi_ids`` the answer is for any ROI. A
   check (``scan_fingerprint.cell_hashes`` of the current inputs against the hashes in the file) is started after a change that can alter
   a stored number (geometry, mask, chromatic, background, ROIs, frame roles; the owner calls :meth:`request_check` from those signals) and
@@ -79,7 +79,7 @@ class ScanResultsModule(QObject):
         self._path: Path | None = None
         self._stored: StoredScan | None = None  # the file as it is: the staleness check compares with this
         self._paired: PairedScan | None = None  # what the display sees (see the module docstring); None until the first pairing of a loaded file is done
-        self._passbands: Passbands | None = None  # the spectral correction (2026-11-20, spectral_passband.py): the measured LCTF bands and the mode the user picked
+        self._passbands: Passbands | None = None  # the spectral correction (spectral_passband.py): the measured LCTF bands and the mode the user picked
         self._spectral_mode = "none"
         self._shown: tuple[StoredScan, str, StoredScan] | None = None  # (paired scan, correction key, what the display sees): kept so the same object is handed out until one of them changes
         self._pair_generation = 0  # bumped by every pairing request and every invalidate: a pairing from an older one is dropped

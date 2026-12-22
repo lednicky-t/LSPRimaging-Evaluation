@@ -1,4 +1,4 @@
-"""The selected columns of the ROI / Groups table, and what the view needs to show them (2026-11-26). The click rules are pure and live in `column_selection.py`.
+"""The selected columns of the ROI / Groups table, and what the view needs to show them. The click rules are pure and live in `column_selection.py`.
 
 The selection is kept by column **key** (`column_keys.py`), so it survives the step columns being renumbered; the controller also holds it as the column numbers the keys stand for *now*
 (only columns that are shown) and, for each of them, whether it is the left / right end of a run of selected columns, which is where the frame is drawn (`frame_of`). The painting

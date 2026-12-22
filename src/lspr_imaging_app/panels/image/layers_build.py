@@ -1,4 +1,4 @@
-"""Builds the Image panel's layers (`layers.py`) from the panel's existing toggles and items (2026-11-16). Construction only, in the pattern
+"""Builds the Image panel's layers (`layers.py`) from the panel's existing toggles and items. Construction only, in the pattern
 of `canvas_build.py`: it reads the panel's parts by their names, so the panel itself grows by one call."""
 
 from __future__ import annotations

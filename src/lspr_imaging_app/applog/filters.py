@@ -1,4 +1,4 @@
-"""``EntryFilter`` - which entries the Log panel shows (2026-10-14). Pure."""
+"""``EntryFilter`` - which entries the Log panel shows. Pure."""
 
 from __future__ import annotations
 

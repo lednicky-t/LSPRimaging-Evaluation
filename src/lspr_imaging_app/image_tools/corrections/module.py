@@ -1,4 +1,4 @@
-"""``CorrectionsModule``: every frame's spatial transform, chromatic correction and position correction together (2026-12-06).
+"""``CorrectionsModule``: every frame's spatial transform, chromatic correction and position correction together.
 
 **The public surface for transforms** (replaces calling ``ChromaticModule.affine_for`` / ``affine_between`` / ``warp_mask*`` from outside; the
 chromatic module keeps its landmarks, fits and its own switch). Same method names and meanings, so a caller only swaps the object:
@@ -13,7 +13,7 @@ chromatic module keeps its landmarks, fits and its own switch). Same method name
 ``transform_changed`` is emitted after the chromatic models or switch changed (re-emitted from ``chromatic_model_changed``) and after the
 position table or its switch changed. A display that draws by these transforms listens to it.
 
-**The chromatic correction's cube stays still** (2026-12-16, maintainer decision D1(a), `docs/corrections_tab_audit_2026-12-16.md`): when a
+**The chromatic correction's cube stays still** (maintainer decision D1(a), `docs/corrections_tab_audit_2026-12-16.md`): when a
 chromatic Run fits on another cube, the position table is re-based on it (`PositionTable.rebased`) in the Run's own undo step.
 
 The position correction is **optional** and off by default: the user turns it on after a position check (and its "Estimate effect"). Its table

@@ -1,4 +1,4 @@
-"""Pictograms of the Sensorgram ribbon's statistics controls (2026-10-26), drawn with a painter in the style of the Image panel's ROI icons (`image/roi_icons.py`):
+"""Pictograms of the Sensorgram ribbon's statistics controls, drawn with a painter in the style of the Image panel's ROI icons (`image/roi_icons.py`):
 coloured when "on", grey and crossed out when "off". Not vendored icon files (`lspr_ui/ICONS.md`): a spike on a trace and a trace lowered onto its baseline are not in the icon library,
 and each is a few lines of painter code.
 

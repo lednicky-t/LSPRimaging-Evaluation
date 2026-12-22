@@ -1,5 +1,5 @@
 """Recolor the native Windows title bar to match the active theme
-(2026-09-27, VS Code style pass).
+(VS Code style pass).
 
 **Why this exists.** Qt draws every pixel of this app's own UI, but the
 title bar (with the OS minimize/maximize/close buttons) is drawn by

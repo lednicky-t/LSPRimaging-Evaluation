@@ -1,4 +1,4 @@
-"""Every keyboard shortcut and mouse gesture of the app, in one table (2026-10-30).
+"""Every keyboard shortcut and mouse gesture of the app, in one table.
 
 Design record: ``docs/keyboard_shortcut_registry_design_2026-10-30.md``. The old app kept a hand-typed list of key texts for its F1
 dialog and bound the keys somewhere else, so the two could drift apart. Here the table **is** the binding:
@@ -109,7 +109,7 @@ BINDINGS: tuple[Binding, ...] = (
         keys=("Ctrl+D",), scope=_VIEW,
     ),
     Binding("roi.select_all", "ROIs", "Select all ROIs (while the ROIs tab of the Image panel is open)", keys=("Ctrl+A",), scope=_VIEW),
-    # Keys of the Image panel's right-click menu entries (2026-12-21, maintainer: every menu command has a key, shown beside it in the menu).
+    # Keys of the Image panel's right-click menu entries (every menu command has a key, shown beside it in the menu).
     Binding("selection.deselect_area", "Selection", "Deselect the area selection only (rectangle, lasso, wand, brush); the ROIs stay selected", keys=("D",), scope=_VIEW),
     Binding("selection.deselect_rois", "ROIs", "Deselect the ROIs only (unless the ROI selection is locked); the area selection stays", keys=("Ctrl+Shift+D",), scope=_VIEW),
     Binding("selection.invert", "Selection", "Invert the area selection", keys=("Ctrl+Shift+I",), scope=_VIEW),
@@ -136,7 +136,7 @@ BINDINGS: tuple[Binding, ...] = (
     Binding("roi.select_array", "ROIs", "Select the whole array of the ROI under the pointer", keys=("Ctrl+Alt+A",), scope=_VIEW),
     Binding("mask_edit.remove_blob", "Mask", "Remove the mask blob under the pointer (one undo step)", keys=("Ctrl+Delete",), scope=_VIEW),
     Binding("image.export", "Image", "Export the image with its overlays (PNG or SVG)", keys=("Ctrl+E",), scope=_VIEW),
-    # Mask keys (2026-12-21, maintainer: "M" for mask, Shift = the opposite, as Ctrl+G / Ctrl+Shift+G); on any ribbon tab, as the right-click Mask menu.
+    # Mask keys ("M" for mask, Shift = the opposite, as Ctrl+G / Ctrl+Shift+G); on any ribbon tab, as the right-click Mask menu.
     Binding("mask_edit.add_selection", "Mask", "Add the area selection to the mask (one undo step; the selection stays)", keys=("Ctrl+M",), scope=_VIEW),
     Binding(
         "mask_edit.subtract_selection", "Mask", "Subtract the area selection from the mask (one undo step; the selection stays)", keys=("Ctrl+Shift+M",),

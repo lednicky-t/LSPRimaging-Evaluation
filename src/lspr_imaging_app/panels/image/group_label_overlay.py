@@ -212,7 +212,7 @@ class GroupLabelItem(pg.GraphicsObject):
         self.setZValue(901)
         self._entries: list[GroupLabelEntry] = []
         self._settings = GroupLabelSettings()
-        # (text, box width px, smallest size) -> the fitted font, lines, their widths, line height and ascent (2026-12-16, audit finding 5:
+        # (text, box width px, smallest size) -> the fitted font, lines, their widths, line height and ascent (audit finding 5:
         # the fit ran at every paint, ~8 ms per repaint at 40 groups). Exact keys, so the result is the one `_fit` gives; the box
         # width changes only with the zoom, so a pan or a repaint reuses every entry.
         self._fits: dict[tuple[str, float, float], tuple[QFont, list[str], list[float], float, float]] = {}

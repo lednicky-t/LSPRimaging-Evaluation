@@ -22,7 +22,7 @@ here for that.
 
 Cooperative cancellation only, checked **between cells, never mid-cell**
 (the "beyond sketch" idea from this rewrite's `analysis/` design
-discussion, 2026-09-22) - a cancelled run always leaves a valid, if
+discussion) - a cancelled run always leaves a valid, if
 partial, store, since nothing is ever half-written for one cell. This
 class only exposes the flag (`cancel_event`); the task callable is
 responsible for actually checking it between units of work.
@@ -78,7 +78,7 @@ class AnalysisWorker:
 
     def _run(self, task: Callable[[], object]) -> None:
         """Run `task`, recording and logging anything it raises rather than
-        letting it escape (2026-09-23).
+        letting it escape.
 
         A bare ``threading.Thread(target=task)`` sends an uncaught exception
         to ``threading.excepthook``, i.e. to stderr - which in a packaged

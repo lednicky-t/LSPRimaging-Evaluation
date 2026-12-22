@@ -1,7 +1,7 @@
 """Fit chromatic transforms at a few sampled wavelengths, interpolate the
 rest - the piece `ChromaticModule.refit()`'s own docstring named as not yet
 extracted, now built as part of actually implementing `refit()`
-(2026-09-21).
+.
 
 Ported from the old app's `gui/analysis_tasks.py` (`_estimate_chromatic_
 models_task`'s `mode == "landmark_radial"` branch, its only live branch -

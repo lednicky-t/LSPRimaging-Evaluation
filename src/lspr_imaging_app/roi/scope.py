@@ -58,7 +58,7 @@ class RoiEditTarget:
         """Keyword arguments for the `RoiToolbox` geometry commands (``cube`` / ``scope``); empty = edit the base.
 
         Raises ``ValueError`` (a sentence for the user) for an Individual edit on the first cube: it always holds the
-        start layout, a persistent point, so "this cube only" would make it two kinds at once (maintainer, 2026-10-16).
+        start layout, a persistent point, so "this cube only" would make it two kinds at once (maintainer).
         Callers that already guard toolbox commands (table, Array, menu) show it as they show any refusal; a mouse
         gesture checks before it starts."""
         cube = self.cube()

@@ -1,4 +1,4 @@
-"""Canvas widgets that report how long their painting took (2026-10-14).
+"""Canvas widgets that report how long their painting took.
 
 Qt paints the new image *after* `ImagePanel._on_rendered` returns, so the panel's own
 stage timers cannot see it; during Play that hidden cost was ~200 ms of each ~450 ms

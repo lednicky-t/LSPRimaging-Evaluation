@@ -1,4 +1,4 @@
-"""From a stored scan to the Sensorgram's series (2026-10-23). Pure, no Qt.
+"""From a stored scan to the Sensorgram's series. Pure, no Qt.
 
 Layer 3 over every cube: for each ROI the **metric** (the position of the fitted maximum or centroid, in nm) of each cube's spectrum. A peak
 *shifting* is the measurement. Then Pillar II (``statistics.py``): spike rejection, smoothing and baseline, in that fixed order, **per ROI**;
@@ -93,7 +93,7 @@ class Series:
     baseline_curve: np.ndarray | None = None
     baseline_note: str = ""
     anchor_rms: float = float("nan")
-    # The anchors the curve goes through (2026-11-09, drawn as hollow squares): x, the level of the trace there, and the curve's value there. An average
+    # The anchors the curve goes through (drawn as hollow squares): x, the level of the trace there, and the curve's value there. An average
     # has them only when all its members have anchors at the same x (combined with the line's own centre); None otherwise.
     anchor_x: np.ndarray | None = None
     anchor_y: np.ndarray | None = None
@@ -331,7 +331,7 @@ def _attach_drift(line: Series, member_fits: list[DriftFit], center: str) -> Non
     """The line's baseline curve, note and anchor RMS from its members' drift fits (combined as the line's own values are).
 
     The anchors are attached even when the fit could not be made (too few for the shape), so every placed point is drawn: a point that shows nothing
-    until the second one is placed looks as if it was never added (maintainer, 2026-11-09). Without a fit there is no `anchor_base` and the trace is
+    until the second one is placed looks as if it was never added (maintainer). Without a fit there is no `anchor_base` and the trace is
     uncorrected, so the squares sit on the trace."""
     good = [f for f in member_fits if f.ok]
     failed = [f.message for f in member_fits if not f.ok]

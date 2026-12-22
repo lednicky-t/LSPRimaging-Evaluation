@@ -1,4 +1,4 @@
-"""Live preview of the toolbar's Threshold, and the candidate pixels of Threshold / Local contrast (2026-10-29, reduced 2026-11-15 and 2026-11-23).
+"""Live preview of the toolbar's Threshold, and the candidate pixels of Threshold / Local contrast (reduced 2026-11-15 and 2026-11-23).
 
 History: on 2026-10-29 (maintainer: "mask editing tools are not showing the changes that would come with applying the tool") Threshold,
 Local contrast and Morphology got a live tint of the pixels they would change. On 2026-11-15 those tools (with the Histogram selection
@@ -9,7 +9,7 @@ went on 2026-11-23, when the Feature map began to make a *selection*: the select
 - **`request_candidate`**: the raw-space pixels Threshold or Local contrast select at a frame with the numbers in `MaskSettings` now,
   cached and computed on a worker thread (`image_tools/mask_candidates.py`). The toolbar's "Select by value" asks it
   (`panels/image/selection_by_value.py`); it is kept here because that cache is this object's.
-- **The Threshold tool's live preview** (2026-11-16, maintainer: "make selection by threshold live, so it is visible when changing parameters
+- **The Threshold tool's live preview** ("make selection by threshold live, so it is visible when changing parameters
   how it influences the selection"; this reverses the "no preview" decision of 2026-11-15 for this one tool): while the toolbar's Threshold
   tool is armed (`set_value_tool`), the pixels a click would select are tinted on the image and follow the numbers, the Brighter / Darker side
   and the frame. The tint is cut to the **lock only** (`PreviewPixels.only_lock`), because a selection tool's result is not limited by the

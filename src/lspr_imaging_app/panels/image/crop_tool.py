@@ -1,5 +1,5 @@
 """A simple click-drag rectangle selector for the Image panel's Crop tool
-(2026-09-29, maintainer's spec).
+(maintainer's spec).
 
 Deliberately **not** a port of the old app's crop box
 (`gui/image_tools_controller.py`'s `pg.RectROI`, with its scattered

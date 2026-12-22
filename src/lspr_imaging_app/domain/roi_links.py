@@ -11,7 +11,7 @@ Vocabulary
   3. else it has **no reference** and its results are missing (said so, never filled in from anything else).
 * A **reference** ROI is one region and nothing else: no ring of its own, no links of its own, not an analysis unit.
   Any number of samples may link to it, including none.
-* Several references linked to one sample are combined as **one region, pooled by pixel** (maintainer, 2026-11-18): the
+* Several references linked to one sample are combined as **one region, pooled by pixel** (maintainer): the
   same number as if their pixels were one region. That combination happens on the stored scan numbers (analysis), not here.
 
 Links live on the sample (`reference_roi_ids`), so they travel with the ROI through the session file, undo snapshots and the
@@ -68,7 +68,7 @@ def samples_linked_to(rois: Iterable[AreaRoi], reference_id: int) -> tuple[int, 
 
 def used_reference_ids(rois: Iterable[AreaRoi]) -> frozenset[int]:
     """Ids of every ROI some sample links to: ``samples_linked_to(rois, r)`` is non-empty exactly for these. One pass over all ROIs, for a caller
-    that asks about many references at once (the right-click menu with thousands selected; ROIs tab audit P2, 2026-12-16)."""
+    that asks about many references at once (the right-click menu with thousands selected; ROIs tab audit P2)."""
     return frozenset(ref for roi in rois for ref in roi.reference_roi_ids)
 
 

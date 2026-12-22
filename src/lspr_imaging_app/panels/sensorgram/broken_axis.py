@@ -1,4 +1,4 @@
-"""The x axis with breaks, its move handles and the edit-mode spans (2026-11-27). Display only.
+"""The x axis with breaks, its move handles and the edit-mode spans. Display only.
 
 Screen purpose: draw the Sensorgram's x axis the way a figure with a broken axis is drawn: the labels count the data (not the drawn position), each break is a small gap on the
 axis line with the usual `//` marks, and a small handle with the same mark stands on the axis under each gap and slides the break along the data.
@@ -125,7 +125,7 @@ class BrokenAxisItem(pg.AxisItem):
         if not pieces or kept_length <= 0.0:
             return []
         # One spacing for the whole axis, chosen as for a continuous axis of the data that are kept (their length, the pixels they have): a break must not change the tick density, and a
-        # narrow stretch must not get ticks of its own spacing (2026-11-27: the labels of a narrow stretch ran into each other while a wide one had one).
+        # narrow stretch must not get ticks of its own spacing (the labels of a narrow stretch ran into each other while a wide one had one).
         kept_size = max(size * kept_drawn / span if span > 0 else size, 1.0)
         levels = super().tickValues(0.0, kept_length, kept_size)
         values: list[list[float]] = []

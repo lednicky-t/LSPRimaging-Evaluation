@@ -1,4 +1,4 @@
-"""The OME-Zarr tab's two questions about the destination folder (2026-12-17, `docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2).
+"""The OME-Zarr tab's two questions about the destination folder (`docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2).
 
 Screen purpose: before an export starts, (1) say that the folder holds exports that were interrupted and offer to delete them; (2) when the
 export's name is already used, ask whether to keep both (the new one gets a free name) or replace the old one.

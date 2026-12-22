@@ -1,4 +1,4 @@
-"""What the position window's plots share (2026-12-05): the units of their axes, the x / y colours and the hit test of an axis label.
+"""What the position window's plots share: the units of their axes, the x / y colours and the hit test of an axis label.
 
 A position result is always cube numbers and pixels. `PlotUnits` only says how the window shows them: the app's own Cube / Time and px / µm choices.
 """
@@ -15,10 +15,10 @@ from PyQt6.QtCore import QPointF
 from lspr_ui import get_active_theme
 
 X_COLOR, Y_COLOR = "#38bdf8", "#f472b6"
-R_COLOR = "#a3e635"  # the total shift r = sqrt(x^2 + y^2) (2026-12-06): neither x nor y, nor the gold of limits and marks
+R_COLOR = "#a3e635"  # the total shift r = sqrt(x^2 + y^2): neither x nor y, nor the gold of limits and marks
 X_AXIS_TIP = "Double-click the label to switch between cube number and time (for the whole app)."
 Y_AXIS_TIP = "Double-click the label to switch between pixels and micrometers (for the whole app)."
-LIMIT_LABEL_OPTS = {"position": 0.98, "anchors": [(1, 1), (1, 1)]}  # a limit line's label: right-aligned just above it, ends inside the plot (2026-12-06)
+LIMIT_LABEL_OPTS = {"position": 0.98, "anchors": [(1, 1), (1, 1)]}  # a limit line's label: right-aligned just above it, ends inside the plot
 _LABEL_HIT_MARGIN = 4.0  # pixels around an axis label that still count as a double-click on it
 
 

@@ -1,5 +1,5 @@
 """The little ``+`` / ``-`` / ``x`` beside the pointer that says how the next selection will combine with the current one
-(2026-11-16, maintainer: "showing - symbol near the tool, like in Adobe Photoshop"; then: "in a transparent circle, and smaller (2x)"), and the
+("showing - symbol near the tool, like in Adobe Photoshop"; then: "in a transparent circle, and smaller (2x)"), and the
 source of the *held mode* that the toolbar's mode button shows while Shift / Alt is down.
 
 The keys themselves were already there (`how_for_keys` in `selection/area_selection_module.py`: Shift adds, Alt takes away,

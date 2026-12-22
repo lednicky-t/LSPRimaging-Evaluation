@@ -1,6 +1,6 @@
 """Floating "[min, max]" readout/editor for the Histogram plot's Highlight
 region - positioned near the x-axis, centered under the region (maintainer's
-spec, 2026-09-29). A real `QWidget` (an editable field needs real keyboard
+spec). A real `QWidget` (an editable field needs real keyboard
 input, unlike a painted pyqtgraph overlay item - CLAUDE.md's GUI-testability
 rule), parented and positioned by `HistogramPlot` (tracking the region
 through pan/zoom and through a drag is a `ViewBox`-coordinate concern this

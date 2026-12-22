@@ -296,7 +296,7 @@ def fit_gaussian(
     """`coefficients` holds `[amplitude, center, sigma, offset]`. ``band`` (``[point, 3]`` ``FormulaSpectrum.band``, aligned with the points): the filter bands of the full-profile spectral
     correction; the fit then models each point as the peak averaged over its band and the coefficients are those of the underlying peak.
      ``solved``: these coefficients from the batch solver (the Spectra panel solves
-    all its spectra in one call, 2026-11-03), so the solver is not run again; everything after the solve is the same.
+    all its spectra in one call), so the solver is not run again; everything after the solve is the same.
 
     Solved by `gaussian_fit.solve_gaussian` (centre and width iterated, amplitude and offset solved directly; the same solver the Sensorgram
     uses for all cubes at once). Where that does not converge - in practice a fit window of a handful of points around the top, where the width
@@ -378,7 +378,7 @@ def fit_voigt(
     solved: np.ndarray | None = None,
     band: np.ndarray | None = None,
 ) -> FitResult:
-    """(``solved`` and ``band``: as for ``fit_gaussian``; the Voigt fit reads the band's mean energy and energy width, columns 1-2.) A Voigt peak on a flat offset, fitted in photon energy (``voigt_fit.py``, 2026-11-02). ``coefficients`` holds ``voigt_fit.VOIGT_PARAMS``:
+    """(``solved`` and ``band``: as for ``fit_gaussian``; the Voigt fit reads the band's mean energy and energy width, columns 1-2.) A Voigt peak on a flat offset, fitted in photon energy (``voigt_fit.py``). ``coefficients`` holds ``voigt_fit.VOIGT_PARAMS``:
     ``[amplitude, centre_ev, sigma_ev, gamma_ev, offset]``.
 
     Solved by ``voigt_fit.solve_voigt`` (the batch solver, here one spectrum); where it does not converge, by scipy's ``least_squares`` from the

@@ -58,7 +58,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _binning_option(binning: object) -> int:
-    """A stored binning as one of `BINNING_OPTIONS` (2026-12-16, audit S4): the largest option not above it (1 for anything
+    """A stored binning as one of `BINNING_OPTIONS` (audit S4): the largest option not above it (1 for anything
     smaller or unreadable). A session holding another value (hand-edited, e.g. 3) used to compute with it while the tab showed
     "2x2"; now what is shown is what is computed, and the change is logged."""
     try:

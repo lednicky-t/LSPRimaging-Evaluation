@@ -1,4 +1,4 @@
-"""Export every mask of the timeline as PNG files, one per mask, named per frame (2026-10-17, maintainer request: "an export of all
+"""Export every mask of the timeline as PNG files, one per mask, named per frame ("an export of all
 masks as png formats with appropriate namings"). Pure (no Qt); the thread and the folder dialog are the callers' (`mask_export_task.py`,
 `panels/image/mask_file_actions.py`).
 

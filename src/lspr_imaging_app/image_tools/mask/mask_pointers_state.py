@@ -1,4 +1,4 @@
-"""The saved shape of a scan's event list (2026-10-17): plain dataclasses and their JSON payload, no Qt. `MaskPointersModule`
+"""The saved shape of a scan's event list: plain dataclasses and their JSON payload, no Qt. `MaskPointersModule`
 (`mask_pointers.py`) owns the live list and hands this out for the session file (`storage/session.py`, schema 1.4, key
 ``"mask_pointers"``). Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
 

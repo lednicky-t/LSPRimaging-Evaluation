@@ -1,4 +1,4 @@
-"""The three View-tab controls for the canvas scale bar (2026-10-06): show/hide,
+"""The three View-tab controls for the canvas scale bar: show/hide,
 px <-> µm units, and colour. Since 2026-11-22 the show/hide icon is the scale bar's switch (a left click) and the units and the colour
 are in the menu of its right-click (`take_toggle`; `view_tab.py`). Show/hide and units live in `GeometryModule`
 (`set_scale_bar_visible` / `set_display_units`, saved with the session); the
@@ -72,7 +72,7 @@ class ScaleBarControls(QWidget):
 
     def take_toggle(self) -> QToolButton:
         """Hand the show / hide button to the caller, which puts it in its own layout (the View tab shows it as the scale bar's icon and keeps
-        the units and the colour in a menu on its right-click, 2026-11-22). It is the same button: it keeps reporting through this control."""
+        the units and the colour in a menu on its right-click). It is the same button: it keeps reporting through this control."""
         self.layout().removeWidget(self._toggle)
         return self._toggle
 

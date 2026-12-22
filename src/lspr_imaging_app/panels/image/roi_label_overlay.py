@@ -11,7 +11,7 @@ circle is mapped through the view; nothing here changes any ROI.
 grid in the ROIs tab's Display menu): centred on the circle, or just outside it on a side or corner. The
 default, "right", is where the labels were always drawn.
 
-**Painting is cached** (2026-10-14): each distinct label text (halo + text, antialiased) is rendered once
+**Painting is cached**: each distinct label text (halo + text, antialiased) is rendered once
 into a small transparent bitmap and then only blitted, and every anchor is mapped through the view with one
 vectorised transform. The first version drew each label with five `drawText` calls and a `mapFromView`
 call (~1100 Qt calls for 160 labels, 10-16 ms of GUI time per repaint, i.e. per Play frame).
@@ -43,7 +43,7 @@ _BITMAP_CACHE_LIMIT = 2000
 
 
 def label_text(roi_id: int, name: str | None, *, reference: bool = False) -> str:
-    """``"12"``, or ``"12 spot A"`` when the ROI has a name; a reference ROI (phase 3, 2026-11-18) carries an ``R`` in front: ``"R12"``, ``"R12 dark patch"``.
+    """``"12"``, or ``"12 spot A"`` when the ROI has a name; a reference ROI (phase 3) carries an ``R`` in front: ``"R12"``, ``"R12 dark patch"``.
     A sample keeps its plain number, so a session without reference ROIs is labelled as it always was."""
     text = f"{roi_id} {name}" if name else str(roi_id)
     return f"R{text}" if reference else text

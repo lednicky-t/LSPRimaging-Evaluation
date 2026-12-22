@@ -59,7 +59,7 @@ _RESOLVED_MASK_CACHE_SIZE = 6
 _resolved_mask_cache: OrderedDict[tuple, np.ndarray | None] = OrderedDict()
 _resolved_mask_lock = threading.Lock()
 
-# The rotated / flipped / cropped mask *before* the chromatic warp (2026-10-14, testing8). The warp differs for
+# The rotated / flipped / cropped mask *before* the chromatic warp (testing8). The warp differs for
 # every wavelength, so while the slideshow plays each frame is a miss of the cache above; the spatial part of that
 # miss (~2.6 ms of ~7.5) is the same for all of them and is kept here. Two entries: the current geometry, and the
 # crop-less one a preview tool asks for.
@@ -97,12 +97,12 @@ def resolve_external_mask(
     computes against - the two agreeing by construction rather than by two
     call sites happening to stay in step.
 
-    **Cached by content (2026-10-11)** and returned read-only: the same mask
+    **Cached by content** and returned read-only: the same mask
     is resolved up to three times per displayed frame, twice on the GUI thread
     (~120 ms each with a rotation before the OpenCV rotation, ~7 ms after).
     Copy before writing to the result.
 
-    ``content_key`` (2026-10-28): a digest of exactly these pixels that the caller already has (the scan plan has one for each of its few hundred
+    ``content_key``: a digest of exactly these pixels that the caller already has (the scan plan has one for each of its few hundred
     masks), used as the cache key instead of hashing the plane again (~0.25 ms per 1 MP mask). Only a key that identifies the pixels may be passed;
     it names the entry in the same cache, so a caller that passes one and a caller that does not never find each other's entries (a repeat is
     only a miss, never a wrong mask)."""
@@ -170,7 +170,7 @@ def area_selection_to_raw(
     for pixel (flip and crop included), including the outermost row and
     columns. Closing a mask is something the user does with the Close tool.
 
-    **No holes under a rotation (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`
+    **No holes under a rotation (`docs/mask_tab_audit_2026-12-16.md`
     B2, maintainer: "fix all").** Until then each *displayed* pixel was pushed
     onto its nearest raw pixel, and the raw pixels that no displayed pixel
     shows were never hit: 1-pixel holes, bunched on seams where the canvas

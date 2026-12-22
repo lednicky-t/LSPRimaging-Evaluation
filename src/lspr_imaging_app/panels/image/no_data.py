@@ -65,7 +65,7 @@ _last_valid: tuple[np.ndarray, np.ndarray] | None = None  # (has-value mask, rgb
 
 def no_data_overlay_from_valid(has_value: np.ndarray) -> np.ndarray:
     """The same checker as `no_data_overlay_rgba`, from the render thread's own `(H, W)` uint8 mask (255 where the pixel has a value,
-    0 where it is NaN; at least one 0). One OpenCV call while the mask is unchanged (2026-11-11): during Play every native call on the
+    0 where it is NaN; at least one 0). One OpenCV call while the mask is unchanged: during Play every native call on the
     render thread waits for the interpreter lock again, so the four numpy calls of `no_data_overlay_rgba` cost ~10 ms there.
     The same array object is returned again while the mask is unchanged. The caller must not change `has_value` afterwards."""
     global _last_valid

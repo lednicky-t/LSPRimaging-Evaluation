@@ -8,7 +8,7 @@ Rules (design: ``docs/experimental_plan_bar_design_2026-10-26.md``, structure ed
 
 - An edit applies only to the measured step it was made on (number, measured start and measured note must all still match). Otherwise it is reported in
   ``AppliedPlan.warnings`` and left out: an edit is never moved onto another step.
-- Structure (2026-10-29): a measured step can be **removed** (hidden; its edit is kept for a restore), the user can **add** steps of their own (stored whole, they have no measured
+- Structure: a measured step can be **removed** (hidden; its edit is kept for a restore), the user can **add** steps of their own (stored whole, they have no measured
   counterpart), and **unify** neighbouring steps (the first step's end moves to the last step's end, the others are removed). Every step carries its place in time (``order``, what the
   user sees as its number), a stable reference other panels keep (``ref``), and the labels of the evaluation roles it plays (``roles``: ``"B1"``, ``"S1"``).
 - Evaluation pairs: step references for baseline and signal. A role whose step is removed or unified away is cleared by the operation that did it.
@@ -627,7 +627,7 @@ def clear_pair(state: PlanEditsState, pair_number: int) -> PlanEditsState:
     return state if new == state.pairs else replace(state, pairs=new)
 
 
-# -- the S_bulk set (2026-11-12) --------------------------------------------------------------------------------------------------------
+# -- the S_bulk set --------------------------------------------------------------------------------------------------------
 
 
 def add_to_bulk(state: PlanEditsState, refs: Sequence[StepRef]) -> PlanEditsState:
@@ -646,7 +646,7 @@ def clear_bulk(state: PlanEditsState) -> PlanEditsState:
     return replace(state, bulk=()) if state.bulk else state
 
 
-# -- the LbL series (2026-11-22) --------------------------------------------------------------------------------------------------------
+# -- the LbL series --------------------------------------------------------------------------------------------------------
 
 
 def set_lbl(state: PlanEditsState, start: StepRef, period: int) -> PlanEditsState:

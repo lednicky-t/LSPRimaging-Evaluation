@@ -1,4 +1,4 @@
-"""``configure_logging`` - wires the whole logging system once per process (2026-10-14).
+"""``configure_logging`` - wires the whole logging system once per process.
 
 Called from `app_rewrite.main()` only (tests build windows without it, so they
 never get hooks or files). Idempotent: a second call returns the same
@@ -317,7 +317,7 @@ def _install_hooks(system: LogSystem) -> None:
         if raw_level < logging.WARNING:
             qt_logger.log(level, "%s", message)
             return
-        # A Qt warning says what, not who (a release Qt build gives no source line): add what we can see of where from (2026-10-24: a
+        # A Qt warning says what, not who (a release Qt build gives no source line): add what we can see of where from (a
         # "QFont::setPointSize: Point size <= 0" appeared once with nothing to trace it by)
         qt_logger.log(level, "%s", message, extra={"lspr_event": "qt.message", "lspr_fields": _qt_message_origin(context)})
 

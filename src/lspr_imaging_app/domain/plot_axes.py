@@ -1,4 +1,4 @@
-"""How the axes of a plot are drawn: tick spacing, display range, grid (2026-11-27). No Qt, no numbers of the analysis.
+"""How the axes of a plot are drawn: tick spacing, display range, grid. No Qt, no numbers of the analysis.
 
 Display only: nothing here changes a value, only which part of the data is in view and where the tick marks stand. The options belong to the **quantity an axis shows**
 (its label: "Cube (#)", "Peak position (nm)"), not to the axis alone, because a step of 50 or a range of 600-700 means nothing once the axis shows another quantity (time instead of

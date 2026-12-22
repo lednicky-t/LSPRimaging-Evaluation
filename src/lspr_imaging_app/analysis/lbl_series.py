@@ -1,4 +1,4 @@
-"""Layer-by-layer (LbL) series (2026-11-22): how far a ROI's resonance has moved after each deposited bilayer. Pure, no Qt, no files.
+"""Layer-by-layer (LbL) series: how far a ROI's resonance has moved after each deposited bilayer. Pure, no Qt, no files.
 
 Screen purpose (of the numbers): the LbL plot (`panels/sensorgram/lbl_plot.py`) shows, for each line, one point per cycle: the shift against the cycle number (bilayers
 deposited). The steps are the plan's LbL steps (`plan/lbl.py`: the start step and every ``period``-th step after it), cycle 0 being the start (the rinse before the first layer).
@@ -19,7 +19,7 @@ every cube as independent; smoothing makes neighbouring cubes alike, so it is th
 mean, so their errors are correlated (a common error in the start step moves every accumulated point together); the bars are each point's own uncertainty, not a joint one.
 Two means with a missing SEM give NaN, never a guessed uncertainty.
 
-**SD instead of SEM** (2026-11-22, `lbl_points(..., spread="sd")`): the plot can show how much the cubes spread *inside* each step instead of how well its mean is known. The same
+**SD instead of SEM** (`lbl_points(..., spread="sd")`): the plot can show how much the cubes spread *inside* each step instead of how well its mean is known. The same
 rule is used with the steps' SDs: ``sqrt(SD_a^2 + SD_b^2)``, the combined spread of the two steps. Only the ``*_u`` fields change; the mean, SEM and SD of each step are always both kept.
 """
 

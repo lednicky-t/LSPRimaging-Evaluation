@@ -4,7 +4,7 @@ note), retyped to ``settings: GeometrySettings`` - every function here only
 ever reads ``image_tools_enabled``/``rotation_angle_deg``/``flip_horizontal``/
 ``flip_vertical``/``crop`` (see ``model.py``'s docstring).
 
-**Rotation-created pixels are NaN** (2026-10-03, TASK_rotation_fill_handling):
+**Rotation-created pixels are NaN** (TASK_rotation_fill_handling):
 they have no measurement behind them, so they have no value. There is no
 dark (0) fill and no edge-stretch. Validity of any pixel is
 ``np.isfinite(image)``; no geometric "fill mask" exists any more.
@@ -38,14 +38,14 @@ def apply_spatial_preprocessing(
     first (exact for 16-bit data) because NaN needs a float array; with no
     rotation nothing is created, so the dtype is left alone.
 
-    **Rotation runs through OpenCV (2026-10-11)**: one `cv2.warpAffine` straight
+    **Rotation runs through OpenCV**: one `cv2.warpAffine` straight
     at the final size instead of scipy's full-canvas `ndimage.rotate` plus a
     slice. Same shape, same NaN pixels. Since 2026-10-20 the warp is Lanczos4
     (~19 ms per 900x1300 frame), not bilinear: see `_cv2_affine` for why and
     the measurement.
     Without rotation, flip and crop are exact array views and need no resampling.
 
-    `fast` (2026-10-20, maintainer decision "fast while moving, exact at rest"): bilinear
+    `fast` (maintainer decision "fast while moving, exact at rest"): bilinear
     instead of Lanczos4, ~4 ms instead of ~10-25 ms per 1300x900 frame (audit in
     docs/rotated_zarr_export_interpolation_2026-10-20.md). Only for frames shown while the
     slideshow plays; the panel re-renders the frame exactly when Play stops. Same NaN pixels to within a stray edge pixel
@@ -112,7 +112,7 @@ _DRAWN_FROM_LOCK = threading.Lock()
 
 
 def raw_pixels_drawn(raw_shape: tuple[int, int], settings: GeometrySettings) -> tuple[np.ndarray, np.ndarray] | None:
-    """Which raw pixel each displayed pixel of a **mask** is drawn from, under a rotation (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`
+    """Which raw pixel each displayed pixel of a **mask** is drawn from, under a rotation (`docs/mask_tab_audit_2026-12-16.md`
     B2): ``(drawn_from, drawn)``. ``drawn_from`` has the displayed shape and holds the raw pixel's flat index (``y * width + x``), -1 where
     the displayed pixel shows no raw pixel (the corners a rotation adds); ``drawn`` has the raw shape, True for every raw pixel some
     displayed pixel shows (under a rotation a few are shown by none). ``None`` without a rotation: then every raw pixel the image keeps is
@@ -348,7 +348,7 @@ def geometry_change_remapper(
     old_settings: GeometrySettings,
     new_settings: GeometrySettings,
 ) -> Callable[[float, float], tuple[float, float]]:
-    """`remap_point_for_geometry_change` for many points: the matrix is built once (2026-12-16; per point it cost 0.27 ms, ~210 ms
+    """`remap_point_for_geometry_change` for many points: the matrix is built once (per point it cost 0.27 ms, ~210 ms
     for 1000 ROIs on every rotation step, `docs/image_tools_tab_audit_2026-12-16.md` P1). The same arithmetic per point, so the
     same numbers bit for bit."""
     matrix = combined_geometry_affine_xy(raw_shape, old_settings, new_settings)
@@ -366,7 +366,7 @@ def crop_following_content(
     new_settings: GeometrySettings,
 ) -> CropDefinition:
     """The crop for `new_settings` (a new rotation or flip) that keeps showing the part of the sample `old_settings`' crop showed
-    (2026-12-16, maintainer: the crop follows the sample; `docs/image_tools_tab_audit_2026-12-16.md` B4). The crop is stored on the
+    (the crop follows the sample; `docs/image_tools_tab_audit_2026-12-16.md` B4). The crop is stored on the
     rotated + flipped canvas, so without this a flip showed the mirror-image part of the frame and a rotation slid the window by
     half the canvas growth.
 
@@ -521,7 +521,7 @@ def apply_spatial_preprocessing_export_stored(
     dtype: np.dtype | type,
     step: int = 1,
 ) -> np.ndarray | None:
-    """Rotate / flip / crop an integer plane straight into the export's stored integer dtype (2026-10-22), or ``None`` when this
+    """Rotate / flip / crop an integer plane straight into the export's stored integer dtype, or ``None`` when this
     shortcut does not apply and the caller must take the general route (`apply_spatial_preprocessing_export`, then
     `_zarr_export_worker._to_stored`).
 
@@ -582,7 +582,7 @@ def _cv2_affine(
     uint8) input; anything else is converted to float32. Returns None if cv2
     is unavailable so the caller can fall back to the scipy path.
 
-    **Images are resampled with Lanczos4 (2026-10-20, maintainer decision)**, masks
+    **Images are resampled with Lanczos4**, masks
     (`nearest`) with nearest neighbour. Measured on real frames (1.4 deg, 144 ROIs;
     docs/rotated_zarr_export_interpolation_2026-10-20.md, tools/rotation_interpolation_lab.py):
     bilinear, used before, averaged neighbouring pixels - it kept only 72 % of the
@@ -648,7 +648,7 @@ _OUTSIDE_MASK_LOCK = threading.Lock()
 def _cached_outside_source_mask(
     matrix: np.ndarray, offset: np.ndarray, out_shape: tuple[int, int], src_shape: tuple[int, int]
 ) -> np.ndarray:
-    """`_outside_source_mask`, kept for the last few transforms (2026-12-16): it is the same for every frame shown with one rotation,
+    """`_outside_source_mask`, kept for the last few transforms: it is the same for every frame shown with one rotation,
     and building it was 24.5 of 163 ms per rotated 2048 x 2048 frame (`docs/image_tools_tab_audit_2026-12-16.md` P3). Keyed by the
     exact matrix and offset bytes, so any change of geometry or shape builds a new one. Read-only: never modify the returned array.
     The render thread and the workers call this, hence the lock (held only for the dict, not while building)."""

@@ -1,4 +1,4 @@
-"""Application logging and diagnostics (2026-10-14). Design: `docs/logging_design_2026-10-14.md`.
+"""Application logging and diagnostics. Design: `docs/logging_design_2026-10-14.md`.
 
 Typical use in a module::
 

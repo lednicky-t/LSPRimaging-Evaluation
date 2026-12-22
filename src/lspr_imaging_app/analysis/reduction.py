@@ -31,7 +31,7 @@ center, needing the reference region's pixel coordinates and the sample
 center as extra arguments. Ported verbatim below (diffed after - only
 `REDUCTION_METHODS`'s docstring/import block unchanged, no logic altered).
 
-**The ``weighted_*`` variants are built (2026-09-22)** - §6a (fractional
+**The ``weighted_*`` variants are built** - §6a (fractional
 pixel weighting), real implementations now, not `NotImplementedError`
 stubs. Each has its own docstring explaining its specific design choice
 and the empirical verification behind it (matching the unweighted

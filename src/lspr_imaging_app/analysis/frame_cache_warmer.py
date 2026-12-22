@@ -1,4 +1,4 @@
-"""Fills the snapshot's :class:`FrameTableCache` in short steps on the GUI thread (2026-11-28), so the staleness check never freezes the window.
+"""Fills the snapshot's :class:`FrameTableCache` in short steps on the GUI thread, so the staleness check never freezes the window.
 
 **Why.** The check needs a snapshot of the app's inputs, and reading them is 1.2-3.3 s of work that only the GUI thread may do (the modules are not
 thread-safe). With the cache a *second* snapshot costs 63 ms, but the first one after the launch, or after a change that invalidates the cache, is a

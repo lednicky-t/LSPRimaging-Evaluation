@@ -19,7 +19,7 @@ from ...plan.stats_table import PLUS_MINUS, choose_decimals
 from .number_format import ColumnDisplay, format_value
 
 DISPLAY_MEAN, DISPLAY_STD, DISPLAY_BOTH, DISPLAY_SEM, DISPLAY_MEAN_SEM = "mean", "std", "both", "sem", "mean_sem"
-DISPLAY_EXCESS, DISPLAY_EXCESS_U, DISPLAY_EXCESS_Z = "excess", "excess_u", "excess_z"  # measured minus the bulk prediction (2026-11-12)
+DISPLAY_EXCESS, DISPLAY_EXCESS_U, DISPLAY_EXCESS_Z = "excess", "excess_u", "excess_z"  # measured minus the bulk prediction
 DISPLAYS = (
     DISPLAY_MEAN, DISPLAY_STD, DISPLAY_BOTH, DISPLAY_SEM, DISPLAY_MEAN_SEM, DISPLAY_EXCESS, DISPLAY_EXCESS_U, DISPLAY_EXCESS_Z,
 )  # ("both" keeps its old name: it is what earlier sessions saved)

@@ -24,7 +24,7 @@ changes where a grid line crosses a box edge, so only those offsets are evaluate
 middle of the widest run is taken, which leaves the most room (``tolerance``) for drift.
 
 Also here, because it is the same lattice arithmetic: `lattice_crop` - the rectangle the Image tools' **Auto crop**
-keeps (half a lattice constant of border beyond the outermost ROI centres, 2026-10-21). That crop is what lets a
+keeps (half a lattice constant of border beyond the outermost ROI centres). That crop is what lets a
 chunk size of one pitch, or a whole multiple of it, line up with the ROI lattice straight from the image corner.
 
 Known limits: one box per ROI (base geometry united over the chromatic affines; per-cube `RoiTimeline` edits are not
@@ -210,7 +210,7 @@ def hull_vertices(points: np.ndarray) -> np.ndarray:
     """The corner points of the convex hull of ``points`` (``[n, 2]``), in their original order; all of them when the hull cannot be
     taken (fewer than 3 points, any non-finite value).
 
-    Why (2026-11-28, `gui.stall` records): the displacement of a point under an affine map is a linear function of the point, and the
+    Why (`gui.stall` records): the displacement of a point under an affine map is a linear function of the point, and the
     largest |linear function| over a set of points is always found at a corner of its convex hull. `affine_reach` asks for exactly that
     maximum, so it can look at ~15 hull corners instead of all 160 ROI centres: 2.1 s -> 0.3 s for 71,685 fitted affines, on the GUI thread
     at every launch. Andrew's monotone chain; points on a hull edge (not corners) are dropped; a corner given twice may come back twice (harmless: same place)."""
@@ -240,7 +240,7 @@ def affine_reach(centers_xy: np.ndarray, affines: Sequence[np.ndarray] | None) -
     """``(shift_px, stretch)``: the worst centre displacement and the largest stretch over ``affines`` (the fitted
     chromatic models), as two numbers for all the ROIs together. ``(0.0, 1.0)`` for no affines.
 
-    Why two numbers instead of a read box per affine (2026-10-21): the box union loops over every affine doing an
+    Why two numbers instead of a read box per affine: the box union loops over every affine doing an
     SVD and an all-ROI transform, which cost **1.3 s** at the 8478 fitted affines of a 314-cube session - and it
     ran on every ROI edit. This is vectorised over the affines at once and is slightly generous, which is the safe
     direction for a crop margin: a wider margin never cuts into a ROI. `grow_boxes` applies it."""
@@ -400,7 +400,7 @@ def lattice_crop(
     boxes: np.ndarray | None = None,
     pitch: tuple[float, float] | None = None,
 ) -> LatticeCrop | None:
-    """The crop that keeps the ROI lattice plus half a lattice constant of border (maintainer's rule, 2026-10-21).
+    """The crop that keeps the ROI lattice plus half a lattice constant of border (maintainer's rule).
 
     Everything is in one pixel space - the space ``centers_xy`` and ``image_shape`` are given in (for the Image
     tools' Auto crop: the rotated/flipped canvas, which is what `GeometrySettings.crop` is measured against).
@@ -700,7 +700,7 @@ def suggest_layouts(
 
     ``only`` (a ``Suggestion.key``, for the OME-Zarr tab's chunk-style menu) builds just that one entry,
     without ``scores`` (empty dict): the menu applies the layout and shows no numbers, and scoring was 80% of the time
-    (2.3 of 2.8 s at 6000 ROIs, 2026-10-21).
+    (2.3 of 2.8 s at 6000 ROIs).
 
     With a lattice (pitch found from ``centers_xy``, or the box centres): columns (pitch wide, whole height), square of
     about two pitches, square 256, rows, one chunk per ROI. Without one: squares 256 and 128. Every grid is aligned to

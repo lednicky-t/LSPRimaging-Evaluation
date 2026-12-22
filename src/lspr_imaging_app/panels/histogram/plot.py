@@ -6,7 +6,7 @@ where those come from (`SpectraPlot`'s "reads an already-computed value,
 never computes one itself" convention, applied here too).
 
 **Native pyqtgraph right-click menu is left enabled - a deliberate, named
-exception** (maintainer's explicit choice, 2026-09-29). Every other plot in
+exception** (maintainer's explicit choice). Every other plot in
 this app disables it (`setMenuEnabled(False)`, an app-wide convention in the
 stable app, carried forward here) because none of them offer a replacement
 worth keeping visible. This one does: pyqtgraph's built-in Export
@@ -95,7 +95,7 @@ _HIGHLIGHT_LINE = (56, 189, 248, 160)
 _VALUE_TICK_COLOR = "#facc15"
 _VALUE_TICK_SPAN = 0.06
 _CORNER_MARGIN_PX = 6
-DEFAULT_LINE_WIDTH = 1.5  # px, a curve without a width of its own (its legend menu sets one); the settings dialog no longer has one (2026-12-16)
+DEFAULT_LINE_WIDTH = 1.5  # px, a curve without a width of its own (its legend menu sets one); the settings dialog no longer has one
 
 
 class HistogramPlot(QWidget):
@@ -106,7 +106,7 @@ class HistogramPlot(QWidget):
     too)."""
 
     # Emitted on every *user* drag tick, not just when the drag finishes
-    # (2026-10-02, maintainer request - "when moving histogram highlight it
+    # (maintainer request - "when moving histogram highlight it
     # will automatically update, not just when it is set"; previously only
     # `sigRegionChangeFinished` fired this, deliberately debounced to avoid
     # "a flood of in-progress values" for a then-hypothetical future Mask/
@@ -122,9 +122,9 @@ class HistogramPlot(QWidget):
     max_edited = pyqtSignal(float)
     settings_requested = pyqtSignal()
     # Icon-row button: put the Highlight range back to the frame's own min-max
-    # (2026-11-22). Reported only; `HistogramPanel` owns the meaning.
+    #. Reported only; `HistogramPanel` owns the meaning.
     reset_range_requested = pyqtSignal()
-    # Icon-row toggle (2026-11-23): False = the plot narrows to the area selection (the original behaviour), True = the whole
+    # Icon-row toggle: False = the plot narrows to the area selection (the original behaviour), True = the whole
     # frame stays and the selection / lock are drawn as curves of their own. Reported only; `HistogramPlot` draws the icon.
     show_everything_toggled = pyqtSignal(bool)
     # Double-clicking the left (Y) axis - maintainer's spec, 2026-09-30:
@@ -260,7 +260,7 @@ class HistogramPlot(QWidget):
         self._plot_item.addItem(self._region)
 
         # Short yellow tick on the x axis marking the pixel intensity under
-        # the Image panel's cursor (2026-10-03). `span` is the fraction of
+        # the Image panel's cursor. `span` is the fraction of
         # the view height it covers, measured up from the axis.
         self._value_tick = pg.InfiniteLine(
             angle=90, movable=False, pen=pg.mkPen(_VALUE_TICK_COLOR, width=2), span=(0.0, _VALUE_TICK_SPAN)
@@ -294,7 +294,7 @@ class HistogramPlot(QWidget):
         self._settings_button.setToolTip("Histogram plot settings")
         self._settings_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._settings_button.clicked.connect(self.settings_requested)
-        # Save / copy the figure and save the curves as drawn (2026-11-03, the shared export control of every plot area).
+        # Save / copy the figure and save the curves as drawn (the shared export control of every plot area).
         self.export_button = PlotExportButton(
             "histogram", lambda: self._plot_item, self._export_data, viewport, style=lambda b: style_bar_icon_button(b, fixed_width=True),
             svg_parts=lambda: [SvgPart("Highlight range", "Range", self._region), SvgPart("Value tick", "Tick", self._value_tick)],
@@ -307,7 +307,7 @@ class HistogramPlot(QWidget):
         self._reset_range_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._reset_range_button.clicked.connect(self.reset_range_requested)
 
-        # Whole frame vs the selection only (2026-11-23). Its icon shows what the plot is doing now.
+        # Whole frame vs the selection only. Its icon shows what the plot is doing now.
         self._scope_button = QToolButton(viewport)
         self._scope_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         style_bar_icon_button(self._scope_button, fixed_width=True)
@@ -465,7 +465,7 @@ class HistogramPlot(QWidget):
         self._refresh_scope_button()
         icon = tint_tabler_icon(load_tabler_icon("settings"), QColor(theme.text_muted))
         self._settings_button.setIcon(icon)
-        # The highlight-range icon (as the View ribbon's histogram switch) with circular arrows on it (2026-11-23).
+        # The highlight-range icon (as the View ribbon's histogram switch) with circular arrows on it.
         self._reset_range_button.setIcon(histogram_reset_icon())
         self._range_readout.refresh_theme(theme)
         self._cursor_overlay.refresh_theme(theme)
@@ -562,7 +562,7 @@ class HistogramPlot(QWidget):
         """One line above the plot saying how many pixels the histogram left
         out because they have no value (NaN). `None`/empty hides it."""
         self._excluded_text = text or None
-        # Every redraw sets it, nearly always to the same line: `setTitle` re-lays the plot out, so only a real change goes through (2026-12-16).
+        # Every redraw sets it, nearly always to the same line: `setTitle` re-lays the plot out, so only a real change goes through.
         shown = (self._excluded_text, self._title_color)
         if shown == self._title_shown:
             return
@@ -799,7 +799,7 @@ class HistogramPlot(QWidget):
         reposition, including every step of a drag, would be pure waste.
 
         Nudged down by half the readout's own font height (maintainer's
-        spec, 2026-09-30) past where `_CORNER_MARGIN_PX` alone would put it:
+        spec) past where `_CORNER_MARGIN_PX` alone would put it:
         `bottom_y` is the ViewBox's own bottom edge, but the Y=0 gridline
         - where the curve actually touches down - usually sits a little
         *above* that edge (auto-range typically pads a few percent below

@@ -1,4 +1,4 @@
-"""One repaint of the Image view per frame while Play runs (2026-11-11).
+"""One repaint of the Image view per frame while Play runs.
 
 **Why.** A QGraphicsView repaints itself when its scene reports a change. The scene reports it in a queued call, after the window's own
 repaint request, so each Play frame cost two whole-window repaints: one for the sliders and the Sensorgram cursor, one for the image.

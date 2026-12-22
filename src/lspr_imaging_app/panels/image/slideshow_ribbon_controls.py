@@ -1,4 +1,4 @@
-"""The two slideshow controls that sit next to Play on the slider ribbon (2026-10-18, maintainer request;
+"""The two slideshow controls that sit next to Play on the slider ribbon (maintainer request;
 before, both lived in the settings pop-out):
 
 - ``SlideshowModeButton``: what the show steps through, a menu of five icons (no cube drawn in them any more: every mode

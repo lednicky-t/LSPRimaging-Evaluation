@@ -5,7 +5,7 @@ Small white squares on the corners and the middles of the edges, and a round **k
 The positions come from the same numbers the hit test uses (`rectangle_handle_arrays`), so what is drawn is what can be grabbed. The marks keep a constant
 size on screen at any zoom, and the knob a constant distance (`roi_gestures.KNOB_PX`).
 
-**Speed (2026-11-18, maintainer: "rectangles redraw slowly, especially while resizing or rotating").** A resize or a turn applies to every selected rectangle, so
+**Speed ("rectangles redraw slowly, especially while resizing or rotating").** A resize or a turn applies to every selected rectangle, so
 the usual case is many handle sets at once. Two things made it slow, measured with 150 and 500 selected rectangles (the same count of selected circles painted
 in 10 and 34 ms):
 

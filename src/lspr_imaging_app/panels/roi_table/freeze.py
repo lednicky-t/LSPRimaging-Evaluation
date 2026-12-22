@@ -1,4 +1,4 @@
-"""The ROI / Groups table's "Freeze columns" entries (2026-11-06): in the menu a right-click on a column header opens, next to the view choice.
+"""The ROI / Groups table's "Freeze columns" entries: in the menu a right-click on a column header opens, next to the view choice.
 
 **Screen purpose**: keep the first columns (the ROI number, a group's header) in view while the table is scrolled sideways to its step columns.
 **Main user actions**: right-click a column header, "Freeze columns up to <that column>"; or "Unfreeze columns".

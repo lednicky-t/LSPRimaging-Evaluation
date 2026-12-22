@@ -1,4 +1,4 @@
-"""The toolbar's three "select by value" tools (2026-11-15, maintainer: the Mask tab's Histogram selection / Threshold / Local contrast
+"""The toolbar's three "select by value" tools (the Mask tab's Histogram selection / Threshold / Local contrast
 tools become *selection* tools; the mask is a layer a selection is turned into). First one button with a method switch; the same day split
 into **three tools of their own** (maintainer: "split the Histogram, Threshold, contrast ... into separated icons, using the previous icons").
 
@@ -21,7 +21,7 @@ Error messages (status bar): no image on screen; no range on the Histogram; the 
   (`image_tools.preprocess.histogram_highlight_region`). Pointwise: instant, on the GUI thread (a comparison over the plane).
 - **Threshold** (`relative`): pixels that deviate from their own blurred local background by more than the given share
   (`raster_tools.create_relative_contrast_mask`), computed on the **raw** plane of the frame on screen. **Two modes, Brighter and Darker**
-  (2026-11-16, maintainer: until then it took both signs at once, which the icon never said): Brighter = more than that share *above* the
+  (until then it took both signs at once, which the icon never said): Brighter = more than that share *above* the
   background, Darker = more than that share *below* it. The wheel over the button flips them (the coloured part of the icon is over or
   under its line), the form has the same switch (two icon buttons, `side_buttons`; was a drop-down until 2026-11-16), the choice is remembered (`selection/threshold_side`, a UI state, not a
   session field). Both signs at once is Local contrast (`both` in the maths, not offered here) or two clicks in Add mode.
@@ -31,7 +31,7 @@ Threshold and Local contrast go through `MaskEditPreview.request_candidate` (a p
 by scipy: `image_tools/mask_candidates.py`), then `resolve_external_mask` maps the raw-space pixels onto the displayed image like the
 mask overlay does (exact without rotation, about one pixel at the edge under one).
 
-**The lock** (maintainer's rule, 2026-11-15): the tool computes on the whole image and the result is cut to the lock afterwards
+**The lock** (maintainer's rule): the tool computes on the whole image and the result is cut to the lock afterwards
 (`AreaSelectionModule.combine_region`), so a result inside a lock equals the unlocked result AND the lock, and a cached candidate stays
 valid when the lock moves. **No preview, except for the Threshold** (the wand's decision of 2026-11-15: the selection is undoable, so the
 answer to a wrong result is Ctrl+Z, not a preview; the maintainer reversed it for the Threshold on 2026-11-16: "make selection by
@@ -98,7 +98,7 @@ _NOUN = {  # how a method is named in a sentence ("Threshold: selected 40 px")
     ValueMethod.LOCAL_CONTRAST: "Local contrast",
 }
 _KIND = {ValueMethod.THRESHOLD: KIND_THRESHOLD, ValueMethod.LOCAL_CONTRAST: KIND_LOCAL_CONTRAST}
-# The Threshold's two modes (2026-11-16): which way from the local background it selects. Brighter first = the default (and the picture the
+# The Threshold's two modes: which way from the local background it selects. Brighter first = the default (and the picture the
 # button always had: the area over the line coloured).
 THRESHOLD_SIDE_LABELS = ((raster_tools.SIDE_BRIGHTER, "Brighter than the background"), (raster_tools.SIDE_DARKER, "Darker than the background"))
 # The look of a pop-up's icon choice (the Threshold's side, the wand's method, its Fill holes): no frame, a neutral grey plate under the picked one
@@ -125,7 +125,7 @@ class ByValueSettingsForm(QWidget):
         self.title = QLabel(self)  # which method these numbers are for
         outer.addWidget(self.title)
 
-        # Histogram range: nothing to set here (2026-11-16, maintainer: icons only, no text); the range it reads is the box's tool tip.
+        # Histogram range: nothing to set here (icons only, no text); the range it reads is the box's tool tip.
         self._histogram_box = QWidget(self)
         histogram_layout = QVBoxLayout(self._histogram_box)
         histogram_layout.setContentsMargins(0, 0, 0, 0)
@@ -136,7 +136,7 @@ class ByValueSettingsForm(QWidget):
         threshold_form = QFormLayout(self._threshold_box)
         threshold_form.setContentsMargins(0, 0, 0, 0)
         threshold_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-        # Brighter / Darker: two icon buttons, one checked (2026-11-16, maintainer: "remove dropdown menu, replace it with icons"); the
+        # Brighter / Darker: two icon buttons, one checked ("remove dropdown menu, replace it with icons"); the
         # pictures are the toolbar button's own, so the pop-up and the button say the same thing.
         self._side = raster_tools.SIDE_BRIGHTER
         self.side_buttons: dict[str, QToolButton] = {}
@@ -212,7 +212,7 @@ class ByValueSettingsForm(QWidget):
 
     def add_overlay_toggle(self, toggle: QWidget) -> None:
         """Put the show / hide button of the histogram highlight on the image (`HistogramOverlayToggle`) in the Histogram range's part of the
-        form (so only that method shows it), icon only (2026-11-16, maintainer: no text). `toggle` is made with this form as its parent."""
+        form (so only that method shows it), icon only (no text). `toggle` is made with this form as its parent."""
         row = QHBoxLayout()
         row.setSpacing(6)
         row.addWidget(toggle)

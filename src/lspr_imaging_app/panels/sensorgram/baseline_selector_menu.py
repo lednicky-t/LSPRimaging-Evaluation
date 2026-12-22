@@ -1,4 +1,4 @@
-"""Sensorgram ribbon, "View" group: the "Baseline selector" pick-up menu (2026-10-25).
+"""Sensorgram ribbon, "View" group: the "Baseline selector" pick-up menu.
 
 Screen purpose: show or hide the draggable band that marks where the baseline is taken, and choose its colour and transparency.
 

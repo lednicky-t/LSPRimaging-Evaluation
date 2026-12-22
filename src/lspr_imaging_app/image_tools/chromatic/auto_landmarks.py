@@ -14,7 +14,7 @@ tracks 15 landmarks over 26 wavelengths with a leave-one-out error of about
 0.14 px, versus Harris-corner / centroid tracking with flagged losses. It
 also needs no shape assumption.
 
-**Physical assumptions** (maintainer, 2026-10-04): features are always darker
+**Physical assumptions** (maintainer): features are always darker
 than the background, at every wavelength (contrast never flips). Size, shape
 and placement vary with the sample design, so none is hard-coded: size is
 measured from the reference image, shape is never tested (a candidate only

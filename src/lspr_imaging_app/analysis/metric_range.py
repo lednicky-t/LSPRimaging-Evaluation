@@ -1,4 +1,4 @@
-"""The metric range (2026-10-25): which part of the FITTED curve the centroid is read from. Pure numpy, no Qt.
+"""The metric range: which part of the FITTED curve the centroid is read from. Pure numpy, no Qt.
 
 **Why.** The centroid used to be taken over the whole fit window with the curve's baseline counting as weight. The baseline pulls the result towards
 the middle of the window, so a peak that moves by 1 nm moved the centroid by only 0.2-0.5 nm (measured with real spectra shifted by known amounts),
@@ -56,7 +56,7 @@ GAUSSIAN_CENTRE_SHORTCUT = True
 def gaussian_centre_applies(
     metric: MetricSettings, grid_first: float, grid_last: float, grid_step: float, amplitude: np.ndarray, centre: np.ndarray, sigma: np.ndarray
 ) -> np.ndarray:
-    """Per Gaussian ``amplitude * exp(-(x - centre)^2 / (2 sigma^2)) + offset`` (arrays ``[n]``): True where the ``top_fraction`` centroid of its sampled curve *is* its centre (2026-12-01).
+    """Per Gaussian ``amplitude * exp(-(x - centre)^2 / (2 sigma^2)) + offset`` (arrays ``[n]``): True where the ``top_fraction`` centroid of its sampled curve *is* its centre.
 
     The weights are ``max(curve - level, 0)`` with ``level = offset + f (top - offset)``; for a Gaussian with a positive amplitude and ``top`` at the peak that is the part of the bell
     above ``f`` of its height, ``|x - centre| < sigma sqrt(-2 ln f)``: symmetric about the centre, so the centroid of the continuous curve is the centre exactly. Sampling it on the grid

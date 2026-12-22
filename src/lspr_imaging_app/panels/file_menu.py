@@ -1,4 +1,4 @@
-"""The File menu (2026-11-11): everything the retired Workflow panel let you *do* with a dataset.
+"""The File menu: everything the retired Workflow panel let you *do* with a dataset.
 
     File
       Open Dataset...                Ctrl+O
@@ -6,9 +6,9 @@
       -----
       Session                      >  New Session / (one radio entry per session: the checked one is active) / Recent Sessions > / Find Sessions...
       -----
-      Import                       >  Experiment Plan / Metadata...  /  Refractive Indices... (2026-11-12)  /  Spectral Correction... (2026-11-20)
-                                      /  Session Package... (2026-12-15, `panels/package_actions.py`)
-      Export                       >  Acquisition Metadata (JSON)...  /  Session Package...  /  Dataset with Sessions... (2026-12-15)
+      Import                       >  Experiment Plan / Metadata...  /  Refractive Indices...  /  Spectral Correction...
+                                      /  Session Package... (`panels/package_actions.py`)
+      Export                       >  Acquisition Metadata (JSON)...  /  Session Package...  /  Dataset with Sessions...
       -----
       Dataset Manager...             Ctrl+I
       -----
@@ -169,7 +169,7 @@ class FileMenu(QObject):
         export_menu = self.export_menu = give_persistent_icon(menu.addMenu("Export"), "export")
         self.export_metadata_action = give_persistent_icon(export_menu.addAction("Acquisition Metadata (JSON)..."), "export")
         self.export_metadata_action.triggered.connect(self.export_metadata)
-        # A shortcut to the Image panel's OME-Zarr tab, where that export is set up (chunk grid, shards, range); the app connects it (2026-12-17)
+        # A shortcut to the Image panel's OME-Zarr tab, where that export is set up (chunk grid, shards, range); the app connects it
         self.export_zarr_action = give_persistent_icon(export_menu.addAction("Dataset as OME-Zarr..."), "export")
         self.export_zarr_action.setToolTip("Open the Image panel's OME-Zarr tab, where the dataset is exported to OME-Zarr.")
         menu.addSeparator()
@@ -277,7 +277,7 @@ class FileMenu(QObject):
         if not path_text:
             return
         current = self._plan.ri_table()
-        if current is not None and current.has_edits():  # an import replaces the whole table: the maintainer's rule (2026-11-13) is to say so first
+        if current is not None and current.has_edits():  # an import replaces the whole table: the maintainer's rule is to say so first
             answer = QMessageBox.question(
                 self._window, "Replace the edited refractive indices?",
                 f"You have edited the refractive index table ({current.edit_summary()}).\n\nImporting {Path(path_text).name} replaces the whole table and these edits are lost "

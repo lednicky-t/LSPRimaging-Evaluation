@@ -1,4 +1,4 @@
-"""Writes a plot's tables (``analysis/export_tables.py``) as CSV files with a JSON record beside them (2026-11-03). No Qt.
+"""Writes a plot's tables (``analysis/export_tables.py``) as CSV files with a JSON record beside them. No Qt.
 
 ``write_plot_export(csv_path, tables, info)``: the first table goes to ``csv_path``, any further one to ``<stem>_<name>.csv``, and the record to
 ``<stem>.json`` (format name and version, app and version, UTC time, what each file holds, the notes such as out-of-date cubes, and whatever the

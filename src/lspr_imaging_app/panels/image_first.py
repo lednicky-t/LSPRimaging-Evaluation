@@ -1,4 +1,4 @@
-"""``ImageFirst`` - lets the Image panel draw its frame before a display panel starts a long computation (2026-10-24).
+"""``ImageFirst`` - lets the Image panel draw its frame before a display panel starts a long computation.
 
 Why: in the launch log of 2026-10-24, reading one 4 MB plane for the restored cube took 1.4-2.9 s while the Sensorgram was fitting, and
 110-160 ms again the moment the fit ended (`docs/startup_gui_thread_audit_2026-10-24.md`). Both are Python threads sharing the GIL (the lock

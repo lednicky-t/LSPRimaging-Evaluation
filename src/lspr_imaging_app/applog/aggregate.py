@@ -1,4 +1,4 @@
-"""``TimingAggregator`` - per-event timing statistics (2026-10-14).
+"""``TimingAggregator`` - per-event timing statistics.
 
 Fed with every entry that carries ``dur_ms`` (the ring buffer does it as entries
 arrive); read by the Log panel's Timings tab and by the ``summary`` command line

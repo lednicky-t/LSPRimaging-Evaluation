@@ -6,7 +6,7 @@ matrix to points), ``warp.py`` (apply one to pixels) and ``wavelength_interpolat
 
 **What it exposes:** ``affine_for`` / ``affine_between`` / ``warp_mask*`` (gated by the switch: the identity while the correction is off;
 ``fitted_affine_for`` is the ungated query, for drawing the fit). Other modules do not call these directly any more: transforms come from
-`image_tools/corrections/` ``CorrectionsModule``, which adds the optional position correction (2026-12-06). Emits
+`image_tools/corrections/` ``CorrectionsModule``, which adds the optional position correction. Emits
 ``chromatic_model_changed`` (:class:`~.model.ChromaticModelChange`; its ``reason`` says what changed).
 
 **Commands** (each one undo step): ``apply_automatic_result`` (the Corrections tab's Run: ``start_workflow`` + ``replace_landmarks`` +
@@ -54,7 +54,7 @@ class ChromaticModule(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = ChromaticSettings()
-        # The fitted models as runs of cubes (`model_table.py`, 2026-12-01): one fit per wavelength is one entry, not one record per frame (69,030 on a large dataset).
+        # The fitted models as runs of cubes (`model_table.py`): one fit per wavelength is one entry, not one record per frame (69,030 on a large dataset).
         # Immutable: an edit replaces it, so an undo snapshot is the object itself.
         self._fits = ModelTable()
         # Keyed by (landmark_id, spectral_cube_index, wavelength_nm): one entry per landmark and frame, found without a scan.
@@ -96,7 +96,7 @@ class ChromaticModule(QObject):
     def has_fitted_models(self) -> bool:
         """Whether anything is fitted at all, without building the list. `models()` sorts every key and copies the
         records - 8478 of them in a 314-cube session - which is far too much for a question asked on every ROI
-        edit (2026-10-21: Auto crop's readiness check did exactly that and cost 300 ms per drag sample)."""
+        edit (Auto crop's readiness check did exactly that and cost 300 ms per drag sample)."""
         return bool(self._fits)
 
     def fitted_affines(self) -> list[np.ndarray] | None:
@@ -281,7 +281,7 @@ class ChromaticModule(QObject):
 
     @instrumented("ChromaticModule.follow_geometry")
     def follow_geometry(self, change_xy: np.ndarray, processed_shape: tuple[int, int]) -> bool:
-        """Re-express the fits, the landmarks and the search area for a rotation, flip or crop that just happened (2026-12-16, maintainer
+        """Re-express the fits, the landmarks and the search area for a rotation, flip or crop that just happened (maintainer
         decision; `docs/image_tools_tab_audit_2026-12-16.md`, "Chromatic fit after a geometry edit").
 
         ``change_xy`` is the 2x3 map from the old processed space to the new one (`transform.combined_geometry_affine_xy`), the same map
@@ -460,7 +460,7 @@ class ChromaticModule(QObject):
         apply_measurement_calibration`'s guards. Undo-tracked (old app:
         `"Chromatic correction"`, pushed before its worker dispatch).
 
-        ``model_keys`` (2026-12-16, `docs/corrections_tab_audit_2026-12-16.md` B6): the frames that get a model, when they are more than
+        ``model_keys`` (`docs/corrections_tab_audit_2026-12-16.md` B6): the frames that get a model, when they are more than
         ``image_keys`` (whose reference-cube entries name the wavelengths the landmarks were followed on). The Run passes every non-dark
         frame, ignored ones included: a frame ignored at Run time and un-ignored later had no model, i.e. no correction at all. A wavelength
         outside the followed ones takes the nearest followed wavelength's correction (`np.interp` holds the end values)."""

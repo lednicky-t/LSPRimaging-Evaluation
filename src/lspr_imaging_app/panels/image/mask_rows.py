@@ -1,23 +1,23 @@
-"""``MaskRows`` - the two Mask rows under the sliders (2026-10-16, maintainer request): one under the Cube slider, one under
+"""``MaskRows`` - the two Mask rows under the sliders: one under the Cube slider, one under
 the wavelength slider. Like the ROIs row (`timeline_strip.py`), each is a thin row of marks on its slider's axis.
 
 - **Cube row**: a mark at every cube that has a mask change of its own. ``>`` = a persistent mask starts in it (it applies
   from there on, until the next persistent mask); a thin line = individual masks (masks of single wavelengths of that cube); a
   **filled** ``>`` = both. No mark where nothing was drawn: there is no mask until you draw one.
 - **Wavelength row**: the wavelengths *of the cube shown now* with a mask of their own, by the same marks: ``>`` where a
-  persistent mask starts (2026-12-04: it starts at a frame, not at a cube), a line for an individual mask, filled for both.
+  persistent mask starts (it starts at a frame, not at a cube), a line for an individual mask, filled for both.
 
 The data is `MaskModule`'s (`persistent_points`, `persistent_starts`, `individual_cubes`, `individual_wavelengths`); this class only shows it, runs the
 right-click menu (go to / make individual / make persistent / delete, all undoable: `MaskModule`'s row commands) and the wheel
 over the wavelength row (the wheel over the Cube row steps through the slideshow's row-marks mode, wired by the panel).
-**The wheel over either row hops between that row's marks, masks and standing scan pointers alike** (2026-10-18), by the app's one
+**The wheel over either row hops between that row's marks, masks and standing scan pointers alike**, by the app's one
 rule for sets: scroll inside the set; when the scroll leaves it, go to the next / previous available set and land on its lowest /
 highest element. The Cube row hops between `marked_cubes()` (on the wavelength shown now; the marked cubes are the one set). The
 wavelength row hops between the marked wavelengths of the cube shown and, past the last (first), goes on into the nearest later
 (earlier) cube that has one, to its first (last) marked wavelength. A row with nowhere to go leaves the wheel alone.
 There is no selection filter: there is only one ignore mask.
 
-**The scan's pointers** (2026-10-17, `MaskPointersModule`): both rows also show where the Mask-tab scan found something (a
+**The scan's pointers** (`MaskPointersModule`): both rows also show where the Mask-tab scan found something (a
 particle, a hair, a bubble crossing the field). They are short ticks of their own colour (pink) in the *upper half* of the row, so
 they never hide a mask mark; they are pointers, not masks, and change nothing. The Cube row has a tick at every cube with an event,
 the wavelength row at the wavelengths of the cube shown that have one. A right click in the upper half opens their menu (go to,
@@ -355,7 +355,7 @@ class MaskRows(QObject):
 
     def marked_cubes(self) -> tuple[int, ...]:
         """Every cube the Cube row marks, ascending: a mask mark (persistent or individual) or a pink pointer that is not dismissed.
-        What the wheel over the Cube row hops between (2026-10-18, maintainer: "hop between marks, masks and pointers")."""
+        What the wheel over the Cube row hops between ("hop between marks, masks and pointers")."""
         known = set(self._dataset.spectral_cubes())
         marked = set(self._mask.persistent_points()) | set(self._mask.individual_cubes())
         if self._events is not None:
@@ -379,7 +379,7 @@ class MaskRows(QObject):
         return candidates & set(self._dataset.spectral_cubes())
 
     def _hop_wavelength(self, direction: int) -> None:
-        """The wheel over the wavelength row, by the one rule every set in this app follows (2026-10-18, maintainer): scroll inside the
+        """The wheel over the wavelength row, by the one rule every set in this app follows: scroll inside the
         set; when the scroll leaves it, go to the next (+1) / previous (-1) available set and land on its lowest (+1) / highest (-1)
         element. Here a set is a cube and its elements are its marked wavelengths, a mask or a scan pointer that is not dismissed.
         So: the next marked wavelength of the cube shown; past the last (first) one, the first (last) marked wavelength of the nearest
@@ -550,7 +550,7 @@ class MaskRows(QObject):
 
     def _individual_entry(self, cube: int, drawn_at: float, label: str, *, separator_before: bool = False) -> list[MenuEntry]:
         """The "make it individual" entry, or none: left out (not greyed) while that frame already has an individual mask of its own,
-        as a context menu offers only what can be done now (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`)."""
+        as a context menu offers only what can be done now (`docs/mask_tab_audit_2026-12-16.md`)."""
         if drawn_at in self._mask.individual_wavelengths(cube):
             return []
         return [

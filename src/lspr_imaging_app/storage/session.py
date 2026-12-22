@@ -1,7 +1,7 @@
 """Session persistence - one JSON file plus versioned mask PNGs.
 
 Sketch §10 says "ports `storage/workspace.py` mostly as-is". Scope-checking
-the real file (2026-09-23, per this branch's working method) showed that
+the real file (per this branch's working method) showed that
 only half of it can:
 
 - **The ROI half ports directly.** `_encode_area_roi` and the
@@ -21,7 +21,7 @@ only half of it can:
   per-frame pixel diffs. `MaskModule` instead holds a *timeline* of
   `MaskChange` records, each a full-frame mask keyed by frame and scope.
 
-**Maintainer's decisions (2026-09-23)**, both presented with the trade-offs
+**Maintainer's decisions**, both presented with the trade-offs
 before anything was written:
 
 1. **A new per-module format, with no importer for old
@@ -56,8 +56,8 @@ quietly destroy current session state.
 the modules is responsible for reading state out of them and applying it
 back (`app_wiring/session.capture_session`/`apply_session`).
 
-**Saving is two steps so that it can run off the GUI thread** (2026-10-17;
-`docs/session_autosave_blocking_analysis_2026-10-17.md`):
+**Saving is two steps so that it can run off the GUI thread**
+(`docs/session_autosave_blocking_analysis_2026-10-17.md`):
 
 1. `prepare_session(state, naming)` turns the captured state into a plain JSON-ready dict. Cheap, pure CPU, and it **copies**:
    several module queries (`rois()`, `groups()`, `models()`, ...) hand out the live mutable objects, so the autosave runs
@@ -216,8 +216,8 @@ rejects an unknown schema name and an incompatible major version rather than
 guessing at a file it doesn't understand.
 
 A file of a newer *minor* version opens without the parts this build does not
-know, and is then **never saved over** (`refuse_to_overwrite_newer_session`,
-2026-11-25): saving it back would delete what the newer build stored there.
+know, and is then **never saved over** (`refuse_to_overwrite_newer_session`):
+saving it back would delete what the newer build stored there.
 
 1.0 -> 1.1 (2026-09-23): added the `"analysis"` block (`MetricSettings` +
 `StatisticsSettings`), when the query layer gave those an owner. Additive,
@@ -636,7 +636,7 @@ def is_newer_than_this_build(version: str) -> bool:
 
 
 def refuse_to_overwrite_newer_session(path: Path) -> None:
-    """Raise `NewerSessionError` when the session file at ``path`` was written by a newer build (2026-11-25).
+    """Raise `NewerSessionError` when the session file at ``path`` was written by a newer build.
 
     An older build reads such a file "minus the fields it does not know" (`_decode_area_roi`, the optional blocks), so saving
     it back would delete what the newer build stored there: the LbL series, the line order, the spectral correction, and a
@@ -664,12 +664,12 @@ def _encode_mask_settings(settings: MaskSettings) -> dict:
 
 @dataclass(frozen=True)
 class PreparedSession:
-    """A session ready to be written: everything is plain data nobody else can change any more (2026-10-17).
+    """A session ready to be written: everything is plain data nobody else can change any more.
 
     ``payload`` is the JSON-ready dict **except** ``payload["mask"]["changes"]``, which the writer fills in because the
     version numbers depend on what is already on disk, and ``payload["mask_pointers"]``, which the writer encodes from
     ``mask_pointers`` (an immutable list of up to hundreds of events with their contours: 4 ms of work that does not
-    belong on the GUI thread, 2026-10-17). ``mask_changes`` are immutable (`MaskChange` keeps compressed pixels).
+    belong on the GUI thread). ``mask_changes`` are immutable (`MaskChange` keeps compressed pixels).
     Do not modify ``payload`` after `prepare_session` returned it."""
 
     payload: dict
@@ -711,8 +711,8 @@ class SessionWriter:
         """Start from what a **load** found on disk (`SessionState.mask_versions`) instead of from nothing.
 
         Without this, the first save after opening a session read every mask PNG back to work out which version
-        each change already is - 411 masks cost 5 s on a fast disk and 11 s on the maintainer's (measured
-        2026-10-21, `docs/session_write_cost_2026-10-21.md`), on the autosave thread but contending with the GUI
+        each change already is - 411 masks cost 5 s on a fast disk and 11 s on the maintainer's (measured,
+        `docs/session_write_cost_2026-10-21.md`), on the autosave thread but contending with the GUI
         for the GIL the whole time. The versions were in the JSON that load just read, so nothing has to be
         re-derived; a file that has since gone missing is still caught, because `_encode_mask_changes` checks the
         directory listing before trusting a remembered version."""
@@ -835,16 +835,16 @@ def _decode_mask_changes(
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[tuple[MaskChange, ...], dict[MaskChange, int]]:
     """The changes, plus which file version each one came from - `SessionWriter.seed` uses that so the first save
-    after a load does not read all those PNGs back to work out what it already knows (2026-10-21).
+    after a load does not read all those PNGs back to work out what it already knows.
 
-    **The PNGs are read on a small thread pool** (2026-10-21): one per mask, and a mask-heavy session has
+    **The PNGs are read on a small thread pool**: one per mask, and a mask-heavy session has
     hundreds (411 in the maintainer's), which cost 4-8 s of a frozen window because `load_session` runs on the
     GUI thread. Both heavy steps release the GIL - OpenCV's decode and the zlib compression `MaskChange` does on
     construction - so the reads overlap instead of queueing. The order of the returned changes is the file's
     order either way; a missing or undecodable entry is still skipped with a warning, as before.
 
     ``progress(done, total)`` is called as each mask arrives (in the file's order), and ``cancelled`` is checked at each: the
-    load then stops with `Cancelled` and the masks not yet started are never read (2026-10-22, the load runs off the GUI
+    load then stops with `Cancelled` and the masks not yet started are never read (the load runs off the GUI
     thread, `storage/session_load_task.py`)."""
     if not isinstance(raw, list) or not raw:
         return (), {}
@@ -919,7 +919,7 @@ def _flat_asdict(obj: object, names: tuple[str, ...]) -> dict:
     """`dataclasses.asdict` for a dataclass whose fields are plain values or lists (of plain values or lists): the same dict, ~5x faster.
 
     The autosave turns the session into plain data on the GUI thread; `asdict` on the ~8,000 chromatic models of a real session took ~85 ms
-    of the ~95 ms (and ~340 ms with Play running; 2026-11-02, ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``). The field names come
+    of the ~95 ms (and ~340 ms with Play running; ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``). The field names come
     from the dataclass, so a new field is included; a field holding something else (a nested dataclass) is refused by a test."""
     out = {}
     for name in names:
@@ -1116,7 +1116,7 @@ def _decode_payload(
 
 
 class LoadNotes(logging.Handler):
-    """Collects the WARNINGs logged **by this thread** while a session is decoded (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B3).
+    """Collects the WARNINGs logged **by this thread** while a session is decoded (`docs/session_save_load_audit_2026-12-17.md` B3).
 
     The decoder is lenient on purpose: a ROI, mask, group, plan step or block it cannot read is left out with a WARNING, and the rest of the
     session opens. Those WARNINGs used to reach only the log, and the next autosave then wrote the session without the parts left out. Every

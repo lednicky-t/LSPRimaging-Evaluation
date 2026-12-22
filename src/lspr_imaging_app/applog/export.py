@@ -1,4 +1,4 @@
-"""Entries -> JSON Lines / CSV / plain text (2026-10-14). Pure."""
+"""Entries -> JSON Lines / CSV / plain text. Pure."""
 
 from __future__ import annotations
 

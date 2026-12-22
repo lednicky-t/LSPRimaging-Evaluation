@@ -112,21 +112,21 @@ class MetricSettings:
     response_signal_first: int | None = None
     response_signal_last: int | None = None
 
-    # The calibration cubes of the response shape (2026-11-06, ``response_shape.py``): the baseline cubes ``response_base_first`` ..
+    # The calibration cubes of the response shape (``response_shape.py``): the baseline cubes ``response_base_first`` ..
     # ``response_base_last`` and the signal cubes ``response_signal_first`` .. ``response_signal_last`` (inclusive, the cube numbers the panels show).
     # The shape is the mean change signal - baseline. Read only when ``fit_method == "response"``; no signal range = not calibrated (no values).
 
-    # The reference cubes of the template shift (2026-10-25): the cubes ``template_first_cube`` .. ``template_last_cube`` (inclusive, the cube numbers the
+    # The reference cubes of the template shift: the cubes ``template_first_cube`` .. ``template_last_cube`` (inclusive, the cube numbers the
     # Spectra panel and the Image panel show) whose mean spectrum, per ROI, is the reference the others are compared with. Read only when
     # ``fit_method == "template"``; the default is the first ten cubes. They belong with the dataset (this block is saved with the session).
 
-    # The fit window (2026-10-25). ``window_mode`` says how it is found: "manual" = the range ``fit_wl_min`` .. ``fit_wl_max`` (dragged on the plot;
+    # The fit window. ``window_mode`` says how it is found: "manual" = the range ``fit_wl_min`` .. ``fit_wl_max`` (dragged on the plot;
     # it is on when a bound is set, as it always was), "around_max" = every spectrum's own maximum +/- ``window_half_width_nm``, "fwhm" = every
     # spectrum's own maximum +/- ``window_fwhm_factor`` x its FWHM. The two per-spectrum modes are on when ``window_on`` is True (the "Set" box).
     # ``window_same_points`` makes a per-spectrum window always hold the same number of points. Only these methods may read the window fields, so
     # every path (Spectra panel, Sensorgram batch, caches) agrees.
 
-    # The metric range (2026-10-25): which part of the FITTED curve the centroid is read from. "off" = the whole fitted curve (the fit window), as it
+    # The metric range: which part of the FITTED curve the centroid is read from. "off" = the whole fitted curve (the fit window), as it
     # always was. "top_fraction" = only where the curve is above ``base + f (top - base)``, ``f`` = ``metric_top_fraction``, each point weighted by its
     # height above that level. "manual" = between ``metric_range_min`` and ``metric_range_max``, weighted by the height above the baseline. Applies to the
     # centroid of a fitted curve only (the maximum has no range; with "No fit" there is no curve). See ``metric_range.py``.
@@ -231,7 +231,7 @@ class StatisticsSettings:
     smoothing_method: str = "none"
     smoothing_window: int = 15
     smoothing_polyorder: int = 2
-    smooth_within_steps: bool = True  # (2026-10-26) smooth each experiment step on its own, so the smoother never mixes two solutions; no steps: the whole trace
+    smooth_within_steps: bool = True  # smooth each experiment step on its own, so the smoother never mixes two solutions; no steps: the whole trace
     spike_rejection_enabled: bool = False
     spike_rejection_method: str = "hampel"
     spike_rejection_window: int = 5
@@ -239,7 +239,7 @@ class StatisticsSettings:
     baseline_enabled: bool = False
     baseline_window_start: float | None = None
     baseline_window_end: float | None = None
-    # The drift baseline (2026-11-09, `baseline_drift.py`). "window" = the mean inside the window above (an offset, the method it always was);
+    # The drift baseline (`baseline_drift.py`). "window" = the mean inside the window above (an offset, the method it always was);
     # "anchors" = a curve of `baseline_shape` through the anchor points clicked on the plot.
     baseline_method: str = "window"
     baseline_shape: str = "linear"
@@ -248,7 +248,7 @@ class StatisticsSettings:
     # order). Cube numbers, not plot x, so a Cube / Time switch keeps them.
     baseline_anchor_points: tuple[tuple[int, int], ...] = ()
     baseline_point_halfwidth: int = 2
-    # The "window" method's anchor steps (shown as "Range", 2026-11-09): plan steps marked as baseline anchors, by `EffectiveStep.ref`
+    # The "window" method's anchor steps (shown as "Range"): plan steps marked as baseline anchors, by `EffectiveStep.ref`
     # (("m", step, measured start ms, measured label) or ("a", uid)). None marked: the window's mean, as always. Marked: each step minus
     # `baseline_step_trim` cubes at each border is an anchor, connected by `baseline_shape`.
     baseline_anchor_steps: tuple[tuple, ...] = ()

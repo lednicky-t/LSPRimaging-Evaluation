@@ -1,4 +1,4 @@
-"""The area selection and the lock, seen from the editing tools (2026-11-15; lifted out of `ImagePanel`, which had grown past its size budget:
+"""The area selection and the lock, seen from the editing tools (lifted out of `ImagePanel`, which had grown past its size budget:
 `tests/unit/test_lspri_panel_size_budget.py`).
 
 Widget-free. The Image panel owns one (`ImagePanel.selection_regions`) and the mask tools ask it for the region they may touch, in **raw**

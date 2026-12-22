@@ -35,16 +35,16 @@ wavelengths; dragging the shaded band moves it), each spectrum's maximum +/- a w
 fields in the menu, "Same number of points" is its footer. Only the manual range is drawn on the plot (``analysis/fit_window.py``). The Metric group has a second menu,
 the metric range: which part of the fitted curve the centroid is read from (whole window, the top part above a level, or a manual range; ``analysis/metric_range.py``).
 
-**Polynomial order** (2026-10-25, ``order_picker.py``; replaced the number field): a pick-up list 1st to 13th (the cap), also stepped by the mouse wheel over the button, each order with a coloured dot: green = good at every cube, yellow = good here but not at some other cube, amber = over-fitted at the present cube, purple = under-fitted at the present cube, grey = not available or not judged. The verdict is leave-one-out cross-validation on the points inside the fit window for the selected ROIs (``analysis/order_quality.py``, measured in ``docs/poly_order_quality_study_2026-10-25.md``). It is computed on its own worker thread when the selection, formula, fit window or scan changes (not for a cube change: that only re-colours the menu from the stored verdicts).
+**Polynomial order** (``order_picker.py``; replaced the number field): a pick-up list 1st to 13th (the cap), also stepped by the mouse wheel over the button, each order with a coloured dot: green = good at every cube, yellow = good here but not at some other cube, amber = over-fitted at the present cube, purple = under-fitted at the present cube, grey = not available or not judged. The verdict is leave-one-out cross-validation on the points inside the fit window for the selected ROIs (``analysis/order_quality.py``, measured in ``docs/poly_order_quality_study_2026-10-25.md``). It is computed on its own worker thread when the selection, formula, fit window or scan changes (not for a cube change: that only re-colours the menu from the stored verdicts).
 
-**View** (2026-10-25, ``view_menu.py``; replaced the "Error bars" check box): one icon button, a pick-up menu in the look of the Image ribbon's "ROI display". Rows: Data points (show / hide the
+**View** (``view_menu.py``; replaced the "Error bars" check box): one icon button, a pick-up menu in the look of the Image ribbon's "ROI display". Rows: Data points (show / hide the
 dots, their size in px), Lines (show / hide the line that joins the points, its style: solid, dashed, dotted, dash-dot) and Error bars (show / hide). Display only: a change draws the stored result
 again (``_draw_last``), nothing is computed; the fitted curve and the metric marker are not affected. With points and lines both hidden the legend entry moves to the fitted curve.
 
-**Template shift** (2026-10-25, ``analysis/template_shift.py``): the fit menu's fourth choice. The curve drawn through the points is the ROI's reference spectrum (the mean of its
+**Template shift** (``analysis/template_shift.py``): the fit menu's fourth choice. The curve drawn through the points is the ROI's reference spectrum (the mean of its
 reference cubes) moved sideways and scaled to the spectrum, over the whole range; the diamond is the reference's peak plus that shift. The two cube fields in the choice's row set the
 reference cubes (first and last, inclusive; default 0 to 9). With this choice the polynomial order, the fit window and the Metric group have no meaning and are disabled. The shift, the
-scale and the tilt (baseline change across the range) of each ROI are kept in ``RoiSpectrum`` for a readout; the status line is not shown (maintainer, 2026-10-23).
+scale and the tilt (baseline change across the range) of each ROI are kept in ``RoiSpectrum`` for a readout; the status line is not shown (maintainer).
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ def _rois_text(roi_ids: tuple[int, ...]) -> str:
 
 def _empty_roi_note(spectra: Sequence[RoiSpectrum]) -> str:
     """The reasons ROIs have no spectrum, one line each ("ROI 1041: ..."), at most three and a count of the rest; "" when every ROI has one. The status row that used to
-    say it is hidden, so the plot shows it (2026-12-19: a ROI whose number changed after a delete showed nothing and nothing said why)."""
+    say it is hidden, so the plot shows it (a ROI whose number changed after a delete showed nothing and nothing said why)."""
     empty = [s for s in spectra if s.values.size == 0 and s.note]
     if not empty:
         return ""
@@ -239,7 +239,7 @@ class SpectraPanel(QWidget):
         self._pending = False
         self._thread: threading.Thread | None = None
         self._last: tuple[_Job, list[RoiSpectrum]] | None = None
-        # Spectra already computed for this scan (2026-11-02): going back to a cube, or adding a ROI to the selection, computes only what is
+        # Spectra already computed for this scan: going back to a cube, or adding a ROI to the selection, computes only what is
         # new. Touched on the GUI thread only. `_templates`: the ROIs' reference spectra (template shift), filled by the worker; replaced, not
         # cleared, when the scan changes (a running worker keeps writing into the old one).
         self._cache: OrderedDict[tuple, RoiSpectrum] = OrderedDict()
@@ -398,7 +398,7 @@ class SpectraPanel(QWidget):
 
     def _build_view_and_plot(self) -> None:
         """The View menu, the plot and the panel's task."""
-        # The View menu (2026-10-25): measured points (show, size), the line between them (show, style) and the error bars (show). The error-bar toggle keeps its old name.
+        # The View menu: measured points (show, size), the line between them (show, style) and the error bars (show). The error-bar toggle keeps its old name.
         self._show_points = IconToggle(points_icon, "Show or hide the dots that mark the measured points.", self)
         self._show_points.setChecked(True)
         self._point_size = make_point_size_box(self)
@@ -424,7 +424,7 @@ class SpectraPanel(QWidget):
         self._live_toggle.bind(self._live)
         self._ribbon = RibbonRow(self)
         self._ribbon.add_group("Live", self._live_toggle)
-        # Spectral correction (2026-11-20): first after Live, before the Formula: it decides where each point of the spectrum is (correction_group.py)
+        # Spectral correction: first after Live, before the Formula: it decides where each point of the spectrum is (correction_group.py)
         self._correction = None if spectral is None else CorrectionControls(spectral, self._scan, self._settings, self)
         if self._correction is not None:
             self._ribbon.add_group("Spectral correction", self._correction.pick)
@@ -447,7 +447,7 @@ class SpectraPanel(QWidget):
         layout.setSpacing(2)
         layout.addLayout(controls)
         layout.addWidget(self._plot, 1)
-        self._status.hide()  # the status row is not shown (maintainer, 2026-10-23); the label stays so the panel can still keep its message text
+        self._status.hide()  # the status row is not shown (maintainer); the label stays so the panel can still keep its message text
 
     def _connect_controls_and_plot(self) -> None:
         """The panel's own controls and the plot's gestures."""
@@ -766,7 +766,7 @@ class SpectraPanel(QWidget):
 
     def _schedule_redraw(self, *, follow: bool = False) -> None:
         """Redraw ~100 ms later. Most triggers restart the timer (a burst of edits, e.g. scrolling a spin box, ends in
-        one redraw). A cube step (`follow=True`) never restarts a running timer (2026-12-17): Play steps faster than
+        one redraw). A cube step (`follow=True`) never restarts a running timer: Play steps faster than
         100 ms, and a restarted timer never ran out, so the plot stood still until Play stopped. `_redraw` reads the
         newest cube when it fires, and a computation still running takes the newest request when it is back."""
         if self._gate.defer() or self._held_by_pause():

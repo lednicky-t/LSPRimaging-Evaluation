@@ -1,4 +1,4 @@
-"""What the data checks show the user (2026-11-07): one report shape for the Sensorgram's checks and the Image panel's position check (which builds its own
+"""What the data checks show the user: one report shape for the Sensorgram's checks and the Image panel's position check (which builds its own
 in `position_summary.py`). Pure, no Qt.
 
 A ``CheckReport`` is a title, a line saying what it was made from, the findings (`step_diagnostics.Finding`: ok / warn / info, a title, a sentence, the numbers behind it) and,

@@ -1,4 +1,4 @@
-"""The Gaussian solver of ``gaussian_fit.solve_gaussian`` compiled with numba (2026-12-01). Pure numpy + numba, no Qt. **Optional**: used only where ``gaussian_fit.use_compiled_solver`` switched it on
+"""The Gaussian solver of ``gaussian_fit.solve_gaussian`` compiled with numba. Pure numpy + numba, no Qt. **Optional**: used only where ``gaussian_fit.use_compiled_solver`` switched it on
 (the Sensorgram's helper processes); the numpy solver stays the reference, the fallback and the only path for the spectral-correction band.
 
 **What it is.** The same algorithm, one spectrum at a time in plain loops: variable projection over (centre, sigma) with the amplitude and offset solved at every step, exact Newton steps where the curvature is

@@ -1,4 +1,4 @@
-"""The Spectra ribbon's "Spectral correction" group and its "i" icon (2026-11-20). Display only: it reads ``SpectralCorrectionModule`` and reports the user's pick.
+"""The Spectra ribbon's "Spectral correction" group and its "i" icon. Display only: it reads ``SpectralCorrectionModule`` and reports the user's pick.
 
 **The pick-up** (first group after Live, before Formula): None / Centroid / Full profile (``analysis/spectral_passband.py``). Picking one sets the module's mode; the module tells
 the scan results, which hand the display a scan that carries the correction, so every panel redraws and recomputes. A pick that cannot be applied (no table imported yet) is

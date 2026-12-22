@@ -1,10 +1,10 @@
-"""Image panel tool ribbon - "Mask" tab display controls (2026-09-30): a
+"""Image panel tool ribbon - "Mask" tab display controls: a
 show/hide toggle, a color swatch, and a transparency slider, ported from
 the stable app's mask-overlay controls (`gui/main_window.py`'s
 `show_mask_check`/`mask_color_button`/`mask_alpha_slider`, wired in
 `gui/overlay_manager.py`'s `_update_ignore_mask_overlay`). Originally shared
 the "Image tools" tab with `TransformsSection`, separated by a vertical
-divider; moved into its own "Mask" tab (2026-10-01, maintainer request) so
+divider; moved into its own "Mask" tab so
 "Image tools" stays Transforms-only - see `panel.py`'s `_build_ui` for the
 tab wiring.
 
@@ -27,7 +27,7 @@ transparency control, and the vendored `mask`/`mask-off` Tabler icons for
 the toggle, matching the stable app's own icon choice
 (`MainWindowIcons._make_view_toggle_icon`, kind="mask"). `mask-off`'s
 crossing line was flipped to the opposite diagonal in the vendored SVG
-itself (2026-10-02, maintainer request) - it's a suite-wide shared asset
+itself - it's a suite-wide shared asset
 (`lspr_ui/icon_assets/mask-off.svg`), so the stable app's own "mask
 visible/hidden" toggle picks up the same look."""
 
@@ -111,7 +111,7 @@ class MaskOverlayControls(QWidget):
 
     def take_toggle(self) -> QToolButton:
         """Hand the show / hide button to the caller, which puts it in its own layout (the View tab shows it as the overlay's icon and keeps the
-        colour and transparency in a menu on its right-click, 2026-11-21). It is the same button: it keeps reporting through this control."""
+        colour and transparency in a menu on its right-click). It is the same button: it keeps reporting through this control."""
         self.layout().removeWidget(self._toggle_button)
         return self._toggle_button
 

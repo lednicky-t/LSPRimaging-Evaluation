@@ -5,7 +5,7 @@ edge you stop. The ROI should contain only pixels that look like the inside of t
 so the edge pixels (25 / 50 / 75 % of the way from spot to background) stay outside it.
 Several definitions are implemented side by side so the lab (`tools/array_lab.py`, removed in cut-over phase 2c) could
 compare them on synthetic spots of known size and on real data; the winner stays and the
-others are deleted (maintainer, 2026-10-08).
+others are deleted (maintainer).
 
 All lengths are **diameters in pixels** of the image passed in (processed image space; the
 caller converts to the reference frame when it stores them). Images are expected as a

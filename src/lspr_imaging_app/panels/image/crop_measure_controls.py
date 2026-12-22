@@ -46,7 +46,7 @@ class CropMeasureControls:
         self._status = status
 
     def on_crop_apply_requested(self) -> None:
-        """Apply and exit crop mode (maintainer's spec, 2026-09-29): a
+        """Apply and exit crop mode (maintainer's spec): a
         successful apply switches Crop off, which is what makes the panel
         actually show the cropped result - while any preview tool
         (`_PREVIEW_TOOLS`) is active the panel always renders the
@@ -80,7 +80,7 @@ class CropMeasureControls:
         """Moves the (real QWidget) size controls just under the
         rectangle's bottom-right corner - the apply button flush with the
         crop's right edge, the fields packed tightly to its left
-        (maintainer's spec, 2026-09-29) - in the view's current screen
+        (maintainer's spec) - in the view's current screen
         pixels. Called on every rectangle change and on every pan/zoom
         (`sigTransformChanged`), since a `QWidget` child, unlike the
         pyqtgraph overlay items `CropTool` itself owns, does not track the

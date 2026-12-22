@@ -1,4 +1,4 @@
-"""The cube / wavelength range (2026-12-04, maintainer request): what "from - to" means. Pure, no Qt.
+"""The cube / wavelength range: what "from - to" means. Pure, no Qt.
 
 A range is ``(low, high)`` **in the dataset's own values** (cube numbers; wavelengths in nm), both included, or ``None`` = everything. It
 lives in `SelectionModule`, limits the two sliders and Play, and the export and the scan (cubes only) can each be told to follow it. It

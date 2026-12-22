@@ -1,4 +1,4 @@
-"""Worker processes that stay ready between scans (2026-10-27, maintainer request; the only mode of the app since 2026-12-04).
+"""Worker processes that stay ready between scans (the only mode of the app since 2026-12-04).
 
 **Why.** A scan runs in worker processes, and starting them is most of the time of a short one: each worker imports ~1,000 modules (zarr, scipy,
 cv2, PIL, ...) in 2.1-2.5 s on an idle machine, and six or seven start at once on four cores, so the first result of a one-ROI refresh of all

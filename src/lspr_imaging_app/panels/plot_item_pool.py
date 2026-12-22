@@ -1,4 +1,4 @@
-"""Reuse of pyqtgraph items between redraws (2026-11-02, ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``).
+"""Reuse of pyqtgraph items between redraws (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``).
 
 Removing every item from the plot and creating new ones at each redraw cost ~1 s on the GUI thread for 160 Sensorgram lines (adding an
 item to a ViewBox re-parents it and updates its view, per item). A pool keeps the items in the scene: a redraw takes the ones it needs

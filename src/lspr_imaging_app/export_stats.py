@@ -1,4 +1,4 @@
-"""What an OME-Zarr export did, in numbers a person can read (2026-10-22). Pure: no Qt, no files.
+"""What an OME-Zarr export did, in numbers a person can read. Pure: no Qt, no files.
 
 `export_ome_zarr_dataset` fills an `ExportStats` as it goes (`planes`, `bytes_written`, `stored_plane_bytes`, `workers`); whoever
 times the whole run (`DatasetModule.export_to_ome_zarr`) sets `seconds`. The status bar and the "open the exported dataset?" box

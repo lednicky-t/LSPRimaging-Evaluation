@@ -28,7 +28,7 @@ POSITION_TOP = "top"
 POSITION_BOTTOM = "bottom"
 ROLES_AUTO = "auto"  # the evaluation chips in the middle of the bar's height (the top of a full-height bar); until 2026-11-13 they hung below / above a bar that was not full
 SIDE_LEFT, SIDE_RIGHT = "left", "right"  # which end of its step the evaluation chips sit at
-# The Evaluation menu's "dice" picker (2026-11-13): five places, the four corners and the middle (auto). Each is an (edge, side) pair of `PlanBarSettings`; the middle keeps the
+# The Evaluation menu's "dice" picker: five places, the four corners and the middle (auto). Each is an (edge, side) pair of `PlanBarSettings`; the middle keeps the
 # left end. All of them are inside the step's own bar, so they follow its height. (Auto at the right end is not a place of its own.)
 PLACE_AUTO = "auto"
 ROLES_PLACES: dict[str, tuple[str, str]] = {
@@ -101,7 +101,7 @@ class PlanBarSettings:
         return 1.0 if self.is_full else min(max(self.height_stop, 1), HEIGHT_MAX_PERCENT) / 100.0
 
     def strip_height_px(self, plot_height_px: float, text_height_px: float) -> float:
-        """Pixels the bar's strip takes along its edge: the chosen percentage of the plot height, but never lower than one line of its text with its padding (2026-11-13: below that the
+        """Pixels the bar's strip takes along its edge: the chosen percentage of the plot height, but never lower than one line of its text with its padding (below that the
         step names used to disappear; the maintainer wanted them to stay). The whole plot height for Full. Every place that needs the bar's height asks here, so the bar, the legend
         and the stats rows under it, and the room kept for them agree."""
         if self.is_full:
@@ -298,7 +298,7 @@ def build_bar_steps(
     x_zero: float = 0.0,
 ) -> list[PlanBarStep]:
     """The steps on the plot's x axis. `lines`: (x, y) of everything drawn, for the levels of the Data text mode. `ri_text`: the hover
-    line naming a step's refractive index (2026-11-12; None: no such line). `ri_value` + `show_ri`: write that RI in ( ) after the step's
+    line naming a step's refractive index (None: no such line). `ri_value` + `show_ri`: write that RI in ( ) after the step's
     text (`with_ri`); a step with no RI keeps its text as it was. `x_zero`: the hover text prints x counted from it (0: the data's own x)."""
     colors = effective_colors(steps, separators)
     bounds = [(axis.x_at(step.start_unix_ms), axis.x_at(step.end_unix_ms)) for step in steps]
@@ -408,7 +408,7 @@ def text_top_y(
 
     `area_*`: the plot area. `bar_*`: the bar's strip (the whole area for Full). `levels_y`: the device y of the step's (high, median, low) levels, for the Data mode;
     without them (no point in the step) the text falls back to the middle of the bar. `keep_top` / `keep_bottom`: pixels at the top / bottom edge of the plot that the step stats
-    table (with the legend) takes; in a Full bar, whose strip is the whole plot, the names stay out of them (2026-11-13: names at the top of the bar overlapped the stats rows)."""
+    table (with the legend) takes; in a Full bar, whose strip is the whole plot, the names stay out of them (names at the top of the bar overlapped the stats rows)."""
     pad = BAR_TEXT_PADDING_PX
     stop = min(max(int(settings.text_stop), STOP_MIN), STOP_MAX)
     th = float(text_height)

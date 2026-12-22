@@ -1,4 +1,4 @@
-"""Stripes (2026-12-18): a 2D array of sample and reference rectangles on a striped sample, found from the image, with a live preview on the canvas.
+"""Stripes: a 2D array of sample and reference rectangles on a striped sample, found from the image, with a live preview on the canvas.
 
 Screen purpose: the ROIs tab's "Array" section has a third button, **Stripes**. It opens a pop-out (`StripePanel`, a child widget of the Image panel just under the
 button, like Array and Find*). The image decides where the stripes and gaps are; the user sets the columns (width, gap), the height rule, which gaps are the

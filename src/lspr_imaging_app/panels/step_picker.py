@@ -1,4 +1,4 @@
-"""``StepPicker``: a drop-down of the experimental plan's steps that any panel can put in its ribbon (2026-10-29).
+"""``StepPicker``: a drop-down of the experimental plan's steps that any panel can put in its ribbon.
 
 The plan's steps are the app's ranges (``docs/plan_steps_as_ranges_2026-10-29.md``): a function that needs a stretch of the experiment (the baseline, the signal) lets the user pick
 a step instead of typing cube numbers. The picker only displays what it is given and reports the user's choice; it holds no plan state.

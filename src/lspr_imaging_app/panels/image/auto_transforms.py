@@ -1,4 +1,4 @@
-"""What the Image tools tab's **Auto rotate** and **Auto crop** buttons do (2026-11-25: moved here from the retired Array group's `array_actions.py`).
+"""What the Image tools tab's **Auto rotate** and **Auto crop** buttons do (moved here from the retired Array group's `array_actions.py`).
 
 Calls only public interfaces. The panel owns no ROI state: this turns clicks into commands.
 
@@ -147,7 +147,7 @@ class AutoTransforms(QObject):
         self._readiness_timer.setInterval(_READINESS_DEBOUNCE_MS)
         self._readiness_timer.timeout.connect(self._emit_auto_crop_readiness)
         # Auto crop's dependency state: the same inputs the OME-Zarr tab's ROI layout watches (`export_tab.py`). Debounced, because `geometry_changed` fires on every sample of
-        # a ROI drag and this only feeds a button's colour and its tooltip - nobody reads either mid-drag (2026-10-21).
+        # a ROI drag and this only feeds a button's colour and its tooltip - nobody reads either mid-drag.
         toolbox.geometry_changed.connect(self._schedule_auto_crop_readiness)
         toolbox.roi_ids_renumbered.connect(self._schedule_auto_crop_readiness)
         geometry.geometry_changed.connect(self._schedule_auto_crop_readiness)
@@ -322,7 +322,7 @@ class AutoTransforms(QObject):
         Auto rotate's own measurement stands in until the rotation moves again.
         """
         chromatic = self._chromatic_on()
-        # Centres only, no read boxes and no chromatic affines: this runs on every ROI edit, a drag's every sample included (2026-10-21, after walking the fitted models
+        # Centres only, no read boxes and no chromatic affines: this runs on every ROI edit, a drag's every sample included (after walking the fitted models
         # here cost 300 ms per sample).
         centers = self._centers_of(self._toolbox.rois())
         rois = bool(len(centers))

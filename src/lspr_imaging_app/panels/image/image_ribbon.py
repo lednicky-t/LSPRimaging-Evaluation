@@ -1,4 +1,4 @@
-"""The Image panel's ribbon: an object that owns its tab pages (2026-12-22, maintainability audit F2; it replaces the tab builders of
+"""The Image panel's ribbon: an object that owns its tab pages (maintainability audit F2; it replaces the tab builders of
 `ribbon_build.py`, which built the same widgets onto the panel's private fields).
 
 `ImageRibbon` is the bar above the canvas. What it owns (public attributes):
@@ -107,7 +107,7 @@ class ImageRibbon(QWidget):
     ) -> None:
         super().__init__(image_panel)
         self.setObjectName("imageTopBar")
-        # Style sheet while the bar is still empty (2026-11-11): set after the ribbon was added it re-styled every widget in it
+        # Style sheet while the bar is still empty: set after the ribbon was added it re-styled every widget in it
         # (~150 ms at launch) for a rule that matches only the bar.
         self._refresh_bar_style()
         self._active_tool = active_tool
@@ -264,7 +264,7 @@ class ImageRibbon(QWidget):
         self.background_tab.refresh_theme(theme)
 
     def _refresh_bar_style(self) -> None:
-        """No border: the bar sits flush against the canvas (maintainer, 2026-10-18). Kept as the theme-switch hook of the bar."""
+        """No border: the bar sits flush against the canvas (maintainer). Kept as the theme-switch hook of the bar."""
         self.setStyleSheet("#imageTopBar { border: none; }")
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:

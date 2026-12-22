@@ -73,7 +73,7 @@ class _CubeTable:
 
 
 class FrameTableCache:
-    """The per-frame tables of :func:`snapshot_source`, kept from one snapshot to the next (2026-11-28).
+    """The per-frame tables of :func:`snapshot_source`, kept from one snapshot to the next.
 
     **Why.** The snapshot reads five things for each of 71,685 frames on the GUI thread (record path, spectral or not, chromatic affine, ignore mask,
     mask warp): 1.7-2 s on a quiet machine, 3-8 s while the app starts up (log of 2026-11-27; `docs/startup_and_close_2026-11-28.md`), and it runs at
@@ -330,7 +330,7 @@ def _roi_sets(source: ScanSource, chosen: tuple[int, ...]) -> tuple[dict[int, Ro
     reference_ids: tuple[int, ...] | None = None
     # With a timeline: one RoiSet per distinct ROI tuple. A snapshot hands the same tuple to every cube whose ROIs are the same
     # (`RoiToolbox.rois_for_cubes`), so 2,655 cubes with 4 timeline ROIs build a handful of sets, not 2,655 (3.8 s of the scan check's
-    # plan, 2026-12-01). `build_roi_set` depends only on the ROIs and the default border, so a shared set is the set each cube would get.
+    # plan). `build_roi_set` depends only on the ROIs and the default border, so a shared set is the set each cube would get.
     by_tuple: dict[int, tuple[Sequence[AreaRoi], RoiSet]] = {}  # id(tuple) -> (tuple kept alive, its set)
     for cube in chosen:
         let_gui_run()
@@ -471,7 +471,7 @@ def source_from_modules(
 
     ``records`` is ``dataset.io.dataset_record_map(image_dataset)``: (cube, wavelength) -> record with a ``path``. Takes the modules by
     keyword so the call site names what it passes; nothing here keeps a module beyond the lifetime of the returned callables."""
-    # One MaskRef per mask change, not per frame (2026-12-01): a mask applies to thousands of frames (69,030 frames, a handful of changes on the
+    # One MaskRef per mask change, not per frame: a mask applies to thousands of frames (69,030 frames, a handful of changes on the
     # LbL session); equal refs make the snapshot small to send to the check's process (`scan_check_process.PackedSnapshot`). Same values.
     refs: dict[int, tuple[object, MaskRef]] = {}  # id(change) -> (the change, kept alive, its ref)
 
@@ -686,7 +686,7 @@ def take_snapshot(source: ScanSource, cubes: Sequence[int] | None = None) -> Sca
             kept = copies[id(roi)] = (roi, copy.copy(roi))
         return kept[1]
 
-    # One copied tuple per distinct tuple of ROIs: `rois_for_cubes` hands the same tuple to every cube whose ROIs are the same (2026-12-01: copying
+    # One copied tuple per distinct tuple of ROIs: `rois_for_cubes` hands the same tuple to every cube whose ROIs are the same (copying
     # 160 ROIs for each of 2,655 cubes was 425,000 lookups, 1.4 s, on top of 1.3 s of `rois_at`, with 4 timeline ROIs; the source is kept alive by `seen`).
     seen: dict[int, tuple[Sequence[AreaRoi], tuple[AreaRoi, ...]]] = {}
 

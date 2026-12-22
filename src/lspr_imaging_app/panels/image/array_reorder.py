@@ -1,4 +1,4 @@
-"""The Array section's Reorder button (2026-11-25): renumber the selected ROIs like an array, with the numbering picker of the Array / Find* pop-outs.
+"""The Array section's Reorder button: renumber the selected ROIs like an array, with the numbering picker of the Array / Find* pop-outs.
 
 Screen purpose: one icon (the Reorder icon of the retired Array group). Clicking it opens a small pick-up with the same `NumberingPicker` the Array and Find* pop-outs have
 (click a corner to start there, double-click the picked corner to switch rows / columns) and a tick. The tick renumbers and closes the pick-up; clicking away closes

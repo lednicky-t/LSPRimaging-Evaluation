@@ -1,4 +1,4 @@
-"""Runs the magic wand for a click on the image (2026-11-14): the computation off the GUI thread, the result into the
+"""Runs the magic wand for a click on the image: the computation off the GUI thread, the result into the
 shared area selection.
 
 **What the wand looks at**: the image on screen (`ImagePanel.image_rendered`: after rotation / flip / crop and, when it
@@ -12,7 +12,7 @@ background, gradient: 0.1-1 s on a 1.2 MP plane) is cached for the image on scre
 second click on the same image costs only the region itself (20-60 ms). At most one computation runs; a click made
 meanwhile waits in a single slot (a newer click replaces it).
 
-**The lock (2026-11-15)**: the wand looks at the whole image, then the result is cut to the lock (the module does it), so a feature
+**The lock**: the wand looks at the whole image, then the result is cut to the lock (the module does it), so a feature
 inside a lock is the same as without one. A click outside the lock does nothing (the status bar says so), and a feature that lies
 wholly outside it selects nothing.
 

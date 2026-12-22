@@ -1,4 +1,4 @@
-"""The column plot (2026-12-03): a floating window that graphs the columns selected in the ROI / Groups table, as points / lines or as a histogram.
+"""The column plot: a floating window that graphs the columns selected in the ROI / Groups table, as points / lines or as a histogram.
 
 Screen purpose: look at any column of the table across the ROIs (or groups) without exporting it: which ROIs stand out, how a quantity is spread.
 

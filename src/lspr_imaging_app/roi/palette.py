@@ -27,7 +27,7 @@ GROUP_BASE_COLORS: tuple[str, ...] = (
     # tell apart from each other.
     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
     "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
-    # 11-20 (2026-10-13): further hues picked to stay apart from the ten above, so up to 20 groups differ.
+    # 11-20: further hues picked to stay apart from the ten above, so up to 20 groups differ.
     "#00897b", "#c2185b", "#fbc02d", "#303f9f", "#7cb342",
     "#f4511e", "#5e35b1", "#455a64", "#ff8a80", "#80cbc4",
 )

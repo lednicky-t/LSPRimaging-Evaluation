@@ -5,7 +5,7 @@ step each). The panel owns no group state. Group by rows / columns uses the sele
 selected, and the same row finding as Reorder (`roi/ordering.grid_lines`); each group takes the next
 unused base colour of the palette (`roi/palette.py`).
 
-**Ctrl+G / Ctrl+Shift+G** (2026-11-19, `shortcuts.py` ``groups.group`` / ``groups.ungroup``) run the same two commands as the Group / Ungroup
+**Ctrl+G / Ctrl+Shift+G** (`shortcuts.py` ``groups.group`` / ``groups.ungroup``) run the same two commands as the Group / Ungroup
 buttons, from anywhere in the application (the ROI table is another dock, and the ROI selection is shared). The two actions live on the
 Image panel itself (``action_parent``), not on the ribbon's buttons: a ribbon tab that is not the open one is hidden, and a hidden widget's
 shortcut does not fire (Qt). Like Ctrl+L / Ctrl+K they always run and say in the status bar why when there is nothing to do.

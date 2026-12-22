@@ -1,4 +1,4 @@
-"""Linking the text sizes of the step names and the step stats numbers to the legend's (2026-11-13). Display only: sizes of text, nothing of the analysis.
+"""Linking the text sizes of the step names and the step stats numbers to the legend's. Display only: sizes of text, nothing of the analysis.
 
 Screen purpose: the stats numbers line up with the legend's rows and the step names sit on the same bar, so they usually look best at the legend's size. The **Steps** menu ("Size") and
 the **Stats** menu ("Text size") each have a **link** button (a chain) beside their size box. Each button is its own switch: it links *that* menu's size to the **Legend's** "Text" size

@@ -5,17 +5,17 @@ Screen purpose: one place for every display option. Most of its controls are
 *copies* of controls that live on other tabs (Mask, Chromatic, Background,
 ROIs), so a change on either copy shows on the other.
 
-**One column (2026-11-22).** The controls are a column of icon buttons with thin horizontal lines between the sections and no captions: that is how
+**One column.** The controls are a column of icon buttons with thin horizontal lines between the sections and no captions: that is how
 they sit in the View ribbon beside the image (`view_ribbon.py`). They had a second look, a ribbon row of captioned groups, on the top ribbon's View tab
 and a Preferences choice between the two; both are gone (the maintainer, 2026-11-22: "can be removed"), and so is the row look in this code. The
 sections, top to bottom: All, Image, Masks, ROIs with Groups, Chunks, divided by thin lines.
 
-**Order (2026-11-22, maintainer request).** All is the first section (the top of the side ribbon); the scale bar's icon sits next to the cursor icon in
+**Order.** All is the first section (the top of the side ribbon); the scale bar's icon sits next to the cursor icon in
 the Image group; the Masks section holds the chromatic landmarks and, under them, the Background view (they were sections of their own, "Chromatic"
 and "BG"); the chunk icon is always there (greyed out for a TIFF stack) and its right-click menu holds the OME-Zarr tab's chunk-grid switch (a copy,
 `chunk_grid_controls.py`).
 
-**An overlay's icon is its switch (2026-11-21, maintainer request).** Each of the overlays above (histogram highlight, mask, landmarks, sample ROIs,
+**An overlay's icon is its switch.** Each of the overlays above (histogram highlight, mask, landmarks, sample ROIs,
 reference rims, ROI labels, group labels, and since 2026-11-22 the scale bar) is one icon: a left click shows or hides it, and a right-click opens
 a small menu with the rest of its controls (colour and transparency; the label places and size; the landmarks' "all wavelengths"; the group-label
 strip; the scale bar's pixels / micrometers and colour). Before, the Masks and ROIs
@@ -184,7 +184,7 @@ class ViewTab(QWidget):
 
         # Chromatic landmarks and Background: mirrors of those tabs' own View buttons. The landmarks' icon is the switch; whether they
         # show for every wavelength or for the current one only is in the menu of its right-click. Both sit in the Masks section, the
-        # landmarks under the mask icon and the Background view under the landmarks (2026-11-22, maintainer request; they were sections of their own).
+        # landmarks under the mask icon and the Background view under the landmarks (they were sections of their own).
         self._chromatic_tab = chromatic_tab
         landmarks_mirror = mirror_icon_button(
             chromatic_tab.show_button(), self, tip_suffix="\nRight-click: landmarks of every wavelength, or of the current one."
@@ -228,7 +228,7 @@ class ViewTab(QWidget):
         reference_toggle = self._roi_reference_controls.take_toggle()
         self._add_colour_hint(sample_toggle, reference_toggle)
         self._attach(sample_toggle, settings_menu(self, [("Sample ROIs", self._roi_sample_controls)]))
-        # Reference = the reference ROIs and the rims, one switch (2026-11-22); its menu also holds the Links switch (the dashed sample-to-reference lines).
+        # Reference = the reference ROIs and the rims, one switch; its menu also holds the Links switch (the dashed sample-to-reference lines).
         self._links_mirror = mirror_icon_button(roi_tab.links_button, self)
         self._attach(reference_toggle, settings_menu(self, [("Reference", self._roi_reference_controls), ("Link lines", self._links_mirror)]))
         label_settings = self._button_row(self._roi_placement_copy, self._roi_size_copy, spacing=8)
@@ -258,11 +258,11 @@ class ViewTab(QWidget):
         # Scale bar: the ruler icon is the switch; pixels / micrometers and the colour (the control without its switch) are in the menu of a right-click.
         scale_bar_toggle = self._scale_bar_controls.take_toggle()
         self._attach(scale_bar_toggle, settings_menu(self, [("Scale bar", self._scale_bar_controls)]))
-        # It sits in the Image group, next to the cursor icon (2026-11-22; the cursor icon is added later, in front of it: `add_image_icon`).
+        # It sits in the Image group, next to the cursor icon (the cursor icon is added later, in front of it: `add_image_icon`).
         self._display_range_controls.insert_leading(scale_bar_toggle)
 
         # The loaded OME-Zarr's own chunk grid (greyed out for a TIFF stack); not an overlay of the All buttons. Its right-click menu holds a copy of the
-        # OME-Zarr tab's chunk-grid switch (2026-11-22): so there is one chunk icon here, and the menu opens on a greyed-out icon too, because a TIFF stack
+        # OME-Zarr tab's chunk-grid switch: so there is one chunk icon here, and the menu opens on a greyed-out icon too, because a TIFF stack
         # (the usual thing to export) has an export grid to show and no chunks of its own.
         self._chunk_grid_controls = ChunkGridControls(dataset, self)
         self._export_grid_mirror = mirror_icon_button(export_tab.chunk_grid_button, self)
@@ -302,13 +302,13 @@ class ViewTab(QWidget):
         self.set_side(self._side)
 
     def set_side(self, side: str) -> None:
-        """The side of the image the column stands on (2026-11-22, it can be docked on either): its menus open over the image, to the right of a
+        """The side of the image the column stands on (it can be docked on either): its menus open over the image, to the right of a
         column on the left and to the left of one on the right."""
         self._side = valid_side(side, self._side)
         for opener in self._openers:
             opener.set_side(self._side)
 
-    # -- the right-click menus (2026-11-21) -----------------------------------------------------------------
+    # -- the right-click menus -----------------------------------------------------------------
 
     def _attach(self, button: QToolButton, menu: QMenu, *, left_click: bool = False, also_disabled: bool = False) -> None:
         """Open `menu` when `button` is right-clicked (and when it is left-clicked, for a button that is only a menu opener; and while it is greyed out, if `also_disabled`)."""

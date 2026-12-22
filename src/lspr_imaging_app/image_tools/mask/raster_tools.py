@@ -5,7 +5,7 @@ morphology, candidate merging, and the mask blob a displayed blob stands for.
 `create_histogram_mask` and `morphology_changed_pixels` were removed; nothing called them since the selection tools took over painting,
 Select by value and Modify selection (the brush paints a selection, `panels/image/selection_modify.py`).
 
-**Renamed from `creation.py` (2026-09-21)**, per a design conversation with
+**Renamed from `creation.py`**, per a design conversation with
 the maintainer: this isn't just "how MaskModule builds its own candidate
 masks" - every function here is a plain array-in-array-out operation with
 no dependency on `MaskModule`, `MaskSettings`, or anything Mask-specific
@@ -48,7 +48,7 @@ def _normalized_gaussian(image: np.ndarray, valid: np.ndarray, sigma: float) -> 
     return out
 
 
-# Which side of the local background `create_relative_contrast_mask` selects (2026-11-16, maintainer: the toolbar's Threshold has two modes,
+# Which side of the local background `create_relative_contrast_mask` selects (the toolbar's Threshold has two modes,
 # brighter and darker, switched by the wheel over its icon; "both" is what the tool did before and what the Mask tab's callers still get).
 SIDE_BOTH = "both"
 SIDE_BRIGHTER = "brighter"
@@ -146,7 +146,7 @@ def apply_morphology_to_mask(mask: np.ndarray, operation: str, radius_px: int) -
 
 def connected_grain(mask: np.ndarray, row: int, col: int, *, diagonal: bool = True) -> np.ndarray | None:
     """The "grain" of `mask` that contains pixel (`row`, `col`): all the masked pixels connected to it through masked neighbours
-    (2026-10-29, for the Mask tab's Eraser, retired 2026-11-16: nothing calls it now; kept, with its tests, as the base of a possible
+    (for the Mask tab's Eraser, retired 2026-11-16: nothing calls it now; kept, with its tests, as the base of a possible
     "mask grain" wand method). ``diagonal=True`` (the default) counts the four diagonal neighbours too (8-connected),
     so two squares touching only at a corner are one grain; ``False`` needs a shared edge (4-connected). ``None`` when the pixel is
     not masked or lies outside the array. The result is a new boolean array of the same shape; `mask` is not changed."""
@@ -174,7 +174,7 @@ def fill_mask_holes(mask: np.ndarray) -> np.ndarray:
 
 def blob_in_mask(mask: np.ndarray, footprint: np.ndarray) -> np.ndarray:
     """The pixels of `mask` that make up the blob whose raw footprint is `footprint`: the footprint grown by one pixel (8 neighbours),
-    kept only where `mask` is set. For the image's "Remove blob" (2026-12-16, `docs/mask_tab_audit_2026-12-16.md`): the blob is found on
+    kept only where `mask` is set. For the image's "Remove blob" (`docs/mask_tab_audit_2026-12-16.md`): the blob is found on
     the displayed picture and mapped back to raw pixels (`preprocess.area_selection_to_raw`). Under a rotation some raw mask pixels at
     its edge are drawn by no displayed pixel, so the mapped footprint misses them and they stayed behind as specks nobody can see. The
     one-pixel growth takes them: probe over ~290 blobs per angle, none left and at most one pixel of another blob taken up to 5 degrees.

@@ -1,6 +1,6 @@
-"""The signal map (2026-11-10): every ROI on the Image panel coloured by how much it changed. Pure (numpy only): no Qt, no files, nothing stored.
+"""The signal map: every ROI on the Image panel coloured by how much it changed. Pure (numpy only): no Qt, no files, nothing stored.
 
-Screen purpose (maintainer, 2026-11-10): instead of reading the response off the Sensorgram line by line, see it on the image: which ROIs respond, how much, and where on the
+Screen purpose (maintainer): instead of reading the response off the Sensorgram line by line, see it on the image: which ROIs respond, how much, and where on the
 chip. The numbers are the ROI / Groups table's step numbers, which are the Sensorgram's lines as drawn (``step_table.py``: same fit, smoothing, drift baseline, Subtract
 switch); ``selection/signal_map_module.py`` reads them and hands one value per ROI to this file. This file only turns values into colours and says what they are.
 
@@ -44,7 +44,7 @@ SHOWS: tuple[tuple[str, str, str], ...] = (
 )
 DEFAULT_SHOW = SHOW_SHIFT
 
-# What the ROI / Groups table offers beyond the steps and the pair shift / S/N: the columns it can be given (2026-12-19, maintainer: "the Show list follows the ROI table, same pool").
+# What the ROI / Groups table offers beyond the steps and the pair shift / S/N: the columns it can be given ("the Show list follows the ROI table, same pool").
 # Each is offered only while the table HAS the column (`SignalMapModule` / the Show combo follow `StepTableModule.columns_changed`), and shows that column's numbers, read from the
 # table (`StepTableModule.roi_cell` / `group_cell`), never worked out again. A new such column: one entry here and its `compare_ref(op)` (docs/signal_map_and_table_pool_2026-12-19.md).
 # TODO(item 16, quantity catalogue): this hand-kept list and `TABLE_SHOW_OP` are replaced by one shared catalogue of the table's quantities (docs/signal_map_and_table_pool_2026-12-19.md).

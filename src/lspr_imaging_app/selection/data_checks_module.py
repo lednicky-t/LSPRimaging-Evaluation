@@ -1,4 +1,4 @@
-"""``DataChecksModule``: the Sensorgram's data-quality checks as a module of their own (2026-11-07).
+"""``DataChecksModule``: the Sensorgram's data-quality checks as a module of their own.
 
 **What it is.** The owner of "the checks that tell the user when the data behave systematically wrong" (`analysis/step_diagnostics.py`): which scan, steps and evaluation pair they are
 run on, the run itself (off the GUI thread), the last report, and whether that report is still current. The Sensorgram's "Checks" button and the report window only show it

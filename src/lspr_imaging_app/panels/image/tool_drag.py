@@ -1,4 +1,4 @@
-"""Dragging with the right mouse button on the image changes the armed tool's numbers (2026-11-15, maintainer: "implementing the tool gestures
+"""Dragging with the right mouse button on the image changes the armed tool's numbers ("implementing the tool gestures
 changing parameter when RMB hold and move horizontally or vertically"). The wand had it first (`wand_drag.py`: threshold sideways, Grow up);
 this is the general form the brush, Threshold and Local contrast use too.
 

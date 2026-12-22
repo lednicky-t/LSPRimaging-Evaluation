@@ -1,4 +1,4 @@
-"""Pictures of the LbL and S_bulk plot windows' ribbon (2026-11-22), in the style of `line_icons.py`: **dots in the text colour, the line / bar / band in the gold accent**, drawn in
+"""Pictures of the LbL and S_bulk plot windows' ribbon, in the style of `line_icons.py`: **dots in the text colour, the line / bar / band in the gold accent**, drawn in
 20 x 20 shown pixels. Not vendored icon files (`lspr_ui/ICONS.md`).
 
 - ``error_bars_icon`` (the Uncertainty menu's show / hide toggle, and with ``uncertainty_menu_icon`` its face): three dots, each with a vertical bar; crossed out when off.

@@ -1,4 +1,4 @@
-"""The S_bulk plot (2026-11-12): a floating window with the step means against the refractive index, the fitted bulk line and the steps that do not follow it.
+"""The S_bulk plot: a floating window with the step means against the refractive index, the fitted bulk line and the steps that do not follow it.
 
 Screen purpose: see the fit behind the S_bulk numbers: is it a straight line, which step is off, and how far a step outside the set (e.g. a protein) sits from the line
 (the ROI table's measured − predicted, drawn). A floating window, not a panel (maintainer, 2026-11-12: a rare check), opened and closed from the Sensorgram's S_bulk pop-up.
@@ -141,7 +141,7 @@ class BulkPlotWindow(QWidget):
 
         self._plot = pg.PlotWidget(parent=self, viewBox=GuideViewBox(), axisItems={"bottom": BrokenAxisItem("bottom")})  # the bottom axis counts from the Plot menu's zero
         self._plot.showGrid(x=True, y=True, alpha=0.15)
-        self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range (2026-11-27)
+        self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range
         self.axes = AxisControls(self, plot_axes, PLOT_BULK, lambda: self._labels, lambda: self._visible_range(), object_prefix="bulk_axes", zero_steps=self._zero_step_choices)
         self.guides = GuideControls(self, self.axes.module, PLOT_BULK, lambda: self._labels, object_prefix="bulk_guides", view_middle=lambda: self._guide_lines.view_middle())
         self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn after every redraw: `PlotItem.clear()` takes them out

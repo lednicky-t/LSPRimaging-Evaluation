@@ -1,8 +1,8 @@
-"""Edit -> Preferences... (2026-10-19): the app-wide settings that are not part of any panel.
+"""Edit -> Preferences...: the app-wide settings that are not part of any panel.
 
 Replaces the Options menu, which had grown into a mix of startup behaviour, a memory budget and two settings
 that belonged elsewhere (ROI fill opacity duplicated the Image ribbon's Transparency slider; ROI position
-rounding was removed, the rounding stayed on). Scope rule (maintainer, 2026-10-19): things a panel already
+rounding was removed, the rounding stayed on). Scope rule (maintainer): things a panel already
 controls (ROIs, visualisation, overlays) stay in that panel; this dialog is for the rest of the app: startup,
 layout behaviour, memory and speed. Further settings (image cache size, read-ahead, logging) are planned as
 separate tasks, see `docs/preferences_dialog_2026-10-19.md`.

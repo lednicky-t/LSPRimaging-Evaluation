@@ -1,5 +1,5 @@
 """The per-dataset session manifest - which named sessions exist, and which
-one is active (2026-09-26).
+one is active.
 
 A *session* (`storage/session.py`) is one complete, independently-
 reproducible working copy of everything derived from a dataset: ROI table,
@@ -30,7 +30,7 @@ hash" precedent this app already set for mask/chromatic version numbers
 `SessionRecord.label` exists so a rename has somewhere to land later without
 a schema change, but no UI or method sets it yet - this pass is
 create + switch only, per the maintainer's explicit scope decision
-(2026-09-26). Cloning a session's settings into a new one was also declined
+. Cloning a session's settings into a new one was also declined
 (new sessions always start blank) - don't add a "duplicate" path without
 checking that decision again first. (One approved exception, 2026-10-22: `session_carry_task.py` creates a session in an
 *exported* dataset and fills it from the source session the user exported from; it reuses `create_session` and adds no clone path.)
@@ -172,7 +172,7 @@ def _version_tuple(version: str) -> tuple[int, ...]:
 
 
 def refuse_to_overwrite_newer_index(home: Path) -> None:
-    """Raise `NewerIndexError` when the index on disk was written by a newer build (2026-12-17, S6): its records hold keys this build drops,
+    """Raise `NewerIndexError` when the index on disk was written by a newer build (S6): its records hold keys this build drops,
     so saving it back (a new session, a switch) would lose them. The same rule as `session.refuse_to_overwrite_newer_session`."""
     path = index_path(Path(home))
     try:

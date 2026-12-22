@@ -1,4 +1,4 @@
-"""Things drawn on top of the Image plot that the user can drag into place: the scale bar and the signal map's legend (2026-12-21).
+"""Things drawn on top of the Image plot that the user can drag into place: the scale bar and the signal map's legend.
 
 Main user actions: hold the left button on the object and drag it; right-click > Reset position puts it back. The position is remembered.
 
@@ -7,7 +7,7 @@ pixels. So an object that grows (a longer bar, a wider number) grows away from i
 of it that is on screen**: zoomed in, the image's own corner is out of view and an object tied to it would be lost, also from an exported figure. The object is
 never placed outside the plot. Without an `Anchor` (never moved, or reset) it stands at its default place, in a corner of the plot.
 
-**Frame export** (2026-12-22, `set_frame_only`): while the Image plot is exported as the image frame only (`image_figure_export.ImageFigure.frame_area`),
+**Frame export** (`set_frame_only`): while the Image plot is exported as the image frame only (`image_figure_export.ImageFigure.frame_area`),
 "the plot" an object is placed in is the image's own rectangle, so its default corner and its limits are the image's: one standing in the empty space beside
 the image would be cut off. The export switches it on and off around the drawing; on screen it is always off.
 

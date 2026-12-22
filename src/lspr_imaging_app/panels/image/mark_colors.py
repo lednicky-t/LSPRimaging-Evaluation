@@ -1,4 +1,4 @@
-"""One place for the colour of each kind of slider and row (2026-10-18, maintainer request:
+"""One place for the colour of each kind of slider and row (maintainer request:
 "link all colours together").
 
 The slideshow mode icons on the slider ribbon (`slideshow_ribbon_controls.py`) wear the colour of the thing they

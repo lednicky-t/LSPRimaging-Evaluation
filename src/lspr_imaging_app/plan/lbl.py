@@ -1,4 +1,4 @@
-"""Which steps a layer-by-layer (LbL) series uses (2026-11-22). Pure: no Qt, no numbers of the analysis.
+"""Which steps a layer-by-layer (LbL) series uses. Pure: no Qt, no numbers of the analysis.
 
 An LbL experiment repeats one cycle: e.g. water (rinse) - PAH - water - PSS - water ... The user names the **starting step** (cycle 0: the rinse before the first layer) and the
 **number of steps in one cycle** (the period). The series then uses the start step and every ``period``-th step after it in time order: with start step 1 and period 6, steps 1, 7,

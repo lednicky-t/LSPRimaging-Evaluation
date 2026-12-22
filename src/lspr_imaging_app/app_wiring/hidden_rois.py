@@ -1,4 +1,4 @@
-"""Gives the selection the way to find the ROIs the ROI table's Show filter hides (2026-12-19; the rule is `roi/view_filter.py`, the state `SelectionModule`).
+"""Gives the selection the way to find the ROIs the ROI table's Show filter hides (the rule is `roi/view_filter.py`, the state `SelectionModule`).
 
 One function so a test can wire exactly what the app wires. The ROIs are asked on the cube on screen: a ROI whose geometry changes along the cube timeline (`RoiToolbox.rois_at`)
 can have a different shape there.

@@ -1,4 +1,4 @@
-"""The Image panel's selection-lock layer (2026-11-15): everything outside the lock is dimmed, the lock's border is a solid line.
+"""The Image panel's selection-lock layer: everything outside the lock is dimmed, the lock's border is a solid line.
 
 Display only. `AreaSelectionModule` owns the lock (a pixel map of the displayed image, one level); this draws it:
 

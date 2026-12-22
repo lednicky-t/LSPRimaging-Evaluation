@@ -1,4 +1,4 @@
-"""What a copied set of ROIs is (2026-11-24): plain, frozen data, no Qt. `RoiToolbox.copy_rois` makes one, `RoiToolbox.paste_rois` turns it into new ROIs.
+"""What a copied set of ROIs is: plain, frozen data, no Qt. `RoiToolbox.copy_rois` makes one, `RoiToolbox.paste_rois` turns it into new ROIs.
 
 A clip keeps what a ROI *is*: its shape, its rim, its role and, between ROIs that were copied together, its links. It does not keep what a ROI is
 *called or filed under*: id, label, colours, groups and array membership belong to the ROI that was copied (a pasted ROI gets the next free id and

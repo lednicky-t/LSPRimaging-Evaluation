@@ -147,7 +147,7 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore) 
     # A link, an unlink, a role change or a restored session changes which stored numbers a sample is measured against, never a stored number
     # (plan 2026-11-18): the display's view is made again from what is stored, so no check and no scan.
     m.roi_toolbox.links_changed.connect(lambda *_args: results.request_pairing())
-    # Deleted or renumbered ROIs: the file keeps the old numbers until Update, so a number that now names another ROI must show nothing (2026-12-19)
+    # Deleted or renumbered ROIs: the file keeps the old numbers until Update, so a number that now names another ROI must show nothing
     m.roi_toolbox.roi_ids_renumbered.connect(lambda *_args: results.request_pairing_after_renumbering())
     row.run_requested.connect(run)
     row.stop_requested.connect(m.analysis_scan.cancel)

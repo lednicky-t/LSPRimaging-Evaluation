@@ -1,4 +1,4 @@
-"""``StartupTracker`` - tells the status bar when the app has finished loading after launch (2026-10-24, maintainer request: "it is
+"""``StartupTracker`` - tells the status bar when the app has finished loading after launch ("it is
 clear when the app is fully loaded, and datasets are loaded with everything").
 
 When the app reopens the last dataset, "loaded" is not one moment: the folder is scanned, the session (ROIs, masks, settings) is read,

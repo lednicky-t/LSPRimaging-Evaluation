@@ -1,4 +1,4 @@
-"""``SignalMapModule``: what the Image panel's signal map shows, and the numbers behind it (2026-11-10; pure colour logic: ``analysis/signal_map.py``).
+"""``SignalMapModule``: what the Image panel's signal map shows, and the numbers behind it (pure colour logic: ``analysis/signal_map.py``).
 
 **No second calculation.** The map's numbers are the ROI / Groups table's step numbers (`StepTableModule`), which are the Sensorgram's lines as drawn. This module
 asks that module to calculate the rows it needs (every ROI, or every group) and reads them back; the fitted traces are shared with the Sensorgram and the table

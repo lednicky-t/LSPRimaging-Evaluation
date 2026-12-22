@@ -2,7 +2,7 @@
 
 A copied **block** is some rows x some number columns, with the numbers as the table stores them (pixels, degrees), so switching px / µm between the copy and the paste is safe.
 
-The paste rules (maintainer, 2026-11-19):
+The paste rules (maintainer):
 
 * **Only matching columns are filled** (a copied inner diameter goes to inner diameters, a width to widths): column types are never mixed. If the target has no column the block
   has, nothing is pasted and the answer says why.

@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's "Batch edit" group (2026-11-26): shrink many plan steps, or move many steps in time, with a live preview.
+"""The Sensorgram ribbon's "Batch edit" group: shrink many plan steps, or move many steps in time, with a live preview.
 
 Screen purpose: change the edges of many steps at once (to leave a gap between steps, or to shift a series of steps) instead of dragging each edge by hand. The rules and the
 arithmetic are in `plan/batch_edit.py`; this file is the two pop-ups. Display only: it holds the settings, reports them, and shows what the owner (`StepOverlays`) says; it knows

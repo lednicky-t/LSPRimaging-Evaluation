@@ -694,7 +694,7 @@ def load_ome_zarr_dataset(folder: Path) -> ImageDataset:
 
 
 def load_image_array(path_str: str) -> np.ndarray:
-    # A cache *hit* is not logged (2026-10-14, testing7): it was 46 % of all log records (about 3 per Play
+    # A cache *hit* is not logged (testing7): it was 46 % of all log records (about 3 per Play
     # frame: the render read plus the read-ahead checks) and told nothing a miss does not (`dataset.plane_read`,
     # source=disk, with its duration). The before/after `cache_info()` comparison it needed also took the cache
     # lock twice per read and was not reliable once two threads read.

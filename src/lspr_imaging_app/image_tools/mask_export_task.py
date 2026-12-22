@@ -1,4 +1,4 @@
-"""Writes every mask of the timeline as PNG files off the GUI thread (2026-10-17): the `ThreadedTask` around
+"""Writes every mask of the timeline as PNG files off the GUI thread: the `ThreadedTask` around
 `mask/export.export_masks`, with the same signals as the other tasks (`task_progress`, `task_finished` for the status bar's task
 indicator). Everything the thread needs (the masks, which are immutable and compressed, the folder, the naming scheme) is handed in
 by value in `start()`.

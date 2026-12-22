@@ -2,7 +2,7 @@
 panel's "Highlight" region, as shared cross-cutting state.
 
 **Not Histogram-specific pub/sub, on purpose (maintainer's explicit
-direction, 2026-09-29).** The range is needed independently by Mask
+direction).** The range is needed independently by Mask
 (the Add/Subtract range-mask tool) and ROI Toolbox (semi-automatic
 detection's search band), and possibly more consumers later - if
 `HistogramPanel` just emitted its own signal, every future consumer would
@@ -12,7 +12,7 @@ a hub instead of direct calls.
 
 Owning the value here instead follows the precedent `SelectionModule`
 already set (current cube/wavelength/ROI-selection) and `ReferenceFrameModule`
-extended (2026-09-25): a piece of state that is legitimately needed by
+extended: a piece of state that is legitimately needed by
 several independent modules gets its own small, explicit owner in this
 package - an acknowledged exception to CLAUDE.md's "nothing is shared" rule,
 not a license to keep adding more shared state elsewhere. `HistogramPanel`

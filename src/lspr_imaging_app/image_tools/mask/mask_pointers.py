@@ -1,4 +1,4 @@
-"""``MaskPointersModule`` - the list of mask pointers a transient scan found (2026-10-17; renamed from "transient events" on
+"""``MaskPointersModule`` - the list of mask pointers a transient scan found (renamed from "transient events" on
 2026-10-22, so the code says what the Mask rows show). Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
 
 A mask pointer (`MaskPointer`; it wraps the `TransientEvent` the scan detected) is a **pointer**, not a mask: the scan marks the frames where something dark and sharp crossed the field (a particle, a
@@ -10,7 +10,7 @@ The user can **dismiss** an event (a false alarm): it stays in the list, drawn f
 keeps the dismissals of events that come back at the same place, and a scan of a cube range only replaces the events inside the
 range. The list is part of the session (`mask_pointers_state.py` is its saved shape).
 
-Undo: **Clear** is one undo step (2026-12-16, maintainer: the dismissals are the user's review and a new scan takes ~40 s;
+Undo: **Clear** is one undo step (the dismissals are the user's review and a new scan takes ~40 s;
 `docs/mask_tab_audit_2026-12-16.md` D3). A scan, a dismissal or a session load is not undoable (a scan can be run again, a dismissal is one
 click away from being restored), so every change takes a fresh version token and the undo / redo of a Clear is applied only while the list
 is as that Clear left / found it; otherwise `undo_skipped` says why and nothing changes (the rule `MaskModule` follows).

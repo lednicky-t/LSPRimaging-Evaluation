@@ -30,7 +30,7 @@ from .compute import snap_bin_width
 Y_MODES = ("percent", "counts", "normalized")
 _Y_MODE_LABELS = {"percent": "Percent of total", "counts": "Counts", "normalized": "Normalized (peak = 1)"}
 
-# Non-uniform bin-size step (maintainer's spec, 2026-09-30): a single
+# Non-uniform bin-size step (maintainer's spec): a single
 # up/down click should feel proportional to the current value - 1 DN at a
 # time near the small end would take forever to reach a useful bin size
 # near the large end, and a coarse step near the small end would overshoot
@@ -52,7 +52,7 @@ class _SteppedBinSizeSpinBox(QSpinBox):
     one click of the up/down arrows (or one wheel notch) adds or
     subtracts.
 
-    ``value_step`` (2026-12-16): the camera's value step (16 for 12-bit data). Above 1, every step of the arrows is a
+    ``value_step``: the camera's value step (16 for 12-bit data). Above 1, every step of the arrows is a
     multiple of it and lands on one (`compute.snap_bin_width`); a typed value is rounded by the panel when it is applied."""
 
     value_step = 1
@@ -101,7 +101,7 @@ class HistogramPlotSettingsDialog(QDialog):
         self.bin_spin.setRange(1, 8192)
         self.bin_spin.setSuffix(" DN")
         # Applied on Enter, focus out or an arrow step, not at every key: with a camera step a half-typed "6" of "64"
-        # would already be rounded to 16 (2026-12-16).
+        # would already be rounded to 16.
         self.bin_spin.setKeyboardTracking(False)
         self.bin_spin.setValue(bin_width)
         self.step_label = QLabel(self)

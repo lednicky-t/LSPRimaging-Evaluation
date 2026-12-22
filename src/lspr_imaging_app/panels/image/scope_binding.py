@@ -1,5 +1,5 @@
 """Connects the two Scope choices (`image_tools/scope_choice.py`) to what is on screen: what the frame / cube has of its own, and
-how a click on the other button converts it (2026-12-04)."""
+how a click on the other button converts it."""
 
 from __future__ import annotations
 

@@ -7,7 +7,7 @@ the rewrite build log has the reasoning), not one array. A mask is stored exactl
 commands take already-resolved values: the caller resolves the mask in effect (`resolve_mask_source`, warped into the target frame,
 `panels/mask_edit_common.resolve_mask_edit_base`) and passes it as ``base_mask``. Emits ``mask_changed`` with the affected frame(s).
 
-**Timeline** (2026-12-04, session schema 1.21; `docs/mask_frame_persistence_2026-12-04.md`): an *individual* mask is the exception for one
+**Timeline** (session schema 1.21; `docs/mask_frame_persistence_2026-12-04.md`): an *individual* mask is the exception for one
 frame; a *persistent* mask applies from its frame on, in recording order (`frame_order.py`, given by `set_wavelength_order`; without it
 ascending wavelength), until the next persistent one; a cube may hold several. A persistent change of an older session keeps the old
 meaning, from the start of its cube (`MaskChange.whole_cube`); the user can extend a mask to the start of its cube the same way
@@ -232,7 +232,7 @@ class MaskModule(QObject):
             return "individual"
         return None if self.persistent_change_starting_at(frame) is None else "persistent"
 
-    # -- what the Mask rows under the sliders show (2026-10-16) -----------------------
+    # -- what the Mask rows under the sliders show -----------------------
 
     def persistent_points(self) -> dict[int, tuple[float, ...]]:
         """Every cube in which a persistent mask starts, ascending, with the wavelengths it starts at, in recording order. Each
@@ -316,7 +316,7 @@ class MaskModule(QObject):
         undo_manager.push(FunctionCommand(label, undo_fn=lambda: guarded(0), redo_fn=lambda: guarded(1)))
 
     def _commit_edit(self, label: str, frame: tuple[int, float], scope: str, mask: np.ndarray) -> None:
-        """Store `mask` as the change at `frame` / `scope` as one undoable step (2026-11-14, maintainer: mask edits are
+        """Store `mask` as the change at `frame` / `scope` as one undoable step (mask edits are
         undoable). Nothing happens (no signal, no undo entry) when it equals what is stored there already."""
         if scope not in _SCOPES:
             raise ValueError(f"scope must be one of {_SCOPES}, got {scope!r}")
@@ -482,7 +482,7 @@ class MaskModule(QObject):
 
     @instrumented("MaskModule.extend_mask_to_cube_start")
     def extend_mask_to_cube_start(self, frame: tuple[int, float]) -> MaskChange | None:
-        """Make the persistent change in effect at `frame` apply from the start of its cube (2026-12-22, maintainer: an ignore mask
+        """Make the persistent change in effect at `frame` apply from the start of its cube (an ignore mask
         drawn at the reference wavelength must also cover the wavelengths recorded before it). One undo step; the pixels are not
         touched (they stay in the geometry of the frame they were drawn at). Frames of the cube with an individual mask keep it.
         Returns the extended change, `None` when `extendable_to_cube_start` says it cannot be."""
@@ -641,7 +641,7 @@ class MaskModule(QObject):
 
     @instrumented("MaskModule.load_mask")
     def load_mask(self, frame: tuple[int, float], scope: str, mask: np.ndarray, label: str = "Load mask") -> bool:
-        """Make `mask` (raw pixels, in `frame`'s geometry) the mask of `frame` at `scope`, as **one undo step** (2026-12-16, maintainer:
+        """Make `mask` (raw pixels, in `frame`'s geometry) the mask of `frame` at `scope`, as **one undo step** (maintainer:
         Load PNG undoable, `docs/mask_tab_audit_2026-12-16.md` D2; until then it went through the not-undoable `set_mask_change`). Like
         every edit: a persistent load removes the frame's own individual mask in the same step. Returns whether anything changed."""
         before = self._version

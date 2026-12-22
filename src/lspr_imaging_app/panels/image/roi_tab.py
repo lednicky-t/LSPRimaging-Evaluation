@@ -13,7 +13,7 @@ Layout (one ribbon row, captioned groups, thin separators between them):
 (The Shape picker of this row was deleted 2026-11-24: it only steered the click-to-add ROI tool, which no
 screen could turn on any more. A ROI of a given shape is added from the right-click menu, Add ROI.)
 
-**Selection** (2026-11-16, maintainer request): one lock button. While it is on, clicks on the image and in the ROI table no longer change
+**Selection**: one lock button. While it is on, clicks on the image and in the ROI table no longer change
 which ROIs are selected (`SelectionModule.set_roi_selection_locked`, which says what is blocked and what is not); the same switch is the
 "Lock ROI selection" entry of both ROI context menus. A change that was refused says so in the status line (the module's `roi_selection_refused`).
 The lock is saved in the session with the selection it holds (schema 1.10) and comes back with it; it is not a remembered UI setting.
@@ -171,13 +171,13 @@ class RoiTab(QWidget):
         selection_row.setSpacing(2)
         for button in (self._lock_button, self._link_button, self._unlink_button):
             selection_row.addWidget(button)
-        # No Links eye here (maintainer, 2026-11-24): the View ribbon has it. The button stays built but hidden, because it
+        # No Links eye here (maintainer): the View ribbon has it. The button stays built but hidden, because it
         # is the source of truth the View ribbon mirrors (`ViewTab._links_mirror`) and that is remembered ("image/roi_show_links").
         self._links_button.setVisible(False)
         selection_group, self._selection_caption = labeled_icon_group(self, selection_box, "Selection")
 
         # Sections left to right, a thin separator between neighbours (restyled on a theme switch).
-        # No Display section (maintainer, 2026-11-23): the View ribbon's right-click menus have these controls. The group
+        # No Display section (maintainer): the View ribbon's right-click menus have these controls. The group
         # stays built but hidden, because it holds the original Sample / Reference / Labels widgets: they are the source
         # of truth that the View ribbon copies (`ViewTab._copy_roi_controls`) and that the panel restores into.
         display_group.setVisible(False)
@@ -193,7 +193,7 @@ class RoiTab(QWidget):
         layout.addStretch(1)
 
     def add_tuning(self, tuning: QWidget) -> None:
-        """ROI position tuning (the `TuningTab` row, whole) as this tab's last section, after Groups (2026-10-29: it was a ribbon tab of its own)."""
+        """ROI position tuning (the `TuningTab` row, whole) as this tab's last section, after Groups (it was a ribbon tab of its own)."""
         separator = ribbon_separator(self)
         self._separators.append(separator)
         at = self.layout().count() - 1  # before the trailing stretch
@@ -201,7 +201,7 @@ class RoiTab(QWidget):
         self.layout().insertWidget(at + 1, tuning)
 
     def add_array(self, controller: ArrayController, finder: ArrayFindController | None = None, stripes: StripeFindController | None = None) -> None:
-        """The "Array" section (2026-11-25), after Array: a button that opens the manual-array pop-out, and beside it (``finder``) the Find* button that opens the
+        """The "Array" section, after Array: a button that opens the manual-array pop-out, and beside it (``finder``) the Find* button that opens the
         array finder's, and (``stripes``) the Stripes button (sample and reference ROIs on a striped sample). The controllers are built by `ribbon_build` (they need the canvas); this tab only gives them a place and keeps them styled."""
         self._array = controller
         self._array_find = finder

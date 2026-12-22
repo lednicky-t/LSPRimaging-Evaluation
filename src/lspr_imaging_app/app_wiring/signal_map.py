@@ -15,7 +15,7 @@ from .modules import AppModules
 
 
 def wire_signal_map(m: AppModules, image_panel: ImagePanel, ui_state: UiStateStore) -> PlotExportButton:
-    """The Analysis tab's Signal map group, the `SignalMapModule` and the Image panel's drawing of it (2026-11-10). Restores the remembered controls (and hands
+    """The Analysis tab's Signal map group, the `SignalMapModule` and the Image panel's drawing of it. Restores the remembered controls (and hands
     them to the module), passes the user's choices on, hands the module's view to the panel, and makes the group's export button (the Image plot as a figure, the
     map's values as CSV), which is returned so it gets the same export context as the other plots.
 

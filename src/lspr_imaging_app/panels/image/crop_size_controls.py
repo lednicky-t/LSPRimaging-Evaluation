@@ -1,5 +1,5 @@
 """A small floating widget - width/height fields plus an apply checkmark -
-shown next to the crop tool's rectangle (2026-09-29, maintainer's spec).
+shown next to the crop tool's rectangle (maintainer's spec).
 
 A real `QWidget` (`QSpinBox`/`QToolButton`, both real `QAbstractButton`/
 input widgets - CLAUDE.md's GUI-testability rule), not a pyqtgraph overlay
@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QSpinBox, QToolButton, QWidget
 from lspr_ui import GuiTheme, load_tabler_icon, transparent_icon_button_stylesheet
 
 _APPLY_COLOR = "#22c55e"
-_MAX_DIGITS = 4  # maintainer's spec (2026-09-29): fields sized for up to 4-digit pixel counts
+_MAX_DIGITS = 4  # maintainer's spec: fields sized for up to 4-digit pixel counts
 
 
 class CropSizeControls(QWidget):

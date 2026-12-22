@@ -1,4 +1,4 @@
-"""The four selection-mode icons of the selection toolbar, drawn as Venn diagrams (2026-11-15, maintainer: "replace selection mode with 4 icons
+"""The four selection-mode icons of the selection toolbar, drawn as Venn diagrams ("replace selection mode with 4 icons
 for each mode representing boolean operation using a venn diagram, colored what is happening").
 
 **What the picture says.** Two overlapping discs: the left one, **A**, is the selection as it is now; the right one, **B**, is the new region
@@ -23,7 +23,7 @@ themselves are 6.8 : 1 and 10.4 : 1 against the near-black toolbar, so a circle 
 same rule as `mask_edit_tool_icons.py`: a colour that *means* something is not recoloured). `MODE_AREAS` still tells "taken away" from "not
 selected" (the table is checked against the real combine rules); only the drawing no longer does.
 
-**The circle colours are the user's** (2026-11-16): the toolbar's View pop-up changes the outline colours (`selection_style.py`), and the icons follow:
+**The circle colours are the user's**: the toolbar's View pop-up changes the outline colours (`selection_style.py`), and the icons follow:
 `combine_mode_icon(how, past, present)` draws the left circle in `past` and the right in `present` (the palette's pink and green by default). The
 fill stays the fixed grey whatever is picked.
 

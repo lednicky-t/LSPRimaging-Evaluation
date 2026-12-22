@@ -1,4 +1,4 @@
-"""``GuideLines``: draws the guides of the Plot group (horizontal reference lines, 2026-11-27) on a pyqtgraph plot, and lets the mouse move them. Display only.
+"""``GuideLines``: draws the guides of the Plot group (horizontal reference lines) on a pyqtgraph plot, and lets the mouse move them. Display only.
 
 One helper per plot (Sensorgram, LbL, S_bulk). The owner calls `set_guides` with the guides of its y quantity whenever they change (and after a window has cleared its plot: `PlotItem.clear()`
 takes every item out), `refresh_theme` after a theme switch, and gives `parts()` to the figure export.

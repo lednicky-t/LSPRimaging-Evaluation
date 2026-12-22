@@ -1,4 +1,4 @@
-"""Find* (2026-11-25): fill in an array from the image, guided by the selected ROI(s) or an area selection, with a live preview on the canvas.
+"""Find*: fill in an array from the image, guided by the selected ROI(s) or an area selection, with a live preview on the canvas.
 
 Screen purpose: the ROIs tab's "Array" section has a second button, **Find***. It opens a pop-out (`ArrayFindPanel`, a child widget of the Image panel just under the
 button, like the manual Array one). The selected ROI(s) (or, without any, the area selection, or nothing at all) guide a search of the image; the pop-out shows what
@@ -154,7 +154,7 @@ class ArrayFindController(QObject):
         self._wanted_key: object = None
         self._searching_key: object = None
         # The area-selection guide of the last `_area_blobs` (its inputs, then the answer): a slider move reuses it instead of fitting every blob again
-        # (2026-12-16, ROIs tab audit P1: 55 ms a blob on a 2048^2 frame, up to 1.1 s, on the GUI thread at every slider step). Dropped when the area
+        # (ROIs tab audit P1: 55 ms a blob on a 2048^2 frame, up to 1.1 s, on the GUI thread at every slider step). Dropped when the area
         # selection or the ROIs change (the default rim gap comes with the ROI settings); the frame's transform is part of the key.
         self._area_guide: tuple[tuple, Guide | None] | None = None
         self._mask_digest: tuple[np.ndarray, bytes] | None = None  # (the mask object, its hash): hashed once per mask, not per slider move

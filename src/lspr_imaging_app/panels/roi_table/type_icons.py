@@ -1,7 +1,7 @@
 """The Type column's pictograms (plan 2026-11-19, "Rim pairs, linked pairs, the Type column"): a ROI's shape, with a ring round it while it measures against its own
 rim, filled in the colour of its **kind of pair**.
 
-Kind colours (maintainer, 2026-11-19), for the Type icons only (not the dot of the first column, which is the ROI's own colour, and not the image or the plots):
+Kind colours (maintainer), for the Type icons only (not the dot of the first column, which is the ROI's own colour, and not the image or the plots):
 **green** a sample with a rim or with links, **amber** a sample with neither (it has no reference, its results are missing), **blue** a reference some sample uses (blue
 is the colour of a reference ring everywhere else), **gray** a reference nobody uses. The rim that is drawn round a shape is always the reference blue: it is a reference
 region. Every colour comes from the active theme, read at paint time.

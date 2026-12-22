@@ -163,7 +163,7 @@ class DecorationOverlays:
             x1, y1 = x0 + float(crop.width), y0 + float(crop.height)
             outline = ([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0])
         if outline == self._crop_outline_drawn:
-            return  # unchanged (every Play frame): touching the curve made Qt repaint the whole Image view again (2026-11-11)
+            return  # unchanged (every Play frame): touching the curve made Qt repaint the whole Image view again
         self._crop_outline_drawn = outline
         if outline is None:
             self._crop_outline_curve.clear()
@@ -178,12 +178,12 @@ class DecorationOverlays:
         (see its `chunk_grid_preview` docstring) - never touches the Export
         section's widgets.
 
-        The grid lives in raw pixels (the export writes raw pixels, 2026-10-20): its lines run from the grid offset
+        The grid lives in raw pixels (the export writes raw pixels): its lines run from the grid offset
         across the raw frame and are mapped onto the displayed image, so with a rotation they appear tilted and with
         a crop shifted - exactly where the exported chunks will fall."""
         preview = self._dataset.chunk_grid_preview()
         if preview.processed:
-            # The export applies rotation/flip/crop (2026-10-20): the grid lies on the processed image itself, drawn
+            # The export applies rotation/flip/crop: the grid lies on the processed image itself, drawn
             # straight. Hidden while a preview tool shows the uncropped canvas (another coordinate space, as the ROIs).
             hidden = self._preview_tool_active()
             raw_shape = None if hidden else self._last_image_shape()
@@ -203,7 +203,7 @@ class DecorationOverlays:
     def _show_grid(self, curve, which: str, lines: tuple[list[float], list[float]] | None) -> None:
         """Put `lines` (None: nothing) on a grid curve and repaint the view - only when they differ from what it shows. Both grids are
         updated at every frame shown; an unconditional clear + repaint made Qt repaint the whole Image view a second time per Play
-        frame, grids off or not (2026-11-11)."""
+        frame, grids off or not."""
         if _same_lines(lines, self._grid_drawn[which]):
             return
         self._grid_drawn[which] = lines

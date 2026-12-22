@@ -88,7 +88,7 @@ class FrameStatusText:
     ) -> tuple[SubtitleColumn, ...]:
         """The dock fields, left to right: cube, wavelength, the frame's own time, comment, frame role
         (word, colour). The role word is empty on most frames and has a fixed width (the widest role word), so it
-        comes last, at the right end: anywhere before the comment it would be a blank gap (2026-10-24). Every field but the comment has the width of the widest thing it can
+        comes last, at the right end: anywhere before the comment it would be a blank gap. Every field but the comment has the width of the widest thing it can
         show, so an empty one keeps its place and the ones after it never move."""
         widest_cube, widest_wavelength = self._widest_texts()
         return (

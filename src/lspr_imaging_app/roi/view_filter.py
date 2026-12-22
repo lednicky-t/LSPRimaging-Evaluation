@@ -1,4 +1,4 @@
-"""Which ROIs the ROI table's "Show" filter hides (2026-12-19, maintainer request: hide the reference ROIs, or one shape, in the table and in every select-all).
+"""Which ROIs the ROI table's "Show" filter hides (hide the reference ROIs, or one shape, in the table and in every select-all).
 
 Pure (no Qt). The user switches **types** off; a ROI is hidden when **any** of its own types is switched off. The types:
 

@@ -1,4 +1,4 @@
-"""Read the `EvaluationResults.csv` that comes with a `RawImage_<N>.raw` run (2026-12-03).
+"""Read the `EvaluationResults.csv` that comes with a `RawImage_<N>.raw` run.
 
 The file is written by the software that measured the run, one row per (cube, ROI pair). Only the run's description is read
 here: the LED wavelengths, the time of every cube and the pump notes. Its evaluation results (`EvalValue`, `Absorbance`)

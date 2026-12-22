@@ -47,7 +47,7 @@ that push commands this way: `RoiToolbox`, `GeometryModule`,
 ROI drags, crop / rotate tools, plan-step drags). The list is kept in
 `.claude/rules/lspri-sessions-undo-state.md`.
 
-**Replaying** (2026-12-16): while `undo()` / `redo()` runs a command, `replaying` is True. A listener that answers a change by pushing a
+**Replaying**: while `undo()` / `redo()` runs a command, `replaying` is True. A listener that answers a change by pushing a
 follow-up command of its own (`RoiGeometrySync`: a rotation moves the ROIs) must not do so then: the command being replayed already
 holds that follow-up, and doing it again moved the ROIs twice and left a stray undo step (`docs/image_tools_tab_audit_2026-12-16.md`, B1).
 """
@@ -87,7 +87,7 @@ class FunctionCommand:
     __slots__ = ("label", "_undo_fn", "_redo_fn", "merge_key")
 
     def __init__(self, label: str, undo_fn: Callable[[], None], redo_fn: Callable[[], None], *, merge_key: object = None) -> None:
-        """`merge_key` (2026-11-30): only for a command whose `undo_fn` puts back the **whole** state from before it and whose `redo_fn` sets the **whole** state after it (a
+        """`merge_key`: only for a command whose `undo_fn` puts back the **whole** state from before it and whose `redo_fn` sets the **whole** state after it (a
         snapshot, not "add one more thing"). Inside a batch, consecutive commands with the same non-None key become one command that keeps the first `undo_fn` and the last
         `redo_fn`, so undoing a drag of 50 mouse moves runs one `undo_fn`, not 50 (each of which redraws: 3 - 6 s for the plan's boundary drags, from the app log)."""
         self.label = label
@@ -239,7 +239,7 @@ class UndoManager(QObject):
         commit leaving a stale pending snapshot) should fail loudly here
         instead of silently dropping history.
 
-        `merge_key` / `merge_window_s` (2026-12-16): the finished batch merges with the step below it when that came from a batch with
+        `merge_key` / `merge_window_s`: the finished batch merges with the step below it when that came from a batch with
         the same key less than `merge_window_s` seconds earlier (a run of arrow-key nudges becomes one step). Only for batches whose
         commands each set a whole state, never a delta (see `_RunCommand`).
         """

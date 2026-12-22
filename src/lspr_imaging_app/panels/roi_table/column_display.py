@@ -1,4 +1,4 @@
-"""The ROI / Groups table's "Display" menu of a column (2026-11-26): how the numbers of one column are written.
+"""The ROI / Groups table's "Display" menu of a column: how the numbers of one column are written.
 
 **Screen purpose**: let the user show a column with more or fewer decimals, or in scientific notation, without changing a number that is stored, copied or typed.
 **Main user actions**: right-click a numeric column's header (or a number cell in it) -> "Display" -> "More decimals" / "Fewer decimals" / "Automatic decimals", and

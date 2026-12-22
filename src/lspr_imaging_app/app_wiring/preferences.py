@@ -57,9 +57,9 @@ def wire_preferences(
 
     - The dialog is shown with `open()` (window-modal, does not block the event loop) and applies nothing until OK. OK
       applies only what changed, through the setters the Options menu used: `AppSettings` via the writer (reopen last
-      dataset; the "arrange panels when the Workflow stage changes" toggle went with the Workflow panel, 2026-11-11) and
+      dataset; the "arrange panels when the Workflow stage changes" toggle went with the Workflow panel) and
       `ImagePanel.set_overlay_cache_mb` (applied at once, saved with the other UI state). The parallel-work choices
-      (2026-10-22) go to the `lspr_core.perf` runtime, which the next export or scan reads, and into the UI-state store.
+      go to the `lspr_core.perf` runtime, which the next export or scan reads, and into the UI-state store.
     - A second press of Ctrl+, while the dialog is open just brings it forward."""
     edit_menu.addSeparator()
     action = give_persistent_icon(edit_menu.addAction("Preferences..."), "settings")

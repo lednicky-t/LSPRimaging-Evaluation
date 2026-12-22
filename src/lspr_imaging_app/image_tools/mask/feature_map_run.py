@@ -1,4 +1,4 @@
-"""The feature map's heavy loops on worker processes (2026-11-04): a `feature_map.Mapper` for the Mask tab's Feature map tool.
+"""The feature map's heavy loops on worker processes: a `feature_map.Mapper` for the Mask tab's Feature map tool.
 
 `feature_map.py` is the method; its slow part (`prepare`) runs two kinds of independent jobs through a mapper: one radial fit per disk
 (twice: on the raw picture, then without its shading; ~27 s for 160 disks on one core) and one model per wavelength (1.45 s each, ~38 s

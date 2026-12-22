@@ -1,4 +1,4 @@
-"""The icons of the menu entries, in one table (2026-11-19, maintainer: "icons before the texts, reuse icons for the same options").
+"""The icons of the menu entries, in one table ("icons before the texts, reuse icons for the same options").
 
 A command wears **one icon in every menu**: Delete is the bin whether it is in the Image panel's ROI menu, the ROI table's menu or a plan
 step's menu; Group / Ungroup / Link / Unlink / Lock are the same icons as their ribbon buttons. So a menu names *what the entry does*

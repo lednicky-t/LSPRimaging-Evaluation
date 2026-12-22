@@ -134,7 +134,7 @@ def resolve_mask_edit_base(
 
 
 def plan_mask_edit_base(mask: MaskModule, chromatic: CorrectionsModule, target_frame: tuple[int, float]) -> BaseMask | None:
-    """`resolve_mask_edit_base` without the pixel work (2026-10-17): the stored mask in effect at `target_frame`, still compressed,
+    """`resolve_mask_edit_base` without the pixel work: the stored mask in effect at `target_frame`, still compressed,
     and the matrix that carries it into that frame's geometry (``None`` when it was authored there, or the matrix is the identity,
     which warps to the same picture). ``None`` when no mask is in effect yet. The two module lookups are what has to happen on
     the GUI thread; `transient_masks.materialize_base` does the decoding and warping wherever the caller likes (Auto mask: a

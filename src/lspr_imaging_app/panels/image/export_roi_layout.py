@@ -1,4 +1,4 @@
-"""The ROI layout in the OME-Zarr export's pixel space, for the Export section's chunk tools (2026-10-20).
+"""The ROI layout in the OME-Zarr export's pixel space, for the Export section's chunk tools.
 
 The export writes **raw** pixels (`docs/zarr_chunk_planner_2026-10-19.md`, decision 2026-10-20), while ROIs live in
 processed space (after rotation/flip/crop). This gathers, from the modules' public queries only:
@@ -11,7 +11,7 @@ processed space (after rotation/flip/crop). This gathers, from the modules' publ
 Gathered on the GUI thread (cheap: integer box arithmetic, ~10 ms for 160 ROIs); the suggestions and the
 compression sampling that use it run on a worker (this was `chunk_layout_dialog.py`, removed 2026-10-29).
 
-**The chromatic correction is two numbers here, not one box per fitted frame** (2026-10-21): the union over every
+**The chromatic correction is two numbers here, not one box per fitted frame**: the union over every
 affine cost 1.3 s at the 8478 fitted models of a 314-cube session, and this runs on every ROI edit whenever the
 OME-Zarr tab's grid position is not "Corner". `chunk_plan.affine_reach` + `grow_boxes` replace it with the worst
 displacement and the largest stretch, which is slightly generous - the safe direction for a chunk layout, where a

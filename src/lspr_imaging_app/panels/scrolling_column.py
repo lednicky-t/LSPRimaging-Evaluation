@@ -1,4 +1,4 @@
-"""``ScrollingColumn`` - a column of controls that scrolls up and down when its panel is shorter than the column (2026-11-15).
+"""``ScrollingColumn`` - a column of controls that scrolls up and down when its panel is shorter than the column.
 
 The vertical twin of `ScrollingRibbon` (`scrolling_ribbon.py`), made for the selection toolbar beside the image. A column of buttons is as
 tall as the sum of its buttons, and Qt does not let a panel be shorter than its tallest child: with the 13 buttons of the toolbar (measured

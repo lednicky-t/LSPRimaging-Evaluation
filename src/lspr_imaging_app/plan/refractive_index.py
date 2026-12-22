@@ -32,7 +32,7 @@ with new measurements (the checksum tells that it was). The dataset folder is ne
 Names are matched ignoring letter case, with spaces and underscores treated alike (``0.1M NaCl`` = ``0.1M_NaCl``):
 `normalise_name`. A malformed line stops the import with its line number (`RiFileError`); nothing is skipped silently.
 
-**Edits (2026-11-13, maintainer).** The imported copy (``solutions``) is never changed: the user's edits are a second list, ``RiTable.rows`` (the *working* table), kept in the
+**Edits.** The imported copy (``solutions``) is never changed: the user's edits are a second list, ``RiTable.rows`` (the *working* table), kept in the
 same session block. ``rows`` is None while nothing was edited (the working table is then the imported one), so a session without edits is written exactly as before. A
 working row (`RiRow`) is one line of the table: every field editable, ``base`` = the imported row it started as (None: added by the user), ``steps`` = None while the row is
 given to the steps by its name (the rule above), else exactly the steps the user assigned by hand (`StepRef`s: they stay the same when steps are added or removed). A
@@ -431,7 +431,7 @@ def find_ri_file(folder: Path | None, cancelled: Callable[[], bool] | None = Non
         return None
     wanted = RI_FILE_NAME.casefold()
     # The name first, `is_file()` (a disk call per entry) only on a name that matches: an image-stack folder holds tens of thousands of files and on a
-    # slow drive a stat each took ~30 min and froze the window (2026-12-18, the same mistake as `legacy_metadata._find_case_insensitive`, 2026-11-20).
+    # slow drive a stat each took ~30 min and froze the window (the same mistake as `legacy_metadata._find_case_insensitive`).
     for count, path in enumerate(folder.iterdir()):
         if cancelled is not None and count % _CANCEL_CHECK_EVERY == 0 and cancelled():
             raise Cancelled

@@ -1,4 +1,4 @@
-"""Which ROI numbers of the session no longer name the ROI the scan file stored under that number (2026-12-19). Pure, no Qt, no files.
+"""Which ROI numbers of the session no longer name the ROI the scan file stored under that number. Pure, no Qt, no files.
 
 The scan file keeps one row per ROI number. Deleting or reordering ROIs renumbers the others, and the file keeps the old numbers until the next
 Update carries the cells over (``scan_carry``, proven by hash). In between, a display that looks a row up by the *new* number reads **another ROI's

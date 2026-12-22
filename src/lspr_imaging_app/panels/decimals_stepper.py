@@ -1,4 +1,4 @@
-"""A "- 3 +" control for a number of decimals (2026-12-20, maintainer: the signal map's legend needed the control the Sensorgram's Guides menu already has).
+"""A "- 3 +" control for a number of decimals (the signal map's legend needed the control the Sensorgram's Guides menu already has).
 
 Screen purpose: choose how many decimals a number is written with, inside a settings menu.
 Main user actions: click - or + (one decimal fewer / more), or turn the mouse wheel over the control (up = more).

@@ -1,4 +1,4 @@
-"""Colouring many groups at once (the ROI / Groups table's "Color groups…" window, 2026-12-18). Pure: no Qt.
+"""Colouring many groups at once (the ROI / Groups table's "Color groups…" window). Pure: no Qt.
 
 Two ways, chosen in the window:
 

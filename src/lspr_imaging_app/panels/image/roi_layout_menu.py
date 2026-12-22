@@ -1,10 +1,10 @@
-"""The right-click menu on a mark of the ROI row (2026-10-16).
+"""The right-click menu on a mark of the ROI row.
 
 Pure menu construction, like `roi_context_menu.py`: it is handed what to offer and returns what was chosen;
 `panel.py` turns the choice into `RoiToolbox` commands. Every action works on the **whole point** (every ROI's
 change at that cube), because a cube is one kind of point for the whole layout; the text says how many ROIs that is
 (and how many of them the "only selected ROIs" filter hides). The first cube holds the start layout, which is always
-persistent and no change that could be deleted: its two entries are left out (2026-11-19; they were greyed with a reason), and "Go to this cube"
+persistent and no change that could be deleted: its two entries are left out (they were greyed with a reason), and "Go to this cube"
 keeps the menu from opening with nothing in it (see `context_menu.py`).
 """
 

@@ -1,4 +1,4 @@
-"""``PanelTask`` - how a display panel reports a recompute that takes a while to the app's task indicator (2026-10-24, maintainer request:
+"""``PanelTask`` - how a display panel reports a recompute that takes a while to the app's task indicator (maintainer request:
 "all recalculating functions ... in Spectra / Sensorgram should have output of status in the status bar").
 
 The panel calls ``begin`` when it hands a computation to its worker thread, ``update`` when the worker reports progress and ``end`` when the

@@ -1,4 +1,4 @@
-"""On-demand profiling of the GUI thread (2026-10-14).
+"""On-demand profiling of the GUI thread.
 
 `GuiProfile.start()` must be called **on the thread to profile** (the GUI thread, from the
 Log panel button): `cProfile` only sees the thread that enabled it. `stop()` returns a

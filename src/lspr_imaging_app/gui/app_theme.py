@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QApplication
 
 from lspr_ui import BRIGHT_THEME, GRAY_DARK_THEME, GuiTheme, apply_base_app_theme, get_active_theme, hex_to_rgba
 
-# LSPRi-local variants of the two shared themes (2026-09-27, maintainer
+# LSPRi-local variants of the two shared themes (maintainer
 # request) - `dataclasses.replace` on the shared, frozen `GuiTheme`
 # instances, not edits to `packages/lspr_ui` itself (that's used by every
 # app in the suite; these two stay LSPRi-only, same boundary as the
@@ -60,7 +60,7 @@ def dock_separator_stylesheet(theme: GuiTheme | None = None) -> str:
     # panels, both the vertical ones between side-by-side panels and the
     # horizontal ones between stacked panels).
     #
-    # Transparent at rest again (2026-09-27, final pass of a same-day series
+    # Transparent at rest again (final pass of a same-day series
     # of iterations - see git history on this function for the earlier
     # 8px/6px-visible and 4px-visible-border attempts and why each one
     # didn't land). What actually changed: docked ``PanelContainer``s now
@@ -76,13 +76,13 @@ def dock_separator_stylesheet(theme: GuiTheme | None = None) -> str:
     # anywhere; with it, this is no longer the only thing standing between
     # two panels, so it doesn't need to carry that job by itself.
     #
-    # 4px width: confirmed (2026-09-27) that widening this beyond Qt's own
+    # 4px width: confirmed that widening this beyond Qt's own
     # stock ``PM_DockWidgetSeparatorExtent`` was never actually necessary -
     # the "hard to resize" report that originally prompted widening it
     # turned out to be a dock-topology bug (addDockWidget vs
     # splitDockWidget - see ``app_wiring/dock_layout.DOCK_LAYOUT_STATE_VERSION``),
     # not grab precision.
-    # Hover softened (2026-09-27, maintainer screenshot of VS Code's own
+    # Hover softened (maintainer screenshot of VS Code's own
     # sash hover) - translucent instead of a flat opaque accent fill.
     #
     # No border-radius (tried, then reverted the same day): the maintainer
@@ -117,9 +117,9 @@ def dock_separator_stylesheet(theme: GuiTheme | None = None) -> str:
 
 def popup_menu_stylesheet(theme: GuiTheme | None = None) -> str:
     """Every menu pop-up (ribbon menus, context menus) in the colour of the panels' interior (`toolbar_bg`), not the lighter window colour this app gives `window_bg`
-    (2026-11-26, maintainer: a menu should be as dark as a panel). The base `QWidget` rule fills every widget with `window_bg`, so a menu's panel and its labels would show as a
-    lighter box inside the menu: they are made transparent here, and only the entry fields (spin box, line edit, combo box) keep the window colour. A **submenu** (View -> Panel Presets, Theme) is itself a `QWidget` inside a `QMenu`, so the transparent rule hit it too and it showed black
-    (2026-11-27): `QMenu QMenu` gives it its fill back (it comes after, same specificity, so it wins). The Array / Find* pop-outs
+    (a menu should be as dark as a panel). The base `QWidget` rule fills every widget with `window_bg`, so a menu's panel and its labels would show as a
+    lighter box inside the menu: they are made transparent here, and only the entry fields (spin box, line edit, combo box) keep the window colour. A **submenu** (View -> Panel Presets, Theme) is itself a `QWidget` inside a `QMenu`, so the transparent rule hit it too and it showed black:
+    `QMenu QMenu` gives it its fill back (it comes after, same specificity, so it wins). The Array / Find* pop-outs
     are drawn in the same colour (`image/array.py` `PopupFrame`)."""
     theme = theme or get_active_theme()
     return f"""
@@ -160,7 +160,7 @@ def menu_bar_no_border_stylesheet() -> str:
     # lspr_ui's shared base stylesheet (packages/lspr_ui/theme.py) draws a
     # 1px QMenuBar { border-bottom: ... } rule under the menu bar - used by
     # every app in the suite, so overriding it there would change all of
-    # them, not just this one (2026-09-27, maintainer request: "remove the
+    # them, not just this one ("remove the
     # line separating the top menu from the rest"). Appended after the base
     # stylesheet in apply_app_theme, where a later rule for the same
     # selector/property wins - LSPRi-only, nothing else changes.
@@ -171,7 +171,7 @@ def tab_bar_stylesheet(theme: GuiTheme | None = None) -> str:
     """The look of every ``QTabWidget`` (the Dataset Manager's pages, the Log panel's Log / Timings), in the theme's own colours.
 
     Without a rule of its own the tab strip is drawn by the platform style, which follows the *system* light / dark setting, not the
-    app's theme: on the Bright theme the titles and tabs came out unreadable (2026-11-27). Colours only; the shape stays a plain tab."""
+    app's theme: on the Bright theme the titles and tabs came out unreadable. Colours only; the shape stays a plain tab."""
     theme = theme or get_active_theme()
     return (
         f"QTabWidget::pane {{ border: 1px solid {theme.toolbar_border}; top: -1px; }} "

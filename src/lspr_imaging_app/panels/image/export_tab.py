@@ -1,4 +1,4 @@
-"""The Image panel's "OME-Zarr" ribbon tab (2026-10-20, maintainer request: move the Workflow panel's Dataset ->
+"""The Image panel's "OME-Zarr" ribbon tab (move the Workflow panel's Dataset ->
 Export section here, in the ribbon look - captioned sections, free-standing icons, frameless fields).
 
 Screen purpose: export the loaded dataset to OME-Zarr, choosing the chunk grid it is written with.
@@ -8,7 +8,7 @@ Layout (one ribbon row):
     [grid] [W] x [H] [style v]  |  [Shard v]  [zip]     [ban]       [range]  |  [export]
           Chunk grid                   Shard        Compress  Skip excl.  Range       Export
 
-- **Rotate/crop (2026-10-20; always on since 2026-10-21, the on/off icon was removed):** export the image as shown - rotated (Lanczos4),
+- **Rotate/crop (always on since 2026-10-21, the on/off icon was removed):** export the image as shown - rotated (Lanczos4),
   flipped and cropped (`GeometryModule` settings, passed as `preprocessing`) - in the source's bit depth. Pixels the
   rotation creates are stored as 0 and listed in the file's `valid_mask`; readers load them as NaN
   (`dataset/io.py`, docs/rotated_zarr_export_interpolation_2026-10-20.md). The chunk grid, the ROI alignment and
@@ -36,7 +36,7 @@ Layout (one ribbon row):
 - **Skip excl. (works since 2026-12-04; before, it did nothing):** on = leave out the cubes and wavelengths marked **Ignore** in the slider
   ribbon (bad data points). Like the Range, the exported stack is shorter and keeps its own cube numbers and wavelengths: nothing is
   written as an empty image. Off (default) = everything, the marks travelling with a carried session.
-- **Range (2026-12-04):** on = export only the cubes and wavelengths of the slider ribbon's Range (the dark wavelength is always kept);
+- **Range:** on = export only the cubes and wavelengths of the slider ribbon's Range (the dark wavelength is always kept);
   the exported stack is shorter and keeps its own cube numbers and wavelengths. Off, or no range set = everything.
 - **Export:** asks for a folder, then exports on the module's worker. While it runs the button is Cancel;
   progress is on the status bar's task indicator (`DatasetModule.task_progress`).
@@ -46,7 +46,7 @@ the warnings (`chunk_plan.chunk_warnings`: chunks that will not compress or are 
 tooltip and the panel's "i" icon (`info_html`), and the fields turn amber while a warning applies. One-off
 messages (a chunk style without ROIs, an export that cannot start) go to the panel's status (`status` callback).
 
-**Destination (2026-12-17, `docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2):** the export is always written to a temporary folder and
+**Destination (`docs/ome_zarr_tab_audit_2026-12-17.md` B1, B2):** the export is always written to a temporary folder and
 renamed when finished. Before it starts, the chosen folder is searched for exports that were interrupted (app killed, power lost) and the
 user may delete them (`export_destination_dialogs.ask_leftovers`, deleted on a thread). When the export's name is already used, the user
 picks Keep both (a free `_2` name) or Replace (the old export and its sessions are deleted once the new one is complete); never silently.
@@ -359,7 +359,7 @@ class ExportTab(QWidget):
 
     @property
     def chunk_grid_button(self) -> QToolButton:
-        """The switch that shows the export's chunk grid on the image. The View tab keeps a copy of it in the right-click menu of its chunk icon (2026-11-22)."""
+        """The switch that shows the export's chunk grid on the image. The View tab keeps a copy of it in the right-click menu of its chunk icon."""
         return self._chunk_grid_button
 
     def info_html(self) -> str:
@@ -541,7 +541,7 @@ class ExportTab(QWidget):
         self._on_roi_layout_changed()
 
     def _schedule_refresh(self, *_args: object) -> None:
-        """Coalesce the recompute (2026-10-21). `geometry_changed` fires on every sample of a ROI drag or a
+        """Coalesce the recompute. `geometry_changed` fires on every sample of a ROI drag or a
         rotation drag, and with the grid aligned to the ROIs this recompute walked the ROI layout and the fitted
         chromatic models: 267 ms per sample at 3000 fitted models, 755 ms at 8478. What it feeds - the counts in
         the fields' tooltip, the "i" text and the grid preview - nobody reads mid-drag."""
@@ -881,7 +881,7 @@ class ExportTab(QWidget):
         self._report(text)
 
     def _check_layout_for_drive(self, parent_dir: Path, cubes: list[int], wavelengths: list[float]) -> bool:
-        """The check before a long export (2026-11-20, `export_preflight.py`): will it fit on the chosen drive, is its file layout
+        """The check before a long export (`export_preflight.py`): will it fit on the chosen drive, is its file layout
         slow there? A dialog appears only when there is something to say. False = the user cancelled. The Cube answer is put on
         the Shard control, so what is exported is what the control says."""
         shape = self._export_shape()

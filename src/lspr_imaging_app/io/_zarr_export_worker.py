@@ -67,7 +67,7 @@ class ShardWriteSpec:
     compression_cname: str | None   # 'lz4', or None to disable compression
     apply_image_tools: bool
     preprocessing: object | None    # GeometrySettings (image_tools/geometry/model.py), or None
-    # Export frame (2026-10-20): source x/y (after image tools) of stored pixel (0, 0). Negative = that many fill
+    # Export frame: source x/y (after image tools) of stored pixel (0, 0). Negative = that many fill
     # columns/rows in front (lossless padding that moves the chunk grid onto the ROIs); positive = trimmed border
     # (lossy). The stored plane is image_height x image_width from there; source pixels outside it are not stored.
     frame_x0: int = 0
@@ -95,7 +95,7 @@ def _to_stored(plane: np.ndarray, dtype: np.dtype, fill: float, step: int = 1) -
     the nearest multiple of ``step`` and clipped to the dtype's range (Lanczos rings slightly past the source range;
     ~+-40 counts at the extremes of 16-bit data).
 
-    ``step`` (2026-10-20, maintainer decision): the camera's value step. 12-bit cameras deliver multiples of 16 in a
+    ``step``: the camera's value step. 12-bit cameras deliver multiples of 16 in a
     16-bit file; rounding the rotated values back onto that step keeps the low bits zero, so the export compresses
     like the raw data (04_Bulk: 49.7 % vs 74.0 % rounded to whole counts, raw 50.2 %), for 4.5 counts RMS of extra
     error against ~490 counts of pixel noise (docs/rotated_zarr_export_interpolation_2026-10-20.md)."""
@@ -156,7 +156,7 @@ class ShardWriteResult:
     compress_s: float     # Blosc tile encode (pure CPU)
     write_s: float         # shard file write
     off_step_planes: int = 0  # planes rounded to whole counts because their source was not on `value_step`
-    mkdir_s: float = 0.0   # making the shard's folders (2026-11-20: 79 % of an export to an exFAT USB drive; not part of write_s)
+    mkdir_s: float = 0.0   # making the shard's folders (79 % of an export to an exFAT USB drive; not part of write_s)
 
 
 def _load_image(path_str: str) -> np.ndarray:
@@ -256,7 +256,7 @@ def write_shard(spec: ShardWriteSpec) -> ShardWriteResult:
 
         if spec.apply_image_tools and spec.preprocessing is not None:
             # `spec.preprocessing` is a GeometrySettings. The rotation (Lanczos4) works on the source values and returns float32 with NaN
-            # where it created pixels; `_to_stored` then rounds into the stored dtype (2026-10-20: uint16 stays
+            # where it created pixels; `_to_stored` then rounds into the stored dtype (uint16 stays
             # uint16, the NaN pixels are stored as the fill value and listed in the export's `valid_mask`).
             from lspr_imaging_app.image_tools.geometry.transform import (
                 apply_spatial_preprocessing_export,

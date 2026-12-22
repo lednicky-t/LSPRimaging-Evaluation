@@ -1,4 +1,4 @@
-"""The selection brush's size, in the pop-up of its toolbar button (2026-11-15; right-click the brush button, like the wand's settings).
+"""The selection brush's size, in the pop-up of its toolbar button (right-click the brush button, like the wand's settings).
 
 The number is `MaskSettings.brush_size_px` (the Mask tab's old Draw tool had the same field), so it is saved with the session and a
 session that had a brush size keeps it. The brush paints into the *selection*, not the mask: turning the selection into mask pixels is

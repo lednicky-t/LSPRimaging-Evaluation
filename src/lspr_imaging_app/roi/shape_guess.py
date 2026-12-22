@@ -61,7 +61,7 @@ def guess_shape(blob: np.ndarray, *, min_overlap: float = DEFAULT_MIN_OVERLAP) -
 
 def guess_region_shape(region: RoiMask, *, min_overlap: float = DEFAULT_MIN_OVERLAP) -> BlobGuess:
     """`guess_shape` of one blob given as its cropped pixels (`RoiMask`, as `mask_regions` makes them), in the coordinates of the plane it was cut from.
-    The fits work on the blob's own box, not on a whole frame (2026-12-16, ROIs tab audit P1: Find*'s area guide fitted every blob on the full 2048^2
+    The fits work on the blob's own box, not on a whole frame (ROIs tab audit P1: Find*'s area guide fitted every blob on the full 2048^2
     frame, 55 ms a blob, at every slider move). The fits depend only on the pixel positions, so the answer is the full-plane one moved by the box's
     corner (equal up to float rounding of the added offset)."""
     pixels = np.asarray(region.mask, dtype=bool)

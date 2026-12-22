@@ -99,13 +99,13 @@ class MaskTab(QWidget):
         self._edit_preview.status.connect(status)
         image_panel.image_rendered.connect(lambda _image, cube, wavelength: self._edit_preview.set_frame((cube, wavelength)))
         image_panel.image_cleared.connect(lambda: self._edit_preview.set_frame(None))
-        # "Feature map": finds the small features and makes them the area selection (2026-11-23; it made mask pixels before).
+        # "Feature map": finds the small features and makes them the area selection (it made mask pixels before).
         self._features_panel = FeatureMapEditPanel(geometry, dataset, image_panel, image_panel.area_selection(), features, status)
 
         # "PNG" (Load/Save): a plain action row, not part of the picker/stack. (Clear the whole mask moved to the image's right-click menu, 2026-11-23.)
         self._png_actions = MaskPngActions(mask, dataset, mask_scope, image_panel, self, export_task=export, corrections=chromatic)
 
-        # "Selection" (2026-11-14): the area selection (selection toolbar beside the image) into / out of the mask.
+        # "Selection": the area selection (selection toolbar beside the image) into / out of the mask.
         self._selection_editor = MaskSelectionEditor(mask, chromatic, dataset, image_panel, mask_scope, status, geometry=geometry)
         self._selection_actions = MaskSelectionActions(self._selection_editor, image_panel.area_selection(), self)
         selection_group, self._selection_label = labeled_icon_group(self, self._selection_actions, "Selection")

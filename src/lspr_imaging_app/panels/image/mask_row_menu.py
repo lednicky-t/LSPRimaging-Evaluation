@@ -1,9 +1,9 @@
-"""The right-click menu on a mark of a Mask row (2026-10-16).
+"""The right-click menu on a mark of a Mask row.
 
 Pure menu construction, like `roi_layout_menu.py`: it is handed the entries to offer and returns the key of the one chosen.
 The entries differ per row and per mark (a cube can have a persistent mask, individual masks, or both), so unlike the ROIs
 menu they are data here, built by `mask_rows.py`. A header line names the mark. **An entry that is not available (`enabled` False) is left out**
-(maintainer, 2026-11-19), it used to be greyed with its reason as a tool tip.
+(maintainer), it used to be greyed with its reason as a tool tip.
 """
 
 from __future__ import annotations

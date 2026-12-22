@@ -1,4 +1,4 @@
-"""``BackgroundRun``: run one job on a thread of its own and hand the result back on the GUI thread (2026-11-07).
+"""``BackgroundRun``: run one job on a thread of its own and hand the result back on the GUI thread.
 
 Used by the data checks (`data_checks_module.py`) and the position check (`position_check_module.py`). It is the pattern of `StepTableModule`, kept in one place:
 a plain ``threading.Thread`` (never ``QThreadPool``: the jobs touch the dataset and the scan), a cancel flag the job polls, progress and the result sent back as queued signals,

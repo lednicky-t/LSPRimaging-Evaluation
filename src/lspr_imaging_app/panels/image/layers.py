@@ -1,4 +1,4 @@
-"""The Image panel's three layers (2026-11-16, maintainer request): Image (the frame), ROI and Ignore mask, Photoshop-style.
+"""The Image panel's three layers: Image (the frame), ROI and Ignore mask, Photoshop-style.
 
 **Order is fixed**, bottom to top: Image, ROI, Ignore mask (`LAYERS` lists them top first, as the Layers pop-up shows them). The mask tint
 is drawn above the ROI circles for that reason (`apply_layer_order`).

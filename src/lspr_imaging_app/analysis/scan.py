@@ -148,7 +148,7 @@ class _FrameReads:
 
     With ``ahead`` a thread of this worker process reads them in order, up to :data:`READ_AHEAD_FRAMES` before the frame being reduced, so the
     disk wait and the decoding (file reads and the blosc decoder release the interpreter lock) overlap the reduction of the frame before
-    (2026-12-01, docs/scan_speed_2026-12-01.md). Only *when* a frame is read changes: each read is the same call on the same plan, and every
+    (docs/scan_speed_2026-12-01.md). Only *when* a frame is read changes: each read is the same call on the same plan, and every
     frame is reduced in order on the worker's own thread, so the numbers are the same bytes (pinned by tests/unit/test_lspri_scan_read_ahead.py).
     A read that raises is raised again by ``get`` of that frame, as before. Always ``close()`` it (the worker does, in a ``finally``)."""
 
@@ -322,10 +322,10 @@ class _Worker:
         n_valid = np.zeros((run_rois.n, n_frames, 2), dtype=np.int32)
         n_nominal = np.zeros((run_rois.n, n_frames, 2), dtype=np.int32)
         n_masked = np.zeros((run_rois.n, n_frames, 2), dtype=np.int32)
-        # Stage timing (2026-11-30): "layout" is the pixel layout of the ROIs (built once per ROI set and affine, then cached) and the read plan made from it;
+        # Stage timing: "layout" is the pixel layout of the ROIs (built once per ROI set and affine, then cached) and the read plan made from it;
         # "read" is only the pixel fetch (chunks or whole plane); "prepare" the preprocessing of a whole plane; "reduce" the ROI means. Before, a chunk read's
         # layout time was inside "read" and a whole-plane read's inside "prepare", so the cost of the layouts was not visible on its own.
-        # With read-ahead (2026-12-01) "read" is the reader thread's time and "read_wait" the part of it this thread had to wait for (the rest overlapped).
+        # With read-ahead "read" is the reader thread's time and "read_wait" the part of it this thread had to wait for (the rest overlapped).
         seconds = {"layout": 0.0, "read": 0.0, "read_wait": 0.0, "prepare": 0.0, "reduce": 0.0}
         clock = time.perf_counter
         partial_frames = 0
@@ -436,7 +436,7 @@ def _run_in_process(run_number: int, settings: ScanSettings, jobs: tuple[CubeJob
 def _ping_process(pause: float = 0.0) -> int:
     """Start-up check of a warm pool: returns this worker's pid. A batch of pings must reach every worker once, so each ping keeps its worker busy:
     with a start barrier (a warm pool, `_init_process`) until every worker has taken one, else for ``pause`` seconds. The pause alone fails when a
-    worker is slow to start (a busy machine): the first worker is free again before the last one is up and takes its ping too (2026-12-02: 6 of 8
+    worker is slow to start (a busy machine): the first worker is free again before the last one is up and takes its ping too (6 of 8
     starts of a 2-worker pool gave one pid with 12 busy processes on 8 cores). A barrier that is broken (a worker never came) falls back to the pause."""
     barrier = _START_BARRIER
     if barrier is not None:
@@ -460,12 +460,12 @@ def _trim_process(pause: float = 0.0) -> int:
     return os.getpid()
 
 
-TASK_CUBES_MAX = 64  # the largest task measured (2026-12-02); bigger gains nothing and makes progress and Cancel coarse
+TASK_CUBES_MAX = 64  # the largest task measured; bigger gains nothing and makes progress and Cancel coarse
 _TASK_BUSY_STAGES = ("layout", "read_wait", "prepare", "reduce")  # what the worker's own thread spends on a cube ("read" runs ahead of it)
 
 
 def next_task_cubes(seconds_per_cube: float | None, target_seconds: float, remaining: int, workers: int, start: int) -> int:
-    """How many cubes the next task holds when tasks are sized by time (2026-12-02, ``docs/roi_subset_scan_task_size_2026-12-02.md``).
+    """How many cubes the next task holds when tasks are sized by time (``docs/roi_subset_scan_task_size_2026-12-02.md``).
 
     ``target_seconds / seconds_per_cube`` cubes, so a task lasts about ``target_seconds`` of a worker's time whatever a cube costs (1 ROI or all of
     them, chunk reads or whole planes, fast or slow disk); ``start`` while nothing has been measured. Never more than ``TASK_CUBES_MAX``. Near the
@@ -490,7 +490,7 @@ def layout_groups(jobs: Sequence[CubeJob]) -> list[list[CubeJob]]:
 
 
 def group_by_layouts(jobs: Sequence[CubeJob]) -> list[CubeJob]:
-    """``jobs`` with the cubes that need the same pixel layouts next to each other (2026-12-07): same ROIs, same ROI subset, same affine for every
+    """``jobs`` with the cubes that need the same pixel layouts next to each other: same ROIs, same ROI subset, same affine for every
     frame. Groups keep the order of their first cube, cubes keep their order inside a group, so a run where every cube has the same layouts (no
     position correction, the usual case) keeps its order exactly.
 

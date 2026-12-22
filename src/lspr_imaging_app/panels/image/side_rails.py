@@ -1,4 +1,4 @@
-"""The Image panel's two **side ribbons** (the selection toolbar and the View column) as movable, hideable rails (2026-11-22, maintainer request:
+"""The Image panel's two **side ribbons** (the selection toolbar and the View column) as movable, hideable rails (maintainer request:
 "retire the View tab in the top ribbon, keep it only on the right ribbon; make the left and right ribbons hideable like the top ribbon; maybe dockable,
 so both can be on the same side").
 
@@ -19,7 +19,7 @@ Validation / error messages: none of their own; a saved side that is not "left" 
 A rail knows nothing about what is in it. Its content only has to say, through `on_side`, which way its own pop-ups open (to the right of a rail on
 the left, to the left of a rail on the right: `beside_point`).
 
-**The animation (2026-11-22, maintainer request; the first version rolled at once)** is only the picture: `set_expanded` changes the state, saves it and
+**The animation (the first version rolled at once)** is only the picture: `set_expanded` changes the state, saves it and
 reports `expanded_changed` at once, and the rail's height follows (`QPropertyAnimation` on `maximumHeight`, the top ribbon's way, `ribbon_drawer.py`).
 The width changes at once, while the rail is only a strip high (a handle of 14 px, or the column's width). Restoring a saved state and the tests roll
 without it (`animate=False`); a rail that is not on the screen does too.

@@ -1,4 +1,4 @@
-"""``ScrollingRibbon`` - a ribbon row that scrolls sideways when its panel is narrower than the row (2026-10-24).
+"""``ScrollingRibbon`` - a ribbon row that scrolls sideways when its panel is narrower than the row.
 
 A control row (tabs, icon groups, fields) is as wide as the sum of its controls, and Qt does not let a dock be
 narrower than its widest child, so before this the Image panel could not go below ~760 px and Spectra / Sensorgram

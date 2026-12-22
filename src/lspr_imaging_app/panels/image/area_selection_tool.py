@@ -1,4 +1,4 @@
-"""Canvas side of the area selection (2026-10-03): the drag gesture that draws a rectangle, a lasso or a brush stroke.
+"""Canvas side of the area selection: the drag gesture that draws a rectangle, a lasso or a brush stroke.
 
 The *state* lives in ``AreaSelectionModule`` (``selection/``); this class only turns a left-drag into a
 ``set_rectangle`` / ``set_polygon`` / ``combine_region`` command. Panels display and forward gestures, they own no domain state (LSPRi CLAUDE.md).
@@ -179,7 +179,7 @@ class AreaSelectionTool(QObject):
             self._commit_stroke(points, self._gesture_how)
             self.refresh()
             return
-        # Committed *unclamped* (maintainer, 2026-10-03): clamping each point
+        # Committed *unclamped* (maintainer): clamping each point
         # onto the image edge would turn an excursion outside the image into
         # spurious outline along the edge, and could change the selected area.
         # The true shape is simply clipped to the image wherever it is used

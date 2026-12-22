@@ -10,7 +10,7 @@ deviation** of the pixels, the number of **valid** pixels and the number of **no
 How it differs from ``tasks.compute_cell`` (which stays the reference): the pixels of all ROIs are found in one
 vectorised pass instead of one mask per ROI. The pixel sets, counts and the values of ``median``, ``trimmed_mean`` and
 ``plane_fit`` are the ones ``compute_cell`` produces (each ROI's pixels go to the unchanged ``reduce_*`` functions).
-**The ``mean`` is the one deliberate numeric difference** (maintainer, 2026-10-19): it is accumulated in float64, where
+**The ``mean`` is the one deliberate numeric difference** (maintainer): it is accumulated in float64, where
 ``compute_cell`` takes ``np.mean`` of float32 pixels, which accumulates in float32. The float64 value is the more
 accurate one; the two differ by about 1e-7 relative (measured: plan doc, section 12). The standard deviation is float64
 too (it has no older counterpart).
@@ -409,7 +409,7 @@ def group_mean_std(values: np.ndarray, roi: np.ndarray, n: int) -> tuple[np.ndar
 
     The float64 sum of up to ~1000 float32 intensities is exact (it needs ~36 of float64's 53 bits), so the mean is the
     correctly rounded mean whatever the order of summation: this ``bincount`` version and an ``add.reduceat`` version
-    give the same mean bit for bit (2026-10-19). ``bincount`` is used because it is one fast pass per sum."""
+    give the same mean bit for bit. ``bincount`` is used because it is one fast pass per sum."""
     counts = np.bincount(roi, minlength=n)
     mean = np.full(n, np.nan)
     std = np.full(n, np.nan)
@@ -470,7 +470,7 @@ def _mean_std_in_blocks(
     if not has_any.any():
         return mean, std
     if whole_counts:
-        # Each ROI's block summed by one reduceat (2026-12-01; ~9x faster than bincount's pixel-by-pixel adds). Bit for bit the same: the values
+        # Each ROI's block summed by one reduceat (~9x faster than bincount's pixel-by-pixel adds). Bit for bit the same: the values
         # are whole numbers of at most 16 bits (see `reduce_frame`), so every partial sum is a whole number far below 2**53, exact in float64 in
         # any order of adding. Only the non-empty blocks are given: reduceat of an empty block would return its first value, not 0.
         sums = np.zeros(n)
@@ -653,7 +653,7 @@ def _assemble_layout(
 ) -> PixelLayout:
     """A :class:`PixelLayout` from the final pixel lists (exclusion already applied): the pixels any ROI reads and where each sits in them."""
     # A marker array over the image is linear time; np.unique + searchsorted (sorting ~570 k indices) made a build 137 ms instead of ~15
-    # (2026-10-19).
+    #.
     mark = np.zeros(shape[0] * shape[1], dtype=bool)
     mark[s_flat] = True
     mark[r_flat] = True
@@ -706,7 +706,7 @@ def build_subset_layout(
     subset=(), block: int = DEFAULT_BLOCK_ROIS,
 ) -> PixelLayout:
     """The layout of only the ROIs at ``subset`` (row ``k`` of the result is ROI ``subset[k]``), **identical, array for array,** to
-    ``build_layout(rs, ...).restrict(subset)`` but without locating the pixels of the ROIs that are not needed (2026-10-28).
+    ``build_layout(rs, ...).restrict(subset)`` but without locating the pixels of the ROIs that are not needed.
 
     Why it is allowed to leave ROIs out: a subset ROI's pixels are its own sample disc and its own ring, and the only thing another ROI does to
     them is that a ring never counts a pixel inside *any* sample disc (``exclude_all_sample_rois``). A disc that cannot touch the ring removes

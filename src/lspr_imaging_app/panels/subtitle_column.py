@@ -1,4 +1,4 @@
-"""``SubtitleColumn`` - one field of a dock title bar's status row (2026-10-16).
+"""``SubtitleColumn`` - one field of a dock title bar's status row.
 
 The Image dock shows "what frame is this" as several fields (frame role, cube,
 wavelength, time, comment). Each field has its own fixed place, left-aligned, so

@@ -21,7 +21,7 @@ def max_binning_for_sigma(sigma_px: float) -> int:
     """Largest binning option that keeps the Gaussian at least `SIGMA_PER_BIN`
     (6) binned cells wide (`bin <= sigma / 6`). Coarser than that and the blur
     barely smooths the binned grid, so the estimate loses accuracy: measured
-    on real frames (2026-10-06), quality is unchanged up to sigma/bin = 3 and
+    on real frames, quality is unchanged up to sigma/bin = 3 and
     degrades beyond; 6 keeps a safety margin. Sigma 48 -> 8, 24 -> 4, 12 -> 2."""
     limit = max(float(sigma_px), 1.0) / SIGMA_PER_BIN
     return max([option for option in BINNING_OPTIONS if option <= limit], default=1)

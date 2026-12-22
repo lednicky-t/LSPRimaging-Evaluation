@@ -1,7 +1,7 @@
 """``PanelContainer`` - a ``QDockWidget`` with a custom title bar (float/
 maximize/close buttons, an optional help button, an optional subtitle).
 
-Ported from the stable app's ``gui/widgets.py`` (2026-09-24, GUI shell
+Ported from the stable app's ``gui/widgets.py`` (GUI shell
 design pass - see ``docs/rewrite_gui_shell_design_2026-09.md``), which has
 used this exact component for every panel in production for a while: real
 undock/float/resize, a fix for Qt's own bug where a restored floating panel
@@ -22,7 +22,7 @@ floating safety, the paintEvent-drawn floating border, the subtitle label):
    this class already uses for its close/float/maximize icons - no new icon
    or dependency added.
 2. The source's ``title_options`` clickable-segment title (e.g. "ROI" /
-   "Group") is back in a small form (2026-10-24, ``set_title_choices``): the
+   "Group") is back in a small form (``set_title_choices``): the
    ROI / Groups panel's title is two words, the one in effect highlighted, the
    other picked by a click or a double-click. Its ``_make_chevron_icon`` /
    ``_make_apply_icon`` helpers are still left out.
@@ -41,7 +41,7 @@ Both are used only by the Workflow panel today (``app_rewrite.
 build_main_window``); every other panel passes the defaults
 (``collapsible=False``, ``min_width=None``) and is unaffected.
 
-**History (2026-10-18, maintainer decision):** Workflow used to be locked to
+**History:** Workflow used to be locked to
 an exact ``fixed_width`` (340 px), with the dock separator beside it made
 inert, on the reasoning that a tool panel should never be squeezed until its
 controls clip. The maintainer reversed that: Workflow is resizable like every
@@ -81,7 +81,7 @@ from lspr_ui import (
 
 from .subtitle_column import SubtitleColumn
 
-# Neutral translucent grey, not a theme color (2026-09-27, VS Code style
+# Neutral translucent grey, not a theme color (VS Code style
 # pass) - matches dock_separator_stylesheet's own rgba(128,128,128,...)
 # reasoning in gui/app_theme.py: VS Code's real toolbar-icon hover
 # (`toolbar.hoverBackground`) is itself a semi-transparent grey, not a
@@ -92,19 +92,19 @@ from .subtitle_column import SubtitleColumn
 # convention for a close control specifically, not a generic mismatch).
 _TITLE_BAR_ICON_HOVER = "rgba(128, 128, 128, 0.20)"
 
-# Card-style docked-panel framing (2026-09-27, VS Code style pass - the
+# Card-style docked-panel framing (VS Code style pass - the
 # maintainer's own screenshot of VS Code's real docked-panel look: each
 # panel its own rounded-corner outline with a visible gap/canvas-colored
 # space between adjacent panels, not panels touching edge to edge). See
 # PanelContainer._apply_frame_style/paintEvent.
-# Gap halved (2026-09-27, follow-up, maintainer request) from an original
+# Gap halved (follow-up, maintainer request) from an original
 # 5px.
 _CARD_GAP_PX = 3
 _CARD_RADIUS_PX = 6
-_CARD_BOTTOM_EXTRA_PX = 1  # content sits one pixel higher at the bottom: its square corners used to nick the rounded border (2026-10-24)
+_CARD_BOTTOM_EXTRA_PX = 1  # content sits one pixel higher at the bottom: its square corners used to nick the rounded border
 _CARD_RIGHT_EXTRA_PX = 1  # and one pixel further from the right edge, for the same reason
 
-# The title bar's status fields (`set_subtitle_columns`, 2026-10-16): the gap between two
+# The title bar's status fields (`set_subtitle_columns`): the gap between two
 # fields, and a few spare pixels on a fixed-width field so its widest text never touches the edge.
 _SUBTITLE_COLUMN_GAP_PX = 14
 _SUBTITLE_TITLE_GAP_PX = 8  # between the title and the first field
@@ -129,7 +129,7 @@ def own_style(widget: QWidget, declarations: str) -> None:
 
     Why not ``widget.setStyleSheet("background: transparent;")``: a bare declaration applies to the widget *and everything under it*, and Qt
     treats a tooltip as a child of the widget it belongs to (it even matches selectors through that parent), so every tooltip of a title row
-    inherited the row's ``background: transparent`` / stale ``color`` and came out dark on the Bright theme (2026-11-27). The tooltip has no
+    inherited the row's ``background: transparent`` / stale ``color`` and came out dark on the Bright theme. The tooltip has no
     such property, so it does not match. (An application-wide event filter that fixed the tooltip itself was tried and dropped: a Python
     callback on every Qt event slowed the app and crashed tests.)"""
     widget.setProperty("lsprOwnStyle", "1")
@@ -231,7 +231,7 @@ class _VerticalLabel(QWidget):
 
 
 class _ColumnsHost(QWidget):
-    """The row of the title bar's status fields. Its minimum width is 0 (2026-10-24): a dock narrower than all the fields shows
+    """The row of the title bar's status fields. Its minimum width is 0: a dock narrower than all the fields shows
     the first ones and drops the rest whole, from the right (`on_resize` decides which), instead of keeping the dock wide."""
 
     def __init__(self, parent: QWidget, on_resize) -> None:
@@ -341,7 +341,7 @@ class PanelContainer(QDockWidget):
         self._width_before_collapse: int | None = None
         self._restore_tries_left = 0
         theme = get_active_theme()
-        # Style sheets BEFORE setWidget (2026-11-11): a style sheet set on a widget makes Qt re-style every widget inside it, ~0.14 ms
+        # Style sheets BEFORE setWidget: a style sheet set on a widget makes Qt re-style every widget inside it, ~0.14 ms
         # each. Set after setWidget, the container's own sheet walked the whole panel once more (the Image panel has ~880 widgets:
         # 116 ms). The result is the same either way: the sheets cascade when the panel is put in.
         self._apply_frame_style(theme)
@@ -409,7 +409,7 @@ class PanelContainer(QDockWidget):
         ``setContentsMargins`` reserves the ring so the title bar/content
         children don't paint over it.
 
-        Docked panels get real card framing (2026-09-27, VS Code style pass)
+        Docked panels get real card framing (VS Code style pass)
         - a rounded-corner outline with a visible gap around it, not just a
         floating window's thin 1px edge. Left as the simple sharp-rect/1px
         style for a *floating* panel: it's a real top-level OS window with
@@ -431,7 +431,7 @@ class PanelContainer(QDockWidget):
                 _CARD_GAP_PX, _CARD_GAP_PX, _CARD_GAP_PX + _CARD_RIGHT_EXTRA_PX, _CARD_GAP_PX + _CARD_BOTTOM_EXTRA_PX
             )
             self._frame_border_color = theme.toolbar_border
-            # theme.toolbar_bg, not theme.window_bg (2026-09-27, follow-up -
+            # theme.toolbar_bg, not theme.window_bg (follow-up -
             # maintainer screenshot comparison against real VS Code): a
             # panel's own interior is meant to be a *darker* shade than the
             # canvas/gap around it (real VS Code: #1e1e1e editor vs #252526
@@ -469,7 +469,7 @@ class PanelContainer(QDockWidget):
             rect = self.rect().adjusted(inset, inset, -1 - inset, -1 - inset)
             if self._frame_fill_color is not None and self._away_from_border(event.rect(), rect):
                 # Only the inside asks for paint (a transparent child of the card changed, e.g. a slider row during Play): the fill
-                # is all there is to draw there, without building the antialiased rounded outline (2026-11-11, every Play frame).
+                # is all there is to draw there, without building the antialiased rounded outline (every Play frame).
                 painter.fillRect(event.rect(), QColor(self._frame_fill_color))
                 return
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -497,7 +497,7 @@ class PanelContainer(QDockWidget):
 
     def _build_title_bar(self, title: str, theme) -> QWidget:
         bar = QWidget(self)
-        # Transparent, not theme.window_bg (2026-09-27, VS Code style pass -
+        # Transparent, not theme.window_bg (VS Code style pass -
         # found via a card border that visibly failed to close along its
         # top edge). QDockWidget positions a custom title bar widget flush
         # against the dock's absolute top-left corner, *ignoring* the
@@ -524,7 +524,7 @@ class PanelContainer(QDockWidget):
         outer.addWidget(row)
 
         label = self._build_title_label(title, row, theme)
-        # font-weight 400, not 600 (2026-09-27, VS Code style pass) - VS
+        # font-weight 400, not 600 (VS Code style pass) - VS
         # Code's own editor-group/tab titles are regular weight, not
         # semi-bold; the heavier weight was part of what made this read as
         # a generic app chrome rather than VS Code's specific look.
@@ -642,7 +642,7 @@ class PanelContainer(QDockWidget):
         close_button.clicked.connect(self.close)
         layout.addWidget(close_button)
 
-        # No divider line under the title (2026-09-27, maintainer request) -
+        # No divider line under the title -
         # the title row is now visually part of the same card as the
         # content below it, matching VS Code's own panels, rather than a
         # separately-boxed header.
@@ -712,7 +712,7 @@ class PanelContainer(QDockWidget):
             self._subtitle_label.setVisible(bool(text))
 
     def set_subtitle_columns(self, columns: Sequence[SubtitleColumn]) -> None:
-        """Status fields after the panel title (2026-10-16, maintainer request: "fields will have
+        """Status fields after the panel title ("fields will have
         fixed position"): left-aligned in the order given, a column with a `widest` text has exactly
         that width, the one without takes the rest. A field that is empty keeps its place. An empty
         *columns* goes back to the centred `set_subtitle` text."""
@@ -759,7 +759,7 @@ class PanelContainer(QDockWidget):
                     label.setFixedWidth(_widest_text_width(label, column.widest))
                     # Width AND height fixed: Qt then skips the layout request a new text sends. With only the width fixed,
                     # every Play frame (new cube / time text) re-laid out the dock and the main window, and the window was
-                    # repainted whole (2 x 2.5 Mpx per frame, `playback.paints`, 2026-11-11).
+                    # repainted whole (2 x 2.5 Mpx per frame, `playback.paints`).
                     label.setFixedHeight(label.sizeHint().height())
             if isinstance(label, _ElidedLabel):
                 label.set_full_text(column.text, column.tooltip)
@@ -778,7 +778,7 @@ class PanelContainer(QDockWidget):
             return
         layout = host.layout()
         labels = self._subtitle_column_labels
-        # A fixed-width field at the very end that is empty takes no room (2026-10-24): nothing comes after it, so
+        # A fixed-width field at the very end that is empty takes no room: nothing comes after it, so
         # no other field can move, and the comment before it gets the width instead of being cut short beside a blank.
         empty_tail = 0
         for label in reversed(labels):

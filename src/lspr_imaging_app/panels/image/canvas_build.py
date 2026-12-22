@@ -1,4 +1,4 @@
-"""The Image panel's canvas, built (2026-11-15; moved out of `ImagePanel._build_canvas`, which was 173 lines of the 2,700-line `panel.py`).
+"""The Image panel's canvas, built (moved out of `ImagePanel._build_canvas`, which was 173 lines of the 2,700-line `panel.py`).
 
 The pyqtgraph view and plot, the image and "no data" items, every tint and overlay item **in the order that decides what paints over what**, the
 ROI / signal-map overlays, the decorations object, the Rotate / Crop / Measure / area-selection tools and the cursor readout.
@@ -52,7 +52,7 @@ def build_canvas(panel: ImagePanel) -> None:
     the cursor readout. Only creates `self._*` attributes, so the toolbar and
     layout code in `_build_toolbar_and_layout` can rely on them.
 
-    Moved out of `ImagePanel._build_canvas` (2026-11-15). On the panel it
+    Moved out of `ImagePanel._build_canvas`. On the panel it
     creates: `_area_tool`, `_chunk_grid_curve`, `_crop_controls`, `_crop_measure`, `_crop_outline_curve`, `_crop_tool`, `_cursor_readout`,
     `_decorations`, `_edit_preview_layer`, `_image_item`, `_landmark_fitted_item`, `_landmark_line_item`, `_landmark_observed_item`,
     `_lock_layer`, `_measure_controls`, `_measure_tool`, `_no_data_item`, `_plot`, `_roi_overlay`, `_roi_overlay_store`, `_rotate_tool`,
@@ -68,7 +68,7 @@ def build_canvas(panel: ImagePanel) -> None:
     panel._view = TimedLayoutWidget(parent=panel)
     # Repaint the whole canvas on every change: the cursor crosshair's
     # InfiniteLines span the full view, and Qt's partial-update rectangles
-    # left stale copies of them behind as ghost lines (2026-10-03).
+    # left stale copies of them behind as ghost lines.
     panel._view.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
     mark_opaque(panel._view.viewport())  # its background brush fills it: the widgets behind need no repaint (gpu_view.py)
     panel.refresh_theme()
@@ -99,18 +99,18 @@ def build_canvas(panel: ImagePanel) -> None:
     # in `overlay_manager._update_ignore_mask_overlay`).
     panel._mask_tint.attach(panel._plot)
 
-    # Histogram highlight-overlay tint (2026-10-02) - same row-major
+    # Histogram highlight-overlay tint - same row-major
     # shape as `_mask_tint.item` just above, a separate item so the
     # two tints can be shown/hidden/recolored independently.
     panel._highlight_tint.attach(panel._plot)
 
-    # The Mask tab's edit preview (2026-10-29): the pixels the picked tool would select or change, one more tint above
+    # The Mask tab's edit preview: the pixels the picked tool would select or change, one more tint above
     # the two above and below the ROI curves. Fed by `MaskTab.edit_preview`, which exists once the tab is built.
     panel._edit_preview_layer = EditPreviewLayer(
         panel._plot, panel._geometry, panel._area_selection,
         hidden=lambda: panel._active_tool.active() in _PREVIEW_TOOLS,
     )
-    # The selection lock (2026-11-15): everything outside it dimmed, its border a solid line. Above the tints, below the ROI curves.
+    # The selection lock: everything outside it dimmed, its border a solid line. Above the tints, below the ROI curves.
     panel._lock_layer = LockLayer(
         panel._plot, panel._area_selection,
         hidden=lambda: panel._active_tool.active() in _PREVIEW_TOOLS,
@@ -122,11 +122,11 @@ def build_canvas(panel: ImagePanel) -> None:
     # this panel owns the values, no other module does.
     panel._roi_overlay = RoiOverlay(panel._plot, panel._roi_display)
     panel._roi_overlay_store: UiStateStore | None = None
-    # The signal map (2026-11-10): ROIs coloured by their response, its legend and hover text (`signal_map_display.py`); the owner calls `signal_map.set_view`.
+    # The signal map: ROIs coloured by their response, its legend and hover text (`signal_map_display.py`); the owner calls `signal_map.set_view`.
     panel.signal_map = SignalMapDisplay(panel._plot, panel, lambda: panel._draw_roi_overlay() if panel._last_image_shape is not None else None, panel.roi_at)
     panel._chunk_grid_curve = panel._add_curve(_CHUNK_GRID_COLOR, width=1.0, dashed=True)
     panel._source_grid_curve = panel._add_curve(_SOURCE_GRID_COLOR, width=1.0, dashed=True)
-    # Chromatic landmark overlay (2026-10-04): crosses = *estimated* (tracked
+    # Chromatic landmark overlay: crosses = *estimated* (tracked
     # on the image) positions, dots = *fitted* positions (what the correction
     # model says), lines connect them, each in its wavelength's own colour
     # (`wavelength_color.py`). Symbol sizes are screen pixels; styling is
@@ -137,7 +137,7 @@ def build_canvas(panel: ImagePanel) -> None:
     panel._landmark_fitted_item = pg.ScatterPlotItem(pxMode=True)
     panel._plot.addItem(panel._landmark_observed_item)
     panel._plot.addItem(panel._landmark_fitted_item)
-    # Scale bar (2026-10-06): a screen-space child of the ViewBox, see
+    # Scale bar: a screen-space child of the ViewBox, see
     # `scale_bar_overlay.py`; laid out by `DecorationOverlays.draw_scale_bar`.
     panel._scale_bar_item = ScaleBarItem(panel._plot.vb)
 
@@ -226,7 +226,7 @@ def build_canvas(panel: ImagePanel) -> None:
     panel._measure_controls.apply_requested.connect(panel._crop_measure.on_measure_apply_requested)
     panel._plot.vb.sigTransformChanged.connect(panel._crop_measure.reposition_measure)
 
-    # Area selection (2026-10-03): drag gesture + marching-ants outline.
+    # Area selection: drag gesture + marching-ants outline.
     # The state is `AreaSelectionModule`'s; this only draws/forwards.
     panel._area_tool = AreaSelectionTool(
         panel._plot, panel._area_selection, parent=panel, notify=panel._on_tool_status,

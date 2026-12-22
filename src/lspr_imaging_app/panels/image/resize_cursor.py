@@ -1,4 +1,4 @@
-"""The two-headed arrow cursor for resizing a selected ROI, drawn at any angle (2026-11-19, maintainer: "the arrow is not at an ideal angle when the rectangle is rotated").
+"""The two-headed arrow cursor for resizing a selected ROI, drawn at any angle ("the arrow is not at an ideal angle when the rectangle is rotated").
 
 Qt's standard resize cursors come in four directions only (horizontal, vertical and the two diagonals), so a rotated rectangle's edge or a circle's edge at 20 degrees
 showed the arrow snapped to the nearest 45 degrees. A cursor can be any picture, so this module draws the arrow itself, pointing exactly along the direction a drag

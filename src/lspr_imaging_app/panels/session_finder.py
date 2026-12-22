@@ -1,4 +1,4 @@
-"""File -> Session -> Find Sessions (2026-12-03): look through a folder and all its subfolders for saved sessions and pick one to open.
+"""File -> Session -> Find Sessions: look through a folder and all its subfolders for saved sessions and pick one to open.
 
 Screen purpose: find a session without remembering where its dataset is, and tell sessions apart before opening one.
 

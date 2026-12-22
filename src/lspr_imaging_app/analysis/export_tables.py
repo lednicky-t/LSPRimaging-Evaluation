@@ -1,4 +1,4 @@
-"""The numbers behind a plot, as tables (2026-11-03): what "Save data" on a plot writes. Pure, no Qt, no files.
+"""The numbers behind a plot, as tables: what "Save data" on a plot writes. Pure, no Qt, no files.
 
 Design: ``docs/results_export_design_2026-10-29.md`` section 10 (the maintainer's answers): one export control on every plot area, figures and
 data; **export what is drawn** (the data of a plot is the data of that plot); out-of-date cubes are marked, never hidden. The detailed table
@@ -109,7 +109,7 @@ def roi_step_table(
     rows: Sequence[tuple[str, str, int | None, Sequence[tuple[int, float, float] | None], bool | None]],
     mode: str,
 ) -> Table:
-    """The ROI / Groups table's step and comparison columns as they are shown (2026-11-05): one row per group and per ROI, in the order of the table, and per column the value
+    """The ROI / Groups table's step and comparison columns as they are shown: one row per group and per ROI, in the order of the table, and per column the value
     (the mean of a step, the difference or ratio of a comparison) and / or its spread and the number of cubes used. `mode` is the table's display: "mean" (value only), "std"
     (SD only), "sem" (SEM only), "both" (value and SD) or "mean_sem" (value and SEM). `steps`: per column
     ``(label, word for the value, unit, has a spread)``, e.g. ``("step 1 (H2O)", "mean", "nm", True)``; the labels are unique so the header is. Each row is
@@ -150,7 +150,7 @@ def roi_step_table(
 
 
 def _excess_table(steps, rows) -> Table:
-    """`roi_step_table` in an excess mode (2026-11-12): per column measured minus the bulk prediction, its uncertainty, and the two divided, whichever excess mode is shown
+    """`roi_step_table` in an excess mode: per column measured minus the bulk prediction, its uncertainty, and the two divided, whichever excess mode is shown
     (the other two are one division away). A column with no excess (S_bulk, a ratio) is left out; a cell with none is empty (the tool tip and the table say NA and why)."""
     header: list[str] = ["row", "group", "roi_id"]
     keep = [has_sd and word != "slope" for _label, word, _unit, has_sd in steps]

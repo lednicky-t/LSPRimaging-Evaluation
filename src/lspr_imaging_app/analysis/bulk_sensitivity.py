@@ -1,4 +1,4 @@
-"""Bulk sensitivity (2026-11-12): the slope of a ROI's step means against the refractive index of the steps' solutions. Pure, no Qt, no files.
+"""Bulk sensitivity: the slope of a ROI's step means against the refractive index of the steps' solutions. Pure, no Qt, no files.
 
 Screen purpose (of the numbers): how far the resonance moves per refractive index unit (RIU) for one ROI or group, from the steps the user put in the S_bulk set
 (``ExperimentPlanModule``, "Use for S_bulk"). Unit: the trace's unit per RIU (nm/RIU for a wavelength metric, eV/RIU for an energy one).
@@ -182,7 +182,7 @@ def _birge(u_data: float, chi2_red: float) -> float:
     return u_data * max(1.0, math.sqrt(chi2_red))
 
 
-# -- how far a measured value is from the bulk prediction (2026-11-12) --------------------------------------------------------------------
+# -- how far a measured value is from the bulk prediction --------------------------------------------------------------------
 
 
 def line_weights(fit: BulkFit, ri: float) -> np.ndarray:

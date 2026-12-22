@@ -1,4 +1,4 @@
-"""Which thread runs Python's cyclic garbage collector, and how long does it stop everything? (2026-10-14)
+"""Which thread runs Python's cyclic garbage collector, and how long does it stop everything?
 
 **Why.** Python frees ordinary objects the moment nothing refers to them, but objects that refer to each
 other in a loop (a Qt item and the slot connected to it, a widget and its helper) wait for the *cyclic

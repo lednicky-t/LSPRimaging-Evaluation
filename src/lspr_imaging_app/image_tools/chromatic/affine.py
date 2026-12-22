@@ -10,7 +10,7 @@ maps one wavelength's pixel space onto another's, and move `AreaRoi`
 centers through it. `warp.py` is the pixel-array counterpart (apply the
 same matrix to an image/mask instead of a handful of points).
 
-Split out of the former single `fitting.py` (2026-09-21, maintainer's
+Split out of the former single `fitting.py` (maintainer's
 request - the "several genuinely independent functions" observation) -
 see the rewrite build log for the reasoning behind the file split and for
 what specifically moved where.

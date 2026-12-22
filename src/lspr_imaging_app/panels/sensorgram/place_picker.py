@@ -1,4 +1,4 @@
-"""``PlacePicker``: where something sits, chosen on the same 3 x 3 grid of cells as the ROI labels' placement (2026-11-14).
+"""``PlacePicker``: where something sits, chosen on the same 3 x 3 grid of cells as the ROI labels' placement.
 
 Screen purpose: the Evaluation menu's "Place" row (where the B1 / S1 / Sb chips sit on their step). Same look as `image/label_placement_picker.py` (the ROI labels' picker): small square cells
 that fill with the theme's blue when picked, the middle one round. Only five of the nine places exist here, so the four unused cells are empty:

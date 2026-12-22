@@ -20,7 +20,7 @@ Holds only the controls; `ImagePanel` applies `settings()` to the overlay on eve
 is remembered across restarts (`bind_ui_state`, same keys and values as when the choices were drop-downs). The
 View tab carries a second instance, kept equal to this one with `sync_from` (see `view_tab.py`).
 
-**`click_toggles` (2026-11-21, the View tab's instance):** the icon itself is the show / hide switch (a left click), and the strip, without its
+**`click_toggles` (the View tab's instance):** the icon itself is the show / hide switch (a left click), and the strip, without its
 own toggle, opens on a right-click (`popup_menu`; `view_tab.py` attaches the opener). The ROIs tab's instance keeps the click-to-open menu.
 """
 
@@ -78,7 +78,7 @@ def label_menu_icon(color: str) -> QIcon:
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     label_size = round(_RENDER_SIZE * 0.72)
     label = load_tabler_icon("label-important", color=color, size=label_size, stroke_width=2.1).pixmap(label_size, label_size)
-    # Flipped top to bottom (2026-11-22): the tag's hole, where a string would tie on, is now at the lower left, next to the dots,
+    # Flipped top to bottom: the tag's hole, where a string would tie on, is now at the lower left, next to the dots,
     # so the label reads as coming out of the group.
     label = label.transformed(QTransform().scale(1, -1))
     painter.drawPixmap((_RENDER_SIZE - label_size) // 2, round(_RENDER_SIZE * 0.028), label)

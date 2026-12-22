@@ -39,7 +39,7 @@ analysis-layer work for the not-yet-built ``analysis/tasks.py`` to own; this
 module only rasterizes one ROI's one side at a time.
 
 **Mask-geometry ROIs are now re-warped by the chromatic affine transform in
-`rasterize_sample`/`rasterize_reference` (2026-09-21, closing the gap
+`rasterize_sample`/`rasterize_reference` (closing the gap
 flagged in the previous entry)** - `expand_mask` places the stored
 `RoiMask` (authored in the reference frame's processed-image space) into a
 full-image-sized array, then `image_tools.chromatic.warp.
@@ -50,7 +50,7 @@ image-sized array regardless (that's what `expand_mask` always did), so
 this adds no new memory cost there.
 
 **`rasterize_sample_for_patch`/`rasterize_reference_for_patch`'s mask
-branch is now warped too (2026-09-21)** - turned out not to be the
+branch is now warped too** - turned out not to be the
 "trivial, same pattern" fix it looked like from the outside. Naively
 warping the full expanded mask and *then* cropping to the patch would have
 materialized a full-image-sized intermediate array inside the one code
@@ -123,7 +123,7 @@ def expand_mask(roi_mask: RoiMask, image_shape: tuple[int, int]) -> np.ndarray:
     return out
 
 
-# -- mask geometry: reach-box-limited affine warp (2026-09-21) --------------
+# -- mask geometry: reach-box-limited affine warp --------------
 # The mask-geometry counterpart to annulus_reach_box/_annulus_mask_in_box
 # below - built once circle/annulus's own reach-box pattern made clear what
 # shape the fix needed, see module docstring for why "warp the full mask,
@@ -222,7 +222,7 @@ def _warp_roi_mask_into_box(
     return warped >= 0.5
 
 
-# -- mask geometry: re-anchor to a new rotation/flip/crop (2026-09-28) ------
+# -- mask geometry: re-anchor to a new rotation/flip/crop ------
 # `_mask_reach_box`/`_warp_roi_mask_into_box` were built for the *chromatic*
 # per-frame affine; a geometry (rotate/flip/crop) edit needs the identical
 # "warp a small cropped mask through a forward affine, without ever
@@ -523,7 +523,7 @@ def _mask_sdf(x0: int, y0: int, mask_bytes: bytes, height: int, width: int, pad:
 def _mask_band(x0: int, y0: int, mask_bytes: bytes, height: int, width: int, pad: int, gap: float, thickness: float) -> tuple[np.ndarray, int, int]:
     """The rim of a pixel map: a bool array over the map's bounding box padded by ``pad`` pixels, and the source position of its pixel (0, 0).
 
-    **Every blob has a rim of its own** (maintainer, 2026-11-19): a pixel is in the rim when its distance from the edge of *some* blob is between ``gap`` and
+    **Every blob has a rim of its own** (maintainer): a pixel is in the rim when its distance from the edge of *some* blob is between ``gap`` and
     ``gap + thickness`` (the distance of `_mask_sdf`, measured from that blob alone), and it is not a pixel of another blob. The rims of the blobs
     together are the one reference region of the ROI. Measured from the map as a whole instead, a pixel that lies in blob A's band but near blob B would
     be dropped; per blob it is kept. A map of one blob (or none) is exactly what it was: the distance map of the whole map, cut at the same two numbers.
@@ -646,7 +646,7 @@ def _region_in_box(roi: AreaRoi, region: str, box: tuple[int, int, int, int], af
         return np.zeros((max(height, 0), max(width, 0)), dtype=bool)
     if region == "sample" and isinstance(roi.shape, MaskShape):
         # A mask's own region: its stored pixels warped through the affine, nearest neighbour (the scipy call every mask ROI has used). The patch
-        # variants always did this inside a box; the full-plane `rasterize_sample` now does too (2026-11-18, phase 2.2), so one place decides.
+        # variants always did this inside a box; the full-plane `rasterize_sample` now does too (phase 2.2), so one place decides.
         return _warp_roi_mask_into_box(roi.shape.mask, affine_matrix, box)
     yy, xx = np.indices((height, width), dtype=np.float64)
     source = apply_affine_to_points(np.column_stack((xx.ravel() + x0, yy.ravel() + y0)), invert_affine_matrix(affine_matrix))
@@ -766,7 +766,7 @@ def rasterize_sample(
 ) -> np.ndarray:
     """One ROI's sample-region mask, full-image-sized.
 
-    A mask is re-warped by `affine_matrix` like every other shape (2026-09-21): ``shape.mask`` is authored in the reference frame's
+    A mask is re-warped by `affine_matrix` like every other shape: ``shape.mask`` is authored in the reference frame's
     processed-image space and forward-transformed, so it follows the current wavelength's geometry instead of sitting at a fixed pixel
     location regardless of wavelength. Since 2026-11-18 (phase 2.2) the warp is made inside the mask's own box (the patch variant always was),
     not on a full-image canvas: the same pixels for any ordinary affine (pinned by ``tests/unit/test_lspri_scan_circle_golden.py``), except
@@ -859,7 +859,7 @@ def union_roi_masks(
 
     Gives exactly what OR-ing `rasterize_sample` / `rasterize_reference` over `rois` gives, but a circle or ring is rasterized only inside
     its own reach box and ORed into the shared plane. The one-at-a-time form allocates and ORs two full planes per ROI (4 MB each at
-    2048 x 2048), which measured 4.2 s for 1000 ROIs on the GUI thread (Histogram panel, 2026-10-07). Rectangles and masks are ORed inside their own
+    2048 x 2048), which measured 4.2 s for 1000 ROIs on the GUI thread (Histogram panel). Rectangles and masks are ORed inside their own
     box too since 2026-11-18 (the same pixels as their planes: `_region_hits` is what `rasterize_*` use).
 
     `cancelled` is checked once per ROI; when it returns true this raises `progress.Cancelled` (CLAUDE.md: heavy work can be cancelled)."""

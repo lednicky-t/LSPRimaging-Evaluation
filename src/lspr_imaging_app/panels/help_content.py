@@ -1,4 +1,4 @@
-"""The words of the app's own help (2026-11-30): the "?" text of each panel and the "Getting started" walk-through. Plain text, no widgets.
+"""The words of the app's own help: the "?" text of each panel and the "Getting started" walk-through. Plain text, no widgets.
 
 **This is the one file to edit when a sentence of the help is wrong or a feature changes.** Nothing here computes anything. The text is
 HTML only for bold and lists (`<b>`, `<ul>`, `<li>`, `<p>`); write `&gt;` for ">" and `&amp;` for "&".

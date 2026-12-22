@@ -1,6 +1,6 @@
 """``SensorgramPanel`` (sketch §7 "Display panels" > Sensorgram, §10): the metric of the selected ROIs against time.
 
-**Screen.** A ribbon of compact controls on top, in three tabs (since 2026-11-13) in the look of the Image panel's ribbon (captioned groups, `ribbon_row.py`): **Plot** (display mode, centre and
+**Screen.** A ribbon of compact controls on top, in three tabs in the look of the Image panel's ribbon (captioned groups, `ribbon_row.py`): **Plot** (display mode, centre and
 band for averages, smoothing, spike removal, baseline, export), **View** (how everything is drawn: `view_controls.py`, `docs/sensorgram_view_tab_2026-11-13.md`) and **Experimental plan** (editing
 the plan, the evaluation, the checks). A double-click on the ribbon's empty space rolls it up to a "..." handle, and a panel
 narrower than the row scrolls it with an arrow at each edge. The plot fills the rest and one status line sits below it. For the ROIs selected in the ROI table or on the image it plots, at every scanned cube, the **metric** of the
@@ -11,8 +11,8 @@ cube number, following the app-wide Cube / Time choice. A dashed line marks the 
 analysis. ``analysis/scan_trace.py`` fits every cube of every selected ROI (all cubes of a ROI at once, ``trace_fit.py``, in a helper process, ``trace_pool.py``) and then applies the statistics of
 ``AnalysisSettingsModule`` **per ROI** (spike removal, smoothing, baseline, in that order) and only then, for "Average all" / "Average by group",
 combines the finished per-ROI traces (mean or median, band = SD or SEM). Averaging fitted values, never spectra (CLAUDE.md). Points of cubes
-whose results are out of date are marked with a grey hollow diamond, never hidden (2026-11-03: the View tab's clock button hides the marks only, never the points;
-it is on by default and remembered, and its tool tip says how many cubes are out of date). The View tab's mask button (2026-10-24) adds orange marks
+whose results are out of date are marked with a grey hollow diamond, never hidden (the View tab's clock button hides the marks only, never the points;
+it is on by default and remembered, and its tool tip says how many cubes are out of date). The View tab's mask button adds orange marks
 where an ignore mask touched the ROIs of a line: a triangle for a persistent mask, a circle for an individual one. They are read from
 ``n_masked`` in the scan file (``analysis/scan_mask_marks.py``), so only masks that really removed pixels of a ROI's disk or ring are marked.
 
@@ -22,24 +22,24 @@ formula, fit settings and metric only, so a statistics change or another ROI sel
 and keeps what it finished. Selecting all 160 ROIs costs ~1 s once with the polynomial fit (a Gaussian fit ~2 s with the fast solver, ~87 s with the classic one, with a progress line). 100 ms coalescing, newest request wins, a result from an
 older file is dropped, and nothing happens while the dock is hidden (``HiddenPanelGate``).
 
-**Y axis and baseline selector (2026-10-25).** A double-click on the y axis label switches between the absolute position and the shift from the
+**Y axis and baseline selector.** A double-click on the y axis label switches between the absolute position and the shift from the
 baseline (the same switch as the Baseline group's "Subtract"). The baseline selector is the draggable band along the bottom tenth of the plot; the
 Baseline group's pencil shows or hides it and its menu sets its colour and fill transparency (a pick-up menu like the Image ribbon's ROI display; all
 three remembered). The selector is drawn whether or not the traces are subtracted, and dragging it only stores where it is.
 
-**The plan bar (2026-10-26).** The bar of experiment steps along the top or bottom of the plot is controlled by the Steps and Evaluation menus of the View tab (``plan_group.py`` the controls,
+**The plan bar.** The bar of experiment steps along the top or bottom of the plot is controlled by the Steps and Evaluation menus of the View tab (``plan_group.py`` the controls,
 ``plan_bar.py`` the item, ``plan/bar_model.py`` what is drawn and where the text goes; design ``docs/experimental_plan_bar_design_2026-10-26.md``). The steps come from
 ``ExperimentPlanModule`` (the dataset's measured steps with the user's edits); the panel only converts them to the plot's x axis (``plan/axis_map.py``) and hands them to the
 plot. They follow the Cube / Time choice, and are drawn only while traces are (an empty plot has no axis to put them on). The bar's gestures (drag a boundary, double-click to retype a note,
-right-click for colour and reset) are handled by ``plan_actions.PlanBarActions``, which edits the module; everything that hangs on the steps lives in ``step_overlays.StepOverlays`` (split out of this file 2026-10-26); this panel only gives it the plot, the lines last drawn and the x axis.
+right-click for colour and reset) are handled by ``plan_actions.PlanBarActions``, which edits the module; everything that hangs on the steps lives in ``step_overlays.StepOverlays``; this panel only gives it the plot, the lines last drawn and the x axis.
 
-**Smoothing inside steps and the Stats menu (2026-10-26).** With the "smooth inside steps" toggle on (Smoothing group) and a dataset that has steps, each step is smoothed on its own, so a
+**Smoothing inside steps and the Stats menu.** With the "smooth inside steps" toggle on (Smoothing group) and a dataset that has steps, each step is smoothed on its own, so a
 window never mixes two solutions; without steps the whole trace is smoothed. The Stats menu (View tab) writes mean +/- SD of every line in every step on the plot, level with the legend's rows
 (``stats_group.py`` the controls, ``stats_table.py`` the item, ``plan/stats_table.py`` what is written). Both need the steps and the cube times, which `StepOverlays.step_inputs` turns into the two extra
 inputs of the request (the pieces to smooth, the cubes of each step); the numbers are computed in the worker with the curves, so they follow smoothing, baseline and spike removal. A moved,
 reset or restored boundary asks for a redraw when either is on (`StepOverlays._on_plan_changed`); a note or colour edit does not. Design and measurements: ``docs/step_statistics_backbone_2026-10-26.md``.
 
-**Shared with the ROI table (2026-11-05).** The fitted traces and the helper process live in a `TraceStore` (``analysis/trace_store.py``) and the x axis, the baseline window and the Subtract
+**Shared with the ROI table.** The fitted traces and the helper process live in a `TraceStore` (``analysis/trace_store.py``) and the x axis, the baseline window and the Subtract
 switch in a `SensorgramAxis` (``selection/sensorgram_axis.py``); the app gives the same two objects to the ROI / Groups table's step columns (``selection/step_table_module.py``), so a ROI fitted for
 one is not fitted again for the other and both compute their numbers from the same x and the same baseline. Given none, this panel makes its own trace store (tests) and takes the settings' one axis (`SensorgramAxis.of`).
 
@@ -142,8 +142,8 @@ from .plot import SensorgramPlot
 logger = logging.getLogger(__name__)
 
 TASK_ID = "sensorgram.compute"
-PLOT_TAB = "Data"  # the control row's first tab: how the traces are made (display, statistic, smoothing, baseline); called "Plot" until 2026-11-27, when the View tab got a group of that name
-VIEW_TAB = "View"  # its second (2026-11-13): how everything is drawn: the marks, points and lines, the legend, the plan bar and the step table (`view_controls.py`)
+PLOT_TAB = "Data"  # the control row's first tab: how the traces are made (display, statistic, smoothing, baseline) (not "Plot": the View tab has a group of that name)
+VIEW_TAB = "View"  # its second: how everything is drawn: the marks, points and lines, the legend, the plan bar and the step table (`view_controls.py`)
 PLAN_TAB = "Experimental plan"  # its third: the baseline / signal steps, the editing of the plan, the evaluation and the checks; the plan bar's structure tools are live only here
 MASK_MARKS_KEY = "sensorgram/mask_marks"
 STALE_MARKS_KEY = "sensorgram/stale_marks"
@@ -327,14 +327,14 @@ class SensorgramPanel(QWidget):
 
     def _build_view_toggles(self, line_order: PlotLineOrderModule | None) -> None:
         """The View tab's Show switches and its points / lines / legend menus."""
-        self._breaks_toggle = IconToggle(breaks_icon, BREAKS_TIP, self)  # the Show group's switch for the axis breaks (2026-11-27)
+        self._breaks_toggle = IconToggle(breaks_icon, BREAKS_TIP, self)  # the Show group's switch for the axis breaks
         self._breaks_toggle.setChecked(True)
         self._mask_toggle = MaskMarksToggle(self)
         self._mask_toggle.setChecked(True)
         self._stale_toggle = StaleMarksToggle(self)
         self._stale_toggle.setChecked(True)  # on by default: out-of-date results are never hidden unless the user says so
-        self._view_controls = SensorgramViewControls(self)  # the View tab's band / anchors toggles, points & lines and legend menus (2026-11-13)
-        self._view_controls.look.attach_line_order(line_order, PLOT_SENSORGRAM, "Sensorgram", self.line_rows)  # the Draw order's Manual list is the session's (2026-11-22)
+        self._view_controls = SensorgramViewControls(self)  # the View tab's band / anchors toggles, points & lines and legend menus
+        self._view_controls.look.attach_line_order(line_order, PLOT_SENSORGRAM, "Sensorgram", self.line_rows)  # the Draw order's Manual list is the session's
 
     def _build_baseline_controls(self) -> None:
         """The baseline selector band, its menu and edit pencil, and the drift baseline."""
@@ -347,7 +347,7 @@ class SensorgramPanel(QWidget):
         self._band_height = make_height_box(self)
         self._band_font = make_font_box(self)
         self._band_menu = BaselineSelectorMenu(self._band_controls, self._band_height, self._band_font, self)
-        # The Range ("window") method's edit pencil (2026-11-09): shows the baseline selector band to drag or type; it replaces the show / hide toggle
+        # The Range ("window") method's edit pencil: shows the baseline selector band to drag or type; it replaces the show / hide toggle
         # that sat in the band menu (the band's visibility is still the remembered `SENSORGRAM_BASELINE_BAND_VISIBLE`). While it is on, a right-click on
         # a plan step also offers to make the step a baseline anchor (`_baseline_step_menu`).
         self._band_controls.set_toggle_shown(False)
@@ -359,7 +359,7 @@ class SensorgramPanel(QWidget):
             self,
         )
         self._band_edit.setChecked(self._band_visible)
-        # The drift baseline (2026-11-09): method, shape and the anchor points clicked on the plot.
+        # The drift baseline: method, shape and the anchor points clicked on the plot.
         self._drift = DriftBaselineControls(
             self, self._settings, lambda: self._roi_toolbox.sample_ids(sorted(self._selection.selected_roi_ids())), self._cube_axis_now
         )
@@ -370,7 +370,7 @@ class SensorgramPanel(QWidget):
         self._status.setWordWrap(True)
         self._status.setStyleSheet(f"color: {get_active_theme().text_dim};")
         self._plot = SensorgramPlot(self)
-        # The View tab's Plot group (2026-11-27): tick spacing, display range and grid, saved in the session per quantity an axis shows (`axis_controls.py`).
+        # The View tab's Plot group: tick spacing, display range and grid, saved in the session per quantity an axis shows (`axis_controls.py`).
         self._axis_controls = AxisControls(self, plot_axes, PLOT_SENSORGRAM, lambda: self._plot.axis_labels(), lambda: self._plot.visible_range(), object_prefix="sensorgram_axes", breaks=True, zero_steps=self._zero_step_choices)
         self._axis.set_range_fallback(self._plot.x_range)  # a default baseline window on an axis with fewer than two points goes where the plot is looking
         self._steps = StepOverlays(
@@ -378,7 +378,7 @@ class SensorgramPanel(QWidget):
             schedule_redraw=self._schedule_redraw, defer=lambda: self._gate.defer(), on_steps_available=self._on_steps_available,  # the gate is made further down
             current_cube=self._selection.current_cube, x_zero=self._plot.x_zero,
         )
-        # The step names' and the stats numbers' text sizes can each be linked to the legend's (2026-11-13): a chain button in the Steps menu and one in the Stats menu, independent of each
+        # The step names' and the stats numbers' text sizes can each be linked to the legend's: a chain button in the Steps menu and one in the Stats menu, independent of each
         # other; the Legend's size is the one they follow (`text_link.py`).
         self._text_link = TextSizeLink(
             self._view_controls.legend_text,
@@ -403,26 +403,26 @@ class SensorgramPanel(QWidget):
         self.export_button = PlotExportButton("sensorgram", lambda: self._plot.plot_item(), self._export_data, self, svg_parts=self._plot.export_parts)
         self._ribbon.add_group("Export", self.export_button)
         self._ribbon.add_stretch()
-        # The View tab (2026-11-13) holds every option of how the plot is drawn, as the Image panel's View tab does: what is shown (the band, the anchors, the mask and out-of-date
-        # marks), the points and lines, the legend, and the two groups that were on the Experimental plan tab until now, the plan bar's and the step table's.
+        # The View tab holds every option of how the plot is drawn, as the Image panel's View tab does: what is shown (the band, the anchors, the mask and out-of-date
+        # marks), the points and lines, the legend, and the plan bar's and the step table's groups.
         self._view_ribbon = RibbonRow(self)
         self._view_ribbon.add_group("Show", self._view_controls.band, self._view_controls.anchors, self._mask_toggle, self._stale_toggle, self._breaks_toggle)
         self._view_ribbon.add_group("Points & lines", self._view_controls.lines_menu)
         self._view_ribbon.add_group("Legend", self._view_controls.legend_menu)
         self._view_ribbon.add_group("Steps", *self._steps.plan_controls.widgets())  # the plan bar's menu
         self._guide_controls = GuideControls(self, self._axis_controls.module, PLOT_SENSORGRAM, lambda: self._plot.axis_labels(), object_prefix="sensorgram_guides", view_middle=lambda: self._plot.guide_view_middle())
-        self._view_ribbon.add_group("Plot", self._axis_controls.menu, self._guide_controls.menu)  # tick spacing, display range and grid of the axes (2026-11-27)
-        self._view_ribbon.add_group("Evaluation", *self._steps.plan_controls.evaluation_widgets())  # the markers B1 / S1 / Sb on the bar: shown, where, in what colour (2026-11-13)
+        self._view_ribbon.add_group("Plot", self._axis_controls.menu, self._guide_controls.menu)  # tick spacing, display range and grid of the axes
+        self._view_ribbon.add_group("Evaluation", *self._steps.plan_controls.evaluation_widgets())  # the markers B1 / S1 / Sb on the bar: shown, where, in what colour
         self._view_ribbon.add_group("Stats", *self._steps.stats_controls.widgets())  # the step table's menu
         self._view_ribbon.add_stretch()
-        # The experimental plan has a tab of its own (2026-10-29): the baseline / signal steps, the editing of the plan, the evaluation and the checks. The plan bar's structure tools
+        # The experimental plan has a tab of its own: the baseline / signal steps, the editing of the plan, the evaluation and the checks. The plan bar's structure tools
         # (remove, add, unify, the roles in the right-click menu) are live only while it is the active tab, as the ROI gestures are only live on the Image ribbon's ROIs tab.
         # The Edit group's buttons are on this tab, so they are reachable only here by themselves.
         self._plan_ribbon = RibbonRow(self)
-        self._plan_ribbon.add_group("Edit", *self._steps.edit_controls.widgets())  # add / remove / merge / restore steps (2026-11-10)
-        self._plan_ribbon.add_group("Batch edit", *self._steps.batch_controls.widgets())  # shrink / offset many steps, with a preview on the bar (2026-11-26)
-        self._plan_ribbon.add_group("Evaluation", *self._steps.evaluation.widgets(), *self._steps.bulk.widgets(), *self._steps.lbl.widgets())  # the pairs, then S_bulk (2026-11-12), then LbL (2026-11-22)
-        self.checks_controls = ChecksControls(self)  # the data-quality checks (2026-11-07): the button only; `checks_presenter.py` is what the app connects to it
+        self._plan_ribbon.add_group("Edit", *self._steps.edit_controls.widgets())  # add / remove / merge / restore steps
+        self._plan_ribbon.add_group("Batch edit", *self._steps.batch_controls.widgets())  # shrink / offset many steps, with a preview on the bar
+        self._plan_ribbon.add_group("Evaluation", *self._steps.evaluation.widgets(), *self._steps.bulk.widgets(), *self._steps.lbl.widgets())  # the pairs, then S_bulk, then LbL
+        self.checks_controls = ChecksControls(self)  # the data-quality checks: the button only; `checks_presenter.py` is what the app connects to it
         self._plan_ribbon.add_group("Checks", *self.checks_controls.widgets())
         self._plan_ribbon.add_stretch()
         self._ribbon_tabs = ImageToolRibbon([(PLOT_TAB, self._ribbon), (VIEW_TAB, self._view_ribbon), (PLAN_TAB, self._plan_ribbon)], self)
@@ -430,7 +430,7 @@ class SensorgramPanel(QWidget):
         for row in (self._ribbon, self._view_ribbon, self._plan_ribbon):
             row.roll_up_requested.connect(lambda: self._ribbon_drawer.set_expanded(False))
         self._ribbon_tabs.category_changed.connect(self._on_ribbon_tab)
-        explain_disabled_buttons(self._ribbon_tabs)  # a click on a greyed-out button shows its tooltip (the reason) next to the pointer instead of nothing (2026-11-29)
+        explain_disabled_buttons(self._ribbon_tabs)  # a click on a greyed-out button shows its tooltip (the reason) next to the pointer instead of nothing
         controls = QHBoxLayout()
         controls.setContentsMargins(4, 2, 6, 2)
         controls.addWidget(self._ribbon_drawer)
@@ -439,7 +439,7 @@ class SensorgramPanel(QWidget):
         layout.setSpacing(2)
         layout.addLayout(controls)
         layout.addWidget(self._plot, 1)
-        self._status.hide()  # the status row is not shown (maintainer, 2026-10-23); the label stays so the panel can still keep its message text
+        self._status.hide()  # the status row is not shown (maintainer); the label stays so the panel can still keep its message text
 
     def _connect_controls_and_plot(self) -> None:
         """The panel's own controls and the plot's gestures."""
@@ -458,7 +458,7 @@ class SensorgramPanel(QWidget):
         self._plot.axis_labels_changed.connect(self._axis_controls.labels_changed)
         self._plot.axis_labels_changed.connect(self._guide_controls.labels_changed)  # another quantity on an axis: its own options
         self._plot.guide_label_moved.connect(self._guide_controls.move_label)
-        self._plot.guide_moved.connect(self._guide_controls.move_guide)  # the guides' gestures on the plot (2026-11-27): the table is the one place that changes them
+        self._plot.guide_moved.connect(self._guide_controls.move_guide)  # the guides' gestures on the plot: the table is the one place that changes them
         self._plot.guide_menu_requested.connect(self._guide_controls.show_menu)
         self._plot.guide_add_requested.connect(lambda y: self._guide_controls.add_guide(Guide(y)))
         self._plot.guides_add_requested.connect(self._guide_controls.add_guides)
@@ -842,7 +842,7 @@ class SensorgramPanel(QWidget):
 
     def show_play_frame(self, cube: int) -> None:
         """The Image panel is about to show this cube's frame during Play (`ImagePanel.play_frame_showing`): the cursor moves now, so its
-        repaint goes to the screen with the image's, in one window repaint (2026-11-11: it used to take a second repaint every frame)."""
+        repaint goes to the screen with the image's, in one window repaint (not a second repaint every frame)."""
         if self._following_play:
             self._play_cube = int(cube)
             self._update_cursor()
@@ -963,7 +963,7 @@ class SensorgramPanel(QWidget):
 
     def start_helper_early(self) -> None:
         """The app is about to open a dataset (launch with "reopen the last dataset"): start the helper process now, while the window is still being
-        built and the dataset read, instead of when the scan is first drawn (2026-10-24: it took 2.1 s to start and the first fit waited ~0.75 s of
+        built and the dataset read, instead of when the scan is first drawn (it took 2.1 s to start and the first fit waited ~0.75 s of
         that). Safe to call at any time and more than once."""
         self._warm_up_pool()
 
@@ -1040,7 +1040,7 @@ class SensorgramPanel(QWidget):
         if self._gate.defer() or self._last is None:
             return
         job, series = self._last
-        stages = StageTimer()  # one DEBUG record per draw (`sensorgram.draw`): 2026-11-25 the 5 s between the compute's end and the task's end was not visible in the log
+        stages = StageTimer()  # one DEBUG record per draw (`sensorgram.draw`), so the time between the compute's end and the task's end shows in the log
         self._sync_order_step(redraw=False)  # before the lines are drawn: the legend rows are put in order as they are written
         self._view_controls.set_line_count(len(series))  # the Points toggle shows itself off while more lines are drawn than the Dot limit (it reports no change)
         stale_per_line, stale = self._stale_masks(job.stored, series)
@@ -1065,7 +1065,7 @@ class SensorgramPanel(QWidget):
             series, stale_per_line if self._stale_toggle.isChecked() else None, marks,
             baseline_curves=drift_shown and not stats.baseline_enabled and self._plot.view().show_anchors,  # absolute traces: the dashed curve is what Subtract would take off (View tab: it can be hidden)
             # Hollow squares only for the Anchor points method, where they ARE the anchors (clicked, removable). The Range method's marked steps show
-            # their anchor icon on the plan bar instead; a square in the middle of each step's trace was a second, confusing marker (maintainer, 2026-11-11).
+            # their anchor icon on the plan bar instead; a square in the middle of each step's trace was a second, confusing marker (maintainer).
             anchor_dots=("subtracted" if stats.baseline_enabled else "absolute") if anchors_method and self._plot.view().show_anchors else None,  # View tab: the squares can be hidden
         )
         stages.mark("show_series")
@@ -1101,7 +1101,7 @@ class SensorgramPanel(QWidget):
         steps = step_stats_table(stats_item.table()) if stats_item.is_shown() else None
         if steps is not None:
             tables["step_stats"] = steps
-        stats_note = self._steps.stats_table_note()  # the table is on but not drawn now: the export says why it has no step table (2026-12-17 audit, S1)
+        stats_note = self._steps.stats_table_note()  # the table is on but not drawn now: the export says why it has no step table
         request = job.request
         info = {
             "x_axis": label,

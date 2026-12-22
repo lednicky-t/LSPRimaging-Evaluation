@@ -1,6 +1,6 @@
-"""A map of every small feature in the image, sorted into four kinds, without ROIs (2026-11-03).
+"""A map of every small feature in the image, sorted into four kinds, without ROIs.
 
-Maintainer (2026-11-03): map all dirt, also where it does not touch a ROI, so that moving or changing ROIs never needs the mask
+Maintainer: map all dirt, also where it does not touch a ROI, so that moving or changing ROIs never needs the mask
 again; tell dirt from damaged nanostructure, dark from bright, each kind switchable. Supersedes the ROI-based finders of the same
 day. Record and real-data results: ``docs/roi_feature_detection_2026-10-29.md`` s.10.
 
@@ -44,7 +44,7 @@ STRUCTURE_EXTRA = "structure_extra"  # more (or denser) nanostructure: looks dar
 DIRT_FAINT = "dirt_faint"  # dark dirt that dims gently (under `faint_slope` per pixel): faint specks, broad soft shadows of dust out of focus
 _DETECTED = (DIRT_DARK, DIRT_BRIGHT, STRUCTURE_MISSING, STRUCTURE_EXTRA)  # searched for; faint dirt is dark dirt sorted out after
 KINDS = (*_DETECTED, DIRT_FAINT)
-# Named by what the measurement sees, not by a cause (2026-11-05, maintainer's pick "A"): a change that is the same at every
+# Named by what the measurement sees, not by a cause (maintainer's pick "A"): a change that is the same at every
 # wavelength blocks or adds light (it may be dirt, a scratch on the glass, a bubble ...); a change of the disk's plasmon contrast
 # (judged on the disks only) makes the sample's resonance weaker or stronger. The ids above are what is saved: never rename those.
 KIND_LABELS = {

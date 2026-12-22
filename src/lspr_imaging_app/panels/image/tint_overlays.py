@@ -55,7 +55,7 @@ class TintOverlays:
         self._mask_painted: tuple[np.ndarray, int, float] | None = None
         # The highlight tint has nothing to "resolve" - it is the already-displayed pixel array (`display_image()`) thresholded
         # against `HighlightRangeModule.current_range()`. (image object, lower, upper, colour, alpha) last painted into it
-        # (2026-12-16): a re-render with the same pixels hands back the same image object (`ImageRenderer._reuse_if_unchanged`),
+        #: a re-render with the same pixels hands back the same image object (`ImageRenderer._reuse_if_unchanged`),
         # e.g. every Display-range edit, and then the threshold and the upload are skipped.
         self._highlight_painted: tuple[np.ndarray, float, float, int, float] | None = None
         # A range drag on a large frame builds the tint on a worker (highlight_tint_worker.py). Every highlight update and
@@ -165,7 +165,7 @@ class TintOverlays:
         `_update_selected_intensity_overlay`.
 
         ``in_background`` (a highlight-range change): on a frame of `ASYNC_MIN_PIXELS` or more the threshold and layer are built
-        on a worker and the old tint stays until the new one is shown (2026-12-16, highlight_tint_worker.py)."""
+        on a worker and the old tint stays until the new one is shown (highlight_tint_worker.py)."""
         if not self._update_highlight(in_background):
             # Decided here and now (shown, hidden or drawn): a build still on the worker is out of date. Builds handed over
             # one after another during a drag keep the generation, so each one is shown as it arrives (in order: one worker).

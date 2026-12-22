@@ -1,4 +1,4 @@
-"""``PositionEffectPresenter``: the Position menu's **Estimate effect** and its report (2026-12-06).
+"""``PositionEffectPresenter``: the Position menu's **Estimate effect** and its report.
 
 The menu entry (`position_group.py`) asks; `selection/position_effect_module.py` runs it off the GUI thread; this object puts the run in the status
 bar (a `PanelTask`, Stop included: the app's task indicator calls `cancel`) and, when it ends, says the result in one sentence and shows the

@@ -1,4 +1,4 @@
-"""The experiment steps as the user sees and edits them (2026-10-26; design: ``docs/experimental_plan_bar_design_2026-10-26.md``).
+"""The experiment steps as the user sees and edits them (design: ``docs/experimental_plan_bar_design_2026-10-26.md``).
 
 The dataset's own steps (``ImagingAcquisitionMetadata.plan``, built from the measured notes) are never written. What the user changes on the Sensorgram's
 plan bar (a dragged boundary, a retyped note, a colour) is an overlay kept in the session: ``state.py`` (the saved shape), ``edits.py`` (applying it and the

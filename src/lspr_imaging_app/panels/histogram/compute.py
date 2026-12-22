@@ -54,7 +54,7 @@ def snap_bin_width(bin_width: float, value_step: int) -> float:
     16-bit files, `DatasetModule.value_step`): the nearest multiple of the step, at least one step. 1 = no step, the width
     is kept.
 
-    Why (2026-12-16, maintainer's choice of "option 1", `docs/histogram_value_step_2026-12-16.md`): bins start at 0, so
+    Why (maintainer's choice of "option 1", `docs/histogram_value_step_2026-12-16.md`): bins start at 0, so
     with a width that is a multiple of the step every bin holds the same number of possible values and the curve is
     smooth. A width under the step leaves empty bins between full ones (gaps: half the bins at 8 DN), and any other width
     puts one more possible value into every few bins: a regular ripple that looks like structure (worst bin off by 63 % at
@@ -98,7 +98,7 @@ def bin_codes(image: np.ndarray, edges: np.ndarray) -> np.ndarray | None:
     bins=edges)` gives, bin for bin: below the first edge and above the last are outside, the last bin includes its
     right edge.
 
-    Why (2026-12-17): `np.histogram` with an array of edges sorts the pixels (O(n log n)) and every curve sorts its own
+    Why: `np.histogram` with an array of edges sorts the pixels (O(n log n)) and every curve sorts its own
     pixels again. The edges here are evenly spaced, so a pixel's bin is just ``floor((value - first edge) / width)``:
     one pass, done once, and each curve is then a `np.bincount` of the codes it covers. 1.2 MP frame: 15.9 -> 7.4 ms,
     bin width 1 40.7 -> 7.3 ms; 4 MP: 55 -> 25 ms (`docs/histogram_update_when_ready_2026-12-17.md`).

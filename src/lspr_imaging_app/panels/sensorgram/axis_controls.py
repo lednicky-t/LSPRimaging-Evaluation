@@ -1,4 +1,4 @@
-"""The "Plot" group of the Sensorgram's View tab, and of the LbL and S_bulk plot windows: tick spacing, display range and grid of the two axes (2026-11-27).
+"""The "Plot" group of the Sensorgram's View tab, and of the LbL and S_bulk plot windows: tick spacing, display range and grid of the two axes.
 
 Screen purpose: make a plot readable the way Origin or Excel let you: choose how far apart the labelled (major) and the small (minor) ticks stand, fix the part of the data that is shown
 instead of the autoscale, and set the grid. One icon in the ribbon; a click opens the panel (a `GroupMenuButton`, the look of the Image ribbon's pop-ups).

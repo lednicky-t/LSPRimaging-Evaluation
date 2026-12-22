@@ -22,7 +22,7 @@ def themed_parts(window: QMainWindow) -> list[QWidget]:
     whose parent is the main window (the floating S_bulk / LbL / column plots, the Data checks and Position windows, the Dataset
     Manager). Each once, panels before their dock.
 
-    Found, not listed by type (2026-12-17): the list by type missed the Histogram, which kept the old theme until a restart. A new panel
+    Found, not listed by type: the list by type missed the Histogram, which kept the old theme until a restart. A new panel
     or window is reached as soon as it is docked or parented to the main window and has a ``refresh_theme()`` without arguments. Only
     direct children are taken as windows: pop-up pickers inside the panels are windows too, but their ``refresh_theme(theme)`` is
     called by the panel that owns them."""

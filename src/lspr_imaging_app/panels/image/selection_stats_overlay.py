@@ -1,4 +1,4 @@
-"""The small label in the image's top-left corner that says what the area selection amounts to (2026-11-23): the share of the image it covers,
+"""The small label in the image's top-left corner that says what the area selection amounts to: the share of the image it covers,
 the number of blobs and their mean diameter (`selection_stats.py` has the maths and the wording).
 
 Two parts, like the scale bar (`scale_bar_overlay.py`):

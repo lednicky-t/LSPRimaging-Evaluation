@@ -25,7 +25,7 @@ def read_mask_image(path: Path, expected_shape: tuple[int, int]) -> np.ndarray:
     (`True`) if its grayscale value is `>= 128`, matching the 0/255
     black-and-white encoding `write_mask_image` writes. **A 0/1 file**
     (largest value 1, as numpy or another program may write a mask) counts
-    every 1 as masked (2026-12-16, `docs/mask_tab_audit_2026-12-16.md` D2):
+    every 1 as masked (`docs/mask_tab_audit_2026-12-16.md` D2):
     the 128 threshold read such a file as an empty mask without a word.
 
     Raises `ValueError` if the file's pixel dimensions don't match

@@ -27,7 +27,7 @@ those functions without this module ever handing out the raw dataset
 object - matching its own "no other module may read dataset state any
 other way" rule instead of quietly working around it.
 
-**Real correction (2026-09-22): "sufficient" turned out to mean "enough to
+**Real correction: "sufficient" turned out to mean "enough to
 reach the loading functions," not "enough to actually load pixels."**
 Found while wiring the former `AnalysisEngine` to real data: none of the four query
 methods return actual pixel data, and every `dataset/io.py` loading
@@ -38,7 +38,7 @@ resolution rather than re-deriving it) and returns pixels only - the "no
 other module reads dataset state any other way" rule is unchanged, this
 is one more narrow read, not a loosening of it.
 
-**Second correction, same cause (2026-09-23)**: `wavelengths()` is
+**Second correction, same cause**: `wavelengths()` is
 dataset-*global*, and the former `AnalysisEngine` needed per-cube wavelengths (the scan plan still does) - driving
 a per-cube loop off the global union would ask for planes a cube may not
 have. Added `wavelengths_for_cube()` as a sixth query rather than letting
@@ -140,11 +140,11 @@ class DatasetModule(QObject):
     export_progress = pyqtSignal(int, str)  # percent, message
     export_finished = pyqtSignal(object)  # Path
     # What the export did (`dataset/export_stats.py`: time, images, bytes, workers), emitted just BEFORE `export_finished` from the
-    # same thread, so a receiver of both sees the numbers first (2026-10-22).
+    # same thread, so a receiver of both sees the numbers first.
     export_stats_ready = pyqtSignal(object)  # ExportStats
     export_failed = pyqtSignal(str)  # also covers a cancelled export - see
     # export_to_ome_zarr's docstring for why there's no separate signal
-    # The status bar's task indicator (2026-10-20, with the move of the export to the Image panel's OME-Zarr tab):
+    # The status bar's task indicator (with the move of the export to the Image panel's OME-Zarr tab):
     # same shapes as the other tasks (CLAUDE.md "Heavy work reports progress"); `export_*` above stay for the tab.
     task_progress = pyqtSignal(str, str, float, str)  # task_id, label, fraction 0..1, message
     task_finished = pyqtSignal(str, str, str)  # task_id, outcome, message; once per run
@@ -156,10 +156,10 @@ class DatasetModule(QObject):
     # way" rule. Cosmetic-only, like `MaskModule.cosmetic_changed` - it
     # never touches `_dataset` itself.
     chunk_grid_preview_changed = pyqtSignal()
-    # The View tab's grid of the loaded OME-Zarr's own chunks (2026-10-22), cosmetic like the export preview above.
+    # The View tab's grid of the loaded OME-Zarr's own chunks, cosmetic like the export preview above.
     # Independent of it: both grids can be shown at once.
     source_chunk_grid_changed = pyqtSignal()
-    # The size / date of the loaded dataset's files are known (2026-10-24: they are counted on a background thread, an OME-Zarr walk
+    # The size / date of the loaded dataset's files are known (they are counted on a background thread, an OME-Zarr walk
     # took ~3.5 s on the GUI thread). Carries the dataset they belong to; emitted on the GUI thread.
     file_stats_ready = pyqtSignal(object)  # ImageDataset
     _file_stats_done = pyqtSignal(object, object)  # (dataset, stats | None): thread -> GUI thread hand-off
@@ -236,7 +236,7 @@ class DatasetModule(QObject):
         16-bit files (the 12-bit number times 16), 1 for a full 16-bit camera, float data, or no dataset. Read once per dataset
         from its middle image as stored (integers, not the float32 copy the display reads; `io._zarr_export_worker.value_step`,
         the same test the OME-Zarr export uses) and remembered.
-        May read a plane from disk the first time: call it off the GUI thread (the Histogram asks on its worker, 2026-12-16)."""
+        May read a plane from disk the first time: call it off the GUI thread (the Histogram asks on its worker)."""
         dataset = self._dataset
         if dataset is None or not dataset.records:
             return 1
@@ -256,7 +256,7 @@ class DatasetModule(QObject):
         return step
 
     def load_plane_uncached(self, cube_index: int, wavelength: float) -> np.ndarray:
-        """`load_plane`, but the plane is not kept in the shared read cache and the array is the caller's own (2026-10-16).
+        """`load_plane`, but the plane is not kept in the shared read cache and the array is the caller's own.
         For a task that reads thousands of planes once each (the Mask tab's transient scan): going through the cache would
         evict the frames the Image panel is showing. Safe to call from a worker thread."""
         record = self.current_image(cube_index, wavelength)
@@ -584,7 +584,7 @@ class DatasetModule(QObject):
     def _interval_timings(self) -> tuple[float | None, float | None]:
         if self._dataset is None or self._dataset.acquisition_metadata is None:
             return None, None
-        # Once per dataset (testing10, 2026-10-14): the slideshow asks on every step, and the sum over all 8478 frames' timings
+        # Once per dataset (testing10): the slideshow asks on every step, and the sum over all 8478 frames' timings
         # was 4 % of the GUI thread while playing. The key is the dataset object, its metadata object and its record count.
         dataset, metadata, count = self._dataset, self._dataset.acquisition_metadata, len(self._dataset.records)
         cached = self._mean_interval_cache
@@ -630,7 +630,7 @@ class DatasetModule(QObject):
         - `dataset_load_failed` - the folder doesn't exist, holds no
           recognizable dataset, or any other error.
         - none of these when the user cancels (`cancel_load`); the status bar's
-          "Open dataset" task (`task_progress` / `task_finished`, 2026-11-20)
+          "Open dataset" task (`task_progress` / `task_finished`)
           then ends as "cancelled".
 
         Raises `RuntimeError` if a load is already in flight - matches
@@ -638,7 +638,7 @@ class DatasetModule(QObject):
         surfaced here instead of letting it escape from a background thread.
 
         **Plain `threading.Thread` via `AnalysisWorker`, deliberately not
-        `QThreadPool`** (2026-09-24, ported from the stable app's
+        `QThreadPool`** (ported from the stable app's
         `DatasetController.load_dataset_from_folder`, which does use a
         `QThreadPool`-based `FunctionWorker` there - not copied here on
         purpose). `dataset.io.load_dataset` probes for OME-Zarr candidates,
@@ -653,7 +653,7 @@ class DatasetModule(QObject):
 
         def task() -> None:
             # The status bar's task indicator (CLAUDE.md "Heavy work reports progress"): which step is under way, so a slow
-            # disk shows where the time goes instead of a silent wait (2026-11-20: a 71,685-file folder looked frozen).
+            # disk shows where the time goes instead of a silent wait (a 71,685-file folder looked frozen).
             def report(fraction: float, message: str) -> None:
                 self.task_progress.emit(LOAD_TASK_ID, LOAD_TASK_LABEL, fraction, message)
 
@@ -725,7 +725,7 @@ class DatasetModule(QObject):
             started = time.perf_counter()
 
             def log_stages(outcome: str) -> None:
-                """Where the workers' time went (2026-11-20), for every export that wrote something, also a cancelled or failed one:
+                """Where the workers' time went, for every export that wrote something, also a cancelled or failed one:
                 the log of a run nobody let finish is the only record of why it was slow."""
                 seconds = time.perf_counter() - started
                 if stats.planes > 0:
@@ -812,7 +812,7 @@ class DatasetModule(QObject):
         write is logged, not raised, matching the source's own
         non-fatal-warning treatment of the same failure.
 
-        Emits `metadata_changed`, **not** `dataset_loaded` (2026-12-17, `docs/session_save_load_audit_2026-12-17.md` B2, maintainer D5).
+        Emits `metadata_changed`, **not** `dataset_loaded` (`docs/session_save_load_audit_2026-12-17.md` B2, maintainer D5).
         Until then it re-emitted `dataset_loaded`, so everything that reacts to a newly opened dataset ran again for the same one: the
         session was read back from disk (undo history lost) and a running scan was stopped. What depends on the metadata (the plan, the
         times, the recording order, the info displays) listens to both signals."""

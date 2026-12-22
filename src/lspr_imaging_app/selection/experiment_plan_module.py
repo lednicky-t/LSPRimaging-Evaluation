@@ -1,4 +1,4 @@
-"""``ExperimentPlanModule``: the experiment steps as the user sees them, the dataset's measured steps with the user's edits on top (2026-10-26).
+"""``ExperimentPlanModule``: the experiment steps as the user sees them, the dataset's measured steps with the user's edits on top.
 
 Owner of one saved value, ``PlanEditsState`` (the session's ``"plan"`` block). The measured steps stay in the dataset's acquisition metadata and are never
 written; this module reads them, applies the edits (`edits.apply_edits`) and hands the result out. Panels draw ``steps()`` and turn gestures into the
@@ -12,26 +12,26 @@ commands below; they keep no step state of their own.
   `FrameRolesModule` does not: the session restore runs after the load and must not be undone by a second reset. `dataset_cleared` does reset.
 - The steps are computed on demand and cached against the measured plan object and the state, so a dataset replaced or re-imported is picked up without
   any other wiring.
-- **A plan can be started by hand (2026-12-03)**: a dataset without measured steps takes added steps like any other; they are the whole plan then, saved in the same ``"plan"`` block.
-- **A dataset without image timestamps counts its steps in cubes** (2026-12-03, `plan/clock.py`). Whoever needs to know where a cube lies, to place or fill a step, asks **here**
+- **A plan can be started by hand**: a dataset without measured steps takes added steps like any other; they are the whole plan then, saved in the same ``"plan"`` block.
+- **A dataset without image timestamps counts its steps in cubes** (`plan/clock.py`). Whoever needs to know where a cube lies, to place or fill a step, asks **here**
   (`cube_start`, `cube_spans`, `data_end`, `membership`), not the dataset, whose ``..._unix_ms`` queries are empty then.
-- **Structure and evaluation roles (2026-10-29).** `remove_steps`, `restore_removed`, `unify_steps` and `add_step` change which steps exist (reason ``"structure"``: the bar's
+- **Structure and evaluation roles.** `remove_steps`, `restore_removed`, `unify_steps` and `add_step` change which steps exist (reason ``"structure"``: the bar's
   selection is by index, so a view clears it, and the smoothing pieces and the step statistics are made from the steps, so they are redrawn like after a moved boundary).
   `set_role` names the baseline or the signal step of an evaluation pair (reason ``"roles"``, cosmetic); `clear_pair` empties both roles of a pair in one undo step. **Other panels read the steps and the roles from here**: `steps()` (each
   has ``order``, the number the user sees, and ``ref``, which stays the same when steps are added or removed), `step_by_ref`, `baseline_step(pair)` / `signal_step(pair)`, and
   `cubes_of(step)`, the whole cubes of a step. A role whose step is removed is cleared and `notice(text)` says so.
-- **Batch edits (2026-11-26)**: `plan_batch` (what a shrink or an offset of many steps would do: the preview) and `apply_batch` (one undo step, reason ``"boundary"``); the rules are in
+- **Batch edits**: `plan_batch` (what a shrink or an offset of many steps would do: the preview) and `apply_batch` (one undo step, reason ``"boundary"``); the rules are in
   `plan/batch_edit.py`. Steps may overlap afterwards.
-- **The S_bulk set (2026-11-12)**: the steps of the bulk sensitivity fit (`bulk_steps()`, any number, chip ``Sb``). `add_to_bulk` / `remove_from_bulk` / `clear_bulk` are
+- **The S_bulk set**: the steps of the bulk sensitivity fit (`bulk_steps()`, any number, chip ``Sb``). `add_to_bulk` / `remove_from_bulk` / `clear_bulk` are
   undoable, reason ``"roles"`` like the pairs (the numbers are derived from the step means already computed).
-- **Refractive indices (2026-11-12)**: the second saved value, `ri_table()` (the session's ``"refractive_index"`` block; `plan/refractive_index.py`),
+- **Refractive indices**: the second saved value, `ri_table()` (the session's ``"refractive_index"`` block; `plan/refractive_index.py`),
   one RI per solution, given to every step whose first note name is that solution (`ri_usage`). `import_ri_file` replaces it (not undoable, like a
   metadata import; the table is a copy, so later edits of the file change nothing until it is imported again). `check_ri_file`, called by the session
   wiring once autosave is on for the session, starts the look, and its answer (`_apply_ri_file_look`) imports ``RIs.txt`` from the dataset folder when the session has no table, and only *reports* a file that
   changed since its import (`ri_file_changed`): new values are never taken in silently. `ri_changed` / `ri_notice(text)` tell the views and the status bar.
   The look (list the dataset folder, read the file) runs off the GUI thread (`ri_look`, `ri_file_look_task.py`, 2026-12-18: a stat per file of a 79,000-file
   folder froze the window for ~30 minutes); only a user's import reads the ~1 KB file on the GUI thread.
-- **Editing the refractive indices (2026-11-13)**: the imported table is never changed; the user's edits are a *working table* on top of it (`RiTable.rows`, same session
+- **Editing the refractive indices**: the imported table is never changed; the user's edits are a *working table* on top of it (`RiTable.rows`, same session
   block, schema 1.9). `ri_edit` (one cell), `ri_set_steps` (assign a row to steps by hand, or back to "by its name"), `ri_add_row` / `ri_add_row_for`, `ri_remove_row`,
   `ri_revert_row`, `ri_restore_removed`, `ri_revert_all` each make one undo step and emit `ri_changed`, so everything that reads `ri_table()` / `ri_of_step` (the S_bulk
   columns, the bulk plot, the plan bar) recalculates by the paths that already follow an import; no scan is touched, the RIs never enter it. A value that differs from the
@@ -335,7 +335,7 @@ class ExperimentPlanModule(QObject):
         self._ri_file_changed = changed_file
         self.ri_changed.emit()
 
-    # -- editing the refractive indices (2026-11-13) --------------------------------------------------------------------------
+    # -- editing the refractive indices --------------------------------------------------------------------------
 
     def _ri_rows(self) -> tuple[ri.RiRow, ...]:
         return () if self._ri_table is None else self._ri_table.working()
@@ -654,7 +654,7 @@ class ExperimentPlanModule(QObject):
     def clear_bulk(self) -> bool:
         return self._commit("Clear the S_bulk set", REASON_ROLES, edits.clear_bulk(self._state))
 
-    # -- the LbL series (2026-11-22) -----------------------------------------------------------------------------------------------
+    # -- the LbL series -----------------------------------------------------------------------------------------------
 
     def lbl_series(self) -> LblSeries | None:
         return self._state.lbl

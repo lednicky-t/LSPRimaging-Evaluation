@@ -1,4 +1,4 @@
-"""One camera frame saved as `RawImage_<N>.raw` (2026-12-03): the header and the pixels.
+"""One camera frame saved as `RawImage_<N>.raw`: the header and the pixels.
 
 Layout, little-endian: a 20-byte header - width (uint32), height (uint32), bytes per pixel (uint16), bit depth (uint16),
 camera frame counter (uint64) - followed by width x height uint16 pixels, row by row (the first `width` values are the top

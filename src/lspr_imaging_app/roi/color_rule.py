@@ -1,12 +1,12 @@
 """Which colour a ROI is shown in: the one rule the Image panel's overlay and the ROI table's colour dots share
-(2026-12-18). Pure: no Qt. Display only: a stored colour (`AreaRoi.sample_color_hex`) is never changed by it.
+. Pure: no Qt. Display only: a stored colour (`AreaRoi.sample_color_hex`) is never changed by it.
 
 * A ROI with a colour of its own (a group's member shade, or one set by hand) shows it,
 * except a **reference ROI in a group** while ``references_take_group_color`` is off (the default): it wears the
   Reference colour, so a reference stays recognisable however the groups are coloured. Its stored shade is kept, so
   switching the option on shows it again. (The switch is "Reference ROIs too" in the Color groups… window.)
 * A ROI with no colour of its own shows the Reference colour if it is a reference ROI, else the Sample colour.
-* An **ignored** ROI (`AreaRoi.ignored`, 2026-12-19) shows `IGNORED_COLOR_HEX` whatever its own colour: grey means "left out of the numbers" in the image and
+* An **ignored** ROI (`AreaRoi.ignored`) shows `IGNORED_COLOR_HEX` whatever its own colour: grey means "left out of the numbers" in the image and
   in the table. Its stored colour is kept, so un-ignoring brings it back.
 """
 

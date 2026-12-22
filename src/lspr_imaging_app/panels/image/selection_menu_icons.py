@@ -1,4 +1,4 @@
-"""The icons of the selection's menus, in one place (2026-11-16, maintainer: icons for Deselect, Invert and Fill holes).
+"""The icons of the selection's menus, in one place (icons for Deselect, Invert and Fill holes).
 
 Two menus offer the same commands: the right-click menu on the image (`context_menu.py` via `interaction.py`) and the toolbar's Modify selection
 menu (`selection_modify.py`). Invert looked different in each if each picked its own, so both read the names below. All are the vendored Tabler

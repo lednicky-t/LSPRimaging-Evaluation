@@ -17,7 +17,7 @@ Layout (one ribbon row; one captioned icon group since 2026-12-15):
   now as the Position group's right-click menu): a Default / Detailed switch on top
   (Default = 15 landmarks, every 3rd wavelength; Detailed = 32 landmarks,
   every wavelength), then the landmark count, the wavelength spread, the
-  **Check stability across dataset** tick (2026-12-01: Run then also repeats the
+  **Check stability across dataset** tick (Run then also repeats the
   landmark search on cubes at 0 / 25 / 50 / 75 / 100 % of the run, compares each
   one's correction with the reference cube's and opens a window with the
   difference in pixels, `chromatic_stability_dialog.py`; it changes nothing),
@@ -447,7 +447,7 @@ class ChromaticCorrectionTab(QWidget):
         layout.setSpacing(4)
         self._row_layout = layout  # `add_group` puts a group before its closing stretch
 
-        # One "Chromatic" group (2026-12-15; three groups Detect / View / Correction until then):
+        # One "Chromatic" group (three groups Detect / View / Correction until then):
         # the landmark view toggles, then Run, Clear and the correction's wand. The settings that were behind
         # a gear button open on a right-click of Run, as the Position group's menu does.
         self._show_button = QToolButton(self)
@@ -491,7 +491,7 @@ class ChromaticCorrectionTab(QWidget):
         for button in (self._show_button, self._scope_button, self._run_button, self._clear_button, self._apply_button):
             chromatic_layout.addWidget(button)
         chromatic_group, self._caption = labeled_icon_group(self, chromatic_row, "Chromatic")
-        # AlignTop (2026-10-18): the groups start at the row's top like those of every other tab, which is also
+        # AlignTop: the groups start at the row's top like those of every other tab, which is also
         # where the dividers' lines are drawn (they span the icon row, not the caption).
         layout.addWidget(chromatic_group, 0, Qt.AlignmentFlag.AlignTop)
         self._group_separators: list[QFrame] = []  # `add_group` adds one before each added group

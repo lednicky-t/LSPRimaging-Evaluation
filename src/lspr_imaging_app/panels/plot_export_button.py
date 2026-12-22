@@ -1,4 +1,4 @@
-"""``PlotExportButton``: the one export control of every plot area (2026-11-03; design ``docs/results_export_design_2026-10-29.md`` section 10).
+"""``PlotExportButton``: the one export control of every plot area (design ``docs/results_export_design_2026-10-29.md`` section 10).
 
 An icon button on the plot's ribbon with a menu:
 

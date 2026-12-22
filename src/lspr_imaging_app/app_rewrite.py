@@ -187,11 +187,10 @@ class MenuBar(NamedTuple):
 def _build_menu_bar(window: QMainWindow) -> MenuBar:
     """Standard File/Edit/View/Help menus
     (``docs/rewrite_gui_shell_design_2026-09.md`` §2). File gets the dataset,
-    session and metadata actions and Exit (`panels/file_menu.py`, 2026-11-11);
+    session and metadata actions and Exit (`panels/file_menu.py`);
     View gets the panel toggles, layout presets and theme switching, Edit gets
     undo/redo (`_wire_edit_menu`) and Preferences (`app_wiring/preferences.py`), Help
-    holds Getting started, Keyboard shortcuts, the Log Console and, last, About. (The Options
-    menu was replaced by Edit -> Preferences on 2026-10-19.)"""
+    holds Getting started, Keyboard shortcuts, the Log Console and, last, About."""
     menu_bar = window.menuBar()
     return MenuBar(menu_bar.addMenu("&File"), menu_bar.addMenu("&Edit"), menu_bar.addMenu("&View"), menu_bar.addMenu("&Help"))
 
@@ -240,7 +239,7 @@ def _wire_edit_menu(
     def forget_window() -> None:
         # The manager is shared by the whole app and `refresh` is a closure over this window's two actions, so Qt cannot drop the connection
         # when the window goes. Left connected, every later change raised "wrapped C/C++ object of type QAction has been deleted" (one
-        # such listener per window ever built; in a long test run that was tens of thousands of tracebacks, 2026-10-30).
+        # such listener per window ever built; in a long test run that was tens of thousands of tracebacks).
         try:
             manager.changed.disconnect(refresh)
         except (TypeError, RuntimeError):  # already disconnected
@@ -253,7 +252,7 @@ def _wire_edit_menu(
 
 
 def _wire_check_follows_displays(scan_results: ScanResultsModule, docks: dict[str, QDockWidget]) -> None:
-    """The out-of-date check runs only while a display that shows its answer is on screen (2026-11-23). Only the Spectra and Sensorgram panels draw
+    """The out-of-date check runs only while a display that shows its answer is on screen. Only the Spectra and Sensorgram panels draw
     the result (the grey diamonds), and both do nothing while hidden; the check, which belongs to no panel, kept running after every mask edit and
     froze the window for seconds (the snapshot of the app's inputs is on the GUI thread) with nobody to see the answer. With both hidden the check
     waits; when one is shown it runs once. The user's Live / Paused choice is a separate hold (`AnalysisLiveModule`) and is never changed here, so
@@ -274,7 +273,7 @@ def _connect_roi_renumbering(roi_toolbox: RoiToolbox, selection: SelectionModule
     toolbox reference of its own, so this is the one place that connects
     them. Kept as a function so a test can wire exactly what the app wires.
     The analysis settings hold a ROI's own anchor points of the drift
-    baseline (2026-11-09)."""
+    baseline."""
     roi_toolbox.roi_ids_renumbered.connect(selection.remap_roi_ids)
     if analysis_settings is not None:
         roi_toolbox.roi_ids_renumbered.connect(analysis_settings.remap_roi_ids)
@@ -284,7 +283,7 @@ def _build_modules() -> AppModules:
     """Construct every module and connect them to each other (no panels yet)."""
     dataset = DatasetModule()
     session_coordinator = SessionCoordinator()
-    # Connected FIRST, before any module that resets itself on `dataset_cleared` (2026-11-12): Qt calls the slots in connection order,
+    # Connected FIRST, before any module that resets itself on `dataset_cleared`: Qt calls the slots in connection order,
     # and the unbind hands the session over (writes what is pending, then points autosave at nothing). A module clearing itself
     # earlier would schedule a save of its cleared state into the still-bound session (the plan edits and RI table were lost that way).
     dataset.dataset_cleared.connect(session_coordinator.unbind)
@@ -305,7 +304,7 @@ def _build_modules() -> AppModules:
     # lives outside both `image_tools/` and `roi/`.
     roi_geometry_sync = RoiGeometrySync(
         geometry, roi_toolbox, dataset, chromatic=chromatic, corrections=corrections,
-    )  # the chromatic fits and the position table follow too (2026-12-16)
+    )  # the chromatic fits and the position table follow too
     geometry.set_raw_shape_source(dataset.raw_plane_shape)  # a rotation / flip moves the crop with the sample
     selection = SelectionModule()
     reference_frame = ReferenceFrameModule()
@@ -336,7 +335,7 @@ def _build_modules() -> AppModules:
 
     # Which session-scoped folder the session autosave points at is
     # `SessionCoordinator`'s job, not a plain
-    # `ds.home` read here (2026-09-26 - see CLAUDE.md's "Sessions" section
+    # `ds.home` read here (see CLAUDE.md's "Sessions" section
     # and `storage/session_index.py`). `home`, not `folder`: it is the
     # folder derived data is allowed to be written into, so a session never
     # lands inside a raw TIFF/OME-Zarr folder it doesn't own (see
@@ -358,8 +357,8 @@ def _build_modules() -> AppModules:
     session_coordinator.no_session_reason_changed.connect(session_prompts.set_no_session_reason)
     dataset.dataset_loaded.connect(lambda ds: session_coordinator.bind_dataset(ds.home))
 
-    # An OME-Zarr export can take the session with it, moved into the exported pixels' coordinates (2026-10-22,
-    # `storage/session_carry.py`). The OME-Zarr tab calls `prepare` when the user starts an export; a finished export
+    # An OME-Zarr export can take the session with it, moved into the exported pixels' coordinates
+    # (`storage/session_carry.py`). The OME-Zarr tab calls `prepare` when the user starts an export; a finished export
     # starts the carry, a failed or cancelled one drops it. What it leaves out of the session, and why: `carried_parts`.
     session_carry = SessionCarry(
         capture=lambda: capture_session(carried_parts(session_parts)),
@@ -378,7 +377,7 @@ def _build_modules() -> AppModules:
     )
     analysis_live = AnalysisLiveModule()  # Live / Paused: the Spectra and Sensorgram plots and the out-of-date check stop recomputing while paused
     analysis_live.live_changed.connect(lambda live: scan_results.set_paused(not live))
-    # The spectral correction (2026-11-20): the scan the display sees carries it; a changed table or mode makes that a different object (`results_changed`: every panel redraws, every cache of
+    # The spectral correction: the scan the display sees carries it; a changed table or mode makes that a different object (`results_changed`: every panel redraws, every cache of
     # fitted traces is dropped). Nothing is scanned and the scan file is never touched.
     spectral.changed.connect(lambda: scan_results.set_spectral_correction(spectral.passbands(), spectral.mode()))
     spectral.set_wavelength_source(lambda: None if scan_results.stored() is None else scan_results.stored().wavelength_nm)
@@ -583,7 +582,7 @@ def _build_histogram_panel(m: AppModules, image_panel: ImagePanel, ui_state: UiS
 
 
 def _wire_file_menu(file_menu: QMenu, window: QMainWindow, m: AppModules, ui_state: UiStateStore) -> FileMenu:
-    """File menu + the Dataset Manager window (2026-11-11; they replace the Workflow panel). The manager is built now,
+    """File menu + the Dataset Manager window (they replace the Workflow panel). The manager is built now,
     hidden, so it hears the first `dataset_loaded` (`panels/dataset_manager/dialog.py`). The saved RI settings
     (Preferences) are applied here, before any dataset or session opens."""
     manager = DatasetManagerDialog(
@@ -604,7 +603,7 @@ def _apply_ri_settings(m: AppModules, file_actions: FileMenu, wavelength_nm: flo
 
 
 def _wire_data_checks(window: QMainWindow, m: AppModules, sensorgram_panel: SensorgramPanel, ui_state: UiStateStore) -> ChecksPresenter:
-    """The Sensorgram's "Checks" button, its report window and the data-checks module (2026-11-07): the button opens the window, the window runs the checks. The chosen
+    """The Sensorgram's "Checks" button, its report window and the data-checks module: the button opens the window, the window runs the checks. The chosen
     evaluation pair is remembered. Returns the presenter (the status bar shows its runs)."""
     report_window = CheckReportWindow(
         "Data checks", size_key=CHECKS_WINDOW_SIZE, numbers_key=CHECKS_WINDOW_NUMBERS, ui_state=ui_state, with_pairs=True, parent=window,
@@ -616,7 +615,7 @@ def _wire_data_checks(window: QMainWindow, m: AppModules, sensorgram_panel: Sens
 
 
 def _wire_position_check(window: QMainWindow, m: AppModules, row: PositionGroup, ui_state: UiStateStore, sensorgram_panel: SensorgramPanel) -> PositionPresenter:
-    """The Corrections tab's "Position" button and its menu, the position window and the position module (2026-11-07; rebuilt 2026-12-05). Returns the presenter."""
+    """The Corrections tab's "Position" button and its menu, the position window and the position module . Returns the presenter."""
     position_window = PositionWindow(size_key=POSITION_WINDOW_SIZE, view_key=POSITION_WINDOW_VIEW, ui_state=ui_state, parent=window)
     presenter = PositionPresenter(
         m.position_check, row, position_window, m.selection, m.dataset.spectral_cubes, m.dataset.cube_start_seconds, m.cube_display, m.geometry,
@@ -642,7 +641,7 @@ def _wire_position_check(window: QMainWindow, m: AppModules, row: PositionGroup,
 def _build_startup_tracker(
     m: AppModules, image_panel: ImagePanel, spectra_panel: SpectraPanel, sensorgram_panel: SensorgramPanel
 ) -> StartupTracker:
-    """The status-bar "Starting up" entry for a launch that reopens the last dataset (2026-10-24, `startup_tracker.py`). Idle until
+    """The status-bar "Starting up" entry for a launch that reopens the last dataset (`startup_tracker.py`). Idle until
     `_auto_reopen_last_dataset` calls `start()`. The steps are asked in this order; each says what the app is waiting for."""
     first_image = {"drawn": False}
     image_panel.image_rendered.connect(lambda *_: first_image.update(drawn=True))
@@ -671,14 +670,14 @@ def _build_startup_tracker(
 
 
 def _wire_startup_calculation(startup: StartupTracker, roi_table_panel: RoiTablePanel, start_pool: Callable[[], None]) -> None:
-    """The ROI / Groups table's step columns are calculated once after a launch that reopened the last dataset (2026-11-06, maintainer's request). The moment is the tracker's
+    """The ROI / Groups table's step columns are calculated once after a launch that reopened the last dataset. The moment is the tracker's
     "completed": dataset, session (ROIs, groups, plan), first image, scan results and the Spectra / Sensorgram fits are all settled, so the numbers are not out of date as
     they arrive, and the fits the Sensorgram already made are reused. A failed or cancelled start-up, or a dataset opened later by hand, calculates nothing.
 
     `start_pool` (the analysis scan's Performance-mode workers; does nothing in Normal mode or when they run) is called only once that calculation has ended, or at once
     when there is none: seven worker processes starting (~1,000 imports each, ~8 s) took the CPU from the fit helper, which runs at low priority, and the calculation
-    took 11 s instead of ~1.2 s (2026-11-11). The 20 s fallback for a launch that opens no dataset waits in the same way, and also for a
-start-up that is still running at 20 s (a large dataset, a slow disk; until 2026-12-17 the fallback started the workers in the middle of it)."""
+    took 11 s instead of ~1.2 s. The 20 s fallback for a launch that opens no dataset waits in the same way, and also for a
+start-up that is still running at 20 s (a large dataset, a slow disk)."""
 
     def start_pool_when_free() -> None:
         # Otherwise the start-up's `task_finished` or the calculation's `ended` calls this again.
@@ -696,7 +695,7 @@ start-up that is still running at 20 s (a large dataset, a slow disk; until 2026
 
 
 def _wire_session_carry_prompt(window: QMainWindow, m: AppModules) -> None:
-    """When a session has been carried into an exported dataset, offer to open that dataset (2026-10-22). Opening it loads the
+    """When a session has been carried into an exported dataset, offer to open that dataset. Opening it loads the
     Zarr and makes the carried session the active one, the same as choosing it by hand; the dataset that is open now, and its
     session, are left exactly as they are. The box does not block (``open``, not ``exec``): the user may keep working."""
 
@@ -726,7 +725,7 @@ def _follow_plan_bar(sensorgram_panel: SensorgramPanel, step_table: StepTableMod
     """The step columns of the ROI table look as the Sensorgram's plan bar looks, now and whenever the user changes it there: the same part of each step's note as the title
     (whole note or the solution before the separator, and which separators), and the same fill (the step's colour at the bar's opacity).
 
-    **The step selection is one** (2026-11-26): steps selected on the bar are the selected step columns of the table and the other way round (`panels/roi_table/step_link.py`).
+    **The step selection is one**: steps selected on the bar are the selected step columns of the table and the other way round (`panels/roi_table/step_link.py`).
     Selecting a step on the bar also scrolls the table to its column (the newly selected one when several are selected; nothing when the table is hidden, and nothing when the
     selection came from a click in the table itself)."""
 
@@ -763,7 +762,7 @@ def _follow_plan_bar(sensorgram_panel: SensorgramPanel, step_table: StepTableMod
 
     sensorgram_panel.plan_bar_settings_changed.connect(apply)
     apply()
-    bulk = sensorgram_panel.bulk_controls()  # the S_bulk fit's weighting (2026-11-12): chosen in the Sensorgram, used by the table's S_bulk column
+    bulk = sensorgram_panel.bulk_controls()  # the S_bulk fit's weighting: chosen in the Sensorgram, used by the table's S_bulk column
     bulk.weighting_changed.connect(step_table.set_bulk_weighting)
     step_table.set_bulk_weighting(bulk.weighting())
 
@@ -811,13 +810,13 @@ def _wire_quit_persistence(
 
 
 def _auto_reopen_last_dataset(dataset: DatasetModule, settings: AppSettings, startup: StartupTracker | None = None) -> None:
-    """Auto-reopen the last dataset (2026-09-26, on by default - see the
+    """Auto-reopen the last dataset (on by default - see the
     "Reopen Last Dataset on Launch" toggle). Safe on a fresh/test
     `AppSettings()` (no `on_settings_changed` given): `last_dataset_folder`
     is `None` until a real settings file has actually recorded one, so
     this is a no-op for every existing zero-argument caller.
 
-    `startup` (2026-10-24) is the status-bar "Starting up" entry: started here, only when a
+    `startup` is the status-bar "Starting up" entry: started here, only when a
     dataset is really being reopened, and ended by the tracker itself once everything is loaded."""
     if not (settings.auto_reopen_last_dataset and settings.last_dataset_folder):
         return
@@ -877,8 +876,8 @@ def _show_about(window: QMainWindow) -> None:
 
 
 def _wire_log_console(window: QMainWindow, help_menu: QMenu, ui_state: UiStateStore, image_panel: ImagePanel | None = None) -> PanelContainer:
-    """Help -> Log Console (Ctrl+Shift+L) and Help -> Open Log Folder (2026-10-14,
-    docs/logging_design_2026-10-14.md). The Log panel is a normal dock, created floating
+    """Help -> Log Console (Ctrl+Shift+L) and Help -> Open Log Folder
+    (docs/logging_design_2026-10-14.md). The Log panel is a normal dock, created floating
     and hidden, and deliberately not part of the workspace panels: it is not among the View
     menu's panel entries, Show/Hide all, or the layout presets (those take explicit dicts of docks).
     Created before the window state is restored so its saved position comes back too."""
@@ -956,14 +955,14 @@ def _build_display_panels(m: AppModules, ui_state: UiStateStore, settings: AppSe
         display_style=image_panel.roi_display, step_table=m.step_table,
     )
     roi_table_panel.restore_ui_state(ui_state)
-    image_panel.roi_edit_running.connect(roi_table_panel.set_edit_running)  # no table rebuild in the middle of a ROI drag (2026-11-19)
+    image_panel.roi_edit_running.connect(roi_table_panel.set_edit_running)  # no table rebuild in the middle of a ROI drag
     spectra_panel = SpectraPanel(m.scan_results, m.roi_toolbox, m.selection, m.analysis_settings, live=m.analysis_live, spectral=m.spectral)
     spectra_panel.restore_ui_state(ui_state)
     sensorgram_panel = SensorgramPanel(
         m.scan_results, m.roi_toolbox, m.dataset, m.selection, m.analysis_settings, m.cube_display, image_busy=image_panel.render_pending,
         live=m.analysis_live, mask=m.mask, experiment_plan=m.experiment_plan, trace_store=m.trace_store, axis=m.sensorgram_axis, line_order=m.line_order, plot_axes=m.plot_axes,
     )
-    if sensorgram_panel.bulk_overlays().actions is not None:  # the table waits while a plan boundary or step is dragged: it reformatted ~42 000 cells per mouse move (2026-11-29)
+    if sensorgram_panel.bulk_overlays().actions is not None:  # the table waits while a plan boundary or step is dragged: it reformatted ~42 000 cells per mouse move
         sensorgram_panel.bulk_overlays().actions.drag_running.connect(roi_table_panel.set_edit_running)
     sensorgram_panel.restore_ui_state(ui_state)
     # During Play the Sensorgram cursor marks the frame on screen and moves first, so image and cursor reach the screen in one repaint.
@@ -987,10 +986,9 @@ def build_main_window(
     module boundaries in CLAUDE.md / sketch §7. No module reaches into
     another's internals here - this function only connects the public,
     already-defined constructor seams. It is a sequence of named steps; each
-    step lives in its own function above (split from one 630-line function,
-    2026-10-07, with no behaviour change).
+    step lives in its own function above.
 
-    **`initial_settings`/`on_settings_changed` (2026-09-26)** - the app-level
+    **`initial_settings`/`on_settings_changed`** - the app-level
     settings layer (`storage/app_settings.py`): last dataset, theme, window
     geometry, layout presets. Injected the same way `SessionAutosave` takes callables instead of reading global state
     directly - `main()` is the only real caller that passes a loaded
@@ -1000,7 +998,7 @@ def build_main_window(
     defaults have `last_dataset_folder=None`, so the auto-reopen guard
     is always a no-op without a real settings file behind it).
 
-    **`progress` (2026-10-24)**: called with a short message at the main steps (the launch screen shows it, `launch.py`). Every step is
+    **`progress`**: called with a short message at the main steps (the launch screen shows it, `launch.py`). Every step is
     also timed (`app.build_stage` DEBUG events, `stages.done(...)` below): add a `done` after a new step that may be slow."""
     stages = StageClock(progress)
     settings = initial_settings if initial_settings is not None else AppSettings()
@@ -1063,8 +1061,7 @@ def build_main_window(
     # Qt's default dock options include AllowTabbedDocks, which is what let
     # a plain drag of one panel's title bar onto another's create a tab
     # group interactively - the exact behavior the maintainer asked to
-    # remove (2026-09-27), not just the one `tabifyDockWidget` call this
-    # function used to make in code. AnimatedDocks/AllowNestedDocks are
+    # remove, not only a `tabifyDockWidget` call in code. AnimatedDocks/AllowNestedDocks are
     # Qt's other two defaults, kept so ordinary dragging and the nested
     # Image/Histogram/ROI-table split tree built below still work; leaving
     # AllowTabbedDocks out means dropping a panel onto another's center now
@@ -1107,8 +1104,7 @@ def build_main_window(
     _wire_check_follows_displays(m.scan_results, {name: panel_docks[name] for name in ("Spectra", "Sensorgram")})
     layout_preset_manager = _wire_view_menu_and_layout(menus.view, window, panel_docks, log_dock, settings, writer, stages)
 
-    # Edit -> Preferences...: reopen-last-dataset, the overlay cache size and the rest of the app-wide settings (2026-10-19;
-    # they were in the Options menu, which is gone).
+    # Edit -> Preferences...: reopen-last-dataset, the overlay cache size and the rest of the app-wide settings.
     wire_preferences(
         menus.edit, window, image_panel, writer, ui_state,
         apply_ri_settings=lambda wavelength_nm, age_days: _apply_ri_settings(m, file_actions, wavelength_nm, age_days),
@@ -1129,7 +1125,7 @@ _GC_SUMMARY_MS = 5000
 
 # Qt keeps the plots' cached items (axes with their grid, the Sensorgram's plan bar and step table) as screen-sized pictures
 # in one shared pixmap cache, 10 MB by default. One axis of a 2400 x 1000 px plot is ~9 MB, so on a large screen the pictures
-# pushed each other out at every frame of Play and were all drawn again (91 vs 10 ms per cursor move, offscreen, 2026-11-11;
+# pushed each other out at every frame of Play and were all drawn again (91 vs 10 ms per cursor move, offscreen;
 # ~26 % of the GUI thread in Play). A limit, not an allocation: memory is used only by pictures actually cached.
 _PIXMAP_CACHE_KB = 256 * 1024
 
@@ -1171,13 +1167,13 @@ def main(app: QApplication | None = None, splash: LaunchSplash | None = None) ->
     window = build_main_window(initial_settings, on_settings_changed=save_app_settings, progress=splash.show if splash is not None else None)
     window.long_lived_objects.switch_on()  # never in tests (gc_freeze.py)
     window.scan_results_module.use_check_process(CheckProcess())  # the scan file's check in a process of its own; tests keep it on a thread
-    # Scan workers kept ready between scans (the only mode since 2026-12-04, analysis/scan_pool.py); started once the app has loaded
+    # Scan workers kept ready between scans (the only mode, analysis/scan_pool.py); started once the app has loaded
     # (`_wire_startup_calculation`), closed after IDLE_CLOSE_SECONDS without a scan. Tests keep Normal: no worker processes in a test window.
     window.analysis_scan_task.set_mode(MODE_PERFORMANCE, start_pool=False)
     window.show()
     if splash is not None:
         splash.finish(window)
-    hide_windows_when_quitting(app)  # after the slots that save the window state; before the teardown (a ghost window frame was left on screen, 2026-11-29)
+    hide_windows_when_quitting(app)  # after the slots that save the window state; before the teardown (a ghost window frame was left on screen)
     quit_clock.connect_end(app)  # last slot: runs after the others connected so far
     start_gui_stall_watchdog(app, system)  # one `gui.stall` record per GUI-thread block over 300 ms (applog/gui_stall.py)
     exit_code = app.exec()

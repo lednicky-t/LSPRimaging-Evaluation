@@ -1,76 +1,27 @@
 """``ImagePanel`` (sketch §7 "Display panels" > Image, §10).
 
-Reads Dataset + Image Tools (to render the processed image) + ROI Toolbox
-(``display_position``, for overlays) + Selection. Forwards drag/click as
-``RoiToolbox.request_move(...)`` etc. - never touches ROI state directly
-(resolving the current app's "lots of connection between Image panel and
-ROI section" complaint from the feature inventory).
+Reads Dataset, the image tools (to render the processed image), the ROI Toolbox (``display_position``, for overlays) and Selection. The ribbon
+above the canvas is `image_ribbon.ImageRibbon`, the bar under it `navigation_bar.NavigationBar`; the canvas tools are built in
+`canvas_build.py` / `ribbon_build.py`.
 
-**Built 2026-09-23**, replacing the scaffold's stub - the first real panel
-on this branch. What it does and, more importantly, what it deliberately
-does not:
+**It owns no state that another module owns.** No ROI list, no selection set, no settings copy: every draw re-reads from the modules, whose
+queries are in-memory reads.
 
-**It owns no state that another module owns.** It holds no ROI list, no
-selection set, no settings copy; every draw re-reads from the modules. That
-is the single rule the old app broke hardest (`docs/rewrite_feature_
-inventory_2026-09.md`: a god object with its own shadow copies of
-everything), and it is cheap to keep here because the modules' query methods
-are all in-memory reads.
+**Every user gesture becomes a command call, never a mutation.** A drag calls ``RoiToolbox.request_move``; a click calls
+``SelectionModule.set_roi_selection``; the navigation controls call ``SelectionModule.set_cube`` / ``set_wavelength``. The panel redraws
+because the module emitted a change, so undo / redo works without the panel knowing about it: a Ctrl+Z emits the same signals a fresh edit
+does.
 
-**Every user gesture becomes a command call, never a mutation.** A drag
-calls ``RoiToolbox.request_move``; a click calls
-``SelectionModule.set_roi_selection``; the navigation controls call
-``SelectionModule.set_cube``/``set_wavelength``. The panel then redraws
-because the module emitted a change - not because it changed something and
-redrew itself. That one-way flow is what makes undo/redo work without the
-panel knowing undo exists: a Ctrl+Z emits the same signals a fresh edit
-does, and the panel reacts identically.
+**Redraws are coalesced** (`_REDRAW_COALESCE_MS` after the last change; while Play runs, right after each step's handlers) and rendering happens
+off the GUI thread (`render.py`).
 
-**Redraws are coalesced** into one render ~100ms after the last change
-(sketch §8), and rendering happens off the GUI thread (`render.py`).
-
-**Not built here, deliberately** - each is its own piece of work, not
-something this panel should invent an answer for:
-
-- Mask painting/preview overlays (`MaskModule`'s async candidate machinery
-  isn't built either - see its module docstring). **The histogram
-  intensity-highlight overlay is built** - 2026-10-02, mirrors the
-  mask-overlay tint's own shape (`TintOverlays.update_highlight`,
-  `histogram_highlight_overlay_controls.py`), reading
-  `HighlightRangeModule.current_range()` against the already-displayed
-  pixel array instead of a resolved mask.
-- The cursor readout and scale bar - ``GeometryModule`` already owns the
-  calibration state they would draw from. (The ruler itself is built -
-  2026-09-29, ``measure_line_tool.py`` - two-click placement, drag either
-  placed point to fine-tune, and its floating fields; a persistent
-  always-visible scale bar is a separate, still-unbuilt overlay.)
-- ROI creation by click and ROI resize by handle. ``add_roi``/``resize_roi``
-  are real commands; this panel currently only moves and selects, which is
-  what makes the overlay worth looking at in the first place.
-  (**Rotation is built** - 2026-09-28, ``rotate_line_tool.py``. **Crop is
-  built** - 2026-09-29, ``crop_tool.py`` - deliberately *not* a port of the
-  old app's ``gui/image_tools_controller.py``/``pg.RectROI``: no separate
-  handle widgets, the rectangle's own border is the grab zone. **Measure is
-  built** - 2026-09-29, ``measure_line_tool.py``/``measure_controls.py`` -
-  a two-click ruler, not the old app's draggable crosses.)
-
-**Active tool** (2026-09-28): which canvas tool is on comes from the shared
-``ActiveToolModule`` - the panel never decides it. While a *preview* tool
-(rotate or crop) is active, the panel (a) renders the image **uncropped**,
-with the existing crop drawn as a fixed outline, so the user sees what is in
-and out of the crop while aligning - the crop stays put in pixel terms and is
-re-applied when the tool is switched off; (b) hides the ROI overlay, because
-ROI positions live in *processed* (cropped) space and would sit at the wrong
-place over an uncropped image (CLAUDE.md: mixing the spaces silently gives
-wrong results); and (c) routes left/right clicks and keys to the tool - Crop
-and Measure additionally claim left-button *drags* (``ImageViewBox.set_
-left_drag_handler``, dispatched by ``_on_left_drag_event`` to whichever of
-the two is active - Crop for drawing/resizing the rectangle, Measure for
-repositioning an already-placed point). With no tool active, a left click
-selects ROIs as before. Measure is deliberately **not** a preview tool -
-calibration is measured against whatever is currently displayed
-(already-cropped/rotated), not the raw frame, so the ROI overlay stays
-visible while measuring too. Mouse/keyboard rules: ``image_controls.py``.
+**Active tool**: which canvas tool is on comes from the shared ``ActiveToolModule``; the panel never decides it. While a *preview* tool (rotate
+or crop) is active, the panel (a) renders the image **uncropped**, with the existing crop drawn as a fixed outline, so the user sees what is in
+and out of the crop while aligning (the crop stays put in pixel terms and is re-applied when the tool is switched off); (b) hides the ROI
+overlay, because ROI positions are in *processed* (cropped) space and would sit at the wrong place over an uncropped image; and (c) routes
+clicks and keys to the tool. Crop and Measure also claim left-button *drags* (``ImageViewBox.set_left_drag_handler``, dispatched by
+``_on_left_drag_event``). With no tool active, a left click selects ROIs. Measure is **not** a preview tool: calibration is measured on what is
+displayed (already cropped / rotated), so the ROI overlay stays visible. Mouse / keyboard rules: ``image_controls.py``.
 """
 
 from __future__ import annotations
@@ -214,7 +165,7 @@ class ImagePanel(QWidget):
     tool_status_changed = pyqtSignal(str)
 
     # The plane exactly as shown (after crop / rotate / mask / chromatic correction / background, before the overlays) with the (cube, wavelength) it belongs to:
-    # the one narrow read the Histogram panel needs (sketch §7), added 2026-09-29 so the Histogram does not run its own second render of the frame. The frame
+    # the one narrow read the Histogram panel needs (sketch §7), so the Histogram does not run its own second render of the frame. The frame
     # travels with the array instead of being re-read from `SelectionModule`: by the time a render completes the selection may have moved on (a fast wavelength
     # drag queues renders faster than they complete), and matching ROI / mask geometry to the wrong frame would be a correctness bug, not a cosmetic lag.
     # `RenderResult.request` carries the frame the array was really requested for (`_on_rendered`); this only forwards it.
@@ -222,7 +173,7 @@ class ImagePanel(QWidget):
     roi_edit_running = pyqtSignal(bool)  # a drag that edits ROIs (move, resize, handle, border edge) started (True) or ended (False): the ROI table holds its rebuild in between
     display_range_changed = pyqtSignal(bool, float, float)  # the user changed the View tab's Display range: (fixed, black, white)
     play_frame_showing = pyqtSignal(int)
-    """While Play runs: the cube of the frame about to be put on screen, emitted FIRST, before anything of it is drawn (2026-11-11).
+    """While Play runs: the cube of the frame about to be put on screen, emitted FIRST, before anything of it is drawn.
     A plot that marks the cube (the Sensorgram cursor) moves its mark here: its plot scene then queues its repaint ahead of the
     window's, and the whole frame reaches the screen in one repaint instead of two (~12 ms of GUI time per frame)."""
     play_frame_shown = pyqtSignal()
@@ -236,12 +187,12 @@ class ImagePanel(QWidget):
     # narrow case `ImagePanel` already knows about.
     image_cleared = pyqtSignal()
 
-    # What frame is on screen ("Cube 0, 550 nm"): shown as the dock title bar's subtitle (it replaced the old bottom status row and its "- WxH px" text, 2026-09-30),
-    # since 2026-10-16 as fixed-place fields (`frame_columns_changed`). Render *errors* ("Cannot show this frame: ...") deliberately do not go through this signal but
+    # What frame is on screen ("Cube 0, 550 nm"): shown as the dock title bar's subtitle,
+    # as fixed-place fields (`frame_columns_changed`). Render *errors* ("Cannot show this frame: ...") deliberately do not go through this signal but
     # through `tool_status_changed`, a transient status-bar message like every other guarded command of this panel (`CropMeasureControls.on_measure_apply_requested`):
     # an error is not "what frame is displayed", it is "why nothing is".
     frame_status_changed = pyqtSignal(str, str)  # subtitle text, tooltip (the comment / why it is N/A)
-    # The same status as fixed-place fields (2026-10-16, maintainer request: the dock title bar's
+    # The same status as fixed-place fields (the dock title bar's
     # fields must not shift when a frame role or a comment appears): a tuple of `SubtitleColumn`
     # - frame role, cube, wavelength, time, comment. `app_rewrite.py` wires it to
     # `PanelContainer.set_subtitle_columns`; `frame_status_changed` stays the one-line text.
@@ -251,7 +202,7 @@ class ImagePanel(QWidget):
     # debounced like every display panel's redraw, but on its own slower timer (a settings write, not a redraw: `_view_range_persist_timer`).
     view_range_changed = pyqtSignal(float, float, float, float)
     # Label of the ribbon tab now shown ("Image tools", "Mask", "ROIs", "Corrections", ...): the app remembers it across launches.
-    # (The Histogram plot follows `view_controls_open_changed` instead, since the "Histogram"/"View" tab left the ribbon on 2026-11-22.)
+    # (The Histogram plot follows `view_controls_open_changed` instead.)
     ribbon_category_changed = pyqtSignal(str)
     view_controls_open_changed = pyqtSignal(bool)  # the View ribbon was rolled down (True) or up (`side_rails.py`; the Histogram reads `view_controls_open`)
     # The Chromatic tab's popover values, after a run that used them succeeded (app settings persist them).
@@ -262,7 +213,7 @@ class ImagePanel(QWidget):
     chromatic_view_changed = pyqtSignal(bool, bool)
     # The Background tab's "show the estimate instead of the image" toggle; app settings remember it.
     background_view_changed = pyqtSignal(bool)
-    # Intensity under the Image cursor (2026-10-03), or None once the cursor
+    # Intensity under the Image cursor, or None once the cursor
     # is switched off / the pixel has no value. The Histogram marks it as a
     # tick on its x axis. Display only - carries no state anyone must keep.
     cursor_value_changed = pyqtSignal(object)
@@ -491,7 +442,7 @@ class ImagePanel(QWidget):
         cache_mb = env_mb if env_mb is not None else int(read(store, IMAGE_OVERLAY_CACHE_MB))
         self._roi_overlay.layers.set_budget_bytes(int(max(cache_mb, 0) * 1024 * 1024))
         self.side_rails.bind_ui_state(store)  # the two side ribbons' sides and roll-ups; before the store is kept below: a restore saves nothing
-        if read(store, IMAGE_GPU_DRAWING) is True:  # off unless turned on in Preferences (default off since 2026-11-11, gpu_view.py)
+        if read(store, IMAGE_GPU_DRAWING) is True:  # off unless turned on in Preferences (gpu_view.py)
             apply_gpu_drawing(self._view, True)
         self._restore_slideshow_settings(store)
         self._nav.slider_marks.set_roi_row(read(store, ROI_ROW_VISIBLE) is not False, read(store, ROI_ROW_SELECTED_ONLY) is True)
@@ -557,7 +508,7 @@ class ImagePanel(QWidget):
         """The background tasks of the ROIs tab's tools (Find*, Stripes), by task id: the app shell joins each to the task indicator and its Cancel."""
         return {ARRAY_FIND_TASK_ID: self._array_find_task, STRIPE_TASK_ID: self._stripe_task}
 
-    # -- display range (2026-10-14) -----------------------------------------------------
+    # -- display range -----------------------------------------------------
 
     def display_range(self) -> tuple[bool, float, float]:
         """``(fixed, black point, white point)``: with `fixed` every frame is shown with the same black and white
@@ -707,9 +658,9 @@ class ImagePanel(QWidget):
         canvas_column.addWidget(self._ribbon)
         canvas_column.addWidget(self.side_rails, 1)
 
-        # The navigation bar sits below the canvas (2026-09-30, maintainer): `NavigationBar.refresh_theme` styles its edge (no border today).
+        # The navigation bar sits below the canvas: `NavigationBar.refresh_theme` styles its edge (no border today).
         #
-        # Zero margins and spacing on this outermost layout (2026-09-30, a real bug found with a headless geometry probe: "wide borders around the image area, biggest
+        # Zero margins and spacing on this outermost layout (a real bug found with a headless geometry probe: "wide borders around the image area, biggest
         # from the top"): every other layout here zeroes its margins, this one was left at Qt's style default of about 11 px on all four sides. It is invisible as a line
         # (the panel's and the canvas's background are both `toolbar_bg`) but reads as extra dark padding, worst at the top where it stacked on the dock's own title
         # bar. (A 10 px left / right margin was tried here and moved to the navigation bar's own `controls` layout: the canvas and the toolbar stay flush.)
@@ -786,7 +737,7 @@ class ImagePanel(QWidget):
         # (not `keyPressEvent` here) because the graphics view would
         # otherwise consume arrow keys itself to scroll.
         self._view.installEventFilter(self)
-        self._tool_escape = ToolEscape(self._active_tool, self._interaction.handle_key, action_parent=self)  # Esc leaves the tool that is on (2026-11-19)
+        self._tool_escape = ToolEscape(self._active_tool, self._interaction.handle_key, action_parent=self)  # Esc leaves the tool that is on
 
     def _on_auto_crop_readiness(self, readiness: AutoCropReadiness) -> None:
         self._ribbon.transforms_section.set_auto_crop_state(
@@ -816,7 +767,7 @@ class ImagePanel(QWidget):
 
         self._geometry.geometry_changed.connect(self._decorations.invalidate_landmarks)
         self._geometry.geometry_changed.connect(self._schedule_redraw)
-        # Units / calibration / scale bar change no pixel: the scale bar and the overlays only (2026-12-16; was a full re-render). The ruler's
+        # Units / calibration / scale bar change no pixel: the scale bar and the overlays only (was a full re-render). The ruler's
         # anchors are not on `display_changed` at all (`GeometryModule.display_changed`).
         self._geometry.display_changed.connect(self._on_geometry_display_changed)
         self._mask.mask_changed.connect(self._schedule_redraw)
@@ -830,9 +781,8 @@ class ImagePanel(QWidget):
         self._transforms.transform_changed.connect(self._feature_map.forget_result)
 
         # ROI/selection changes normally only move the overlay, never the pixels, so they take the overlay-only
-        # redraw (`_schedule_roi_redraw`, 2026-10-21 - the optimization this comment used to defer "until there is
-        # a dataset big enough to measure it against"; that dataset arrived: 314 cubes, 160 ROIs, and a full
-        # re-render of 50-180 ms per ROI edit for pixels that had not changed).
+        # redraw (`_schedule_roi_redraw`; 314 cubes and 160 ROIs: a full
+        # re-render cost 50-180 ms per ROI edit for pixels that had not changed).
         self._roi_toolbox.geometry_changed.connect(self._bump_roi_revision)
         self._roi_toolbox.cosmetic_changed.connect(self._bump_roi_revision)
         self._roi_toolbox.geometry_changed.connect(self._schedule_roi_redraw)
@@ -910,8 +860,7 @@ class ImagePanel(QWidget):
         return self._area_tool.style
 
     def view_controls_open(self) -> bool:
-        """The View controls are in front of the person: the View ribbon is rolled down (on either side of the image; 2026-11-22: it was "the View
-        tab is the open one" while the controls were a tab of the top ribbon)."""
+        """The View controls are in front of the person: the View ribbon is rolled down (on either side of the image)."""
         return self.side_rails.rail("view").is_expanded()
 
     # -- dataset lifecycle --------------------------------------------------
@@ -1070,7 +1019,7 @@ class ImagePanel(QWidget):
         `start()` on a running timer restarts it (a debounce: the redraw waits for
         quiet). While the slideshow plays, steps arrive faster than 100 ms at
         2x and above, so the timer never ran out and no frame was drawn until Play
-        stopped (measured 2026-10-14: 4 of 52 steps drawn at 5x, 1.4 s lag). Then
+        stopped (measured: 4 of 52 steps drawn at 5x, 1.4 s lag). Then
         it is a throttle instead: a running timer is left alone and `_redraw` reads
         whatever the newest selection is when it fires."""
         if self._redraw_timer.isActive() and hasattr(self, "_nav") and self._nav.slideshow.is_playing():
@@ -1103,7 +1052,7 @@ class ImagePanel(QWidget):
         self._schedule_overlay_redraw()
 
     def _schedule_overlay_redraw(self, *_args: object) -> None:
-        """Coalesce overlay-only redraws the way `_schedule_redraw` coalesces full ones (2026-10-21).
+        """Coalesce overlay-only redraws the way `_schedule_redraw` coalesces full ones.
 
         Skipped while a full redraw is already queued: `_redraw` draws the overlay itself (and stops this
         timer), so queueing both would draw it twice. During a drag the gesture draws the circles directly every
@@ -1128,7 +1077,7 @@ class ImagePanel(QWidget):
         coalesced 100ms round trip to a worker would make dragging an ROI
         feel broken.
 
-        **The render request goes out first, the overlays are drawn after it** (2026-10-14, testing7): while
+        **The render request goes out first, the overlays are drawn after it** (testing7): while
         Play runs the render thread is the busy one, and drawing the overlays first (~6 ms on a ROI-heavy
         frame) made every request wait for work that does not feed it. Nothing below the submit changes what
         the request contains."""
@@ -1167,7 +1116,7 @@ class ImagePanel(QWidget):
             self._show_background or background.flatten_background_enabled
         ):
             # The render thread will need this resolved mask (background estimate with "exclude mask"): resolve it
-            # here first, as before the 2026-10-14 reorder, so it finds it in the cache instead of both threads
+            # here first, so it finds it in the cache instead of both threads
             # computing the same thing at the same time.
             resolve_external_mask(authored_mask, request_geometry, warp_affine)
 
@@ -1250,8 +1199,7 @@ class ImagePanel(QWidget):
 
     def _apply_play_outline(self, *_args: object) -> None:
         """The option that only applies while Play runs: ROI outlines 1.0 px thin (instead of 1.5 px). Called when Play
-        starts or stops and when an option changes. (The "Calm histogram" option was removed 2026-12-17: the Histogram
-        now keeps up by itself, `HistogramPanel._schedule_redraw`.)"""
+        starts or stops and when an option changes."""
         playing = self._nav.slideshow.is_playing()
         settings = self._nav.slideshow.settings()
         self._roi_overlay.set_sample_width(SAMPLE_WIDTH_FAST if playing and settings.thin_roi_outline else SAMPLE_WIDTH)
@@ -1542,7 +1490,7 @@ class ImagePanel(QWidget):
         self._array_find.on_frame()  # the Find* preview (the same)
         self._stripes.on_frame()  # the Stripes preview (the same)
         # `only_if_changed` (the per-frame redraw, i.e. every wavelength step): ~40 ms of the GUI thread
-        # per frame on 100+ ROIs (measured 2026-10-14), and nothing the overlay draws changes between two
+        # per frame on 100+ ROIs (measured), and nothing the overlay draws changes between two
         # wavelengths unless the ROIs, the selection, the cube or this frame's chromatic shift did. Every
         # other caller (a style, label or group-label change) forces the redraw.
         # `state` = what changes from one frame to the next (the chromatic shift; the cube only with a ROI timeline);
