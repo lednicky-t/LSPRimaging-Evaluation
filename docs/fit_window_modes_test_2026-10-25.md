@@ -1,5 +1,7 @@
 # Fit window modes: max ± width, peak ± k × FWHM (test, 2026-10-25)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Nothing is built yet. This records the test that was asked for before choosing how the "peak ± FWHM" window gets its FWHM.
 
 **Decisions so far (maintainer, 2026-10-25).** Each spectrum (ROI x cube) gets its own window. The centre is the maximum of a lightly smoothed (3-point moving average) raw spectrum. The window is not drawn on the plot (the fit's start and end show it). Three modes in a pick-up menu with their parameters beside the icons, only the chosen icon on the ribbon: manual range (today), max ± user width, peak ± k x FWHM.

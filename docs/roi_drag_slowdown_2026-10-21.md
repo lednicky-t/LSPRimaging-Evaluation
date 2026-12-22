@@ -1,5 +1,7 @@
 # ROI drag went slow: Auto crop's readiness check (2026-10-21)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer report: "the GUI getting slow when moving ROI", with a session log. Cause found, fixed and measured.
 Self-inflicted: the readiness check added to Auto crop earlier the same day.
 

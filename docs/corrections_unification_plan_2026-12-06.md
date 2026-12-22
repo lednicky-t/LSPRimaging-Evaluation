@@ -1,5 +1,7 @@
 # One Run, one Apply, one transform per frame: chromatic + position correction (plan, 2026-12-06)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **plan only, nothing built.** Maintainer request 2026-12-06. Follows `position_correction_plan_2026-12-05.md` (phase 4 there
 becomes this plan; its phase 3 gate is benchmark A1 below).
 

@@ -1,5 +1,7 @@
 # Histogram panel: performance and responsiveness audit (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Scope: `panels/histogram/` (panel, plot, compute, roi_masks, settings), plus close dependencies: `roi/rasterize.union_roi_masks`,
 `CorrectionsModule.affine_for`, `ImagePanel.image_rendered`, the highlight tint (`panels/image/tint_overlays.py`, `overlay_tint.py`).
 Nothing was changed. Numbers come from synthetic frames (1024 x 1200 float32: two populations, 3 % NaN) and the real functions;

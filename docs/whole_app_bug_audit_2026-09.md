@@ -1,5 +1,7 @@
 # LSPRi Evaluation — whole-app bug/data-flow audit (2026-09-08)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Full-app correctness audit requested by the maintainer ("check LSPRi eva app as whole... possible
 bugs or logical hiccups, and data flow. Also check analysis once more if it can be improved").
 Baseline: all 554 LSPRi-tagged tests in `tests/unit` + `tests/integration` passed before and after

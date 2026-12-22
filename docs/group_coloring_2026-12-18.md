@@ -1,5 +1,7 @@
 # Group colouring, stripe grouping, labels and background exclusion around long ROIs (2026-12-18)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Reported by the maintainer after using the Stripes tool: "Group by columns" put **two** stripe columns in each group
 (40 groups instead of 80), and group colours **ran out after 20** groups.
 

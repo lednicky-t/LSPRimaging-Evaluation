@@ -1,5 +1,7 @@
 # Ways to read a peak shift other than fit-then-compare (test, 2026-10-25)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question (maintainer): is there a better way to compare spectra / peak positions than fitting each spectrum and comparing the fitted metric? Goal: best signal-to-noise for the shift between the highest plateau (cubes 201-227) and the baseline (cubes 231-end). This records what was measured (the research, with throwaway prototypes). The outcome, the **template shift**, was then built: see "Decision and what was built" at the end and `spectra_analysis_methods.md` section 7 (the method reference).
 
 **Data.** `scan.h5` of `04_Bulk_sensitivity_pumpplan_0-70percent_to_LbL_with_water_v1_LED_V2` (session 2026-10-22_172035): 314 cubes, 160 ROIs, 26 wavelengths (470-720 nm, 10 nm step), absorbance per ROI. Cube numbers are the file's 0-based `cube_index` (a one-cube slip changes nothing). Peak 581.8 nm in the baseline, 588.8 nm on the plateau, about 7.0-7.3 nm shift.

@@ -1,5 +1,7 @@
 # ROI / Group table performance (2026-11-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 The maintainer: "the ROI/Group table is getting a bit slowish, can you check the performance, and whether it can be improved?" Method: `.claude/skills/performance-work`: measure first,
 profile what is slow, change one thing, measure again, and show that nothing visible changed. Tool: `tools/roi_table_timing.py` (headless; run it on a quiet machine, a test run in the
 background makes every number 2-3 times larger: the first round of numbers of this investigation were taken that way and are not used).

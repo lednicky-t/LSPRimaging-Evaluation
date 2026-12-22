@@ -1,5 +1,7 @@
 # ROI shapes and sample / reference linking: plan (2026-11-18)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Supersedes `roi_system_roadmap.md` as the build order (that file is from 2026-08, its paths are stale, and it ruled out one
 reference shared by several samples, which is now wanted). Its rule "analysis never branches on geometry" still holds.
 

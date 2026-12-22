@@ -1,5 +1,7 @@
 # Auto mode for the Mask tab: finding flowing particles ("transients")
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 2026-10-16. Exploration only. Nothing in `src/` was changed; the prototype lives in a scratch folder and is not in the repo.
 Dataset used: `04_Bulk_sensitivity_pumpplan_0-70percent_to_LbL_with_water_v1_LED_V2` (314 cubes x 26 wavelengths + a dark frame, 900x1300 TIFF, one frame every ~365 ms, a dark-disk nanoparticle array in bright field).
 

@@ -1,5 +1,7 @@
 # How much does image movement change ROI signals? (2026-12-06)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question: are the motion-check limits (`analysis/motion_summary.py:20-22`: jitter 0.05 px, drift 0.1 px, jump 0.2 px) justified by their effect on
 the signals? Until this measurement they had no measured basis. **No limit has been changed yet.**
 

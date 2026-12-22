@@ -1,5 +1,7 @@
 # Selection toolbar and magic wand (2026-11-14)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: a Photoshop-like magic wand to select features by clicking them, with sensitivity controls; "put it
 in both select sections (ROI, mask) so the selection can later be made a mask or an ROI". Then: "move the selection
 tools separately... selection tools work on the image doing selections. The mask is like a layer (bitmap) over the

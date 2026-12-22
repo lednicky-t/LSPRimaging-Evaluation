@@ -1,5 +1,7 @@
 # QThreadPool + zarr: root-causing the STATUS_HEAP_CORRUPTION crash, and the fix
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 2026-09-08. Follows on from `bulk_analysis_performance_investigation.md`'s
 Follow-up #7, which disabled the `zarrs` Rust codec pipeline after a real
 launch crashed with Windows `STATUS_HEAP_CORRUPTION`, suspecting `zarrs`'

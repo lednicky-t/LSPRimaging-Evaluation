@@ -1,5 +1,7 @@
 # The Eraser and the "Manual edit" picker retired; the ROI selection lock (2026-11-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Two requests of the maintainer, one session. Nothing here was seen by eye when written; the tests below pass offscreen.
 
 ## 1. Eraser and "Manual edit" retired

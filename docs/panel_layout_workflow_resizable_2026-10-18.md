@@ -1,5 +1,7 @@
 # Panel layout: Workflow resizable, four columns, Image minimum width (2026-10-18)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: make the Workflow panel "as other panels" (its fixed width and
 fixed position were a 2026-09-24 decision, now reversed), allow four columns instead
 of three, and explain why the Image panel cannot be made narrower.

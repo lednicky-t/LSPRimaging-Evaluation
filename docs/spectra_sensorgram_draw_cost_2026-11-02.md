@@ -1,5 +1,7 @@
 # Spectra / Sensorgram draw cost, and what is left in the Image panel (2026-11-02)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Performance review requested by the maintainer. Nothing in the app was changed; these are measurements and proposals.
 
 ## Spectra / Sensorgram: the GUI-thread draw is the bottleneck, not the fits

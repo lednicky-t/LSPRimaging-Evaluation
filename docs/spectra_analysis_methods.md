@@ -1,5 +1,7 @@
 # Spectra analysis methods: what is computed where (LSPRi Evaluation rewrite)
 
+> **Status: reference.** Kept up to date: the standing description of this topic. If it disagrees with the code, the code wins and this file is corrected.
+
 Reference for the maths between the stored scan and the one number per ROI and cube (the metric) that the Sensorgram plots. Written 2026-10-25.
 Each step says what it does, the formula, which function does it, and which setting controls it. Everything described here is built. Records of the tests behind the choices: `fit_window_modes_test_2026-10-25.md`; the template shift (section 7): `shift_estimators_comparison_2026-10-25.md`.
 

@@ -1,5 +1,7 @@
 # Plan batch edit: shrink and offset many steps (2026-11-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **What**: the Sensorgram's Experimental plan tab has a group "Batch edit" with two icon buttons, each opening a pop-up with a live preview on the plan bar.
 Asked for by the maintainer so that a gap can be opened between steps (the solution change is not part of either step) without dragging every edge by hand.
 

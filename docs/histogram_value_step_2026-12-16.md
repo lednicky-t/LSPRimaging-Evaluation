@@ -1,5 +1,7 @@
 # 12-bit data in 16-bit numbers: Histogram bins and the calculations (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 The camera is 12-bit; its files hold the 12-bit number times 16, so every stored pixel value is a multiple of 16 (the
 **camera value step**, already detected for the OME-Zarr export: `io/_zarr_export_worker.value_step`, maintainer decision
 2026-10-20). The maintainer saw separated bars in the Histogram at small bin sizes and asked for the cause, a fix

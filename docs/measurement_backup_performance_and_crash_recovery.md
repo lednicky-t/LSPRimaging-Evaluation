@@ -1,5 +1,7 @@
 # Measurement backup: crash recovery, the "gets slower over time" investigation, and batched writes
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 2026-09-02. Started from a report that sensorgram analysis ("Start
 analysis") felt slow, got progressively slower over the course of a run, and
 wasn't using CPU/SSD/RAM anywhere near their limits. That symptom had

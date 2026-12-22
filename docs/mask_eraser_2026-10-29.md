@@ -1,5 +1,7 @@
 # Mask tab: Eraser (2026-10-29)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 > **Retired 2026-11-16** (maintainer's request; with the "Manual edit" picker). Kept as history. What is left of it: `raster_tools.connected_grain` and its unit tests
 > (nothing calls it). Record: `manual_edit_retired_and_roi_selection_lock_2026-11-16.md`.
 

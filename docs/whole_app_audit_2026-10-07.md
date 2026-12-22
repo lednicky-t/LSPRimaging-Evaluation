@@ -1,5 +1,7 @@
 # LSPRi Evaluation rewrite: whole-app audit and fix plan (2026-10-07)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Scope: the rewrite tree (`src/lspr_imaging_app/{analysis,dataset,diagnostics,image_tools,panels,roi,selection,storage,undo}`,
 `app_rewrite.py`; about 37,800 lines). The old `gui/`, `io/`, `processing/`, `domain/` generation was read only to
 understand coupling; it is not edited. Focus asked for: clean-up, optimization, correct code maintenance, architecture.

@@ -1,5 +1,7 @@
 # Release readiness audit for 0.4.0, the first stable release (2026-12-01)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Whole-app clean-up and maintenance pass over `apps/LSPRi/eva` (HEAD 1dbc2c3 before this pass), after the removal of ROI position tuning. Follows `maintenance_pass_2026-11-25.md`. Maintainer's decisions this session: version **0.4.0**; **merge `rewrite` into `main`** (prepared, not pushed); the empty "Position tuning" ribbon section is **hidden**; dead code and the retired tuning material may be **deleted**.
 
 ## Numbers and checks

@@ -1,5 +1,7 @@
 # Step columns and comparison columns in the ROI / Groups table (2026-11-05)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Request (maintainer).** Show, in the ROI / Groups table, one column per experiment step with the numbers the Sensorgram shows for it (mean, SD or both), for every ROI and group; sort the groups by those values; export the table. Step 2 (not built yet): math columns over the evaluation steps (S - B ...), each with an operation picker in its header, sortable too.
 
 Answers given 2026-11-05: controls in the table's icon row after a `|` separator, no ribbon; "both" is one cell `mean ± SD`; a refresh button calculates the rows on screen (collapsed rows are skipped) and the fits are kept in a cache shared with the Sensorgram; the Subtract switch is the Sensorgram's; sorting as proposed; numbers that are out of date are dimmed and the refresh button changes; steps merged or added change the columns.

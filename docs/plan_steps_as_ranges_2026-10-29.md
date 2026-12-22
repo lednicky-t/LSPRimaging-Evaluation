@@ -1,5 +1,7 @@
 # The plan's steps are the app's ranges (2026-10-29): analysis and proposal
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **P1-P3 BUILT 2026-10-29 (uncommitted), see "Built" at the end; P4 (the first consumer, ROI position tuning) is not.** The five open decisions at the end were all accepted by the maintainer the same day, with one change: the roles are marked **B1 / S1** because there may be more pairs later. Maintainer's decision (2026-10-29): there is no separate "ranges" feature. A range is a step of the experimental plan, which already has an
 order, a note, a colour, and can be dragged, resized, retyped and recoloured. What is missing is (a) adding, removing and unifying steps, (b) a way to say which step is the
 baseline and which is the signal, (c) the plan controls as a ribbon tab with its tools live only there, (d) a step list that other panels can pick from. A first attempt with a

@@ -1,5 +1,7 @@
 # Array — manual array from the selection (2026-11-25)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: built, **not yet seen by eye** (static checks and offscreen tests only). **The old Array group (Auto / Semi / Manual detector, Refine, Reorder menu) was retired on 2026-11-25** (see the end of this file) and this section took its name: it was called Array\* until then.
 
 ## What it does

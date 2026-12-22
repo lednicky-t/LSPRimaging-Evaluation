@@ -1,5 +1,7 @@
 # Slideshow preview test `testing7` - analysis (2026-10-14)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Log: `logs/testing7.jsonl` (13 294 records, 10 min, dataset: 8478 planes, 314 cubes x 27 wavelengths,
 LZW TIFFs read as float32, 900x1300 raw / 769x1239 shown). Analysed with `python -m lspr_imaging_app.applog summary`
 plus ad-hoc scripts over the JSONL. Benchmarks below are standalone scripts on the real data (not the GUI); they

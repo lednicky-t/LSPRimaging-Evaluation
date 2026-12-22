@@ -1,5 +1,7 @@
 # Corrections tab audit (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Fourth ribbon-tab audit, after `image_tools_tab_audit_2026-12-16.md`, `mask_tab_audit_2026-12-16.md` and `roi_tab_audit_2026-12-16.md`.
 This audit changed no code. The probes are in the session scratchpad (`corr_audit/probe_tab.py`, `probe_tab2.py`, `probe_ignored.py`,
 `probe_perf.py`); they drive the real `ImagePanel` with the synthetic chromatic sweep of `tests/_lspri_chromatic_synthetic.py`.

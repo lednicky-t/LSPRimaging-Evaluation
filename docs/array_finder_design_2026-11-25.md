@@ -1,5 +1,7 @@
 # Array finder ("Find*"): fill in an array from the image, guided by ROIs (design, 2026-11-25)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: design agreed with the maintainer the same day; **built the same day, tested offscreen, not yet seen by eye** (see "What exists" at the end). **Later the same day the old
 Array group (`array_controls.py`, Auto / Semi / Manual detector) was retired**: the Find* finder is now the only one (and drives Auto rotate); the manual panel took the
 name "Array" (see `array_manual_array_2026-11-25.md`, last section). Below, "Detect" and "the old finder" mean that retired detector; the text is kept as the

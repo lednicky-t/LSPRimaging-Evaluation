@@ -1,5 +1,7 @@
 # Rotation fill → NaN: Phase 1 report (removal inventory + NaN audit), 2026-10-03
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Task: `TASK_rotation_fill_handling.md` (umbrella repo root). Audit: `rotation_fill_regions_audit_2026-10-03.md` (F1–F8).
 **Status: STOP 1. No source code changed.** Phase 0 tests added: `tests/unit/test_lspri_rewrite_rotation_fill_phase0.py` (2 pass, 1 expected-fail for F1 until Phase 4; the xfail fails for the right reason: sample = 583 instead of 1000).
 Paths below are relative to `apps/LSPRi/eva/src/lspr_imaging_app/` unless noted.

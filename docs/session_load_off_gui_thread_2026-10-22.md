@@ -1,5 +1,7 @@
 # Session load off the GUI thread, and a faster session carry (2026-10-22)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: "`load_session` still decodes about 400 mask PNGs on the GUI thread" (the window froze about 4 s every time a mask-heavy
 dataset opened), and the session carry warped its masks one at a time. Maintainer's choice for the load: **open blank, fill in when ready,
 with a status-bar entry that says what is happening** (not "lock editing").

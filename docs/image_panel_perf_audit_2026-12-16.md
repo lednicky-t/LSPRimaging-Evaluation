@@ -1,5 +1,7 @@
 # Image panel: display, overlays and rendering - performance audit (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Scope: the canvas only (ribbon tabs come later, one by one): `render.py`, `display_picture.py`, `panel.py` (`_redraw`, `_on_rendered`,
 `_draw_roi_overlay`), `overlay_cache.py`, `roi_overlay.py`, `sample_circles_item.py`, `roi_label_overlay.py`, `group_label_overlay.py`,
 `tint_overlays.py` / `overlay_tint.py`, `edit_preview_layer.py`, `lock_layer.py`, `decoration_overlays.py`, `selection_outlines.py`,

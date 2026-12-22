@@ -1,5 +1,7 @@
 # TIFF stack vs. OME-Zarr read benchmark: is chunking really the dominant cost?
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 2026-09-07. A direct, controlled follow-up to Follow-up #9 in
 `bulk_analysis_performance_investigation.md` - after finding and fixing two
 real bugs (nested TIFF thread pools, an unscoped ROI mask grid), the

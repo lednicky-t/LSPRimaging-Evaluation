@@ -1,5 +1,7 @@
 # Can `panels/image/panel.py` be split, simplified, cleaned up? (investigation, 2026-11-15)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer asked: "investigate whether it can be split, simplify, clean up a bit to promote maintenance". Sections 1-6 are the investigation (done first, with
 three zero-risk clean-ups). **Maintainer's answer: do seams 1, 2, 3 and 5, not 4 (the render pipeline); trim the comments without losing information; commit and push
 everything. Section 7 records what was done.**

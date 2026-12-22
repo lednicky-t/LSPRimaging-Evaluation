@@ -1,5 +1,7 @@
 # Analysis provenance store design
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Written 2026-09-22, during design discussion for `analysis/` (the rewrite's
 still-unbuilt computational core). Elaborates and supersedes the file-shape
 part of `rewrite_architecture_sketch_2026-09.md` §5 ("The analysis store:

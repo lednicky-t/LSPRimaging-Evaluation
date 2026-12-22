@@ -1,5 +1,7 @@
 # Why a 1-ROI scan of 2,655 cubes took 2 min, not ~1 min: tasks too small (2026-12-02)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Follow-up to `roi_subset_scan_bottlenecks_2026-10-28.md`. Question from the maintainer: a Scan of all 160 ROIs takes ~11.5 min, a 1-ROI refresh 2:20; is the
 chunked / subset reading working, and what is the bottleneck?
 

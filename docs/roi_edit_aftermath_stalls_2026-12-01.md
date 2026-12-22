@@ -1,5 +1,7 @@
 # Lag after selecting / moving / deselecting a ROI (2026-12-01)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Source: `logs/lspri-20261201-101038-53320.jsonl` (160 ROIs, 2,655 cubes, 161 step columns, a session with persistent ROI changes).
 
 ## What the log shows

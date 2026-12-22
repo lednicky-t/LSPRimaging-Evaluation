@@ -1,5 +1,7 @@
 # Wavelength 0.0 nm ("dark frame") policy
 
+> **Status: reference.** Kept up to date: the standing description of this topic. If it disagrees with the code, the code wins and this file is corrected.
+
 One-page reference for anyone touching wavelength data in the rewrite -
 written so this doesn't have to be re-derived each time (root `CLAUDE.md`'s
 "write a short reference doc after non-trivial exploration" convention).

@@ -1,5 +1,7 @@
 # Bulk sensitivity (S_bulk), 2026-11-12
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 What it is: per ROI or group, the slope of the step means against the refractive index (RI) of each step's solution, in nm/RIU. The steps come from the
 **S_bulk set** of the plan; the RIs from the imported RIs.txt (`docs/refractive_indices_2026-11-12.md`). Built steps 1-3 of 4; step 4 (the plot) not built.
 

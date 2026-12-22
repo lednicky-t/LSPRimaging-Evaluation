@@ -1,5 +1,7 @@
 # Mask-tab edit preview, and Threshold / Local contrast Add / Subtract (2026-10-29)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 > **Superseded in part, 2026-11-15:** the Threshold, Local contrast, Morphology (and Histogram selection, Draw) tools moved into the selection
 > toolbar and make selections now; their Mask-tab previews and Add / Subtract buttons are gone. What is left of this record: the candidate worker
 > (`MaskCandidates`, `request_candidate`, used by "Select by value") and the Feature map's tint. See `selection_lock_and_tool_move_2026-11-15.md` section 9.

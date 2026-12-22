@@ -1,5 +1,7 @@
 # Slider ribbon and navigation sliders audit (2026-12-17)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 The first audit of an area outside the ribbon tabs; the maintainer moved it ahead of the plan/step table. The audit itself changed no code.
 
 **Scope.** The bar under the image, top to bottom:

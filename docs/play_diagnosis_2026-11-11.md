@@ -1,5 +1,7 @@
 # Play on a 4K monitor: what slows the slideshow (2026-11-11)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Start with section 11** (summary of the day, the rules learned, ideas for later). Sections 1-10 are the record, in the order it happened.
 
 Question (maintainer): Play runs at ~14-15 fps, about 25 earlier; is it the Sensorgram or another panel? Method: controlled runs of the real

@@ -1,5 +1,7 @@
 # Sensorgram panel split (2026-10-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 `panels/sensorgram/panel.py` had grown to ~930 lines. Behaviour-preserving split, done in two steps; **step 1 is built, step 2 is NOT built (do it next time).**
 
 ## Update 2026-11-05: the x axis and the Subtract switch are out; the trace cache is shared

@@ -1,5 +1,7 @@
 # Dataset open froze the window: the RIs.txt look (2026-12-18)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **What the maintainer saw.** Opening a 78,846-file TIFF stack: "Open dataset" finished in 3 s, then the window did not respond for a very long time and the
 status bar said nothing.
 

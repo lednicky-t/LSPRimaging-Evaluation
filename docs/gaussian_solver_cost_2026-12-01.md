@@ -1,5 +1,7 @@
 # Gaussian solver: where the time goes, what was changed, and a compiled version (2026-12-01)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Real scan (bench copy), `gaussian_fit.solve_gaussian`; prototypes were scratch files (not in the repo).
 
 ## Where the time goes

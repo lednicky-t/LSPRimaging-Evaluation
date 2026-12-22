@@ -1,5 +1,7 @@
 # Refractive indices of the experiment's solutions (2026-11-12)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's request: import the RI of each solution from `RIs.txt` (the lab's file that goes with every experiment), keep
 the day each RI was measured and compare it with the experiment day. Editing was added on 2026-11-13 (last section); a solutions
 list across experiments is still later work.

@@ -1,5 +1,7 @@
 # Ignore mask and noise, plan step 1 (2026-11-24)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question (maintainer): does the ignore mask change the noise-to-signal ratio? Test on the current session, with and without the mask, over step 1.
 
 **Data.** LbL dataset `05_LbL_pumpplan_..._2655x27_c80IZ_u16.ome.zarr`, session `2026-11-20_174644` (160 sample ROIs, each measured against its own rim; one persistent ignore mask, v18). Step 1 as edited in the session (merged with steps 2-6): cubes 1-144, no solution change, so any cube-to-cube variation is noise (plus slow drift). Fit: the session's own (polynomial order 3, centroid of the top 20 %, absorbance).

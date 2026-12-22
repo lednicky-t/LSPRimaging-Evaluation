@@ -1,5 +1,7 @@
 # OME-Zarr export: 5 hours on an exFAT USB drive, and the fix (2026-11-20)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer question: exporting `...LED_V2` (71,685 planes, rotate + crop) shows an ETA of ~5 h for ~100 GB. Reasonable? Why slow?
 Outcome: the ETA was right, the cause is the **file layout on that drive**, not compression and not computing. No code changed;
 the fix is a setting (Export tab -> Shard -> **Cube**).

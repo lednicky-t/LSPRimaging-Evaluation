@@ -1,5 +1,7 @@
 # Logging and diagnostics design (LSPRi Evaluation rewrite) - 2026-10-14
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: a log / console panel under Help, and a full logging design that is
 efficient, useful for diagnosis, easy to analyse by tools (machine-readable) and easy to read
 (human), with timings, applied in as many places as practical.

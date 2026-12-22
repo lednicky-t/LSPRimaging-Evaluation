@@ -1,5 +1,7 @@
 # Icons in the menus, Ctrl+G / Ctrl+Shift+G, no "Rectangle size...", entries left out when they cannot be used (2026-11-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's request: the right-click menus (Image panel, ROI table, "and everywhere") had no icons next to their entries; add as many as possible and reuse the same icon for
 the same option. The Image panel's "Rectangle size..." entry can go. Group and Ungroup get Ctrl+G and Ctrl+Shift+G.
 

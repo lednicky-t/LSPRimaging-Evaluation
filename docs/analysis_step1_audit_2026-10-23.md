@@ -1,5 +1,7 @@
 # Analysis step 1 audit (2026-10-23)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Static read of code and docs only; no tests or benchmarks were run. Speed numbers are the ones recorded in
 `analysis_redesign_plan_2026-10-19.md` (sections 11-14), not re-measured today.
 

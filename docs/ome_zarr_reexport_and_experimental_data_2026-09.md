@@ -1,5 +1,7 @@
 # OME-Zarr re-export bug + `Experimental_data/` metadata copy (2026-09-27)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Two related changes to the rewrite's OME-Zarr export path
 (`src/lspr_imaging_app/dataset/io.py`, `src/lspr_imaging_app/io/_zarr_export_worker.py`).
 Saved here because both required tracing a bug across a process boundary and

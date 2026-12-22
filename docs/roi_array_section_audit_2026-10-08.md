@@ -1,5 +1,7 @@
 # ROI tab "Array" section: audit and proposed design (2026-10-08)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **historical** (the old Auto / Semi / Manual Array group this proposed was built and then retired 2026-11-25; see `array_manual_array_2026-11-25.md` and `array_finder_design_2026-11-25.md`). Originally: proposal, nothing built. Written for the maintainer to decide the open questions at the end.
 Scope: circular sample disks plus reference rings only (as requested). Image panel, ROIs tab, rewrite generation.
 

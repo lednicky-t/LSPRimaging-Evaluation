@@ -1,5 +1,7 @@
 # Session autosave freezes the GUI with hundreds of masks (analysis, 2026-10-17)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **fixed 2026-10-17 (A + B + C, maintainer's decision: "no reason for saving to be in the GUI thread").** The analysis below
 is kept as the evidence; the result is in "What was done" at the end.
 

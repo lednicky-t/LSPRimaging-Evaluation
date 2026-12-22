@@ -1,5 +1,7 @@
 # Sensorgram mask marks (2026-10-24)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **What the maintainer asked for.** A toggle (icon, new *View* group of the Sensorgram ribbon) that marks the points a mask influenced: a
 **triangle** (like a play button) for a persistent mask, a **circle** for an individual one, only where the ignore mask really overlaps the
 ROIs of the line. The mask icon is no longer a circle in a square (it looked like an ROI): it is a smiley now, app-wide.

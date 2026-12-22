@@ -1,5 +1,7 @@
 # Draw order of the lines (which line lies over which) - 2026-11-22
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: in the Points & lines menu of every plot, a way to decide the stacking of overlapping lines: **Auto**, **Link to the legend order**, or **Manual** (a table of the lines,
 drag to reorder, right-click Move entries like the ROI table, Up / Down buttons). The manual order is kept in the session.
 

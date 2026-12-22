@@ -1,5 +1,7 @@
 # Step stats table: the size box seems dead (2026-10-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Report:** after running the analysis again, changing the Step stats "Size" box no longer changed the numbers on the plot.
 
 **Finding:** not a stale-redraw bug. The size reaches the table every time (checked on the real session and in tests). The table is drawn at the **largest size at or below the box value at which every step that can still show `mean ± SD` fits** (`StepStatsItem._fit_point_size`, `panels/sensorgram/stats_table.py`; rule chosen 2026-10-26: one size for the whole table, shrink before the SD is dropped). One narrow step can therefore pin the whole table at the floor (6 pt) and the box has no visible effect.

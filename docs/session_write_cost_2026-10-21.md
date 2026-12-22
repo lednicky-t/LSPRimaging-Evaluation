@@ -1,5 +1,7 @@
 # The 11-second session write (2026-10-21)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Found while chasing the ROI-drag slowdown: the maintainer's logs showed one `session.write` of **11.1 s**
 (and 11.4 s in an earlier run), every time, right after opening a session - then 160-250 ms for every save after
 it. On the autosave thread, so nothing froze, but it held the GIL in bursts for eleven seconds while the GUI

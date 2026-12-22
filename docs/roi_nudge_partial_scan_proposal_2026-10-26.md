@@ -1,5 +1,7 @@
 # Nudging one ROI: re-scan only what changed (proposal, 2026-10-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status (2026-10-27, latest): **3A (buttons), 3B + 3C (local cell hash, subset scan, `write_cells`), 3D (chunk reads of an unrotated
 OME-Zarr), the `crc32c` dependency, the chunk-read limit 1.0, the writer thread and Performance mode (warm worker pool) are built; E (per-ROI staleness in the panels) is not.** Results are at the
 end of this file (sections 7 to 11). Maintainer's answers: background-on fallback to today's behaviour is

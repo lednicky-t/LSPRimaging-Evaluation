@@ -1,5 +1,7 @@
 # Results export ("Outputs"): design proposal (2026-10-29)
 
+> **Status: open.** Work list item 1: nothing built. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Maintainer's answers (2026-10-29), which override the proposal where they differ:**
 
 - The old LSPRi Evaluation app **is not used**, so there is no old format to stay compatible with. The export is ours to shape.

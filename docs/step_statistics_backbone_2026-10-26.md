@@ -1,5 +1,7 @@
 # Step statistics: the backbone (2026-10-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Part 1 of "compare the experiment steps with each other". Part 2 (how to show the numbers: Sensorgram, ROI / Group table) is **not built and not decided**.
 
 Code: `analysis/step_stats.py` (pure, no Qt, nothing stored). `DatasetModule.cube_spans_unix_ms` gives each cube's first and last frame time.

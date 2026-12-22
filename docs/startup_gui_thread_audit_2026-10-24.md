@@ -1,5 +1,7 @@
 # Startup: what runs on the GUI thread (2026-10-24)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question: which launch steps block the GUI thread, and which can move to a background thread? Evidence: log
 `logs/lspri-20261024-134353-12784.jsonl` (real dataset, 314 cubes x 27 wavelengths, 8478 planes, OME-Zarr on the Desktop), plus two
 read-only measurements. Nothing was changed.

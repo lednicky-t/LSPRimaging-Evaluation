@@ -1,5 +1,7 @@
 # Unfinished ideas: the work list after 0.5.0 (2026-12-04)
 
+> **Status: open.** The work list: every open item of the app, with its status.
+
 Source: `audit_before_testing_2026-12-04.md` section D and the maintainer's decisions of 2026-12-04. Worked through one by one, in the
 order the maintainer picks. Update the status column when an item moves; keep the record of each item in its own doc and link it here.
 

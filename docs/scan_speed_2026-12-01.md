@@ -1,5 +1,7 @@
 # Scan speed on the real dataset: read-ahead, exact sums, leftover helper processes (2026-12-01)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Follow-up of `scan_speed_2026-11-28.md`, this time measured on the real LbL export (2,655 cubes x 26 wavelengths, 160 ROIs, uint16, chunk reads,
 an ignore mask on every frame). Engineering priority served: **performance (5)**; **correctness (1)** pinned: every stored number is the same bytes,
 so `SCAN_ALGORITHM_VERSION` is not bumped.

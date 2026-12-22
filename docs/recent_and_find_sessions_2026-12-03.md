@@ -1,5 +1,7 @@
 # Recent Sessions and Find Sessions (2026-12-03; built, not yet seen by eye)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Request: the app remembers the last opened sessions over all folders (File / Session), and a lookup that searches a folder and its subfolders for sessions and shows what each holds, so the user can pick one.
 
 ## Where

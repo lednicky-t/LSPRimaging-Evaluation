@@ -1,5 +1,7 @@
 # ROI / Group table audit: stable app vs rewrite (2026-10-06)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Audit only (code read, nothing run). Purpose: decide what the rewrite's `panels/roi_table/` should do before building it. Decisions at the bottom are **open**, to be settled with the maintainer; append the outcome here.
 
 ## 1. State of the rewrite

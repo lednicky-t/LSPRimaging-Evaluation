@@ -1,5 +1,7 @@
 # ROI geometry timeline (Persistent / Individual scope): design (2026-10-08)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **approved and built 2026-10-08** (phases 1-4; section 8 records the decisions and what was built). Engineering priority served: 1 (correctness: a result must come from the geometry the user saw at that cube) and 2 (data integrity: saved format and stored results stay valid). It changes the saved session format and the analysis inputs, so it needs a yes before code.
 
 ## 1. What the maintainer asked for

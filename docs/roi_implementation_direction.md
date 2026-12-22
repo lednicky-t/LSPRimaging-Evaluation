@@ -1,5 +1,7 @@
 # ROI Implementation Direction
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 This document describes the intended end-state for the ROI system refactor.
 
 It is the project note for the major transition from "spots and rings" to a general ROI workflow.

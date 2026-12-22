@@ -1,5 +1,7 @@
 # Spectral correction: what the LCTF passband of each image really was (2026-11-20)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's idea (2026-11-20): the tunable filter (LCTF) lights each image with a *band*, not one wavelength, and the band's centre is not exactly the commanded wavelength.
 A spectrometer on the bench measured every band (`spikes/lspri_acq_phase0/illumination_probe.py`, tab 4, 2026-08-07). Use those spectra to correct how the app places and fits
 the points of a spectrum, in three steps the user can switch between: **None** (as before), **Centroid** (each point at the centre of gravity of its band), **Full profile**

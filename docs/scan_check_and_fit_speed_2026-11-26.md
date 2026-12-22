@@ -1,5 +1,7 @@
 # Scan staleness check 18 s -> 1 s, polynomial centroid fit 4x faster (2026-11-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Follows `sensorgram_series_batch_smoothing_2026-11-25.md`: the check's Python hashing (27-35 s in the main process) starved the GUI thread, which is why `build_bar_steps` took 4.7 s instead of 0.2 s while it ran. Measured on the real run (`Data_PyTest/LbL/05_LbL_pumpplan...ome.zarr`, 2655 cubes x 160 ROIs x 27 wavelengths, 69,030 frames, one mask, background removal off, session 2026-11-20_174644) with read-only scratch scripts.
 
 ## 1. `scan_fingerprint.cell_hashes` (the check's hash stage)

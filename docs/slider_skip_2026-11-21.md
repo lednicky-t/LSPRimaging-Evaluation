@@ -1,5 +1,7 @@
 # The sliders obey the slideshow's Skip settings (2026-11-21)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: the slideshow can skip some frames (ignored, dark); apply that to scrolling the Cube and wavelength sliders by
 hand too. **Same two settings** (`SlideshowSettings.skip_ignored`, default on, and `skip_dark`, default off; the eye-off and moon
 buttons of the slideshow's Skip group); no new setting. Switch both off and the sliders visit every frame again.

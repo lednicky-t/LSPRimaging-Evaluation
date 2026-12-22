@@ -1,5 +1,7 @@
 # ROI table: group headers painted every step column (2026-11-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Report:** the ROI / Groups table was very laggy in the maintainer's current session.
 
 **Evidence (log `logs/lspri-20261126-095914-16508.jsonl`, DEBUG):** 160 ROIs, 16 groups, **241 step columns**. `roi_table.slow_paint` 0.8-2.5 s for a 651x589 viewport on

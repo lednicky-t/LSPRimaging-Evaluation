@@ -1,5 +1,7 @@
 # Every Sensorgram fit method, timed and split into stages (2026-12-01)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Real scan: bench copy of the LbL session (`bench_copy/05_LbL_.../sessions/2026-11-20_174644/analysis/scan.h5`, read-only), 160 ROIs x 2655 cubes x 26 wavelengths, absorbance, app default metric settings (centroid, top-fraction 0.2 range, no fit window). **One process**, `traces_from_inputs` (the helper's work without the pool), cProfile on. Script: session scratchpad `bench_all_fits.py` (not in the repo). Template already with the blocked grid search (`scan_check_and_fit_speed_2026-11-26.md` section 5).
 
 | method | total s | own solver | Gaussian solver (shared) | curve sampling + centroid (shared) | data prep (shared) |

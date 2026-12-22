@@ -1,5 +1,7 @@
 # Raw camera frames as a dataset (2026-12-03)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 A run saved as one `RawImage_<N>.raw` per frame plus `EvaluationResults.csv` opens with **File > Open Dataset** like a TIFF
 stack, and converts with the ordinary OME-Zarr export. Nothing in the source folder is changed except that sessions go
 into its `analysis/`, as for a TIFF stack.

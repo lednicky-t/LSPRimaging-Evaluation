@@ -1,5 +1,7 @@
 # Feature map makes a selection (2026-11-23)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's request: "in Mask, the feature-finding function: do not create a separate mask, make a selection (a new selection). Remove the
 visibility toggle (the selection has its own), maybe the Add button too (the selection's Add does it). Simplification / unification."
 

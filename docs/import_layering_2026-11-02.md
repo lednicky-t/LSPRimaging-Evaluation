@@ -1,5 +1,7 @@
 # LSPRi Evaluation: import layering (2026-11-02)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Item C of `maintainability_audit_2026-11-01.md`. The rules are in the umbrella repo's `.importlinter` (contracts `lspri-layers`, `lspri-image-tools-independent` and `lspri-science-no-qt`); this file explains them. Run them with `lint-imports` from the umbrella root (under a second); CI runs them in the `lint` job of `tests.yml`.
 
 ## What a layer rule is

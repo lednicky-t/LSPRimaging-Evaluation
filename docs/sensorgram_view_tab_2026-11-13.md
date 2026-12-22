@@ -1,5 +1,7 @@
 # Sensorgram "View" tab (2026-11-13)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 The maintainer asked for a **View** tab in the Sensorgram's ribbon, like the Image panel's, that holds every option of how the plot is drawn, and then, round by round on the same day,
 for what is in it: toggles for the shaded SD / SEM band and the anchors; a compact menu for the size of the points, the width of the lines, how they are joined and "reset to default";
 control of the legend (visible or not even with many lines, text size, vertical spacing that also moves the step statistics, whether it shows the number of ROIs, where it sits);

@@ -1,5 +1,7 @@
 # Movable scale bar and signal map legend (2026-12-21)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer: "make scale bar and color legend in the image area movable, so user can arrange them within picture for export", fixed to the nearest corner of the image, with a reset in the right-click menu; double-click on the scale bar switches the units; a length of its own (+/-, reset) that does not follow the zoom.
 
 ## What it does

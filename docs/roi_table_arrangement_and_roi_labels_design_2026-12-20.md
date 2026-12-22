@@ -1,5 +1,7 @@
 # ROI / Groups table: arrangement, ROI labels, Group column (design, 2026-12-20)
 
+> **Status: open.** Design only, nothing built; four decisions open. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Status: design only. Nothing is built.** Written down so the design can be picked up again; the four decisions in section 5 are still open.
 
 ## 1. What the maintainer asked

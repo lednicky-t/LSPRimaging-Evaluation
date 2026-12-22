@@ -1,5 +1,7 @@
 # Sensorgram "Experimental plan" bar - design proposal (2026-10-26)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **proposal, nothing built.** This is step 4 of `experimental_plan_steps_inventory_2026-10-25.md` (sections 7-10 there say what steps 1-3 built). Maintainer request: a ribbon section on the Sensorgram that draws the experiment steps as a coloured bar on the plot, on the same time/cube axis, with draggable edges, editable text and colour, like the sLSPR acq sensorgram overlay.
 
 ## 1. What already exists (facts checked 2026-10-26)

@@ -1,5 +1,7 @@
 # OME-Zarr chunk planner (2026-10-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Phase 1 of "help the user choose the export chunk size from the ROI layout". Code: `src/lspr_imaging_app/dataset/chunk_plan.py` (pure, no Qt). Tests: `tests/unit/test_lspri_rewrite_chunk_plan.py` (umbrella repo).
 
 ## Agreed with the maintainer

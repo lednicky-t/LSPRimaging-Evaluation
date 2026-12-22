@@ -1,5 +1,7 @@
 # Signal map and the ROI table: one pool of columns (2026-12-19)
 
+> **Status: open.** Step 1 built; option B (one catalogue of table quantities) is work list item 16. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's request: the Analysis tab's Signal map "Show" menu had no S_bulk entry. It should follow the ROI table: a column added there is available in the map, same for
 other functions, one pool. "Link it now first, then analyse; maybe a shared tool is needed."
 

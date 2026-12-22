@@ -1,5 +1,7 @@
 # Audit before handing the app to testers (2026-12-04)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Read-only audit of LSPRi Evaluation at eva `28f1efb` (19 commits after tag `v0.4.0`), from the angles science, code culture and documentation. Follows `release_readiness_audit_2026-12-01.md`; does not repeat what that audit settled. Nothing was changed by this audit except this file and its line in the index.
 
 ## Baseline (what is in good shape)

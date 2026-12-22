@@ -1,5 +1,7 @@
 # Mask tab audit (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Second ribbon-tab audit, after `image_tools_tab_audit_2026-12-16.md`. Scope: the ignore mask and what edits it: `image_tools/mask/module.py`,
 `model.py`, `io.py`, `transient_scan.py`, `image_tools/mask_auto_task.py`, `panels/mask_selection_editor.py`, `panels/mask_edit_common.py`,
 `panels/image/mask_file_actions.py`, `mask_menu_actions.py`, `mask_rows.py` (menus), `scope_binding.py`, `panels/feature_map_task.py`

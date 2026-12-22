@@ -1,5 +1,7 @@
 # Rotation-fill regions: how they are made and how every tool treats them (audit, 2026-10-03)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Scope:** the LSPRi Evaluation **rewrite** (`rewrite` branch, package `lspr_imaging_app`; app commit `3255dbf`).
 **Method:** static code reading plus one throw-away numerical script (synthetic images, results in §6). No GUI was driven. No code was changed.
 **Audience:** an outside reviewer with no prior knowledge of the app.

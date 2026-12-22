@@ -1,5 +1,7 @@
 # Position check and position correction (formerly "motion check" and "motion following"): findings and plan (2026-12-05)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Renamed 2026-12-06** (maintainer: nothing moves during a recording, the frame's *position* on the sensor changes): motion -> position everywhere (code,
 UI, `analysis/position.h5`, schema `lspri_position`). Older text below, and the dated docs, keep the old word. Same day, decisions:
 

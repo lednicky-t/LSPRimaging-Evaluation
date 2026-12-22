@@ -1,5 +1,7 @@
 # ROI position tuning: compass search (built 2026-11-30)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 > **RETIRED 2026-11-30.** The ROI position tuning described here was removed (git tag `roi-tuning-final` in the eva repository); why: `roi_tuning_objective_vs_blob_2026-11-30.md`. Kept as the record of what was tried and measured.
 
 Engineering priority served: 5 (speed), with 1 kept: every number of a visited position is the one a lattice trial gives there (bit-identical, pinned by a test); a search only decides *which* positions to scan.

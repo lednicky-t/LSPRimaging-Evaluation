@@ -1,5 +1,7 @@
 # Area selection tool (rectangle / lasso) - 2026-10-03
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Photoshop-style selection that limits where the Image panel's *editing* tools act and what the Histogram plot shows. It never changes analysis results (spectra, sensorgrams, stored values).
 
 ## Where things live

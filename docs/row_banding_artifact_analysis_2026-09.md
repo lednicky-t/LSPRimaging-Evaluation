@@ -1,5 +1,7 @@
 # Row-banding artifact (rolling shutter × PWM illumination): analysis and proposed fix
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **analysis + proposed design only, nothing implemented.** Written 2026-09-29
 after the maintainer asked for an investigation into faint periodic horizontal lines
 visible in some wavelength images, using real data from

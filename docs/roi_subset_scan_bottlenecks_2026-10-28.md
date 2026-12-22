@@ -1,5 +1,7 @@
 # Scanning one or a few ROIs of an OME-Zarr export: where the time goes now (2026-10-28)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Follow-up to `roi_nudge_partial_scan_proposal_2026-10-26.md` (sections 7-11). That work made a one-ROI refresh of all 314 cubes take 7.8 s in
 Performance mode. Sections 1-6 say where those 7.8 s were, measured, and what could be made faster (written before any change; prototypes in
 `tools/scan_subset_lab/` agreed bit for bit with the code of that morning, section 4). **Section 7 is what was built the same day (items 1 and 2

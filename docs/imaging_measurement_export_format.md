@@ -1,5 +1,7 @@
 # Imaging Measurement Export/Backup Format
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 > **Historical (checked 2026-11-25).** This describes `measurement_backup.h5`, written by the original app's
 > analysis engine. That engine, its writer (`ImagingMeasurementExportWriter`, `storage/measurement_export_schema7.py`)
 > and `analysis/store.py` were removed in the 2026-10-29 cut-over (`old_generation_cutover_plan_2026-10-29.md`);

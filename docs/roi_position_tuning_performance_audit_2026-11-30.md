@@ -1,5 +1,7 @@
 # ROI position tuning: performance audit (2026-11-30)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 > **RETIRED 2026-11-30.** The ROI position tuning described here was removed (git tag `roi-tuning-final` in the eva repository); why: `roi_tuning_objective_vs_blob_2026-11-30.md`. Kept as the record of what was tried and measured.
 
 Read-only audit of the lattice scan (`analysis/roi_tuning_run.py`, `roi_tuning_task.py`, `scan.py`). **Nothing was measured today**: the test Zarr is outside what the

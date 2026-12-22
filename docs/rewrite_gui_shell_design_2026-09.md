@@ -1,5 +1,7 @@
 # LSPRi Evaluation rewrite — GUI shell design (window chrome, panel presets, theming)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Dated design record, sibling to `rewrite_architecture_sketch_2026-09.md` (the
 module/data architecture) and `rewrite_build_log_2026-09.md` (what's actually
 been built). That sketch's §7 "Workflow shell" and §10 package layout settle

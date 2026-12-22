@@ -1,5 +1,7 @@
 # "absorbance" -> "formula_spectrum" rename, and the spectrum compute/render split
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 2026-08-28. Two related changes: renaming ~700 identifiers that said "absorbance"
 when the actual computed value can be any of 4 formulas
 (`absorbance`/`ratio`/`relative_change`/`mod_absorbance`, see `formula_key`), and

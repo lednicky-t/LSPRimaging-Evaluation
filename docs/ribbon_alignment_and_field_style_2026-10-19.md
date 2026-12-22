@@ -1,5 +1,7 @@
 # Ribbon alignment and field style (2026-10-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer report: in the Image panel ribbon, ROIs tab, the "Groups" caption sits lower than its neighbours
 and its label icon is off; in the Background tab the captions above the number fields sit lower. Goal:
 captions on one line, icons one size, fields as tall as icons, fewer kinds of control.

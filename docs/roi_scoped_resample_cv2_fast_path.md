@@ -2,6 +2,10 @@
 
 # ROI-scoped resample: cv2 fast path, and exactly what it changes about the data
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
+
+
 2026-09-06. One of three fixes found during a "Start analysis is way too slow"
 investigation (the others: bulk sweeps were computing all four Reduction
 methods per pixel instead of just the active one, and the OME-Zarr dataset's

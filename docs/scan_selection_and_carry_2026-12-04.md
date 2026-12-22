@@ -1,5 +1,7 @@
 # Scan of selected ROIs; results kept when the ROI list changes (2026-12-04)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: Update and Complete scan work on the selected ROIs (all when nothing is selected), and adding or removing a ROI must not
 make the whole dataset be read again.
 

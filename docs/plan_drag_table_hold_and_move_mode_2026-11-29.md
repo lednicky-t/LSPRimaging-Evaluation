@@ -1,5 +1,7 @@
 # Dragging a plan step: why it was slow, and Move mode (2026-11-29)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Engineering priority served: 5 (performance of the GUI thread) for the hold; 6 (convenience) for Move mode. No stored number, file format or science changes.
 
 ## Why dragging a step edge was slow (measured, from the app log)

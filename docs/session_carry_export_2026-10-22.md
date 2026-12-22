@@ -1,5 +1,7 @@
 # Session carried along with the OME-Zarr export (2026-10-22)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: the Zarr export should be a **session export**. The exported dataset arrives with the ROIs, masks,
 chromatic correction and mask pointers already in its (rotated, cropped, padded) coordinates, so the user loads it and
 carries on, only with a faster, chunk-optimised dataset.

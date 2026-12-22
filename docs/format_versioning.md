@@ -1,5 +1,7 @@
 # Files the app writes, and how their versions work
 
+> **Status: reference.** Kept up to date: the standing description of this topic. If it disagrees with the code, the code wins and this file is corrected.
+
 Current reference (rewritten 2026-12-04; the earlier text described the original app's `roi_table.json` and processing profile, which no longer exist). The detailed field history of each format is in the code next to its version constant, and that code is authoritative; this page says what exists and the rules. Where the files sit: [`DATA.md`](../DATA.md).
 
 ## The rules (as practised)

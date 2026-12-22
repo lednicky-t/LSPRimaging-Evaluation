@@ -1,5 +1,7 @@
 # Plan bar and step statistics table audit (2026-12-17)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 The second audit outside the ribbon tabs (order: session save/load, slider ribbon, **plan/step table**, plot windows, ROI table, ...). The audit itself changed no code; the fixes are in "Built" at the end.
 
 **Scope.** The Sensorgram's experiment-step bar and the mean ± SD table drawn next to it, and the plan editing behind them:

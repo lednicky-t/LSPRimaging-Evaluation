@@ -1,5 +1,7 @@
 # Workflow / Image panel cleanup plan (2026-10-06)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Done today: removed the empty "Image tools:" workflow stage; dropped the unused `background`
 argument of `WorkflowPanel`; a saved `active_workflow_stage` with no matching section (e.g.
 `IMAGE_TOOLS`) is now ignored instead of collapsing every section (`panels/workflow/panel.py`).

@@ -1,5 +1,7 @@
 # Rotated OME-Zarr export: interpolation measurement (2026-10-20)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer decision (2026-10-20): the OME-Zarr export becomes a *corrected* dataset, rotated and cropped. This
 reverses the same day's earlier "export stays raw pixels" decision (`zarr_chunk_planner_2026-10-19.md`). The chunk
 grid then lies in processed space and is drawn straight. Before building it, we measured how much rotation changes

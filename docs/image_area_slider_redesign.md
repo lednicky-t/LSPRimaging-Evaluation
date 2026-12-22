@@ -1,5 +1,7 @@
 # Image Area: Cube/Wavelength Slider Redesign (2026-08)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 What the Cube and λ sliders in the Image area's bottom toolbar are built from now,
 and why, after the tick/axis-style redesign. Written so a future session doesn't
 need to re-trace this from scratch.

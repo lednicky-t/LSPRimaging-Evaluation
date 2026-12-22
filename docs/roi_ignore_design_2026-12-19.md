@@ -1,5 +1,7 @@
 # Ignoring a ROI (2026-12-19; built, uncommitted, unseen by eye)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's request: mark a ROI as **ignored**, like an ignored cube or wavelength. It goes grey, is left out of every calculation and display of numbers
 (Spectra, Sensorgram, step table, groups, signal map, S_bulk, exports of numbers), its geometry stays in the image panel, it is greyed in the ROI / Groups
 table, and it is toggled from the context menu of the image and of the table.

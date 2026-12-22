@@ -1,5 +1,7 @@
 # Signal-to-noise of the spectral readouts, S1/B1 re-check (2026-11-06)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question (maintainer): the polynomial fit seems to give the best result: about half the noise of the template shift, with a smaller signal (~4 nm). Can the sensitivity (SNR, limit of detection) be improved by the maths alone (fitting / comparison models)? Re-check data, masks, ROI positions, S1/B1. Follows `shift_estimators_comparison_2026-10-25.md`.
 
 **Data.** Session `2026-10-22_172035` of `04_Bulk_sensitivity_pumpplan_0-70percent_to_LbL_with_water_v1_LED_V2`, `scan.h5` as rescanned 2026-11-06 (one ROI layout, one recipe): 314 cubes, 160 ROIs, 26 wavelengths 470-720 nm, absorbance. Plan pair 1: **B1 = step 1** (H2O, cubes 2-31, 30 cubes), **S1 = step 8** (cubes 201-225, 25 cubes), windows from the session's plan edits.

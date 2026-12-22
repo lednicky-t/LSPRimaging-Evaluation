@@ -1,5 +1,7 @@
 # Rim-less samples had no stored value (found and fixed 2026-12-18)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Symptom.** Stripe session (Stripes tool: 1,040 rim-less rectangle samples, 1,035 shared reference rectangles): after Update the Spectra
 panel drew nothing; the log held "Mean of empty slice" / "All-NaN slice".
 

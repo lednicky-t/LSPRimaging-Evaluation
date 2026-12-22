@@ -1,5 +1,7 @@
 # LSPRi Evaluation rewrite: feature inventory (2026-09-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Context: the maintainer decided to rewrite LSPRi Evaluation from scratch after
 diagnosing severe architectural entanglement in the sensorgram/display code
 (see the "entanglement diagnosis" discussion earlier the same day - main

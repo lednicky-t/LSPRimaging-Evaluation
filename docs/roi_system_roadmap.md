@@ -1,5 +1,7 @@
 # ROI System Roadmap
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 > **Superseded 2026-11-18** by [`roi_shapes_and_linking_plan_2026-11-18.md`](roi_shapes_and_linking_plan_2026-11-18.md)
 > (sample / reference roles, one reference shared by several samples, shapes). Kept for history; its file paths are from
 > the old app.

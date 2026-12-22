@@ -1,5 +1,7 @@
 # Plan: "Scan for events" and "Auto mask" in the Mask tab (2026-10-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **plan, nothing built.** Follows `auto_transient_mask_exploration_2026-10-16.md` (method, measurements). The maintainer's answers to its six open decisions are in section 1. Engineering priority served: 1 (a false positive must never silently remove good pixels: the scan only points, the masking is a separate, visible, undoable act) and 2 (every pointer records the parameters that produced it).
 
 ## 1. Decisions (maintainer, 2026-10-16)

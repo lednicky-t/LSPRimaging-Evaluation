@@ -1,18 +1,39 @@
 # LSPRi Evaluation docs: index
 
-Most files are dated records: a design, an audit, or a measurement, written when the work was done. They explain *why* something is the way it is; they are not a current status. The rules are in [`../CLAUDE.md`](../CLAUDE.md). For the current state of the code, trust the code and CLAUDE.md first, then the newest dated doc on the topic.
+Every doc starts with one status line under its title:
 
-Titles below are read from the files. Date in a file name = when it was written (a file without a date is a standing reference).
+- **reference**: kept up to date, the standing description of its topic (only the four below);
+- **open**: work not done or decisions not taken (below; every open item is also in the work list);
+- **history**: a dated record (a design, an audit, a measurement) that explains *why* something is the way it is, not how it is now.
 
-## Start here
+The rules are in [`../CLAUDE.md`](../CLAUDE.md). For the current state of the code, trust the code and CLAUDE.md first, then a reference doc, then the newest dated doc on the topic. Date in a file name = when it was written.
 
-Rules, structure, and the records every other doc builds on.
+## Current reference
+
+- [`spectra_analysis_methods.md`](spectra_analysis_methods.md): the maths from the stored scan to the metric. Read before changing it.
+- [`image_tools_coordinate_spaces.md`](image_tools_coordinate_spaces.md): raw, processed and view coordinates, and which tool works in which.
+- [`format_versioning.md`](format_versioning.md): every file the app writes, with its format version.
+- [`dark_frame_wavelength_zero_policy.md`](dark_frame_wavelength_zero_policy.md): wavelength 0.0 nm (the dark frame); the open questions of dark-current subtraction.
+
+## Open
+
+- [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md): **the work list**, every open item with its status.
+- [`maintainability_audit_2026-12-22.md`](maintainability_audit_2026-12-22.md): second maintainability pass; what is left is at its end.
+- [`roi_table_arrangement_and_roi_labels_design_2026-12-20.md`](roi_table_arrangement_and_roi_labels_design_2026-12-20.md): ROIs-only arrangement of the ROI table, ROI labels, Group column; four decisions open.
+- [`feature_map_sample_models_design_2026-12-18.md`](feature_map_sample_models_design_2026-12-18.md): work list item 13, awaiting Q1-Q3.
+- [`signal_map_and_table_pool_2026-12-19.md`](signal_map_and_table_pool_2026-12-19.md): work list item 16 (one catalogue of table quantities).
+- [`results_export_design_2026-10-29.md`](results_export_design_2026-10-29.md): work list item 1 (results export), nothing built.
+
+Everything below is **history**, sorted by topic.
+
+## Start here (history)
+
+Design records, audits and structure the other docs build on.
 
 - [`import_layering_2026-11-02.md`](import_layering_2026-11-02.md): LSPRi Evaluation: import layering (the floors packages may import from, how the 16 exceptions found at the start were all fixed, how to read a failure)
 - [`audit_before_testing_2026-12-04.md`](audit_before_testing_2026-12-04.md): LSPRi Evaluation: audit before handing the app to testers (release hygiene, science gaps, documentation inconsistencies, unfinished work) *(latest audit)*
 - Ribbon-tab audits (2026-12-16, one tab at a time, each with what was built): [`image_tools_tab_audit_2026-12-16.md`](image_tools_tab_audit_2026-12-16.md) (rotate / flip / crop / measure; undo, crop and corrections follow the geometry), [`mask_tab_audit_2026-12-16.md`](mask_tab_audit_2026-12-16.md) (ignore mask: no holes under a rotation, PNG save at the frame on screen, Load undoable), [`roi_tab_audit_2026-12-16.md`](roi_tab_audit_2026-12-16.md) (ROIs tab: new ROI ids never reuse a ROI's id, undo of Delete keeps the order, Find* area guide 50x faster, notes after copies)
 - [`ome_zarr_tab_audit_2026-12-17.md`](ome_zarr_tab_audit_2026-12-17.md) (last ribbon tab: a same-settings re-export deletes the earlier export and its sessions, a cancelled export leaves a broken folder, the carried position correction keeps the old rotation centre; all built 2026-12-17)
-- [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md): the work list after 0.5.0, one item at a time, with status (item 4: one Update button, Normal mode retired)
 - [`corrections_unification_plan_2026-12-06.md`](corrections_unification_plan_2026-12-06.md): one Run / one Apply for chromatic + position correction, one matrix per frame; benchmark plan (layout reuse E0-E5), phases and open questions. Plan only.
 - [`position_correction_plan_2026-12-05.md`](position_correction_plan_2026-12-05.md): position check findings (in-place bug in `phaseCorrelate`, real-frame comparison) and the plan for a per-frame check and motion following; bug fixed, engine (`image_tools/motion/`) and the quick / full check in the app built (phases 0-2); correction not built
 - [`scan_selection_and_carry_2026-12-04.md`](scan_selection_and_carry_2026-12-04.md): Update / Complete scan on the selected ROIs; results kept when ROIs are added, deleted or reordered
@@ -22,7 +43,6 @@ Rules, structure, and the records every other doc builds on.
 - [`scope_picker_design_2026-12-04.md`](scope_picker_design_2026-12-04.md): cube / wavelength scope for the scan and the OME-Zarr export (design only)
 - [`release_readiness_audit_2026-12-01.md`](release_readiness_audit_2026-12-01.md): LSPRi Evaluation: release readiness audit for 0.4.0, the first stable release (clean-up after the position-tuning removal, release preparation, smoke test by eye)
 - [`maintenance_pass_2026-11-25.md`](maintenance_pass_2026-11-25.md): LSPRi Evaluation: maintenance pass (red CI from stale tests, newer-session guard, CLAUDE.md slimmed, size budgets)
-- [`maintainability_audit_2026-12-22.md`](maintainability_audit_2026-12-22.md): LSPRi Evaluation: second maintainability pass (growth since 11-01, tests tied to private names, ImagePanel ownership, tasks outside `ThreadedTask`, long functions, history in code, doc status lines, test-only code)
 - [`maintainability_audit_2026-11-01.md`](maintainability_audit_2026-11-01.md): LSPRi Evaluation: maintainability audit after the cut-over (size, coupling, doc rot, lint, what to do first)
 - [`whole_app_audit_2026-10-29.md`](whole_app_audit_2026-10-29.md): LSPRi Evaluation: whole-app audit (clean-up, maintenance, documentation), 2026-10-29 *(start here for cut-over questions; the latest audit is `release_readiness_audit_2026-12-01.md`)*
 - [`old_generation_cutover_plan_2026-10-29.md`](old_generation_cutover_plan_2026-10-29.md): Cut-over plan: replacing the old LSPRi Evaluation app with the rewrite (2026-10-29) *(done 2026-10-29 except phase 3, the module renames: entry points, old code, old engine, dead functions)*
@@ -31,9 +51,6 @@ Rules, structure, and the records every other doc builds on.
 - [`rewrite_rules_and_decisions_2026-09.md`](rewrite_rules_and_decisions_2026-09.md): Rewrite rules and decisions (design record) - LSPRi Evaluation
 - [`rewrite_architecture_sketch_2026-09.md`](rewrite_architecture_sketch_2026-09.md): LSPRi Evaluation rewrite: architecture sketch (2026-09-20)
 - [`rewrite_feature_inventory_2026-09.md`](rewrite_feature_inventory_2026-09.md): LSPRi Evaluation rewrite: feature inventory (2026-09-19)
-- [`spectra_analysis_methods.md`](spectra_analysis_methods.md): Spectra analysis methods: what is computed where (LSPRi Evaluation rewrite)
-- [`image_tools_coordinate_spaces.md`](image_tools_coordinate_spaces.md): Image Tools: Coordinate Spaces and Where They Apply
-- [`format_versioning.md`](format_versioning.md): Format Versioning
 - [`versioning_and_repo_practices.md`](versioning_and_repo_practices.md): Versioning and Repo Practices
 - [`logging_design_2026-10-14.md`](logging_design_2026-10-14.md): Logging and diagnostics design (LSPRi Evaluation rewrite) - 2026-10-14
 - [`audit_2026-12-15.md`](audit_2026-12-15.md): Audit 2026-12-15 (newest code first)
@@ -66,7 +83,6 @@ From pixels to numbers, and how the numbers are shown.
 - [`analysis_caching_architecture.md`](analysis_caching_architecture.md): Analysis caching architecture: what exists and why
 - [`analysis_provenance_store_design_2026-09.md`](analysis_provenance_store_design_2026-09.md): Analysis provenance store design
 - [`formula_spectrum_rename_and_compute_render_split.md`](formula_spectrum_rename_and_compute_render_split.md): "absorbance" -> "formula_spectrum" rename, and the spectrum compute/render split
-- [`dark_frame_wavelength_zero_policy.md`](dark_frame_wavelength_zero_policy.md): Wavelength 0.0 nm ("dark frame") policy
 - [`fit_window_modes_test_2026-10-25.md`](fit_window_modes_test_2026-10-25.md): Fit window modes: max ± width, peak ± k × FWHM (test, 2026-10-25)
 - [`poly_order_quality_study_2026-10-25.md`](poly_order_quality_study_2026-10-25.md): Polynomial order: what tells a good order from an over-fitted one (study, 2026-10-25)
 - [`shift_estimators_comparison_2026-10-25.md`](shift_estimators_comparison_2026-10-25.md): Ways to read a peak shift other than fit-then-compare (test, 2026-10-25)
@@ -86,7 +102,6 @@ From pixels to numbers, and how the numbers are shown.
 - [`sensorgram_baseline_selector_2026-10-25.md`](sensorgram_baseline_selector_2026-10-25.md): Sensorgram: y-axis switch, baseline selector, y-range fix (2026-10-25)
 - [`sensorgram_reentrancy_and_cube_slider_cache_indicator.md`](sensorgram_reentrancy_and_cube_slider_cache_indicator.md): Sensorgram Start/Stop reentrancy fix, and the Cube/Time slider cache indicator
 - [`step_statistics_backbone_2026-10-26.md`](step_statistics_backbone_2026-10-26.md): Step statistics: the backbone (2026-10-26)
-- [`results_export_design_2026-10-29.md`](results_export_design_2026-10-29.md): Results export ("Outputs"): design proposal (2026-10-29) *(proposal, nothing built: exporting results (the blocker of the cut-over))*
 - [`step_stats_size_cap_2026-10-26.md`](step_stats_size_cap_2026-10-26.md): Step stats table: the size box seems dead (2026-10-26)
 - [`experimental_plan_steps_inventory_2026-10-25.md`](experimental_plan_steps_inventory_2026-10-25.md): Experimental plan steps - what exists, what is missing, what can be reused (2026-10-25)
 - [`experimental_plan_bar_design_2026-10-26.md`](experimental_plan_bar_design_2026-10-26.md): Sensorgram "Experimental plan" bar - design proposal (2026-10-26)
@@ -99,7 +114,6 @@ From pixels to numbers, and how the numbers are shown.
 - [`plot_windows_ribbon_2026-11-22.md`](plot_windows_ribbon_2026-11-22.md): Ribbon of the LbL and S_bulk plot windows (2026-11-22)
 - [`sensorgram_drift_baseline_2026-11-09.md`](sensorgram_drift_baseline_2026-11-09.md): Sensorgram drift baseline (anchor points), 2026-11-09
 - [`signal_map_2026-11-10.md`](signal_map_2026-11-10.md): Signal map (2026-11-10)
-- [`signal_map_and_table_pool_2026-12-19.md`](signal_map_and_table_pool_2026-12-19.md): the map's Show follows the ROI table's columns (S_bulk); analysis of a shared column catalogue
 - [`snr_methods_comparison_2026-11-06.md`](snr_methods_comparison_2026-11-06.md): Signal-to-noise of the spectral readouts, S1/B1 re-check (2026-11-06)
 - [`step_table_2026-11-05.md`](step_table_2026-11-05.md): Step columns and comparison columns in the ROI / Groups table (2026-11-05)
 - [`rimless_sample_values_2026-12-18.md`](rimless_sample_values_2026-12-18.md): rim-less samples had no stored value (found and fixed 2026-12-18)
@@ -122,7 +136,6 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`auto_crop_lattice_2026-10-21.md`](auto_crop_lattice_2026-10-21.md): Auto crop to the ROI lattice (2026-10-21)
 - [`roi_layout_row_2026-10-16.md`](roi_layout_row_2026-10-16.md): ROI layout row under the Cube slider (2026-10-16)
 - [`roi_feature_detection_2026-10-29.md`](roi_feature_detection_2026-10-29.md): Finding small features on ROIs, from the image alone (2026-10-29)
-- [`feature_map_sample_models_design_2026-12-18.md`](feature_map_sample_models_design_2026-12-18.md): Feature map on any sample: spots, stripes, or the sample ROIs as the clean model (proposal, 2026-12-18)
 - [`feature_map_as_selection_2026-11-23.md`](feature_map_as_selection_2026-11-23.md): the Feature map makes a selection (no eye, no Apply), decisions (2026-11-23)
 - [`roi_tuning_objective_vs_blob_2026-11-30.md`](roi_tuning_objective_vs_blob_2026-11-30.md): **why ROI position tuning was retired** (real-data study: S/N picks not reproducible, ROIs already on their blobs, amplitude adds nothing over the image, Find* seed-size offset)
 - [`roi_position_tuning_plan_2026-10-28.md`](roi_position_tuning_plan_2026-10-28.md): ROI position tuning: build plan (2026-10-28) (retired)
@@ -144,7 +157,6 @@ The ROI model, the ROI table, arrays, and (retired) tuning of ROI positions.
 - [`roi_table_group_header_paint_2026-11-26.md`](roi_table_group_header_paint_2026-11-26.md): ROI table: group headers painted every step column (2026-11-26)
 - [`roi_ignore_design_2026-12-19.md`](roi_ignore_design_2026-12-19.md): ignoring a ROI: grey, left out of every number, kept in the scan (built, uncommitted, unseen by eye)
 - [`roi_view_filter_2026-12-19.md`](roi_view_filter_2026-12-19.md): the ROI table's Show filter: hide samples / references / shapes / rim / ignored from the table and every selection (built, uncommitted, unseen by eye)
-- [`roi_table_arrangement_and_roi_labels_design_2026-12-20.md`](roi_table_arrangement_and_roi_labels_design_2026-12-20.md): design only: an ROIs-only arrangement of the ROI / Groups table, ROI labels in the table, a Group column; four decisions open
 
 ## Masks
 
@@ -183,6 +195,8 @@ What happens to a picture before it is measured.
 - [`histogram_update_when_ready_2026-12-17.md`](histogram_update_when_ready_2026-12-17.md): Histogram: update when ready, faster counting, "Calm histogram" removed
 - [`histogram_value_step_2026-12-16.md`](histogram_value_step_2026-12-16.md): 12-bit data in 16-bit numbers: Histogram bins and the calculations
 - [`image_panel_perf_audit_2026-12-16.md`](image_panel_perf_audit_2026-12-16.md): Image panel: display, overlays and rendering, performance audit
+- [`image_figure_export_2026-12-19.md`](image_figure_export_2026-12-19.md): Export image with overlays (2026-12-19)
+- [`movable_scale_bar_and_legend_2026-12-21.md`](movable_scale_bar_and_legend_2026-12-21.md): Movable scale bar and signal map legend (2026-12-21)
 
 ## Window, panels and startup
 

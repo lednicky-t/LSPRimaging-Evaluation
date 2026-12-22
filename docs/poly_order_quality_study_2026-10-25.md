@@ -1,5 +1,7 @@
 # Polynomial order: what tells a good order from an over-fitted one (study, 2026-10-25)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question (maintainer): the Fit group's order field should show only the ordinal (1<sup>st</sup>, 2<sup>nd</sup>, ... up to 15<sup>th</sup>), with good orders highlighted green and over-fitted ones amber; "what testing method do you propose?". This records the measurements behind the proposal. Built the same day: see "Decision and what was built" at the end. Scripts were throwaway (scratchpad).
 
 **Data.** `scan.h5` of `04_Bulk_sensitivity_...` (160 ROIs x 314 cubes x 26 wavelengths, absorbance). Noise = the cube-to-cube scatter in the baseline cubes 231-end, median 0.00049 A, nearly white ("empirical noise"; the scan's pixel-spread error bars are a different, smaller number). Event shift = plateau cubes 201-227 minus baseline cubes; the peak top of the ROI average moved 7.0 nm.

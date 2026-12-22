@@ -1,5 +1,7 @@
 # ROI resize drag: cost per step (2026-11-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer report: "I am getting some freezing, not smooth action" while resizing a ROI (LMB held). Nothing was changed for this; the numbers and the options are
 below. Benchmark: `tools/bench_roi_resize_drag.py` (offscreen, real `ImagePanel` and `RoiGestures`, 1200 x 1000 image, one selected circle dragged).
 

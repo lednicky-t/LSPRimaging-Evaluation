@@ -1,5 +1,7 @@
 # Performance / resource sanity pass, 2026-12-01
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Static pass over `src/lspr_imaging_app` (527 files) for idle CPU, memory growth, leaks, and wasted work. No code changed.
 
 ## Found and fixed (same day)

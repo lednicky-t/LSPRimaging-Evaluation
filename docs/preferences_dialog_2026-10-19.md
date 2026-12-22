@@ -1,5 +1,7 @@
 # Edit -> Preferences (2026-10-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Replaced the Options menu. Code: `panels/preferences_dialog.py` (the dialog, display only) and `app_rewrite.py` `_wire_preferences` (applies the changes). Tests: `tests/integration/test_lspri_rewrite_preferences.py`.
 
 ## Scope rule (maintainer, 2026-10-19)

@@ -1,5 +1,7 @@
 # Rim size, rim distance and the noise of the final value (2026-11-24)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Question (maintainer): is it scientifically OK to compare sample / reference ROIs whose rims have different sizes, and does a bigger rim give a better signal-to-noise ratio and less noise in the final value?
 
 Short answer: the size of the rim (its area) made **no measurable difference** to the noise of the final value, so a bigger rim is not a free gain. What matters is the **gap**: how far the rim sits from the sample's edge. A rim that touches or nearly touches the disc has less noise but a **biased** peak position; a rim far from it has more noise. The default gap (about 7.9 px) is a good compromise. Nothing in the app was changed.

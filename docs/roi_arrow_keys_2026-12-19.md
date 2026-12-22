@@ -1,5 +1,7 @@
 # Arrow keys on the ROIs tab (2026-12-19, maintainer request)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 On the Image view, ROIs tab open, **no tool armed** (the same condition as the ROI gestures, `CanvasInteraction._roi_gestures_enabled`):
 
 - **Arrow**: select the ROI nearest to the selection in that direction. **Ctrl + arrow**: move the selection by one image pixel.

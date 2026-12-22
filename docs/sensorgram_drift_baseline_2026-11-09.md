@@ -1,5 +1,7 @@
 # Sensorgram drift baseline (anchor points), 2026-11-09
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 ## What and why
 
 The Sensorgram's baseline used to be one window's mean per ROI: it removes an offset, not a drift. The **Anchor points** method lays a curve through

@@ -1,5 +1,7 @@
 # ROI Editor Branch Plan
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 This document captures the next major branch of the project: moving from circular spot ROIs to a more general ROI system with paired sample and reference areas.
 
 ## Current State

@@ -1,5 +1,7 @@
 # LSPRi Evaluation: maintainability audit (2026-11-01)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Read-only audit of the app as it stands after the old-app cut-over (eva `rewrite` at 24c85e9, version 0.3.0). Nothing was changed except this file. Earlier audits: `whole_app_audit_2026-10-07.md`, `whole_app_audit_2026-10-29.md` (their "old generation" findings are now done). Numbers come from own AST scripts, `ruff` with extra rules (read-only) and greps; not measured: `vulture`, `mypy`, `radon`, `pytest-cov`, `import-linter` (advisory tools, need a go-ahead).
 
 ## Size

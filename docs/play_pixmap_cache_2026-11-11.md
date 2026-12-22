@@ -1,5 +1,7 @@
 # Play at 4-5 fps: Qt pixmap cache too small (2026-11-11)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Report:** slideshow (Play) ran at 4-6 fps; it used to reach ~25.
 
 **Log** (`logs/lspri-20261110-235458-34260.jsonl`, 149 `playback.window` records, 160 ROIs, speed 10):

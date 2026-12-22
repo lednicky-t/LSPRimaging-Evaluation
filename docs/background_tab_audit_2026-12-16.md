@@ -1,5 +1,7 @@
 # Background tab audit (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Fifth ribbon-tab audit, after `corrections_tab_audit_2026-12-16.md`. The audit itself changed no code; the fixes are in **Built** at the end. Probes are in the session scratchpad
 (`bg_audit/probe_mask.py`, `probe_refroi.py`, `probe_dilate.py`, `probe_tab.py`); they call the real pure functions and an offscreen `BackgroundTab`.
 

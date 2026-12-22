@@ -1,5 +1,7 @@
 # Play: fast grey picture (2026-10-21)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Report:** Play still 11-15 fps (target 29.6) after the prep cache (`play_prep_cost_2026-10-21.md`).
 Log `logs/lspri-20261021-212944-45368.jsonl`: `prep_ms` 53 -> 6, but `pic_ms` (`prepare_frame_display`) 9 -> 42 ms;
 render thread still ~53 ms/frame.

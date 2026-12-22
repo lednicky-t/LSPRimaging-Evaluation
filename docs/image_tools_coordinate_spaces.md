@@ -1,5 +1,7 @@
 # Image Tools: Coordinate Spaces and Where They Apply
 
+> **Status: reference.** Kept up to date: the standing description of this topic. If it disagrees with the code, the code wins and this file is corrected.
+
 What the image tools (rotation, flip, crop) touch, why, and what follows them. Rewritten 2026-12-16 for the current code (the first
 version, 2026-09, described the original app's files: `main_window.py`, `gui/analysis_tasks.py`, `gui/mask_controller.py`).
 

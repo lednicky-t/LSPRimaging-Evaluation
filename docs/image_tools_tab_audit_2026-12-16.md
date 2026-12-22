@@ -1,5 +1,7 @@
 # Image tools tab audit (2026-12-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 First of the ribbon-tab audits that follow the image panel audit (`image_panel_perf_audit_2026-12-16.md`). Scope: the Image tools tab (Rotation, Flip,
 Crop, Calibrate) and what sits behind it: `panels/image/transforms_settings.py`, `crop_tool.py`, `rotate_line_tool.py`, `measure_line_tool.py`,
 `measure_controls.py`, `crop_measure_controls.py`, `crop_size_controls.py`, `length_field.py`, `auto_transforms.py`, `image_tools/geometry/*`,

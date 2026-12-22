@@ -1,5 +1,7 @@
 # Startup and close: what the logs show (2026-11-28)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Read-only investigation, no code changed. Source: `logs/lspri-202611*.jsonl` (20 launches, 26-27 Nov; machine 4 cores / 8 threads). Latest launch `lspri-20261127-233120-45388` used for the timeline. Earlier work: `startup_time_2026-11-11.md`, `startup_gui_thread_audit_2026-10-24.md`, `scan_check_and_fit_speed_2026-11-26.md`.
 
 ## Startup (latest launch, seconds after `app.start`)

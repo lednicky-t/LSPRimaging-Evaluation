@@ -1,5 +1,7 @@
 # Legend row order + plot cursor (2026-11-22)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: the Legend menu of every plot can put its rows in order, ascending or descending (arrows): by **Group** (default), **Name**, or **Value**; Value is the line's mean over the
 whole plot, or its value at one step. The LbL and S_bulk plots have no steps, so they get a cursor like the Image panel's; every plot has a Cursor visibility toggle.
 

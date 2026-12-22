@@ -1,5 +1,7 @@
 # Tuning one ROI: scan modes, a pixel cache around the ROI, and a live preview (design, 2026-10-28)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer's sketch (2026-10-28): one Scan button (Ctrl+S) whose behaviour is set by modes (Normal / Performance workers, plus Fast = changed cells only /
 Full = everything); the Fast run optimised as far as possible (preparation, ROI changes, mask changes); for tuning one ROI, read and cache the chunks
 around it ("the tuning stays inside one chunk"); question: is the pixel cache another mode, given that it is heavy for many ROIs?

@@ -1,5 +1,7 @@
 # Where the rewrite stands: feature-by-feature record (moved out of CLAUDE.md, 2026-10-29)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 This is the "Where the rewrite stands" section of `CLAUDE.md`, moved here **verbatim** on 2026-10-29 because it had grown to 25 KB and was loaded into every session. Nothing was reworded. `CLAUDE.md` now keeps one line per feature plus the rules that are inside these paragraphs (extracted, with the same wording where possible). When the two disagree, the rule in `CLAUDE.md` or its topic rule files (umbrella `.claude/rules/lspri-*.md`, split out 2026-11-25) wins; when you need the reasoning, measurements or open points of a feature, search this file by feature name.
 
 Kept current only up to the move. Newer work is recorded in its own dated doc (see `docs/README.md`).

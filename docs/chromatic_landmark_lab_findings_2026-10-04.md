@@ -1,5 +1,7 @@
 # Chromatic landmark lab: findings (2026-10-04)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Offline experiment for automatic chromatic-correction landmarks in the rewrite. Script: `tools/chromatic_landmark_lab.py` (standalone, no app imports; writes an HTML viewer). Data: `04_Bulk_sensitivity_pumpplan_0-70percent_to_LbL_with_water_v1_LED_V2`, frame 0, 26 wavelengths 470-720 nm (wl 0 excluded), reference 600 nm, 1300x900 px, 15x10 array of dark disks (~40 px diameter, ~80 px pitch).
 
 ## Physical assumptions (maintainer)

@@ -1,5 +1,7 @@
 # Selection lock + moving the Mask tools into the selection toolbar (proposal, 2026-11-15)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Maintainer decisions, 2026-11-15 (answers to the four questions at the end of the proposal):**
 1. Compute on the whole image, then cut to the lock: **yes** (section 5).
 2. **One lock level only** (no stack): a Lock replaces the previous lock; Unlock drops it. Section 4's "stack" and "Unlock all" are void.

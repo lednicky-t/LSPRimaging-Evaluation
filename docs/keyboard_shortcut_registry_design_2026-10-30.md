@@ -1,5 +1,7 @@
 # Keyboard shortcut registry: one place for every key, and the list the user reads
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **built 2026-10-30** (maintainer: "go", with the recommended answers to the four decisions in section 7). Section 8 lists where the build differs from this proposal.
 
 ## 1. What the maintainer asked for

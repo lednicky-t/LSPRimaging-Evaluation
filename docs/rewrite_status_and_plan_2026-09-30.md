@@ -1,5 +1,7 @@
 # LSPRi Evaluation rewrite: status and plan (2026-09-30)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Written by an unattended overnight session (maintainer asleep, no check-ins
 possible) to re-orient a cold future session and to give the maintainer a
 single place to read "where are we, what's next, what needs a decision."

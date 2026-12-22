@@ -1,5 +1,7 @@
 # Audit: transient scan, Auto mask, mask export, sliders (2026-10-17)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Scope: commits `877898f` (Scan + Auto mask + export), `76f1c5f` / `f73fb2a` (Mask rows, ROI row), `9e7a7fb` (centred zoomed sliders), `c02a58b` / `39395fe` (wheel crossing cubes), and the session autosave only where it touches the scan's data. The audit itself was read-only; the fixes are listed under "Outcome" at the end (2026-10-18). Not audited: ROI Array detect (2026-10-08), the analysis engine's planning loop.
 
 Method: read every new file in full, then timed the pure parts on synthetic 900 x 1300 frames (script was in the session scratchpad; numbers below are medians of 15 runs on the 8-core test machine). Real-dataset numbers (48 s scan at 4 workers etc.) are the plan doc's, not re-measured. Tests were not run (no code changed).

@@ -1,5 +1,7 @@
 # LSPRi Evaluation: maintainability audit, second pass (2026-12-22)
 
+> **Status: open.** Left: the canvas items of the Image panel (need Play timings), `RoiToolbox` / `RoiTablePanel` tests on public names, the long functions listed at the end. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer asked for "a deeper code audit, to make it more maintainable and easier to inspect for AI". Read-only: nothing in the code was changed. Measured with two
 AST/token scripts (static only; no coverage, mypy or radon run). Follows `maintainability_audit_2026-11-01.md` (items A-E there).
 
@@ -131,6 +133,43 @@ Still open, and why:
 - **Canvas items** (`canvas_build.py`: `_plot` 381 test uses, `_view` 58, `_image_item` 44, `_roi_overlay` 108): every frame of the render path reads them
   (seam 4, left alone on purpose since 2026-11-15). Moving them needs the Play timings before and after; not proposed without that.
 - `RoiToolbox`, `RoiTablePanel`: the same treatment, after the ribbon.
+
+## Done 2026-12-22: rest of F4 plumbing and the widget constructors
+
+No behaviour change: every statement kept, in the same order; only cut into named pieces.
+- `app_wiring/session.py`: the closures of `wire_session_coordinator` (159 lines) are now the methods of `SessionRestore`, a `QObject` child of the
+  coordinator (so its slots live exactly as long as it: PyQt holds only a weak reference to a slot's object). The dict cells became fields
+  (`_wanted`, `_locked`, `_read_only`). `wire_session_coordinator` and `SessionWiring` are unchanged for callers.
+- `analysis/scan_jobs.py`: `build_scan_plan` (155) calls `_wavelength_axis` -> `_roi_sets` -> `_frame_jobs` -> `_acquired_times`. Checked by the 26 scan
+  test files (cell hashes, stored numbers); the golden check (`tools/scan_golden_check.py`) needs a real dataset and was not run.
+- Constructors split into `_build_<section>` / `_connect_<what>` methods of the same class: `SensorgramPanel` (277 -> 70), `SpectraPanel` (248),
+  `HistogramPlot` (190), `PreferencesDialog` (186), `ViewTab` (164), `ExportTab` (164), `LogPanel` (154).
+- Still over 120 lines, not in the audit's list (grew since or were not counted): `StripePanel.__init__` 160, `PanelContainer._build_title_bar` 153,
+  `SensorgramPlot.show_series` 149 (render path), `SelectionToolbar.__init__` 146, `PlotLookControls.__init__` 144, `NavigationBar.__init__` 144,
+  `ImageRibbon.__init__` 136, `ArrayPanel.__init__` 133, `SensorgramPlot.__init__` 130, `ImagePanel._on_rendered` / `RoiOverlay.draw` 127 (render path).
+  Science (golden check only): `ScanTask._compute` 183 and the others in F4.
+
+## Done 2026-12-22: F5 and F6 (maintainer: "you can do both")
+
+**F5.** The rule in `../CLAUDE.md` is now "a comment or docstring says what the code does now and why; the story goes to the commit and the dated
+doc; trim such notes in a file you touch" (it said "leave history notes").
+- Mechanical pass over all of `src/`: bare dates in comments and docstrings removed (" (2026-11-13)", "(2026-11-27; ..." -> "(...",
+  "(..., 2026-12-01)" -> "(...)"). Kept: format changelog lines ("1.22 (2026-12-06): ..." in `storage/session.py`, `app_settings.py`) and
+  dates in doc file names. Dates in `src/`: 2,308 -> 1,013.
+- By hand: the six files the audit named (`storage/session.py`, `app_rewrite.py`, `panels/sensorgram/panel.py`, `panels/sensorgram/plot.py`,
+  `panels/image/panel.py`, `roi/toolbox.py`). The module docstrings of `panels/image/panel.py` and `roi/toolbox.py` were build diaries with
+  stale claims (scale bar and mask painting "not built"); both rewritten in the present tense from what the code does.
+- Check: every changed file has the same code (AST with docstrings and bare string statements removed) and the same UI strings as before;
+  the source-reading tests (size budgets, perf rules, shortcuts, menu icons, ui-state keys, QThreadPool ban) pass.
+- Left: the ~1,000 dates and history phrases inside sentences ("since 2026-12-06", "rebuilt ...", "was ..."), which need reading one by one;
+  the rule makes that happen file by file as files are touched.
+
+**F6.** Every doc in `docs/` starts with `> **Status: reference | open | history.**` under its title. Only four docs are kept current
+(`spectra_analysis_methods.md`, `image_tools_coordinate_spaces.md`, `format_versioning.md`, `dark_frame_wavelength_zero_policy.md`): the
+2026-09 design records were last changed in September, so they are history, not reference. Six docs are open (the work list and the designs
+waiting for decisions). `README.md` starts with "Current reference" and "Open"; everything after is history by topic. Two docs that were missing
+from the index were added. `tests/unit/test_lspri_docs_status_lines.py` (umbrella) fails when a doc has no status line or is not in the index,
+or when a reference / open doc is not at the top.
 
 ## 4. Suggested order (maintainer's choice)
 

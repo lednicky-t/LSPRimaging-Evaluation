@@ -1,5 +1,7 @@
 # Feature map on any sample: spots, stripes, or the sample ROIs as the clean model (design proposal, 2026-12-18)
 
+> **Status: open.** Work list item 13: design written, awaiting answers to Q1-Q3; nothing built. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **proposal, not built, not yet agreed.** Nothing in `src/` changed. Not run on data yet.
 
 ## Why

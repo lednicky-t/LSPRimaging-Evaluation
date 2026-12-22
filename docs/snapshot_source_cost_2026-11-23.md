@@ -1,5 +1,7 @@
 # The freeze after "Add selection to the mask" (2026-11-23)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 ## What was seen
 
 Session log `lspri-20261122-235007-10792.jsonl` (read with `python -m lspr_imaging_app.applog grep FILE --event ...`). After each

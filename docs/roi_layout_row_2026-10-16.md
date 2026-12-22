@@ -1,5 +1,7 @@
 # ROI layout row under the Cube slider (2026-10-16)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **steps 1-4 built** (step 1: rules, row, ribbon toggles, tooltips; step 2: Previous / Next, "ROI states" Play mode, wheel over the row; step 3: right-click menu on a mark; step 4: zoom of the Cube slider, the ROI row and the wavelength slider; uncommitted). Everything agreed on 2026-10-16 is built; section 4 keeps the later ideas. Engineering priority served: 1 (a result comes from the ROI geometry the user saw at that cube, so the user must be able to *see* which cubes differ) and 2 (one kind of point per cube keeps the stored timelines unambiguous). Builds on `roi_timeline_design_2026-10-08.md` (the per-ROI geometry timeline, which stays as it is).
 
 ## 1. What the maintainer asked for

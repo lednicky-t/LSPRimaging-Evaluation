@@ -1,5 +1,7 @@
 # Persistent masks start at a frame; the Scope toggles show what the frame has (2026-12-04)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Status: **built, unseen by eye**. Engineering priority served: 1 (a mask is applied exactly to the frames it was meant for, and the highlighted Scope button says what an edit will do) and 2 (older sessions resolve to the same mask on every frame). Changes sections of `mask_rows_2026-10-16.md` (which mask kind a cube row mark means, the right-click menus).
 
 ## 1. The question

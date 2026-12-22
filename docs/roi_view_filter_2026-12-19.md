@@ -1,5 +1,7 @@
 # ROI table "Show" filter (2026-12-19)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer request: reference ROIs are not important for tracking, colour changes or a tidy view, so the ROI table gets a button (next to the selection lock) that hides ROI types.
 Hidden ROIs leave the table and **every selection** (Ctrl+A, select-all in the table, rubber band, a click on the image, "Select whole group").
 

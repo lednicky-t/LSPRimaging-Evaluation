@@ -1,5 +1,7 @@
 # Sensorgram: y-axis switch, baseline selector, y-range fix (2026-10-25)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Asked for.** (1) Switch the y axis between the absolute position and the shift from the baseline by a double-click on the y axis label. (2) A View-group
 icon that shows the baseline range selector as a short band (about 10 % of the plot height) with a colour and a fill transparency, like the Image
 ribbon's ROI display menu.

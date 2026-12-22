@@ -1,5 +1,7 @@
 # Image panel refresh performance analysis (2026-10-11)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Analysis only, no code changed. Trigger: slider changes in the Image panel feel slow.
 Measured with `scratchpad/bench_render.py`, `bench_rot.py`, `bench_lm.py` (not committed) on the real
 dataset `04_Bulk_sensitivity_...` (TIFF, 900x1300 float32, 314 cubes x 27 wavelengths), this machine.

@@ -1,5 +1,7 @@
 # LSPRi Evaluation rewrite: architecture sketch (2026-09-20)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 First concrete architecture proposal for the LSPRi Evaluation rewrite,
 synthesizing the entanglement diagnosis, the feature inventory, and the
 maintainer's stage-based workflow vision (see `lspri_rewrite_initiative`,

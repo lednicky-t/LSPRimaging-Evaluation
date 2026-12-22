@@ -1,5 +1,7 @@
 # Analysis pipeline layers: what's per-ROI, what's Statistics
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 **Status: describes the target architecture, confirmed against the code
 2026-09-12; the one gap it names (see "The one gap this closes" below) was
 closed by the same change that added this doc, which introduced the

@@ -1,5 +1,7 @@
 # Voigt fit and analysis speed-ups (2026-11-02/03)
 
+> **Status: history.** A dated record: why things are as they are, not how they are now (the code and [`../CLAUDE.md`](../CLAUDE.md) win). Open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+
 Maintainer: "focus on optimizing calculations and analysis ... add to fits a Voigt peak fitting". All measured on the maintainer's real scan
 (`04_Bulk_sensitivity...ome.zarr/sessions/2026-10-22_172035/analysis/scan.h5`, read only: 314 cubes x 160 ROIs x 26 wavelengths), in one thread
 (the app runs the Sensorgram's fits in its helper process, so this is the work itself). Uncommitted.
