@@ -7,8 +7,8 @@ the frame's own raw pixel space. A name says what the mask is::
 
     mask_cube061_wl620_individual.png   applies to that frame only
     mask_cube005_wl500_persistent.png   applies from that frame on, in recording order, until the next persistent mask
-    mask_cube005_wl500_persistent-cube.png   a persistent mask of an older session: applies from the start of that cube (drawn at
-                                        that frame), until the next persistent mask
+    mask_cube005_wl500_persistent-cube.png   applies from the start of that cube (drawn at that frame), until the next persistent
+                                        mask: a mask extended to the start of its cube, or any persistent mask of an older session
 
 `masks_index.csv` in the same folder lists every file with its cube, wavelength, scope, masked pixel count and what it applies to. The
 number formats (digits of the cube number, decimals of the wavelength) are the dataset's own `FrameNamingScheme`, the same the session

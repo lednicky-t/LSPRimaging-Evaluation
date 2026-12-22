@@ -145,8 +145,11 @@ from .selection_regions import SelectionRegions
 from .layers_build import build_layers
 from .selection_tools import SelectionTools
 from .canvas_build import build_canvas
-from .navigation_build import build_navigation_bar
-from .range_controls import add_range_actions, limit_slider
+from .navigation_bar import NavigationBar
+from .paint_census import PaintCensus
+from .play_repaint import PlayRepaint
+from .playback_stats import PlaybackStats
+from .range_controls import RangeLink, add_range_actions
 from .ribbon_build import (
     build_chromatic_and_background_tabs,
     build_image_tools_tab,
@@ -196,11 +199,6 @@ from ...storage.ui_state_keys import (
 )
 from ..ui_state import UiStateStore
 from ...applog.events import log_event, timed
-from .slideshow import (
-    MODE_EVENTS,
-    MODE_MASK_STATES,
-    MODE_ROW_MARKS,
-)
 from .tool_escape import ToolEscape
 from .tool_ribbon import ROI_TAB
 from .panel_constants import (
@@ -444,7 +442,7 @@ class ImagePanel(QWidget):
             dataset,
             self._cube_display,
             frame_roles,
-            slider_color=lambda role: self._slider_colors.color(role),
+            slider_color=lambda role: self._nav.slider_colors.color(role),
             status_changed=self.frame_status_changed.emit,
             columns_changed=self.frame_columns_changed.emit,
         )
@@ -527,16 +525,16 @@ class ImagePanel(QWidget):
         if read(store, IMAGE_GPU_DRAWING) is True:  # off unless turned on in Preferences (default off since 2026-11-11, gpu_view.py)
             apply_gpu_drawing(self._view, True)
         self._restore_slideshow_settings(store)
-        self._slider_marks.set_roi_row(read(store, ROI_ROW_VISIBLE) is not False, read(store, ROI_ROW_SELECTED_ONLY) is True)
-        self._slider_ribbon.roi_row_toggled.connect(lambda on: store.set(ROI_ROW_VISIBLE.key, bool(on)))
-        self._slider_ribbon.roi_selected_only_toggled.connect(lambda on: store.set(ROI_ROW_SELECTED_ONLY.key, bool(on)))
+        self._nav.slider_marks.set_roi_row(read(store, ROI_ROW_VISIBLE) is not False, read(store, ROI_ROW_SELECTED_ONLY) is True)
+        self._nav.slider_ribbon.roi_row_toggled.connect(lambda on: store.set(ROI_ROW_VISIBLE.key, bool(on)))
+        self._nav.slider_ribbon.roi_selected_only_toggled.connect(lambda on: store.set(ROI_ROW_SELECTED_ONLY.key, bool(on)))
         mask_rows_shown = read(store, MASK_ROWS_VISIBLE) is not False
-        self._slider_ribbon.set_mask_rows(mask_rows_shown)
-        self._mask_rows.set_shown(mask_rows_shown)
-        self._slider_ribbon.mask_rows_toggled.connect(lambda on: store.set(MASK_ROWS_VISIBLE.key, bool(on)))
+        self._nav.slider_ribbon.set_mask_rows(mask_rows_shown)
+        self._nav.mask_rows.set_shown(mask_rows_shown)
+        self._nav.slider_ribbon.mask_rows_toggled.connect(lambda on: store.set(MASK_ROWS_VISIBLE.key, bool(on)))
         self._restore_slider_colors(store)
-        self._ribbon_drawer.set_expanded(read(store, SLIDER_RIBBON_OPEN) is not False, animate=False)
-        self._ribbon_drawer.expanded_changed.connect(lambda open_: store.set(SLIDER_RIBBON_OPEN.key, bool(open_)))
+        self._nav.ribbon_drawer.set_expanded(read(store, SLIDER_RIBBON_OPEN) is not False, animate=False)
+        self._nav.ribbon_drawer.expanded_changed.connect(lambda open_: store.set(SLIDER_RIBBON_OPEN.key, bool(open_)))
         self._top_drawer.set_expanded(read(store, TOP_RIBBON_OPEN) is not False, animate=False)
         self._top_drawer.expanded_changed.connect(lambda open_: store.set(TOP_RIBBON_OPEN.key, bool(open_)))
         self._apply_roi_overlay_style()
@@ -630,6 +628,47 @@ class ImagePanel(QWidget):
         build_canvas(self)
         self._build_toolbar_and_layout()
 
+    def _build_navigation(self) -> None:
+        """The navigation bar under the canvas (`navigation_bar.py`) and the panel's listeners on it, connected in the order they always were:
+        the bar's own connections first, so the panel's handlers see the bar already updated."""
+        self._cube_display.mode_changed.connect(self._on_cube_display_changed)  # before the bar's marks connect theirs
+        nav = self._nav = NavigationBar(
+            self._dataset, self._selection, self._roi_toolbox, self._frame_roles, self._cube_display, self._mask, self._mask_pointers,
+            current_cube=self._current_cube,
+            current_wavelength=self._current_wavelength,
+            resolve_reference_frame=self._resolve_reference_frame,
+            roi_revision=lambda: self._roi_revision,
+            status=self._on_tool_status,
+            auto_mask=lambda records: self._mask_tab.auto_controls.start(records),
+            parent=self,
+        )
+        nav.cube_slider.valueChanged.connect(self._on_cube_slider_changed)
+        nav.wavelength_slider.valueChanged.connect(self._on_wavelength_slider_changed)
+        nav.cube_title_double_clicked.connect(self._toggle_cube_unit)  # same as the unit icon in the ribbon and the right-click menu
+        nav.slider_menu_requested.connect(self._show_slider_menu)
+        nav.slider_ribbon.slider_colors.color_changed.connect(self._on_slider_color_changed)
+        self._range_link = RangeLink(self)  # the Range section: its panel, the two sliders' limits, cleared by another dataset (a child of the panel)
+        nav.slider_ribbon.settings_changed.connect(self._apply_play_outline)
+        nav.slider_ribbon.settings_changed.connect(self._on_slideshow_speed_for_stats)  # after the slideshow's: new interval
+        nav.slideshow.refused.connect(self._on_tool_status)  # Play with nothing to show says why
+        # A Play frame that arrives just before the next step waits for it: image and step reach the screen in one repaint
+        # (`SlideshowController.hold_frame_s`).
+        self._held_result: RenderResult | None = None
+        nav.slideshow.set_before_step(self._show_held_frame)
+        # Where the time goes while Play runs (status bar + one log line at the end).
+        self._playback_stats = PlaybackStats()
+        self._paint_census = PaintCensus()  # which widgets repaint during Play (`playback.paints` in the log)
+        self._play_repaint = PlayRepaint(self._view, self)  # one repaint of the canvas per frame while Play runs (`play_repaint.py`)
+        nav.slideshow.playing_changed.connect(self._on_playback_changed)
+        nav.slideshow.step_made.connect(lambda handlers_s: self._playback_stats.note_step(time.perf_counter(), handlers_s))
+        nav.slideshow.step_made.connect(self._flush_redraw_for_step)
+        self._connect_frame_tools(nav.slider_ribbon.frame_tools)
+
+    @property
+    def navigation(self) -> NavigationBar:
+        """The bar under the canvas: Cube / wavelength sliders, ROI and Mask rows, slider ribbon, slideshow (`navigation_bar.py`)."""
+        return self._nav
+
     def _build_toolbar_and_layout(self) -> None:
         # The top bar holds the category ribbon (`ImageToolRibbon`: the "Image tools" / "Mask" / ... tabs over a fixed-height row; a horizontal bar since 2026-09-30
         # because frames are usually landscapes, so a left rail wastes more width than a top bar wastes height) and, on the right, the cursor-readout and "i" info
@@ -641,7 +680,7 @@ class ImagePanel(QWidget):
         roi_content = build_roi_tab(self)  # before the View tab, which carries copies of its controls
         build_view_tab(self)  # not a tab since 2026-11-22: the View ribbon beside the image
         build_top_bar(self, image_tools_content, mask_content, roi_content)
-        build_navigation_bar(self)
+        self._build_navigation()
 
         # The selection toolbar beside the image, its tools and their right-drag gestures (`selection_tools.py`).
         self.layers, self._image_cover = build_layers(self)  # Image / ROI / Ignore mask layers, the active one is what the wand reads (layers.py)
@@ -666,7 +705,7 @@ class ImagePanel(QWidget):
         canvas_column.addWidget(self._top_bar)
         canvas_column.addWidget(self.side_rails, 1)
 
-        # The navigation bar sits below the canvas (2026-09-30, maintainer): `_refresh_controls_bar_theme` draws its border on the edge that touches the canvas.
+        # The navigation bar sits below the canvas (2026-09-30, maintainer): `NavigationBar.refresh_theme` styles its edge (no border today).
         #
         # Zero margins and spacing on this outermost layout (2026-09-30, a real bug found with a headless geometry probe: "wide borders around the image area, biggest
         # from the top"): every other layout here zeroes its margins, this one was left at Qt's style default of about 11 px on all four sides. It is invisible as a line
@@ -676,7 +715,7 @@ class ImagePanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addLayout(canvas_column, 1)
-        layout.addWidget(self._controls_bar)
+        layout.addWidget(self._nav)
 
         scene = self._image_item.scene()
         # Which ROI is under a point, which are inside a rectangle, where the selected ones are (roi_queries.py).
@@ -813,9 +852,9 @@ class ImagePanel(QWidget):
         self._roi_toolbox.cosmetic_changed.connect(self._schedule_roi_redraw)
         # The ROI row's marks depend on the ROI timelines only, never on the cube shown: they are not part of the
         # redraw above (which runs on every Play step) and wait for quiet after an edit.
-        self._roi_toolbox.geometry_changed.connect(self._slider_marks.schedule_roi_marks)
-        self._roi_toolbox.roi_ids_renumbered.connect(self._slider_marks.schedule_roi_marks)
-        self._selection.roi_selection_changed.connect(self._slider_marks.on_roi_selection_for_marks)
+        self._roi_toolbox.geometry_changed.connect(self._nav.slider_marks.schedule_roi_marks)
+        self._roi_toolbox.roi_ids_renumbered.connect(self._nav.slider_marks.schedule_roi_marks)
+        self._selection.roi_selection_changed.connect(self._nav.slider_marks.on_roi_selection_for_marks)
         self._selection.cube_changed.connect(self._schedule_redraw)
         self._selection.wavelength_changed.connect(self._schedule_redraw)
         # Which ROIs are selected changes their outline, never a pixel: the background estimate's exclusion uses
@@ -887,12 +926,10 @@ class ImagePanel(QWidget):
             self._export_tab.refresh_theme()
         if hasattr(self, "_cursor_readout"):
             self._cursor_readout.restyle()
-        if hasattr(self, "_controls_bar"):
-            self._refresh_controls_bar_theme()
-        if hasattr(self, "_slider_ribbon"):
-            self._ribbon_drawer.refresh_theme()
+        if hasattr(self, "_nav"):
+            self._nav.refresh_theme()  # the bar and its ribbon drawer
             self._refresh_frame_tools()  # the icons' role colours default to the theme's
-            self._slider_marks.update_all()  # a default colour follows the theme
+            self._nav.slider_marks.update_all()  # a default colour follows the theme
         if hasattr(self, "_top_bar"):
             self._refresh_top_bar_theme()
 
@@ -913,23 +950,13 @@ class ImagePanel(QWidget):
         tab is the open one" while the controls were a tab of the top ribbon)."""
         return self.side_rails.rail("view").is_expanded()
 
-    def _refresh_controls_bar_theme(self) -> None:
-        """No border (2026-09-30, maintainer request - reverses the subtle
-        seam line added 2026-09-27/30) - the bar now sits flush against the
-        canvas above it (zero spacing, see `_build_ui`'s outer layout), and
-        the maintainer found the line distracting rather than clarifying.
-        Kept as a live-theme-switch hook (called from `refresh_theme`) even
-        though it sets no border today, since some future styling here may
-        still need to react to a theme switch."""
-        self._controls_bar.setStyleSheet("#imageNavigationBar { border: none; }")
-
     def _refresh_top_bar_theme(self) -> None:
         """No border. A single-pixel seam along the bottom edge, where this bar
         meets the canvas below it, was added 2026-09-30 (maintainer request -
         "make there a bo[r]der on the bottom to separate it from the image
         area") and taken away again 2026-10-18 (maintainer request: remove the
         edge line under the top ribbon). Kept as the live-theme-switch hook
-        (see `_refresh_controls_bar_theme`, which is in the same position)."""
+        (see `NavigationBar.refresh_theme`, which is in the same position)."""
         self._top_bar.setStyleSheet("#imageTopBar { border: none; }")
 
     # -- dataset lifecycle --------------------------------------------------
@@ -985,53 +1012,16 @@ class ImagePanel(QWidget):
         self._active_tool.clear()
 
     def _refresh_navigation_ranges(self) -> None:
-        """Point the cube/wavelength controls at what the dataset actually
-        has. Blocked while being reprogrammed so that re-ranging them
-        doesn't emit a spurious "the user changed the wavelength"."""
-        cubes = self._dataset.spectral_cubes()
-        self._cube_slider.axis_window().reset()  # a dataset was loaded or cleared: the whole Cube axis again
-        with _blocked(self._cube_slider):
-            self._cube_slider.setEnabled(bool(cubes))
-            self._cube_slider.setMinimum(0)
-            self._cube_slider.setMaximum(max(len(cubes) - 1, 0))
-            self._cube_slider.setSingleStep(1)
-            self._cube_slider.setPageStep(1)
-            self._cube_slider.set_ticks(list(cubes), self._slider_marks.cube_slider_major_ticks(cubes))
-            if cubes and self._current_cube() in cubes:
-                self._cube_slider.setValue(cubes.index(self._current_cube()))
-        limit_slider(self._cube_slider, cubes, self._range_link.slider_bounds("cube"))
-        self._roi_strip.set_axis_count(len(cubes))
-        self._mask_rows.refresh_cube_row()
-        self._slider_marks.forget_roi_states()  # another dataset: the ROI states are looked up again
+        """Point the cube/wavelength controls at what the dataset actually has (the bar blocks the sliders' signals while it does)."""
+        self._nav.show_cube_axis(self._dataset.spectral_cubes(), self._current_cube(), self._range_link.slider_bounds("cube"))
         self._refresh_wavelength_range()
-        self._slider_marks.update_all()
+        self._nav.slider_marks.update_all()
 
     def _refresh_wavelength_range(self) -> None:
-        """Re-fetches the *current cube's* wavelength set, not the dataset's
-        whole/union list - a cube can be short a wavelength another cube
-        has (`DatasetModule.wavelengths_for_cube`'s own docstring), so this
-        must be called on every cube change, not just once per dataset load
-        (the stable app assumes one fixed wavelength list for the whole
-        dataset - see docs/image_area_slider_redesign.md - which does not
-        hold here)."""
+        """Re-fetches the *current cube's* wavelength set, not the dataset's whole list: a cube can be short a wavelength another cube has
+        (`DatasetModule.wavelengths_for_cube`), so this runs on every cube change, not once per dataset load."""
         wavelengths = self._dataset.wavelengths_for_cube(self._current_cube())
-        wavelength = self._current_wavelength(wavelengths)
-        with _blocked(self._wavelength_slider):
-            self._wavelength_slider.setEnabled(bool(wavelengths))
-            self._wavelength_slider.setMinimum(0)
-            self._wavelength_slider.setMaximum(max(len(wavelengths) - 1, 0))
-            self._wavelength_slider.setSingleStep(1)
-            self._wavelength_slider.setPageStep(1)
-            # Nothing to wire for the scale-break glyph: `DataAxisSlider` finds an unusually large gap in `wavelengths` itself (a real 0 nm dark frame followed by the
-            # first spectral wavelength) and draws it (its module docstring says why a synthetic "0" tick here was wrong).
-            self._wavelength_slider.set_ticks(
-                list(wavelengths),
-                self._slider_marks.wavelength_slider_major_ticks(wavelengths, self._wavelength_slider.axis_window().view_for(len(wavelengths))),
-            )
-            if wavelengths and wavelength in wavelengths:
-                self._wavelength_slider.setValue(wavelengths.index(wavelength))
-        limit_slider(self._wavelength_slider, wavelengths, self._range_link.slider_bounds("wavelength"))
-        self._mask_rows.update_wavelength_row(wavelengths, wavelength)
+        self._nav.show_wavelength_axis(wavelengths, self._current_wavelength(wavelengths), self._range_link.slider_bounds("wavelength"))
 
     def _current_cube(self) -> int:
         return int(self._selection.current_cube())
@@ -1071,28 +1061,16 @@ class ImagePanel(QWidget):
         self._selection.set_wavelength(float(wavelengths[index]))
 
     def _on_selection_cube_changed(self, _cube_index: int) -> None:
-        # The wavelength set can differ per cube, so a cube change must
-        # re-range the wavelength controls too, not just re-display the
-        # cube controls' new value.
-        cubes = self._dataset.spectral_cubes()
-        with _blocked(self._cube_slider):
-            if self._current_cube() in cubes:
-                self._cube_slider.setValue(cubes.index(self._current_cube()))
-        cursor = cubes.index(self._current_cube()) if self._current_cube() in cubes else None
-        self._roi_strip.set_cursor(cursor)
-        self._mask_rows.set_cube_cursor(cursor)
+        # The wavelength set can differ per cube, so a cube change re-ranges the wavelength controls too.
+        self._nav.show_cube(self._dataset.spectral_cubes(), self._current_cube())
         self._refresh_wavelength_range()
-        self._slider_marks.update_marks()
+        self._nav.slider_marks.update_marks()
         self._refresh_frame_tools()
 
     def _on_selection_wavelength_changed(self, _wavelength: float) -> None:
         wavelengths = self._dataset.wavelengths_for_cube(self._current_cube())
-        wavelength = self._current_wavelength(wavelengths)
-        with _blocked(self._wavelength_slider):
-            if wavelengths and wavelength in wavelengths:
-                self._wavelength_slider.setValue(wavelengths.index(wavelength))
-        self._mask_rows.set_wavelength_cursor(wavelength)
-        self._slider_marks.update_marks()
+        self._nav.show_wavelength(wavelengths, self._current_wavelength(wavelengths))
+        self._nav.slider_marks.update_marks()
         self._refresh_frame_tools()
 
     # -- reference-frame highlight (ReferenceFrameModule) --------------------
@@ -1108,31 +1086,22 @@ class ImagePanel(QWidget):
         """The first and last cube number in view on the Cube slider, or ``None`` when it shows every cube (what the Scan group's
         "only the cubes in view" switch scans)."""
         cubes = self._dataset.spectral_cubes()
-        window = self._cube_slider.axis_window()
+        window = self._nav.cube_slider.axis_window()
         if len(cubes) < 2 or not window.is_zoomed():
             return None
         low, high = window.view_for(len(cubes))
         first, last = max(math.ceil(low - 1e-9), 0), min(math.floor(high + 1e-9), len(cubes) - 1)
         return (cubes[first], cubes[last]) if first <= last else None
 
-    def _state_cubes_for_mode(self, mode: str) -> tuple[int, ...]:
-        """The cubes a "states" slideshow mode steps through: the marks of the ROIs row or of the Mask row under the Cube slider,
-        or the cubes with a scan pointer."""
-        if mode == MODE_EVENTS:
-            return self._mask_rows.event_state_cubes()
-        if mode == MODE_ROW_MARKS:
-            return self._mask_rows.marked_cubes()
-        return self._mask_rows.state_cubes() if mode == MODE_MASK_STATES else self._slider_marks.roi_state_cubes()
-
     def _on_slider_color_changed(self, role: str, color: str | None) -> None:
         """A swatch in the ribbon was picked (or reset): the sliders take it (`SliderMarks`), and so does the dock subtitle."""
-        self._slider_marks.on_slider_color_changed(role, color)
+        self._nav.slider_marks.on_slider_color_changed(role, color)
         self._frame_text.refresh()  # the dock subtitle's Dark / Reference / Ignored word has the same colour
         self._refresh_frame_tools()  # and so do the ribbon's Ignore / Dark / Skip icons
 
     def _restore_slider_colors(self, store: UiStateStore) -> None:
         """The slider colours back as last left, and keep saving them."""
-        self._slider_marks.restore_colors(store)
+        self._nav.slider_marks.restore_colors(store)
         self._frame_text.refresh()
         self._refresh_frame_tools()
 
@@ -1149,7 +1118,7 @@ class ImagePanel(QWidget):
         stopped (measured 2026-10-14: 4 of 52 steps drawn at 5x, 1.4 s lag). Then
         it is a throttle instead: a running timer is left alone and `_redraw` reads
         whatever the newest selection is when it fires."""
-        if self._redraw_timer.isActive() and hasattr(self, "_slideshow") and self._slideshow.is_playing():
+        if self._redraw_timer.isActive() and hasattr(self, "_nav") and self._nav.slideshow.is_playing():
             return
         self._redraw_timer.start()
 
@@ -1266,7 +1235,7 @@ class ImagePanel(QWidget):
                 serial=self._latest_serial,
                 show_background=self._show_background,
                 # Fast while moving, exact at rest: `_on_playback_changed` redraws exactly when Play stops.
-                fast_rotation=hasattr(self, "_slideshow") and self._slideshow.is_playing(),
+                fast_rotation=hasattr(self, "_nav") and self._nav.slideshow.is_playing(),
                 display_levels=self._fixed_levels(),
             )
         )
@@ -1294,10 +1263,10 @@ class ImagePanel(QWidget):
         """What is switched on right now, as flat log fields (``c_*``), so a log of a Play run says which
         overlays each second of it was drawn with (testing9: the stats alone could not tell). Read once per
         second with the Play stats window; cheap."""
-        settings = self._slideshow.settings()
+        settings = self._nav.slideshow.settings()
         mask_state = self._tints.mask_state
         return {
-            "c_target_fps": round(1.0 / max(self._slideshow.interval_seconds(), 1e-6), 1),
+            "c_target_fps": round(1.0 / max(self._nav.slideshow.interval_seconds(), 1e-6), 1),
             "c_speed": settings.speed,
             "c_rois": len(self._roi_toolbox.rois_at(self._current_cube())),
             "c_sample": bool(self._roi_overlay.sample.visible),
@@ -1320,7 +1289,7 @@ class ImagePanel(QWidget):
         """Play made a step: send the render request now instead of 0 ms later through the redraw timer.
         The timer only fires after Qt has handled its pending events, i.e. after painting the previous frame,
         and the request would then wait for that paint; sent now it is rendered meanwhile."""
-        if self._slideshow.pipelined and self._redraw_timer.isActive():
+        if self._nav.slideshow.pipelined and self._redraw_timer.isActive():
             self._redraw_timer.stop()
             self._redraw()
 
@@ -1328,13 +1297,13 @@ class ImagePanel(QWidget):
         """The option that only applies while Play runs: ROI outlines 1.0 px thin (instead of 1.5 px). Called when Play
         starts or stops and when an option changes. (The "Calm histogram" option was removed 2026-12-17: the Histogram
         now keeps up by itself, `HistogramPanel._schedule_redraw`.)"""
-        playing = self._slideshow.is_playing()
-        settings = self._slideshow.settings()
+        playing = self._nav.slideshow.is_playing()
+        settings = self._nav.slideshow.settings()
         self._roi_overlay.set_sample_width(SAMPLE_WIDTH_FAST if playing and settings.thin_roi_outline else SAMPLE_WIDTH)
 
     def _on_slideshow_speed_for_stats(self, _settings: object = None) -> None:
         """A speed change while Play runs: the "of N fps" in the status bar follows it (it was fixed at Play start)."""
-        self._playback_stats.set_target(time.perf_counter(), self._slideshow.interval_seconds())
+        self._playback_stats.set_target(time.perf_counter(), self._nav.slideshow.interval_seconds())
 
     def _on_playback_changed(self, playing: bool) -> None:
         self._apply_play_outline()
@@ -1343,7 +1312,7 @@ class ImagePanel(QWidget):
         stats = self._playback_stats
         self._redraw_timer.setInterval(_REDRAW_COALESCE_PLAYING_MS if playing else _REDRAW_COALESCE_MS)
         if playing:
-            stats.start(time.perf_counter(), self._slideshow.interval_seconds())
+            stats.start(time.perf_counter(), self._nav.slideshow.interval_seconds())
             self._paint_census.start()
             self._play_repaint.start()
             self._view.paint_listener = lambda s: stats.note_detail("paint_view", s)
@@ -1384,10 +1353,10 @@ class ImagePanel(QWidget):
 
     def _hold_for_next_step(self, result: RenderResult) -> bool:
         """Hold a Play frame that arrived shortly before the next step (`SlideshowController.hold_frame_s`), to be shown with it."""
-        if result.error is not None or result.request.serial != self._latest_serial or not self._slideshow.pipelined:
+        if result.error is not None or result.request.serial != self._latest_serial or not self._nav.slideshow.pipelined:
             return False
-        due = self._slideshow.seconds_to_next_step()
-        if due is None or due <= 0.0 or due > self._slideshow.hold_frame_s:
+        due = self._nav.slideshow.seconds_to_next_step()
+        if due is None or due <= 0.0 or due > self._nav.slideshow.hold_frame_s:
             return False
         self._held_result = result
         return True
@@ -1401,7 +1370,7 @@ class ImagePanel(QWidget):
             # While Play runs a new request goes out every few ms, so a render that takes
             # longer is *always* superseded on arrival and nothing would ever be shown.
             # Showing the newest result that has arrived is the right preview behaviour.
-            self._slideshow.is_playing() and serial > self._last_shown_serial
+            self._nav.slideshow.is_playing() and serial > self._last_shown_serial
         ):
             # Superseded while in flight - dropping it is the point (see
             # render.py's "latest request wins"), not an error.
@@ -1420,9 +1389,9 @@ class ImagePanel(QWidget):
             self._image_item.clear()
             self._no_data_item.hide()
             if serial == self._latest_serial:
-                self._slideshow.frame_displayed()
+                self._nav.slideshow.frame_displayed()
             return
-        if self._slideshow.is_playing():
+        if self._nav.slideshow.is_playing():
             self.play_frame_showing.emit(int(result.request.cube_index))  # before anything else is drawn: see the signal
         image = np.asarray(result.image, dtype=np.float32)
         listeners_s = 0.0
@@ -1515,18 +1484,18 @@ class ImagePanel(QWidget):
             # Only the newest request releases the brake: an older result shown while a newer request is
             # still in flight must not let the slideshow run further ahead. With a pipelined show this
             # call runs the next step right here (last, so this frame's stats are complete).
-            self._slideshow.frame_displayed()
+            self._nav.slideshow.frame_displayed()
         if self._play_repaint.active:
             self.play_frame_shown.emit()  # the Sensorgram marks its cursor strip ...
             self._play_repaint.frame_shown()  # ... then this view repaints, and one window repaint draws everything
     def _request_prefetch(self, cube_index: int, wavelength_nm: float) -> None:
         """Have the render thread read the planes the user is likely to open
         next into the plane cache (`prefetch.py`) once it is idle."""
-        if self._slideshow.is_playing():
+        if self._nav.slideshow.is_playing():
             # While Play runs, read the frames it will show next, in its own order, and start at once
             # (the usual quiet period is longer than a frame, so read-ahead never ran: every frame was
             # a first read from disk, ~60 ms of each ~150 ms cycle on the maintainer's data).
-            upcoming = self._slideshow.upcoming_frames(_PLAY_READ_AHEAD)
+            upcoming = self._nav.slideshow.upcoming_frames(_PLAY_READ_AHEAD)
             if upcoming:
                 self._renderer.prefetch(upcoming, quiet_seconds=0.0)
                 return
@@ -1752,7 +1721,7 @@ class ImagePanel(QWidget):
 
     def _restore_slideshow_settings(self, store: UiStateStore) -> None:
         """Slideshow speed / mode / repeat / end back as last left, and keep saving them (`slideshow_state.py`)."""
-        restore_slideshow_settings(store, self._slider_ribbon, self._slideshow)
+        restore_slideshow_settings(store, self._nav.slider_ribbon, self._nav.slideshow)
 
     def _sync_roi_overlay_controls(self) -> None:
         """Show the panel's ROI display options on the ribbon controls (after
@@ -1816,22 +1785,19 @@ class ImagePanel(QWidget):
         return self._frame_text.columns()
 
     def _on_reference_frame_changed(self) -> None:
-        self._slider_marks.update_marks()
+        self._nav.slider_marks.update_marks()
         self._refresh_frame_tools()  # Go to reference is enabled only while a reference exists
         self._frame_text.refresh()
 
     def _on_frame_roles_changed(self) -> None:
-        self._slider_marks.update_all()
+        self._nav.slider_marks.update_all()
         self._refresh_frame_tools()
         self._frame_text.refresh()
 
     def _on_cube_display_changed(self, _mode: str) -> None:
         """The cube unit (number / start time) changed anywhere in the app."""
         self._frame_text.forget_widest()  # "Cube 314" and "Cube 1:23:45" are not equally wide
-        self._cube_title.setText(self._cube_display.axis_title())
-        cubes = self._dataset.spectral_cubes()
-        self._cube_slider.set_ticks(list(cubes), self._slider_marks.cube_slider_major_ticks(cubes))
-        self._slider_marks.update_roi_marks()  # the mark tooltips name cubes in the new unit
+        self._nav.show_cube_unit(self._cube_display.axis_title(), self._dataset.spectral_cubes())
         self._refresh_frame_tools()
         self._frame_text.refresh()
 
@@ -1852,14 +1818,14 @@ class ImagePanel(QWidget):
             has_dark=roles is not None and roles.dark_wavelength() is not None,
             any_ignored_anywhere=roles is not None and bool(roles.ignored_cubes() or roles.ignored_wavelengths()),
             has_reference=self._resolve_reference_frame() is not None,
-            ignored_color=self._slider_colors.color("ignored"),
-            dark_color=self._slider_colors.color("dark"),
+            ignored_color=self._nav.slider_colors.color("ignored"),
+            dark_color=self._nav.slider_colors.color("dark"),
         )
 
     def _refresh_frame_tools(self) -> None:
-        self._slider_ribbon.frame_tools.refresh(self._frame_tools_state())
-        self._slider_ribbon.set_role_colors(self._slider_colors.color("ignored"), self._slider_colors.color("dark"))
-        self._slider_ribbon.set_enabled_for_dataset(bool(self._dataset.spectral_cubes()))
+        self._nav.slider_ribbon.frame_tools.refresh(self._frame_tools_state())
+        self._nav.slider_ribbon.set_role_colors(self._nav.slider_colors.color("ignored"), self._nav.slider_colors.color("dark"))
+        self._nav.slider_ribbon.set_enabled_for_dataset(bool(self._dataset.spectral_cubes()))
 
     def _connect_frame_tools(self, tools: FrameToolsWidget) -> None:
         """Turn the icon clicks into commands on the owning modules."""
@@ -1973,9 +1939,6 @@ class ImagePanel(QWidget):
                 self._top_drawer.set_expanded(False)
                 return True
             return super().eventFilter(watched, event)
-        if watched is self._cube_title and event.type() == QEvent.Type.MouseButtonDblClick:
-            self._toggle_cube_unit()  # same as the unit icon in the ribbon and the right-click menu
-            return True
         return super().eventFilter(watched, event)
 
     # -- canvas interaction: routed by `CanvasInteraction` (interaction.py) ---------------
@@ -2023,24 +1986,3 @@ class ImagePanel(QWidget):
         never sees - see that comment. `stop()` is safe to call twice."""
         self._renderer.stop()
         super().closeEvent(event)
-
-
-class _blocked:
-    """Suppress a widget's signals for the duration of a `with` block.
-
-    Programmatically re-ranging a spin box emits ``valueChanged``, which
-    would be indistinguishable from the user turning it - and would call
-    back into ``SelectionModule``, which would emit, which would schedule
-    another redraw. Qt's own ``blockSignals`` is the intended tool; this is
-    just a context manager so the restore can't be forgotten."""
-
-    def __init__(self, widget: QWidget) -> None:
-        self._widget = widget
-        self._previous = False
-
-    def __enter__(self) -> QWidget:
-        self._previous = self._widget.blockSignals(True)
-        return self._widget
-
-    def __exit__(self, *_exc: object) -> None:
-        self._widget.blockSignals(self._previous)

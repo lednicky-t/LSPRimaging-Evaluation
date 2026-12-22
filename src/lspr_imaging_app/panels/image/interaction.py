@@ -36,7 +36,7 @@ from .combine_badge import CombineBadge
 from .context_menu import SubmenuFiller, show_tool_context_menu
 from .crop_tool import CropTool
 from .mask_menu_actions import (
-    CLEAR_MASK, DELETE_FROM_HERE, DELETE_THIS_FRAME, MASK_ENTRIES, MASK_SUBMENU, REMOVE_BLOB, MaskMenuActions, mask_submenu_filler,
+    CLEAR_MASK, DELETE_FROM_HERE, DELETE_THIS_FRAME, EXTEND_TO_CUBE_START, MASK_ENTRIES, MASK_SUBMENU, REMOVE_BLOB, MaskMenuActions, mask_submenu_filler,
 )
 from .measure_line_tool import MeasureLineTool
 from .menu_keys import MenuKeys, array_of
@@ -121,6 +121,7 @@ _TOOL_MENU_ICONS = {
     DESELECT_SELECTION: "deselect",
     MASK_SUBMENU: "mask",  # 2026-11-23: Mask > Add / Subtract / Convert to mask (`mask_menu_actions.py`)
     REMOVE_BLOB: "remove_blob",
+    EXTEND_TO_CUBE_START: "persistent",  # as the slider-row menus' "Extend it to the start of this cube"
     DELETE_THIS_FRAME: "delete",
     DELETE_FROM_HERE: "delete",
     CLEAR_MASK: "clear_mask",

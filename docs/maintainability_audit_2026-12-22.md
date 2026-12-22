@@ -116,6 +116,19 @@ no Cancel, no `task_finished`. Moving it would add an indicator row for every cl
   (no re-exports). The size budget was lowered to 1,240 lines / 29 functions.
 - Not done yet: `wire_session_coordinator`, `build_scan_plan`, the widget constructors, and the science functions (those only with the golden check).
 
+## Done 2026-12-22: F2 + F1, the navigation bar ("do F1+F2 now")
+
+Seam 3 is built: `panels/image/navigation_bar.py` `NavigationBar` owns the sliders, the ROI and Mask rows, the slider ribbon, the marks and the slideshow.
+The panel reaches them as `self._nav.<part>`; tests and `range_controls.py` use the public `panel.navigation.<part>`. The 11 test files that used
+those private fields now use the public names. Details: `image_panel_split_investigation_2026-11-15.md`, section 7.
+
+Still open, and why:
+- **Ribbon tabs** (`ribbon_build.py` writes 21 private fields; tests use `_mask_tab`, `_roi_tab`, `_view_tab`, `_tool_ribbon` about 200 times): the
+  same kind of move as the navigation bar, an `ImageRibbon` that owns the tabs (`panel.ribbon.mask_tab`). Construction only, medium size.
+- **Canvas items** (`canvas_build.py`: `_plot` 381 test uses, `_view` 58, `_image_item` 44, `_roi_overlay` 108): every frame of the render path reads them
+  (seam 4, left alone on purpose since 2026-11-15). Moving them needs the Play timings before and after; not proposed without that.
+- `RoiToolbox`, `RoiTablePanel`: the same treatment, after the ribbon.
+
 ## 4. Suggested order (maintainer's choice)
 
 1. F8 module docstrings + F7 decision (minutes).

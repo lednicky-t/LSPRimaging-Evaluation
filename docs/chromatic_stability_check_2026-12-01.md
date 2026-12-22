@@ -19,6 +19,14 @@ Nothing is changed by step 2-4: no extra landmarks, models, switch state or undo
 ## The verdict threshold
 `STABLE_MAX_PX = 0.3` (worst point). A reading of the lab table (`chromatic_landmark_lab_findings_2026-10-04.md`), not a measured limit: two landmark sets on the *same* cube differ by 0.07 px rms / 0.24 px worst, the cubes that agreed were at 0.10-0.18 px, the liquid-exchange cube at 0.67 px. Change the constant for a stricter or looser limit. A cube whose landmarks cannot be followed is listed with the reason and makes the verdict "not stable". On a one-cube dataset the status line says nothing was compared.
 
+## Two diagnostics (2026-12-22)
+The first real-data run said "Not stable": every cube 1.1-2.2 px from cube 0 at the worst point, always at 720 nm (the wavelength farthest from the reference, where the correction is largest), no trend with time (1.15 / 1.57 / 2.15 / 1.12 px at 25 / 50 / 75 / 100 %), and the worst cube had the fewest landmarks (12 vs 19 on the reference) with the lowest own fit error. The maintainer asked whether the landmark count explains it. The table could not tell a real change of the optics from a weak measurement, so two columns were added (the verdict and every old number are unchanged):
+
+- **Worst inside landmarks** + **Landmark area**: the worst point over the overlap of the two cubes' landmark hulls at the reference wavelength (`landmark_area`, `intersect_convex`). Outside that area the fits extrapolate; whole-image large + inside small = landmarks too few or bunched, not drift. Exact from the overlap's corners (`worst_inside_px`: the difference of two affine maps is affine, its length convex, so the maximum over a convex area is at a corner; a test checks it against a dense grid).
+- **Vs other cubes, median**: every two measured cubes compared (`StabilityResult.pairs`, 10 comparisons for 5 cubes, no extra landmark search), per cube the median worst point to the others; the headline names the most unlike cube when at least three were measured (`odd_one_out`). If it is the reference, every row of the table inherits the reference's error.
+
+Tests: the synthetic changed cube is the odd one and its inside number is below the whole-image one; a changed *reference* cube is named as the odd one while the others agree within the limit.
+
 ## Not done
 - Not measured on real data (synthetic cubes only): the time on a real OME-Zarr dataset and whether the threshold is right are open.
 - It only reports. Per-cube correction is not built (the model store is keyed by `(cube, wavelength)`, so it could be added; `refit` still applies one fit to every cube).

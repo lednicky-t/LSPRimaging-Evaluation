@@ -246,7 +246,8 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "right-click: the full check and its results). It only measures.</li>"
         "<li>Tick <b>Check stability across dataset</b> in the gear to ask whether that one correction fits the whole run: Run then also "
         "repeats the search on cubes at 0, 25, 50, 75 and 100 % of the run and tells you which cube differs most from the reference cube, in "
-        "pixels. It takes about five times as long and changes nothing.</li>"
+        "pixels. It also shows the difference inside the area the landmarks cover (outside it the fits extrapolate) and which cube is most "
+        "unlike the others when they are compared with each other. It takes about five times as long and changes nothing.</li>"
         "</ul>",
     ),
     HelpStep(

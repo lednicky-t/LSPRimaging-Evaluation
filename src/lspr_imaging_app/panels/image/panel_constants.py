@@ -1,5 +1,5 @@
 """Names the Image panel and its builder modules share (2026-11-15; they were defined at the top of `panel.py` and are now needed by `canvas_build.py`,
-`ribbon_build.py`, `navigation_build.py` and the panel, which a builder cannot import from the panel without a cycle).
+`ribbon_build.py`, `navigation_bar.py` and the panel, which a builder cannot import from the panel without a cycle).
 """
 
 from __future__ import annotations

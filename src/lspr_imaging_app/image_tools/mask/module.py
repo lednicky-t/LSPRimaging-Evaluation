@@ -10,7 +10,8 @@ commands take already-resolved values: the caller resolves the mask in effect (`
 **Timeline** (2026-12-04, session schema 1.21; `docs/mask_frame_persistence_2026-12-04.md`): an *individual* mask is the exception for one
 frame; a *persistent* mask applies from its frame on, in recording order (`frame_order.py`, given by `set_wavelength_order`; without it
 ascending wavelength), until the next persistent one; a cube may hold several. A persistent change of an older session keeps the old
-meaning, from the start of its cube (`MaskChange.whole_cube`). A persistent *edit* of a frame that has an individual mask removes that
+meaning, from the start of its cube (`MaskChange.whole_cube`); the user can extend a mask to the start of its cube the same way
+(`extend_mask_to_cube_start`, 2026-12-22: an ignore mask drawn at the reference wavelength covers the wavelengths recorded before it). A persistent *edit* of a frame that has an individual mask removes that
 mask in the same undo step, so the edit is what the frame then reads. An individual mask is a full copy, not a layer: a later persistent
 edit does not reach it (`individual_masks_after` counts them, so the Mask tab can say so; Auto mask makes hundreds).
 
@@ -464,6 +465,41 @@ class MaskModule(QObject):
         moved = change.moved(key, "persistent")
         self._row_command("Make mask persistent", [("individual", key, change, None), *self._persistent_edits(key, moved)])
         return replaced
+
+    def extendable_to_cube_start(self, frame: tuple[int, float]) -> MaskChange | None:
+        """The persistent change in effect at `frame` (individual masks not looked at) when it can be extended back to the start of
+        its cube (`extend_mask_to_cube_start`), else `None`. It must start in `frame`'s cube, after the cube's first recorded frame, and
+        be the first persistent change of that cube: an earlier one would otherwise be hidden from the start of the cube up to it.
+        Without the recording order (no dataset) the start of the cube is not known, so nothing can be extended."""
+        cube = int(frame[0])
+        if self.cube_start_wavelength(cube) is None:
+            return None
+        change = self._persistent_in_effect((cube, float(frame[1])))
+        if change is None or change.whole_cube or change.frame[0] != cube or self._is_first_wavelength(cube, change.frame[1]):
+            return None
+        entries = self._persistent_by_cube()[0].get(cube, ())
+        return change if entries and entries[0][1] is change else None
+
+    @instrumented("MaskModule.extend_mask_to_cube_start")
+    def extend_mask_to_cube_start(self, frame: tuple[int, float]) -> MaskChange | None:
+        """Make the persistent change in effect at `frame` apply from the start of its cube (2026-12-22, maintainer: an ignore mask
+        drawn at the reference wavelength must also cover the wavelengths recorded before it). One undo step; the pixels are not
+        touched (they stay in the geometry of the frame they were drawn at). Frames of the cube with an individual mask keep it.
+        Returns the extended change, `None` when `extendable_to_cube_start` says it cannot be."""
+        change = self.extendable_to_cube_start(frame)
+        if change is None:
+            return None
+        whole = change.from_cube_start()
+        self._row_command(
+            "Extend mask to cube start",
+            [("persistent", self._key(change), change, None), ("persistent", self._key(whole), None, whole)],
+        )
+        return whole
+
+    def cube_start_wavelength(self, cube: int) -> float | None:
+        """The first recorded wavelength of `cube`, `None` while the recording order is not known."""
+        order = self._order(int(cube))[0]
+        return order[0] if order else None
 
     # -- session restore ------------------------------------------------
 

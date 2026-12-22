@@ -419,7 +419,7 @@ class RangeLink(QObject):
     def __init__(self, panel: ImagePanel) -> None:
         super().__init__(panel)
         self._panel = panel
-        self._button = panel._slider_ribbon.range_button
+        self._button = panel.navigation.slider_ribbon.range_button
         self._folder = ""  # of the dataset the range belongs to
         self._from_panel = False  # the range change in progress comes from the boxes: they already show it
         self._button.opening.connect(self._opened)
@@ -475,8 +475,8 @@ class RangeLink(QObject):
         panel, selection = self._panel, self._panel._selection
         cubes, wavelengths = self._axes()
         cube_bounds, wavelength_bounds = selection.cube_range(), selection.wavelength_range()
-        limit_slider(panel._cube_slider, cubes, self.slider_bounds("cube"))
-        limit_slider(panel._wavelength_slider, list(panel._dataset.wavelengths_for_cube(panel._current_cube())), self.slider_bounds("wavelength"))
+        limit_slider(panel.navigation.cube_slider, cubes, self.slider_bounds("cube"))
+        limit_slider(panel.navigation.wavelength_slider, list(panel._dataset.wavelengths_for_cube(panel._current_cube())), self.slider_bounds("wavelength"))
         active = cube_bounds is not None or wavelength_bounds is not None
         inside_cubes = [c for c in cubes if in_bounds(c, cube_bounds)]
         inside_wavelengths = [w for w in wavelengths if in_bounds(w, wavelength_bounds)]
@@ -531,7 +531,7 @@ def add_range_actions(menu: QMenu, panel: ImagePanel, slider: DataAxisSlider) ->
     """The slider right-click menu's "Range" submenu: start or end the range at the position shown, or take everything again. Only entries
     that would change something are offered; with none, no submenu."""
     selection, dataset = panel._selection, panel._dataset
-    if slider is panel._cube_slider:
+    if slider is panel.navigation.cube_slider:
         values, current, bounds, store = list(dataset.spectral_cubes()), selection.current_cube(), selection.cube_range(), selection.set_cube_range
         label = panel._cube_display.label_for(current)  # in the unit the Cube axis shows (number or start time)
         shown, everything = (f"cube {current}" if label == str(current) else label), "All cubes in the range"

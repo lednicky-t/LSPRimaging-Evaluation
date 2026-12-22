@@ -94,6 +94,17 @@ The step after this is objects that own what they create (for the navigation bar
 `self._cube_slider` becomes `self._nav.cube_slider`), which needs the panel's handlers and the tests to follow. Not done: it changes names across the panel and ~30 test
 files. Seam 4 (the render pipeline) was left alone on purpose.
 
+**Done 2026-12-22 (maintainability audit F2 + F1): the navigation bar owns its widgets.** `navigation_build.py` was replaced by `navigation_bar.py`
+`NavigationBar(QWidget)`. Its public attributes are `cube_slider`, `cube_title`, `wavelength_slider`, `roi_row`, `roi_strip`, `mask_rows`, `slider_colors`, `slider_marks`, `slider_ribbon`, `slideshow` and `ribbon_drawer`.
+- Signals: `cube_title_double_clicked`, `slider_menu_requested`.
+- Display methods: `show_cube_axis`, `show_wavelength_axis`, `show_cube`, `show_wavelength`, `show_cube_unit`, `state_cubes_for_mode`, `refresh_theme`.
+- The bar connects its own parts to each other and never calls into the panel. It takes a few functions instead: the current frame, the status line, Auto mask.
+- The panel builds it in `_build_navigation`, which connects the panel's handlers in the order they always had. Code reads it as `self._nav.<part>`; tests and other modules read it as
+  `panel.navigation.<part>`. The 11 test files that read the old private fields were moved to these public names (F1 for this part).
+- The Play timing helpers (`_playback_stats`, `_paint_census`, `_play_repaint`, `_held_result`) and `_range_link` stay on the panel: they belong to the render
+  path (seam 4, still left alone).
+- `panel.py` went from 2,016 to 1,988 lines, budget 2,050.
+
 **Comment trim.** 15 long narrative comment blocks (6-19 lines each) in the panel and the three builders were condensed to 2-6 lines each (about 130 lines in all): every
 decision, reason and constraint was kept (dates of decisions too), what went is the story of how a line got there. One comment named a timer that does not exist
 (`_view_range_debounce_timer`; the real one is `_view_range_persist_timer`): corrected.

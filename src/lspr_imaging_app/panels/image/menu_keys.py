@@ -9,7 +9,8 @@ status bar instead of doing nothing silently. Keys that act on "the ROI / blob u
 pointer when pressed, as Ctrl+V does.
 
 Deliberately without a key (2026-12-21, maintainer): Add ROI > Circle / Rectangle (for now), Make Sample / Reference, Add to group (needs a group
-picked), the four rim entries, Remove this cube's edit, Delete mask (this frame / from this frame on), and Clear whole mask (not undoable).
+picked), the four rim entries, Remove this cube's edit, Delete mask (this frame / from this frame on), Extend mask to the start of this cube (2026-12-22,
+a rare timeline change like Delete mask), and Clear whole mask (not undoable).
 """
 
 from __future__ import annotations

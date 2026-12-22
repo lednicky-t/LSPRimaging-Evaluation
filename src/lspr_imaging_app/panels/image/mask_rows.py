@@ -58,6 +58,7 @@ DELETE_PERSISTENT = "delete_persistent"
 MAKE_INDIVIDUAL = "make_individual"
 DELETE_INDIVIDUAL = "delete_individual"
 MAKE_PERSISTENT = "make_persistent"
+EXTEND_TO_CUBE_START = "extend_to_cube_start"
 DELETE_ONE = "delete_one"
 DISMISS = "dismiss"
 RESTORE = "restore"
@@ -71,6 +72,7 @@ ENTRY_ICONS = {
     DELETE_ONE: "delete",
     MAKE_INDIVIDUAL: "individual",
     MAKE_PERSISTENT: "persistent",
+    EXTEND_TO_CUBE_START: "persistent",  # it stays a persistent mask; only where it starts changes
     DISMISS: "cancel",
     RESTORE: "reset",
     MASK_EVENTS: "mask",
@@ -190,7 +192,7 @@ class MaskRows(QObject):
         if len(starts) > 1:
             return f"persistent masks from {_wavelength_list(starts)} nm on"
         change = self._mask.persistent_change_starting_at((cube, starts[0]))
-        if change is not None and change.whole_cube:  # from a session before masks started at a frame
+        if change is not None and change.whole_cube:  # extended to the cube start, or from a session before masks started at a frame
             return f"persistent mask, holds from the start of this cube on (drawn at {change.frame[1]:g} nm)"
         return f"persistent mask, holds from {starts[0]:g} nm on"
 
@@ -507,6 +509,7 @@ class MaskRows(QObject):
                 )
             )
             entries.extend(self._individual_entry(cube, only.frame[1], f"Make it individual ({only.frame[1]:g} nm only)"))
+            entries.extend(self._extend_entry(cube, only.frame[1]))
         elif starts:  # several: one is converted from its own mark on the wavelength row
             entries.append(
                 MenuEntry(
@@ -537,6 +540,8 @@ class MaskRows(QObject):
                 self._status(f"{phrase}: {what} deleted (Ctrl+Z brings it back).")
             elif choice == MAKE_INDIVIDUAL and only is not None:
                 self._make_individual(cube, starts[0], phrase)
+            elif choice == EXTEND_TO_CUBE_START and only is not None:
+                self._extend_to_cube_start(cube, only.frame[1], phrase)
             elif choice == DELETE_INDIVIDUAL:
                 self._mask.delete_individual_masks([(cube, wl) for wl in wavelengths])
                 self._status(f"{phrase}: {_plural(len(wavelengths), 'individual mask')} deleted (Ctrl+Z brings them back).")
@@ -564,6 +569,27 @@ class MaskRows(QObject):
                 "persistent mask (Ctrl+Z undoes)."
             )
 
+    def _extend_entry(self, cube: int, start: float) -> list[MenuEntry]:
+        """The "extend it to the start of this cube" entry, or none: offered only while the mask starting at `start` can be extended
+        (`MaskModule.extendable_to_cube_start`: it starts after the cube's first recorded frame and no other persistent mask of the cube
+        starts before it)."""
+        if self._mask.extendable_to_cube_start((cube, start)) is None:
+            return []
+        return [
+            MenuEntry(
+                EXTEND_TO_CUBE_START, f"Extend it to the start of this cube{first_wavelength_note(self._mask, cube)}",
+                tooltip="The mask then also applies to the wavelengths recorded before it in this cube, e.g. an ignore mask drawn at the "
+                "reference wavelength. Frames with an individual mask keep theirs. Ctrl+Z undoes.",
+            )
+        ]
+
+    def _extend_to_cube_start(self, cube: int, start: float, phrase: str) -> None:
+        if self._mask.extend_mask_to_cube_start((cube, start)) is not None:
+            self._status(
+                f"{phrase}: the persistent mask drawn at {start:g} nm now applies from the start of the cube"
+                f"{first_wavelength_note(self._mask, cube)} (Ctrl+Z undoes)."
+            )
+
     def _on_wavelength_menu(self, mark: StripMark, pos: object) -> None:
         if not 0 <= mark.index < len(self._wavelengths):
             return
@@ -589,6 +615,7 @@ class MaskRows(QObject):
                 cube, starting.frame[1], f"Make the persistent mask individual ({starting.frame[1]:g} nm only)", separator_before=True
             )
             entries.extend(convert)
+            entries.extend(self._extend_entry(cube, wavelength))
             entries.append(
                 MenuEntry(
                     DELETE_PERSISTENT, "Delete the persistent mask starting here", separator_before=not convert,
@@ -609,8 +636,16 @@ class MaskRows(QObject):
                 self._status(f"{phrase}: the {wavelength:g} nm mask was deleted (Ctrl+Z brings it back).")
             elif choice == MAKE_INDIVIDUAL:
                 self._make_individual(cube, wavelength, phrase)
+            elif choice == EXTEND_TO_CUBE_START:
+                self._extend_to_cube_start(cube, wavelength, phrase)
             elif choice == DELETE_PERSISTENT:
                 self._mask.delete_persistent_masks([(cube, wavelength)])
                 self._status(f"{phrase}: the persistent mask starting at {wavelength:g} nm was deleted (Ctrl+Z brings it back).")
         except (ValueError, KeyError) as exc:
             self._status(f"Mask row: {exc}")
+
+
+def first_wavelength_note(mask: MaskModule, cube: int) -> str:
+    """" (450 nm)": the cube's first recorded wavelength, or nothing while the recording order is not known."""
+    first = mask.cube_start_wavelength(cube)
+    return "" if first is None else f" ({first:g} nm)"

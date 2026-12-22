@@ -8,6 +8,11 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
 
 ### Added
 
+- **Chromatic stability window, two more columns**: the worst point inside the area both cubes' landmarks cover (with that area's share of the
+  image; outside it the fits extrapolate), and each cube's median difference to the other cubes; the headline names the cube most unlike the
+  rest, which may be the reference itself. The verdict and the older numbers are unchanged.
+- **Extend a persistent mask to the start of its cube**: a mask drawn from the reference wavelength on can be made to cover the cube's
+  first wavelengths too (Mask row right-click on the marker, or right-click on the image in the Mask tab; Ctrl+Z undoes).
 - **Position check density**: right-click the Position button to measure one frame in every N (default 5; 1 = every frame), spread evenly in
   recording time, every cube kept. Under the number: how many frames that is, the time between two measured frames, and about how long the run
   takes on this computer. Remembered between launches.

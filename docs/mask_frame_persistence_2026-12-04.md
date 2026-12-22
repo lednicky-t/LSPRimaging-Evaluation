@@ -51,6 +51,28 @@ Only the user's choice is remembered between launches, not what a frame happens 
 - With your choice on Individual, stepping onto a frame where a persistent mask (or ROI layout, including the first cube) starts shows Persistent, and an edit there is persistent. Stepping off returns to your choice.
 - An old whole-cube mask counts as starting at its cube's first recorded frame. The toggle converts it at that frame; the cube row's "Make it individual" goes to the frame it was drawn at.
 
+## 6a. Extend a mask to the start of its cube (2026-12-22)
+
+**Why** (maintainer): an ignore mask is drawn at the reference frame (usually the first cube, at the reference wavelength). As a persistent mask it held only from
+that wavelength on, so the wavelengths recorded before it in that cube had no mask, although dust or a scratch is there for the whole measurement.
+
+**What:** *Extend mask to the start of this cube* (image right-click, while the frame reads such a mask) and *Extend it to the start of this cube (450 nm)*
+(right-click on its mark in either Mask row). `MaskModule.extend_mask_to_cube_start` turns the change into a `whole_cube` one. That is the kind older sessions
+already use, so **no format change**: in `session.json` it is an entry without `"from_frame"`.
+- The pixels are not resampled: they stay in the geometry of the frame they were drawn at, and are warped from there, as any mask.
+- One undo step.
+
+**Offered only when it changes something and hides nothing:**
+- the recording order is known;
+- the mask starts in this cube after its first recorded frame;
+- no other persistent mask of the cube starts before it.
+
+Frames of the cube with an individual mask keep it. The scan's out-of-date check sees the change like any mask edit, so the earlier frames need **Update**.
+
+Considered and not built: moving the mask to the first wavelength (resamples the pixels into another wavelength's geometry, not exactly reversible), and a
+persistent kind that runs backwards too (blurs the "until the next persistent mask" rule). A mask that must also cover *earlier cubes* (when the reference
+cube is not the first) would need new data, a format change; not needed so far (the reference cube is usually the first).
+
 ## 7. Right-click on the image (added later the same day)
 
 With the Mask tab open, a right-click anywhere on the image (not only on a mask pixel) offers Mask > Convert to selection, Delete mask and Clear whole mask; a frame without a mask and no selection has no menu. **Delete mask (this frame only / from this frame on)** follows the Scope buttons and leaves the frame empty (`MaskModule.delete_mask_here`, one undo step); where an earlier persistent mask would show through, an empty mask is stored to stop it. This differs from "Delete" on a slider row mark, which removes that entry and lets the earlier mask return. Code: `panels/image/mask_menu_actions.py` `pointer_entries`.

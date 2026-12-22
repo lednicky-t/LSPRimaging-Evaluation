@@ -91,9 +91,10 @@ class MaskChange:
     `"persistent"` (applies from `frame` on, in recording order, until the next
     persistent change supersedes it; `frame_order.py`; 2026-12-04, before that
     always from the start of `frame`'s cube). `whole_cube` marks a persistent
-    change of an older session (before schema 1.21): it applies from the start
-    of its cube, while `frame` stays the frame it was drawn at, which is the
-    geometry its pixels are in. Persistent changes are stored as full
+    change that applies from the start of its cube, while `frame` stays the
+    frame it was drawn at, which is the geometry its pixels are in: every
+    persistent change of an older session (before schema 1.21), and one the
+    user extended to the start of its cube (`from_cube_start`, 2026-12-22). Persistent changes are stored as full
     replacements, not diffs, so each one can be verified independently and a
     lost/corrupted change can't silently corrupt every mask downstream of it.
 
@@ -150,6 +151,15 @@ class MaskChange:
         other.shape = self.shape
         other.whole_cube = False
         other._packed = self._packed
+        return other
+
+    def from_cube_start(self) -> MaskChange:
+        """This persistent mask applying from the start of its cube (`whole_cube`), without decoding the pixels; `frame` stays the
+        frame it was drawn at (the geometry of its pixels)."""
+        if self.scope != "persistent":
+            raise ValueError("only a persistent mask can apply from the start of its cube")
+        other = self.moved(self.frame, "persistent")
+        other.whole_cube = True
         return other
 
     def same_pixels(self, other: MaskChange) -> bool:

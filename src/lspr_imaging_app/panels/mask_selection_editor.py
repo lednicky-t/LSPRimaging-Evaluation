@@ -186,6 +186,31 @@ class MaskSelectionEditor:
         self._status(f"Cube {frame[0]}, {frame[1]:g} nm: mask deleted {reach} (Ctrl+Z undoes).")
         return True
 
+    def can_extend_to_cube_start(self) -> bool:
+        """Whether the frame on screen reads a persistent mask that can be extended to the start of its cube
+        (`MaskModule.extendable_to_cube_start`); a frame with an individual mask reads that one, so it is not offered there."""
+        frame = self._last_frame
+        return (
+            frame is not None and self._mask.own_scope(frame) != "individual" and self._mask.extendable_to_cube_start(frame) is not None
+        )
+
+    def extend_to_cube_start(self) -> bool:
+        """Make the persistent mask the frame on screen reads apply from the start of its cube (one undo step). ``False``: nothing to extend."""
+        frame = self._last_frame
+        if frame is None or self._mask.own_scope(frame) == "individual":
+            self._status("Extend mask: this frame has no persistent mask to extend.")
+            return False
+        change = self._mask.extend_mask_to_cube_start(frame)
+        if change is None:
+            self._status("Extend mask: the mask here already applies from the start of its cube, or another mask starts before it.")
+            return False
+        first = self._mask.cube_start_wavelength(frame[0])
+        where = "" if first is None else f" ({first:g} nm)"
+        self._status(
+            f"Cube {frame[0]}: the persistent mask drawn at {change.frame[1]:g} nm now applies from the start of the cube{where} (Ctrl+Z undoes)."
+        )
+        return True
+
     def apply(self, *, subtract: bool) -> int:
         """Merge the selection into the mask (``subtract=False``) or take it out. Returns the number of selected raw
         pixels used (0 when nothing was done; the status bar says why)."""

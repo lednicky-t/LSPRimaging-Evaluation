@@ -13,6 +13,9 @@ Three groups of entries:
   (this frame only)* or *(from this frame on)*, whichever the Scope buttons show (`MaskModule.delete_mask_here`, one undo step), and
   *Clear whole mask* (every cube and wavelength, both scopes; not undoable, so it asks first: the one confirmation of the Mask
   commands, as the removed Clear button did).
+* **Extend mask to the start of this cube** (2026-12-22, maintainer), while the frame reads a persistent mask that starts later in its cube and
+  is the cube's first (`MaskModule.extendable_to_cube_start`): an ignore mask drawn at the reference wavelength then also covers the
+  wavelengths recorded before it. One undo step; no key (a rare timeline change, like Delete mask).
 
 Widget-free but for the confirmation box. The menu itself is built by `CanvasInteraction._context_menu`.
 """
@@ -40,8 +43,9 @@ REMOVE_BLOB = "Remove blob"
 CLEAR_MASK = "Clear whole mask"
 DELETE_THIS_FRAME = "Delete mask (this frame only)"
 DELETE_FROM_HERE = "Delete mask (from this frame on)"
+EXTEND_TO_CUBE_START = "Extend mask to the start of this cube"
 
-MASK_ENTRIES = (MASK_ADD, MASK_SUBTRACT, MASK_CONVERT, REMOVE_BLOB, DELETE_THIS_FRAME, DELETE_FROM_HERE, CLEAR_MASK)
+MASK_ENTRIES = (MASK_ADD, MASK_SUBTRACT, MASK_CONVERT, REMOVE_BLOB, EXTEND_TO_CUBE_START, DELETE_THIS_FRAME, DELETE_FROM_HERE, CLEAR_MASK)
 
 def mask_submenu_filler(*, has_selection: bool, has_mask: bool) -> Callable[[QMenu], Mapping[QAction, str]]:
     """The filler of the "Mask" submenu (`context_menu.show_tool_context_menu(submenus=...)`): Add and Subtract need a selection, Convert to
@@ -108,7 +112,8 @@ class MaskMenuActions:
         if not (on_pixel or (self.tab_open() and self.has_mask())):
             return []
         delete = DELETE_FROM_HERE if self._editor.scope_here() == "persistent" else DELETE_THIS_FRAME
-        return [*([REMOVE_BLOB] if on_pixel else []), delete, CLEAR_MASK]
+        extend = [EXTEND_TO_CUBE_START] if self._editor.can_extend_to_cube_start() else []
+        return [*([REMOVE_BLOB] if on_pixel else []), *extend, delete, CLEAR_MASK]
 
     def run(self, entry: str, x: float, y: float) -> None:
         """Do the menu entry `entry` (one of `MASK_ENTRIES`); ``(x, y)`` is where the right-click was (view coordinates)."""
@@ -120,6 +125,8 @@ class MaskMenuActions:
             self._editor.from_mask()
         elif entry == REMOVE_BLOB:
             self._remove_blob(x, y)
+        elif entry == EXTEND_TO_CUBE_START:
+            self._editor.extend_to_cube_start()
         elif entry in (DELETE_THIS_FRAME, DELETE_FROM_HERE):
             self._editor.delete_here()
         elif entry == CLEAR_MASK:
