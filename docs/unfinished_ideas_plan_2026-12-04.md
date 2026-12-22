@@ -18,6 +18,7 @@ order the maintainer picks. Update the status column when an item moves; keep th
 | 14 | Chromatic correction over the whole run: per-cube fits at probe cubes, interpolated over cube time (2026-12-18) | open, design not written | today one fit on the reference cube is applied to every cube; the stability check (`chromatic_stability_check_2026-12-01.md`) fits 5 probe cubes but only reports. Idea: when "not stable", keep those per-cube fits and interpolate coefficients across cubes (as across wavelength), stored as per-cube runs in `model_table.py`; open: step changes (liquid exchange) need extra cubes around the jump. Needs `SCAN_ALGORITHM_VERSION` bump + before/after on real data; first measure the stability check on real data (threshold 0.3 px, timing) |
 | 15 | Spectra / Sensorgram messages reach the user (hidden status label swallows errors, 2026-12-19) | open, design below, nothing built | found in the outdated-UI-text audit; see "Item 15" |
 | 16 | One shared catalogue of table quantities (ROI table columns = Signal map Show = plot values), option B (2026-12-19) | **planned**, decided "stay on A now, B later"; nothing built | search the code for `TODO(item 16, quantity catalogue)`; analysis in `signal_map_and_table_pool_2026-12-19.md` |
+| 17 | LbL fit: exponential saturation fit per ROI, as ROI-table columns and Signal map Show (2026-12-22) | open, design below, awaiting Q1-Q4, nothing built | today the LbL series has only accumulated / per-cycle shifts, no fit and no table column; see "Item 17" |
 | S1 | Dark-current subtraction | design first | scientific discussion of exposure-time scaling; questions in `dark_frame_wavelength_zero_policy.md` |
 | S2 | End-to-end accuracy test | later | bulk-sensitivity run, first 60 cubes (baseline step, then signal step) |
 
@@ -77,3 +78,45 @@ rule "never hide errors").
 
 **Open question for the maintainer:** is the Cancel message ("Change a setting or the selection to compute again") worth a note on an empty plot, or
 is the task indicator's "cancelled" enough?
+
+## Item 17: LbL fit, per-ROI numbers for the table and the Signal map (2026-12-22)
+
+**Today.** `analysis/lbl_series.py` gives per line and cycle the accumulated shift (mean_k - mean_0) and the shift per cycle, with SEMs; the LbL
+plot (`panels/sensorgram/lbl_plot.py`) and its CSV are the only outputs. No fit, no ROI-table column, so nothing for the Signal map
+(`lbl_series_2026-11-22.md`, "Not built").
+
+**Standard model** (Jung/Campbell 1998 for SPR; Haes/Van Duyne 2004 and the Rubinstein group, e.g. Kedem et al., for LSPR with PAH/PSS):
+`Δλ(d) = m·Δn·[1 − exp(−2d / l_d)]`, the shift follows the near-field intensity (hence the 2; some papers leave it out, so a reported l_d
+names its convention). In cycles N with t = thickness per bilayer: `Δλ(N) = A·[1 − exp(−N / N_d)]`, `N_d = l_d / (2t)`.
+
+**Usual practice.** Weighted nonlinear least squares per ROI (weights 1/SEM²); average fitted per-ROI values, never fit an averaged curve
+(LSPRi invariant). The first 2-3 bilayers are often excluded (precursor layers form poorly); then the curve does not start at zero and needs a
+free offset, `Δλ = B + A·[1 − exp(−N / N_d)]`. t is never fitted: typed in (ellipsometry / QCM); PAH/PSS literature gives ~2-4 nm per bilayer
+depending on salt and pH, so l_d in nm is only as good as t.
+
+**Candidate quantities.**
+
+| Quantity | Unit | Robustness | Note |
+|---|---|---|---|
+| S₀ = A / N_d, initial shift per bilayer | nm/bilayer | best | surface counterpart of S_bulk; defined even before saturation; proposed Signal map default |
+| A, saturation shift | nm | weak unless saturated | |
+| N_d (l_d in nm if t given) | bilayers / nm | weak unless saturated | spatially interesting (particle size / shape); expect a noisy map |
+| Total shift at the last cycle | nm | no fit | a baseline vs last-step comparison, as a cross-check |
+
+Trap: when the series stops well before saturation (N_max ≲ N_d), A and N_d are strongly correlated and badly defined, while S₀ stays stable.
+Every fitted value carries its own uncertainty; a failed or ill-defined fit is **marked, not dropped** (a fit-status column; grey map cell with
+the reason in the hover).
+
+**Proposed route (not built).** Same as S_bulk: an "LbL fit" ROI-table column group (S₀, A, N_d, ±SD), read by the Signal map (fits the item 16
+catalogue later). Fit off the GUI thread (a process for many ROIs, LSPRi invariant); fit options in the session (additive schema bump); the LbL
+plot draws the fitted curve over the points. Tests: extend `tests/integration/test_lspri_lbl_series.py`, plus a pure unit test of the fit on
+synthetic data with known A, N_d. Before/after on a real PAH/PSS dataset (`.claude/rules/numerics.md`).
+
+**Open questions for the maintainer.**
+- Q1: which columns: S₀ only, or S₀ + A + N_d?
+- Q2: an optional t (nm per bilayer) to show l_d in nm? Factor 2 in the model or not?
+- Q3: "leave out the first k cycles" as an option (default 0)?
+- Q4: weighted by SEM, or unweighted?
+
+Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
+J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).
