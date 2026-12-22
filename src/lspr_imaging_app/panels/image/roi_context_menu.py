@@ -61,6 +61,10 @@ DESELECT ="deselect"
 EXPORT_IMAGE_TEXT = "Export image with overlays..."  # also an entry of the tools' right-click menu (`interaction._context_menu`)
 EXPORT_IMAGE_TIP = "Save the image as drawn now, with the ROIs and the other overlays on it, as a PNG or an SVG (a vector drawing in named layers)."
 EXPORT_IMAGE = "export_image"  # Export image with overlays... (2026-12-19): the Image plot as PNG / SVG (`image_figure_export.py`)
+FRAME_ONLY_TEXT = "Image frame only"  # a switch under Export image (2026-12-22), also in the tools' right-click menu and the export buttons' menus
+FRAME_ONLY_TIP = ("On: the export keeps only the image itself, the whole image whatever the zoom, without the axes and the empty space beside it. "
+                  "Off: the plot as on screen. Remembered; the same switch as in the export buttons' menus.")
+FRAME_ONLY = "export_frame_only"
 DESELECT_AREA = "deselect_area"  # drop the area selection (rectangle / lasso / wand / brush), not the ROI selection
 REMOVE_CUBE_EDIT = "remove_cube_edit"
 TOGGLE_LOCK = "toggle_lock"  # the "Lock ROI selection" entry (a check mark: on = the ROI selection is locked)
@@ -175,6 +179,7 @@ def show_roi_context_menu(
     can_ignore: int = 0,
     can_stop_ignoring: int = 0,
     can_export_image: bool = False,
+    frame_only: bool | None = None,
 ) -> RoiMenuChoice | None:
     """Pop the menu at the cursor. ``groups`` is ``(group_id, name)`` pairs.
     ``clicked_group`` is ``(name, member_count)`` when the ROI under the cursor
@@ -190,7 +195,8 @@ def show_roi_context_menu(
     area selection (the marching ants), so "Deselect area" is offered. ``paste_count``: how many ROIs are on the ROI clipboard (0 = none: no Paste entry;
     the entry is also left out where a ROI may not be placed, ``can_add``). Copy is offered with a selection.
     ``can_ignore`` / ``can_stop_ignoring``: how many selected ROIs are samples not yet ignored, and how many are ignored (`roi.ignoring.ignore_counts`); the entry is left out at 0.
-    ``can_export_image``: an image is on screen, so "Export image with overlays..." is offered (last entry).
+    ``can_export_image``: an image is on screen, so "Export image with overlays..." is offered (last entry). ``frame_only``: the "Image frame only" switch
+    under it, checked or not (None: not offered).
     Returns the choice, or `None` if dismissed."""
     plural = "" if selected_count == 1 else "s"
     have_selection = selected_count > 0
@@ -299,6 +305,11 @@ def show_roi_context_menu(
         if not menu.actions()[-1].isSeparator():
             menu.addSeparator()
         show_key(entry(menu, EXPORT_IMAGE_TEXT, "export", EXPORT_IMAGE), "image.export").setToolTip(EXPORT_IMAGE_TIP)
+        if frame_only is not None:
+            switch = entry(menu, FRAME_ONLY_TEXT, "frame_only", FRAME_ONLY)
+            switch.setCheckable(True)
+            switch.setChecked(bool(frame_only))
+            switch.setToolTip(FRAME_ONLY_TIP)
     menu.setToolTipsVisible(True)
 
     chosen = menu.exec(QCursor.pos())

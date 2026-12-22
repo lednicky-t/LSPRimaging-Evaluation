@@ -56,6 +56,8 @@ from .roi_context_menu import (
     DESELECT_AREA,
     EXPORT_IMAGE,
     EXPORT_IMAGE_TEXT,
+    FRAME_ONLY,
+    FRAME_ONLY_TEXT,
     FIT_CIRCLE,
     FIT_RECTANGLE,
     GROUP,
@@ -113,6 +115,7 @@ _TOOL_MENU_ICONS = {
     "Cancel crop": "cancel",
     EXIT_TOOL: "cancel",
     EXPORT_IMAGE_TEXT: "export",
+    FRAME_ONLY_TEXT: "frame_only",
     SELECT_ROIS_IN_SELECTION: "select_rois",
     ADD_ROI_SUBMENU: "add_roi",
     LOCK_TO_SELECTION: "lock",
@@ -170,6 +173,7 @@ class CanvasInteraction:
         mask_menu: MaskMenuActions | None = None,
         export_image: Callable[[], None] | None = None,
         roi_keys: RoiKeys | None = None,
+        export_frame_only: tuple[Callable[[], bool], Callable[[bool], None]] | None = None,
     ) -> None:
         self._roi_keys = roi_keys  # arrow keys on the ROIs tab with no tool (`roi_keys.py`)
         self._plot = plot
@@ -192,6 +196,7 @@ class CanvasInteraction:
         self._roi_creation = roi_creation  # Add ROI > ..., Make this ROI > ..., Link / Unlink: `roi_creation.py`
         self._notify = notify
         self._export_image = export_image  # opens the Image plot's "Save figure" dialog (`image_figure_export.py`); the menus offer it while an image is shown
+        self._export_frame_only = export_frame_only  # (read, set) the "Image frame only" switch the menus show under the export (`ImageFigure.frame_only`)
         self._mask_menu = mask_menu  # the mask entries of the right-click menu (Mask > ..., and on a mask pixel: Mask to selection, Remove blob, Clear)
         self._wand_click = wand_click  # the wand's click: (x, y, "replace" | "add" | "subtract")
         self._rois_touching = rois_touching  # display-space bool mask -> ids of the ROIs overlapping it
@@ -485,6 +490,7 @@ class CanvasInteraction:
             can_ignore=can_ignore,
             can_stop_ignoring=can_stop_ignoring,
             can_export_image=self._can_export_image(scene_pos),
+            frame_only=self._export_frame_only[0]() if self._export_frame_only is not None else None,
             can_remove_cube_edit=any(
                 toolbox.roi_by_id(i).timeline and int(self._selection.current_cube()) in toolbox.roi_by_id(i).timeline.cubes() for i in ids
             ),
@@ -497,6 +503,9 @@ class CanvasInteraction:
             return
         if choice.action == EXPORT_IMAGE:
             self.menu_keys.export()
+            return
+        if choice.action == FRAME_ONLY:
+            self._flip_frame_only()
             return
         if choice.action == SELECT_GROUP and clicked_group is not None:
             self._selection.set_roi_selection(set(clicked_group.area_roi_ids))
@@ -551,6 +560,13 @@ class CanvasInteraction:
             self.menu_keys.deselect_rois()
         elif choice.action == DESELECT_AREA:
             self.menu_keys.deselect_area()  # one undo step, as the armed tools' menu's Deselect
+
+    def _flip_frame_only(self) -> None:
+        """The menus' "Image frame only" switch was chosen: flip it, and say what the export does now."""
+        assert self._export_frame_only is not None
+        on = not self._export_frame_only[0]()
+        self._export_frame_only[1](on)
+        self._notify("Export image: the image frame only (the whole image, no axes)." if on else "Export image: the plot as on screen.")
 
     def _can_export_image(self, scene_pos: object) -> bool:
         """Whether "Export image with overlays..." is offered: an image is on screen, the pointer is over it, and the app gave the export."""
@@ -720,6 +736,8 @@ class CanvasInteraction:
         entries += [(label, True) for label in mask_entries]
         if self._can_export_image(scene_pos) and self._active_tool.active() in (None, ImageTool.SELECT_AREA):  # not in Crop / Rotate / Measure's menus
             entries.append((EXPORT_IMAGE_TEXT, True))
+            if self._export_frame_only is not None:
+                entries.append((FRAME_ONLY_TEXT, True))
         entries += exit_entries
         if not entries:
             return None
@@ -736,6 +754,7 @@ class CanvasInteraction:
             separate_before={INVERT_SELECTION if inside else DESELECT_SELECTION, EXIT_TOOL, EXPORT_IMAGE_TEXT, *mask_entries[:1]},
             submenus=submenus,
             keys=shown_keys,
+            checked={FRAME_ONLY_TEXT: self._export_frame_only[0]()} if self._export_frame_only is not None else None,
         )
         if chosen == LOCK_TO_SELECTION and self._lock_to_selection is not None:
             self._lock_to_selection()
@@ -751,6 +770,9 @@ class CanvasInteraction:
             return None
         if chosen == EXPORT_IMAGE_TEXT:
             self.menu_keys.export()
+            return None
+        if chosen == FRAME_ONLY_TEXT:
+            self._flip_frame_only()
             return None
         if chosen in MASK_ENTRIES and self._mask_menu is not None:
             point = self._plot.vb.mapSceneToView(scene_pos)

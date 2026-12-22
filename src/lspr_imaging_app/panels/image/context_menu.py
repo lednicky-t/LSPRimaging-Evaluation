@@ -40,6 +40,7 @@ def show_tool_context_menu(
     separate_before: Collection[str] = (),
     submenus: Mapping[str, SubmenuFiller] | None = None,
     keys: Mapping[str, str] | None = None,
+    checked: Mapping[str, bool] | None = None,
 ) -> str | None:
     """Pop a menu at the current cursor position with one action per
     *(label, available)* pair; a pair that is not available is **left out**
@@ -53,7 +54,8 @@ def show_tool_context_menu(
     its last entry, Exit tool). `submenus` turns a label into a submenu
     (2026-11-19: the selection tools' "Add ROI"): the filler adds the submenu's
     entries and returns the string each one stands for. `keys` (2026-12-21) gives a label the id of its row in `shortcuts.py`: the key is shown
-    beside the entry (`shortcuts.show_key`; the label returned stays the plain label)."""
+    beside the entry (`shortcuts.show_key`; the label returned stays the plain label). `checked` (2026-12-22) makes a label a switch, shown checked or not
+    (choosing it returns its label: the caller flips it)."""
     offered = [label for label, available in actions if available]
     if not offered:
         return None
@@ -74,6 +76,9 @@ def show_tool_context_menu(
             show_key(action_by_label[label], keys[label])
         if icons is not None and label in icons:
             action_by_label[label].setIcon(icons[label])
+        if checked is not None and label in checked:
+            action_by_label[label].setCheckable(True)
+            action_by_label[label].setChecked(bool(checked[label]))
     chosen = menu.exec(QCursor.pos())
     result = picked_in_submenu.get(chosen) if chosen is not None else None
     if result is None:

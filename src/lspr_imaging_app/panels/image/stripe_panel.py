@@ -11,7 +11,9 @@ Layout (a panel inside the app window; `stripe_find.py` owns it, the search, the
     Height [Measured band v]      Edge margin [4 px]
     Sample height [18 px]         Reference height [18 px]          (used with Fixed height)
     Reference ROIs [Both neighbours v]
+    Radius [50 px]                Max [No limit]                    (used with Within radius)
     [x] Skip edge stripes     [ ] Use bands cut by the edge
+    [ ] Align columns
     Numbering (reading path over nine dots)
     Advanced v       Height ± / Level ± (when a band counts as odd), Cut band ≥ (smallest visible part of a band the edge cuts)
     Stripes / Period / Columns / ROIs (what was found)
@@ -50,7 +52,8 @@ MAX_LENGTH_PX = 100_000
 ORIENTATION_ITEMS = (("auto", "Auto"), ("horizontal", "Horizontal"), ("vertical", "Vertical"))
 SAMPLE_ITEMS = ((True, "Dark"), (False, "Bright"))
 HEIGHT_ITEMS = (("measured", "Measured band"), ("fixed", "Fixed"))
-REFERENCE_ITEMS = (("both", "Both neighbours"), ("before", "Above / left only"), ("after", "Below / right only"), ("none", "None"))
+REFERENCE_ITEMS = (("both", "Both neighbours"), ("before", "Above / left only"), ("after", "Below / right only"), ("radius", "Within radius"), ("none", "None"))
+MAX_LINKS = 1000
 
 _TIPS = {
     "orientation": "Which way the stripes run. Auto: the direction across which the image changes most. Choose by hand if Auto picks wrong.",
@@ -63,7 +66,15 @@ _TIPS = {
     "sample_height": "Fixed height: rows of every sample ROI.",
     "reference_height": "Fixed height: rows of every reference ROI.",
     "references": "Which gaps each sample is measured against. Both neighbours: the gap before and after it in the same column; one gap between two stripes is one "
-    "reference ROI that both share (scanned once). A gap that is not usable (the ruler, a cut band) is left out.",
+    "reference ROI that both share (scanned once). Within radius: every gap ROI whose centre is within the radius of the sample's centre, in any column "
+    "(Max keeps only the nearest). Several reference ROIs of one sample are pooled by pixel. A gap that is not usable (the ruler, a cut band) is left out.",
+    "radius": "Within radius: a sample is linked to every gap ROI whose centre is at most this far from its own centre (centre to centre, px). A gap that no "
+    "sample reaches is not made.",
+    "max": "Within radius: link at most this many reference ROIs to each sample, the nearest first (equal distances: the upper / left gap, then the left / "
+    "upper column). No limit: every gap ROI within the radius.",
+    "align": "Align columns: every ROI of one stripe (and of one gap) gets the same rows in every column, so the ROIs of a stripe line up. They cover only the "
+    "rows that lie inside the band in every column, so on a tilted sample they get lower (the message says by how much). Off: each column follows its "
+    "own band edges.",
     "skip_edge": "Skip edge stripes: leave out the first and the last usable stripe (next to the seal or the edge of the chip).",
     "use_cut": "Use bands cut by the edge: a stripe that touches the edge of the searched region (the image border, or the area selection) is normally left out, "
     "because its real height is not known. On: its visible part is used when it is a fair share of a typical stripe (Cut band ≥) and not longer than the others. "
@@ -126,6 +137,26 @@ class StripePanel(QWidget):
         self.sample_height = self._integer("sample_height", 1, defaults.sample_height_px)
         self.reference_height = self._integer("reference_height", 1, defaults.reference_height_px)
         self.references = self._combo(REFERENCE_ITEMS, "references")
+        self.link_radius = QDoubleSpinBox(self)
+        self.link_radius.setRange(0.5, float(MAX_LENGTH_PX))
+        self.link_radius.setSingleStep(5.0)
+        self.link_radius.setDecimals(1)
+        self.link_radius.setValue(defaults.link_radius_px)
+        self.link_radius.setSuffix(" px")
+        self.link_radius.setFixedWidth(NUMBER_WIDTH)
+        self.link_radius.setToolTip(_TIPS["radius"])
+        self.link_radius.valueChanged.connect(self._on_edited)
+        self.link_max = QSpinBox(self)
+        self.link_max.setRange(0, MAX_LINKS)
+        self.link_max.setSpecialValueText("No limit")  # shown for 0
+        self.link_max.setValue(int(defaults.link_max))
+        self.link_max.setFixedWidth(NUMBER_WIDTH)
+        self.link_max.setToolTip(_TIPS["max"])
+        self.link_max.valueChanged.connect(self._on_edited)
+        self.align = QCheckBox("Align columns", self)
+        self.align.setChecked(defaults.align_columns)
+        self.align.setToolTip(_TIPS["align"])
+        self.align.toggled.connect(self._on_edited)
         self.skip_edge = QCheckBox("Skip edge stripes", self)
         self.skip_edge.setChecked(defaults.skip_edge_stripes)
         self.skip_edge.setToolTip(_TIPS["skip_edge"])
@@ -147,8 +178,11 @@ class StripePanel(QWidget):
         self._row(grid, 3, 0, "Sample height", "sample_height", self.sample_height)
         self._row(grid, 3, 2, "Ref. height", "reference_height", self.reference_height)
         self._row(grid, 4, 0, "Reference ROIs", "references", self.references, span=3)
-        grid.addWidget(self.skip_edge, 5, 0, 1, 2)
-        grid.addWidget(self.use_cut, 5, 2, 1, 3)
+        self._row(grid, 5, 0, "Radius", "radius", self.link_radius)
+        self._row(grid, 5, 2, "Max", "max", self.link_max)
+        grid.addWidget(self.skip_edge, 6, 0, 1, 2)
+        grid.addWidget(self.use_cut, 6, 2, 1, 3)
+        grid.addWidget(self.align, 7, 0, 1, 2)
         grid.setColumnStretch(4, 1)
 
         self.numbering = NumberingPicker(self)
@@ -274,14 +308,16 @@ class StripePanel(QWidget):
             orientation=str(self.orientation.currentData()), sample_dark=bool(self.samples.currentData()), column_width_px=self.column_width.value(),
             column_gap_px=self.column_gap.value(), edge_margin_px=self.edge_margin.value(), height_mode=str(self.height_mode.currentData()),
             sample_height_px=self.sample_height.value(), reference_height_px=self.reference_height.value(), skip_edge_stripes=self.skip_edge.isChecked(),
-            references=str(self.references.currentData()), height_tolerance=self.height_tolerance.value() / 100.0, level_tolerance=self.level_tolerance.value() / 100.0,
+            align_columns=self.align.isChecked(), references=str(self.references.currentData()), link_radius_px=self.link_radius.value(),
+            link_max=self.link_max.value(), height_tolerance=self.height_tolerance.value() / 100.0, level_tolerance=self.level_tolerance.value() / 100.0,
             use_cut_bands=self.use_cut.isChecked(), cut_min_share=self.cut_share.value() / 100.0,
         )
 
     def set_settings(self, settings: StripeSettings) -> None:
         """Show ``settings`` without reporting each change (the owner asks for the settings once afterwards)."""
         widgets = (self.orientation, self.samples, self.column_width, self.column_gap, self.edge_margin, self.height_mode, self.sample_height,
-                   self.reference_height, self.skip_edge, self.references, self.height_tolerance, self.level_tolerance, self.use_cut, self.cut_share)
+                   self.reference_height, self.skip_edge, self.align, self.references, self.link_radius, self.link_max, self.height_tolerance, self.level_tolerance,
+                   self.use_cut, self.cut_share)
         blocked = [w.blockSignals(True) for w in widgets]
         try:
             for box, value in ((self.orientation, settings.orientation), (self.samples, bool(settings.sample_dark)), (self.height_mode, settings.height_mode),
@@ -295,6 +331,9 @@ class StripePanel(QWidget):
             self.sample_height.setValue(int(settings.sample_height_px))
             self.reference_height.setValue(int(settings.reference_height_px))
             self.skip_edge.setChecked(bool(settings.skip_edge_stripes))
+            self.align.setChecked(bool(settings.align_columns))
+            self.link_radius.setValue(float(settings.link_radius_px))
+            self.link_max.setValue(int(settings.link_max))
             self.height_tolerance.setValue(float(settings.height_tolerance) * 100.0)
             self.level_tolerance.setValue(float(settings.level_tolerance) * 100.0)
             self.use_cut.setChecked(bool(settings.use_cut_bands))
@@ -373,6 +412,9 @@ class StripePanel(QWidget):
         self.edge_margin.setEnabled(not fixed)
         self.sample_height.setEnabled(fixed)
         self.reference_height.setEnabled(fixed)
+        radius = self.references.currentData() == "radius"
+        self.link_radius.setEnabled(radius)
+        self.link_max.setEnabled(radius)
 
     def _on_edited(self, *_args: object) -> None:
         self._refresh_enabled()

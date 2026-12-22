@@ -325,6 +325,7 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "layouts": "layout-grid",
     "save": "device-floppy",
     "save_data": "database-export",  # the numbers behind a plot or table, as CSV
+    "frame_only": "crop",  # export the Image plot as the image frame only (`plot_export_button.py`)
     "theme": "palette",
     "theme_dark": "moon",
     "theme_bright": "sun-filled",

@@ -109,6 +109,7 @@ HISTOGRAM_CURVE_STYLES = UiKey("histogram/curve_styles", "{}", str)
 # Icon-row toggle: False = the plot narrows to the area selection, True = the whole frame plus the selection / lock as extra curves.
 HISTOGRAM_SHOW_EVERYTHING = UiKey("histogram/show_everything", False, bool)
 IMAGE_CURSOR_READOUT = UiKey("image/cursor_readout", False, bool)
+IMAGE_EXPORT_FRAME_ONLY = UiKey("image/export_frame_only", False, bool)  # export menus: "Image frame only" (panels/image/image_figure_export.py)
 IMAGE_SCALE_BAR_COLOR = UiKey("image/scale_bar_color", None, str)
 # Where the user dragged the scale bar / the signal map's legend: `panels/image/movable_decoration.Anchor.to_payload()`; None = the default place.
 IMAGE_SCALE_BAR_PLACE = UiKey("image/scale_bar_place", None, list)
@@ -278,7 +279,10 @@ STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): th
     "sample_height": UiKey("stripes/sample_height_px", 18, int),
     "reference_height": UiKey("stripes/reference_height_px", 18, int),
     "skip_edge": UiKey("stripes/skip_edge_stripes", True, bool),
+    "align": UiKey("stripes/align_columns", False, bool),
     "references": UiKey("stripes/references", "both", str),
+    "link_radius": UiKey("stripes/link_radius_px", 50.0, float),
+    "link_max": UiKey("stripes/link_max", 0, int),
     "height_tol": UiKey("stripes/height_tolerance", 0.25, float),
     "level_tol": UiKey("stripes/level_tolerance", 0.15, float),
     "use_cut": UiKey("stripes/use_cut_bands", False, bool),
@@ -290,7 +294,7 @@ STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): th
     "opacity": UiKey("stripes/preview_opacity", 0.5, float),
 }
 HAND_WIRED_KEYS: tuple[UiKey, ...] = (
-    HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT,
+    HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT, IMAGE_EXPORT_FRAME_ONLY,
     IMAGE_SCALE_BAR_COLOR, IMAGE_SCALE_BAR_PLACE, *IMAGE_SCALE_BAR_LENGTH.values(), SIGNAL_MAP_LEGEND_PLACE, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
     SIGNAL_MAP_LEGEND_DECIMALS, IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY, SCAN_FOLLOW_RANGE,
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),

@@ -1,8 +1,9 @@
 """Turn a found stripe array (`stripe_finder.StripeResult`) into new ROIs and a recipe (pure: no Qt, no undo; `RoiToolbox.place_stripe_array` stores the result).
 
 Every (stripe, column) cell becomes a rim-less sample rectangle, every (gap, column) cell a reference rectangle; each sample is linked to the reference
-rectangles of its gaps in the same column (`StripeResult.links`), so the gap between two stripes is **one** reference ROI shared by both: it is scanned
-once, and the pairing pools a sample's two references by pixel from stored numbers (`analysis/reference_pairing.py`).
+cells `StripeResult.links` names for it (its neighbouring gaps in the same column, or every cell within the link radius), so a gap rectangle is **one**
+reference ROI shared by every sample that uses it: it is scanned once, and the pairing pools a sample's references by pixel from stored numbers
+(`analysis/reference_pairing.py`).
 
 Numbering: the samples first, in the order the numbering picker says (rows or columns, from a corner, on the image's own rows and columns), then the
 reference ROIs in the same order. The recipe is a `RoiArrayGroup` with an empty ``spec`` (as Find* arrays are stored: no session format change); its rows and
@@ -59,7 +60,7 @@ def plan_stripes(result: StripeResult, numbering: ArraySpec, *, first_id: int, a
     rois: list[AreaRoi] = []
     for stripe in range(stripes):
         for column in range(columns):
-            links = tuple(sorted(int(reference_ids[g, column]) for g in result.links[stripe]))
+            links = tuple(sorted(int(reference_ids[g, c]) for g, c in result.links[stripe][column]))
             rois.append(_rectangle(int(sample_ids[stripe, column]), result.sample_boxes[stripe, column], ROLE_SAMPLE, links, array_id))
     for gap in range(gaps):
         for column in range(columns):

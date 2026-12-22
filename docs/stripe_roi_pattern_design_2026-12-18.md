@@ -114,3 +114,17 @@ side. New option **Use bands cut by the edge** (`StripeSettings.use_cut_bands`, 
 - Period comes from the complete stripes only (a cut stripe has no centre).
 
 Not built, asked: a stripe **count** control (Auto / N) that widens the search toward the user's geometry.
+
+## Align columns and Within-radius links (2026-12-22)
+
+Maintainer asked for the ROIs of one stripe to line up, and for more reference ROIs per sample "by some radius". Decisions (2026-12-22):
+
+- **Align columns** (checkbox, off by default): every rectangle of one band gets the band's **common span**, from the latest start to the earliest end
+  over all columns (`stripe_finder.find_stripes`, `spans`). No rectangle reaches past an edge in any column; on a tilted sample they get lower by the
+  tilt, and a warning gives the largest edge shift. Measured height: a band with no row left after the margins is refused (`_check_aligned`), not
+  quietly placed on the global edges. Fixed height: same height, centred on the common span. Per stripe, not one height for every stripe (Fixed does that).
+- **Reference ROIs > Within radius**: each sample rectangle is linked to every usable gap rectangle whose centre is within `link_radius_px` (centre to
+  centre), in any column; `link_max` > 0 keeps the nearest that many (ties: lower gap, then lower column). Gaps no sample reaches are not made (`SPARE`).
+  Several references are pooled by pixel, as before (`analysis/reference_pairing.py`); nothing changed in the scan.
+- `StripeResult.links` is now per sample rectangle: `links[stripe][column]` = `(gap, column)` cells (it was per stripe, same column implied).
+- Asked for later, not built: a general command that attaches the nearest reference ROIs to **any** selected sample ROI (not only Stripes).

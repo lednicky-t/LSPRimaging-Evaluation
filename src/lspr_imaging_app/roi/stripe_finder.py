@@ -23,12 +23,19 @@ Steps:
 5. **Each column finds its own edges**: the column's median profile, its own threshold (halfway between its stripe and gap levels), the crossing
    nearest the global edge. So a small tilt or bow of the stripes is followed with upright rectangles. An edge the column cannot find keeps the global
    one (counted in ``unrefined_edges``).
+   *Align columns* (``align_columns``) instead gives every rectangle of one band the same rows in every column: the band's **common span**, from the
+   latest start to the earliest end over all columns, so no rectangle reaches past an edge in any column; on a tilted sample the rectangles get lower
+   by the tilt (said in a warning).
 6. **Rectangles cover whole pixels**: across, a band's core is the pixel rows whose centres lie at least ``edge_margin_px`` inside its edges
    (*measured* height), or a fixed number of rows centred on the band (*fixed* height); along, the column's pixels. So which pixels a ROI holds is never
    decided by a centre that sits exactly on its edge.
 
-Sample stripe -> reference gaps: the gap before it (above / left) and the one after it (below / right), each only if it is usable, as ``references``
-says (both, before, after, none).
+Sample rectangle -> reference rectangles, as ``references`` says:
+
+* *both*, *before*, *after*, *none*: the gap before its stripe (above / left) and the one after it (below / right), each only if it is usable, in the
+  same column.
+* *radius*: every usable gap's rectangle whose centre lies within ``link_radius_px`` of the sample rectangle's centre, in any column; with
+  ``link_max`` above 0 only the nearest that many (ties: the lower gap, then the lower column). A gap no sample links to is not made (`SPARE`).
 """
 
 from __future__ import annotations
@@ -56,7 +63,9 @@ __all__ = [
 
 ORIENTATIONS = ("auto", "horizontal", "vertical")
 HEIGHT_MODES = ("measured", "fixed")
-REFERENCE_MODES = ("both", "before", "after", "none")
+REFERENCE_MODES = ("both", "before", "after", "radius", "none")
+NEIGHBOUR_SIDES = {"both": (-1, 1), "before": (-1,), "after": (1,), "none": ()}
+"""Neighbour reference modes: which bands beside a stripe (band index offsets) are its reference gaps."""
 MIN_BAND_PX = 3
 """A run across the stripes shorter than this (px) is noise, not a band: it joins its neighbours."""
 MIN_CONTRAST_TO_NOISE = 5.0
@@ -86,7 +95,13 @@ class StripeSettings:
     reference_height_px: int = 18
     """Fixed height only: rows of a reference rectangle."""
     skip_edge_stripes: bool = True
+    align_columns: bool = False
+    """Every rectangle of one band gets the same rows in every column (the band's common span over all columns); off: each column follows its own edges."""
     references: str = "both"
+    link_radius_px: float = 50.0
+    """References *radius* only: a sample links every reference rectangle whose centre is at most this far from its own centre (px)."""
+    link_max: int = 0
+    """References *radius* only: link at most this many (the nearest); 0 = every one within the radius."""
     height_tolerance: float = 0.25
     level_tolerance: float = 0.15
     use_cut_bands: bool = False
@@ -110,6 +125,8 @@ class StripeSettings:
             raise StripeError("A fixed height must be at least 1 px.")
         if not (float(self.height_tolerance) > 0.0 and float(self.level_tolerance) > 0.0):
             raise StripeError("The odd-band tolerances must be above 0.")
+        if not (float(self.link_radius_px) > 0.0) or int(self.link_max) < 0:
+            raise StripeError("The link radius must be above 0 px and the most references per sample 0 (no limit) or more.")
         if not (0.0 < float(self.cut_min_share) <= 1.0):
             raise StripeError("The smallest visible share of a cut band must be above 0 and at most 100 %.")
 
@@ -157,8 +174,9 @@ class StripeResult:
     """``(stripes, columns, 4)``: ``cx, cy, width, height`` of each sample rectangle (image pixel-index)."""
     reference_boxes: np.ndarray
     """``(gaps, columns, 4)``: the same for each reference rectangle."""
-    links: tuple[tuple[int, ...], ...]
-    """Per sample stripe: the rows of `reference_boxes` its rectangles are measured against (0, 1 or 2), in the same column."""
+    links: tuple[tuple[tuple[tuple[int, int], ...], ...], ...]
+    """``links[stripe][column]``: the ``(gap, column)`` cells of `reference_boxes` that sample rectangle is measured against, ascending (neighbour modes:
+    0, 1 or 2 gaps in its own column; *radius*: any number, any column)."""
     unrefined_edges: int
     warnings: tuple[str, ...]
 
@@ -241,18 +259,15 @@ def find_stripes(
         if found:
             raise StripeError(f"Skip edge stripes leaves no stripe ({found} found): switch it off or widen the region.")
         raise StripeError("No usable stripe: every stripe found is cut by the region's edge or unlike the others.")
-    links_raw: list[tuple[int, ...]] = []
-    used_gaps: set[int] = set()
-    for i in stripes:
-        sides = {"both": (i - 1, i + 1), "before": (i - 1,), "after": (i + 1,), "none": ()}[settings.references]
-        mine = tuple(j for j in sides if 0 <= j < len(bands_raw) and status[j] in (REFERENCE, SPARE))
-        used_gaps.update(mine)
-        links_raw.append(mine)
-    for j, (kind, _s, _e) in enumerate(bands_raw):
-        if kind == GAP and status[j] in (REFERENCE, SPARE):
-            status[j] = REFERENCE if j in used_gaps else SPARE
-    gaps = sorted(used_gaps)
-    gap_row = {j: row for row, j in enumerate(gaps)}
+    usable_gaps = [j for j, (kind, _s, _e) in enumerate(bands_raw) if kind == GAP and status[j] in (REFERENCE, SPARE)]
+    radius_mode = settings.references == "radius"
+    neighbour_links: list[tuple[int, ...]] = []  # neighbour modes: per sample stripe, its gap bands
+    if radius_mode:
+        gaps = usable_gaps  # candidates: which are used is known once the rectangles are placed
+    else:
+        for i in stripes:
+            neighbour_links.append(tuple(i + d for d in NEIGHBOUR_SIDES[settings.references] if 0 <= i + d < len(bands_raw) and status[i + d] in (REFERENCE, SPARE)))
+        gaps = sorted({j for mine in neighbour_links for j in mine})
     warnings_out: list[str] = []
     # A band the region cuts has its visible part from here on: the region's edge stands in for the missing edge.
     region_start, region_end = -0.5, length_across - 0.5
@@ -282,8 +297,9 @@ def find_stripes(
     sample_boxes = np.zeros((len(stripes), count, 4))
     reference_boxes = np.zeros((len(gaps), count, 4))
     unrefined = 0
+    column_edges: list[dict[int, float]] = []  # per column: boundary -> its edge across (profile-index)
     for k, start in enumerate(starts):
-        report(0.1 + 0.85 * k / count, f"Stripes: column {k + 1} of {count}...")
+        report(0.1 + 0.8 * k / count, f"Stripes: column {k + 1} of {count}...")
         column = _fill_nan(_median_rows(signed[:, start : start + width], has_nan))
         local = _local_threshold(column, stripe_cores, gap_cores, threshold + float(np.median(column)) - profile_median)
         edges: dict[int, float] = {-1: region_start, last_boundary: region_end}  # the region's own edges: no crossing to find
@@ -293,13 +309,44 @@ def find_stripes(
                 unrefined += 1
                 found = global_edge[b]
             edges[b] = found
+        column_edges.append(edges)
+
+    def spans(i: int) -> list[tuple[float, float]]:
+        """``(start, end)`` of band ``i`` in each column: its own edges, or with Align columns its common span in every column."""
+        own = [(edges[i - 1], edges[i]) for edges in column_edges]
+        if not settings.align_columns:
+            return own
+        common = (max(s for s, _e in own), min(e for _s, e in own))
+        return [common] * count
+
+    band_spans = {i: spans(i) for i in stripes + gaps}
+    if settings.align_columns:
+        shifts = [max(e[b] for e in column_edges) - min(e[b] for e in column_edges) for b in needed]
+        _check_aligned(stripes, gaps, bands_raw, band_spans, settings, max(shifts, default=0.0), warnings_out)
+    for k, start in enumerate(starts):
         along_centre = along_origin + start + (width - 1) / 2.0
-        for row, i in enumerate(stripes):
-            unrefined += _place(sample_boxes, row, k, edges[i - 1], edges[i], bands_raw[i], settings, settings.sample_height_px, along_centre, across_origin, width, horizontal)
-        for row, j in enumerate(gaps):
-            unrefined += _place(reference_boxes, row, k, edges[j - 1], edges[j], bands_raw[j], settings, settings.reference_height_px, along_centre, across_origin, width, horizontal)
+        for boxes, indices, fixed_px in ((sample_boxes, stripes, settings.sample_height_px), (reference_boxes, gaps, settings.reference_height_px)):
+            for row, i in enumerate(indices):
+                band_start, band_end = band_spans[i][k]
+                unrefined += _place(boxes, row, k, band_start, band_end, bands_raw[i], settings, fixed_px, along_centre, across_origin, width, horizontal)
     if unrefined:
         warnings_out.append(f"{unrefined} band edge{'s' if unrefined != 1 else ''} could not be found in its column and kept the edge of the whole region.")
+
+    # -- links ------------------------------------------------------------------------------------------------------------
+    report(0.92, "Stripes: linking reference ROIs...")
+    if radius_mode:
+        cell_links = _radius_links(sample_boxes, reference_boxes, float(settings.link_radius_px), int(settings.link_max))
+        kept = sorted({g for row in cell_links for cell in row for g, _k in cell})
+        new_row = {g: r for r, g in enumerate(kept)}
+        links = tuple(tuple(tuple((new_row[g], c) for g, c in cell) for cell in row) for row in cell_links)
+        reference_boxes = reference_boxes[kept] if kept else np.zeros((0, count, 4))
+        gaps = [gaps[g] for g in kept]
+    else:
+        gap_row = {j: row for row, j in enumerate(gaps)}
+        links = tuple(tuple(tuple((gap_row[j], k) for j in mine) for k in range(count)) for mine in neighbour_links)
+    used = set(gaps)
+    for j in usable_gaps:
+        status[j] = REFERENCE if j in used else SPARE
     report(1.0, "Stripes: done.")
 
     centres = [(bands_raw[i][1] + bands_raw[i][2]) / 2.0 for i in stripes if not _cut(bands_raw[i][1], bands_raw[i][2])]
@@ -311,8 +358,7 @@ def find_stripes(
     return StripeResult(
         orientation=orientation, region=(x0, y0, x1, y1), bands=bands, threshold=float(threshold * sign), period_px=period,
         columns=tuple((along_origin + s, along_origin + s + width - 1) for s in starts), sample_bands=tuple(stripes), reference_bands=tuple(gaps),
-        sample_boxes=sample_boxes, reference_boxes=reference_boxes, links=tuple(tuple(gap_row[j] for j in mine) for mine in links_raw),
-        unrefined_edges=unrefined, warnings=tuple(warnings_out),
+        sample_boxes=sample_boxes, reference_boxes=reference_boxes, links=links, unrefined_edges=unrefined, warnings=tuple(warnings_out),
     )
 
 
@@ -561,9 +607,7 @@ def _place(boxes: np.ndarray, row: int, k: int, start: float, end: float, band, 
            across_origin: int, width: int, horizontal: bool) -> int:
     """Write one rectangle (whole pixels across) into ``boxes[row, k]``; returns 1 when the column's edges left no row and the band's global edges were used."""
     fallback = 0
-    # The region's own edge (a cut band's missing side) needs no margin and holds no rows past it.
-    margin_before = 0.0 if math.isnan(band[1]) else float(settings.edge_margin_px)
-    margin_after = 0.0 if math.isnan(band[2]) else float(settings.edge_margin_px)
+    margin_before, margin_after = _margins(band, settings)
     if settings.height_mode == "measured":
         first, last = int(math.ceil(start + margin_before - 1e-9)), int(math.floor(end - margin_after + 1e-9))
         if last < first:  # this column's edges came out too close: the band's own edges (checked to leave at least one row)
@@ -587,6 +631,49 @@ def _place(boxes: np.ndarray, row: int, k: int, start: float, end: float, band, 
     else:
         boxes[row, k] = (across_centre, along_centre, size, float(width))
     return fallback
+
+
+def _margins(band, settings: StripeSettings) -> tuple[float, float]:
+    """Edge margin before and after a band (*measured* height). The region's own edge (a cut band's missing side) needs none and holds no rows past it."""
+    margin = float(settings.edge_margin_px)
+    return (0.0 if math.isnan(band[1]) else margin), (0.0 if math.isnan(band[2]) else margin)
+
+
+def _check_aligned(stripes: list[int], gaps: list[int], bands, band_spans: dict[int, list[tuple[float, float]]], settings: StripeSettings, shift: float,
+                   out: list[str]) -> None:
+    """Align columns: refuse a band whose common span leaves no row (*measured* height: after the edge margins), and say how far the edges move across the
+    region (``shift``, px), since that much is lost from every aligned rectangle."""
+    if settings.height_mode == "measured":
+        for indices, what in ((stripes, "stripe"), (gaps, "gap")):
+            for number, i in enumerate(indices, start=1):
+                start, end = band_spans[i][0]
+                before, after = _margins(bands[i], settings)
+                if int(math.floor(end - after + 1e-9)) < int(math.ceil(start + before - 1e-9)):
+                    raise StripeError(f"Align columns: no row lies inside {what} {number} in every column (its edges move by up to {shift:.1f} px across the "
+                                      "region). Switch Align columns off, search a narrower region, or lower the edge margin.")
+    if shift >= 1.0:
+        out.append(f"Align columns: the band edges move by up to {shift:.1f} px across the region (a tilt or bow); the aligned ROIs keep only the rows "
+                   "inside the band in every column.")
+
+
+def _radius_links(sample_boxes: np.ndarray, reference_boxes: np.ndarray, radius: float, most: int) -> list[list[tuple[tuple[int, int], ...]]]:
+    """``links[stripe][column]``: the ``(gap, column)`` reference cells whose centres lie within ``radius`` of the sample's centre, ascending; with ``most``
+    above 0 only the nearest ``most`` of them (equal distances: the lower gap, then the lower column, so the answer never depends on float order)."""
+    stripes, columns = sample_boxes.shape[:2]
+    ref_columns = reference_boxes.shape[1]
+    centres = reference_boxes[:, :, :2].reshape(-1, 2)  # flat index = gap * columns + column
+    out: list[list[tuple[tuple[int, int], ...]]] = []
+    for s in range(stripes):
+        row = []
+        for k in range(columns):
+            distance = np.hypot(centres[:, 0] - sample_boxes[s, k, 0], centres[:, 1] - sample_boxes[s, k, 1])
+            inside = np.flatnonzero(distance <= radius + 1e-9)
+            nearest = inside[np.lexsort((inside, distance[inside]))]
+            if most > 0:
+                nearest = nearest[:most]
+            row.append(tuple(sorted((int(f) // ref_columns, int(f) % ref_columns) for f in nearest)))
+        out.append(row)
+    return out
 
 
 def _image_across(position: float, origin: int) -> float:

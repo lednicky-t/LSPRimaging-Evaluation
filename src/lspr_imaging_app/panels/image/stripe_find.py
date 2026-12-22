@@ -293,9 +293,7 @@ class StripeFindController(QObject):
         self._draw(result)
         self.panel.set_result(result)
         notes = list(result.warnings)
-        lone = sum(1 for links in result.links if len(links) < (2 if self.panel.settings().references == "both" else 1))
-        if lone and self.panel.settings().references != "none":
-            notes.insert(0, f"{lone} stripe{'s' if lone != 1 else ''} next to a gap that is not used get{'s' if lone == 1 else ''} fewer reference ROIs.")
+        notes[:0] = _link_notes(result, self.panel.settings())
         self.panel.set_message(" ".join(notes))
         total = result.sample_count + result.reference_count
         self.panel.set_count(f"{total} new ROIs")
@@ -365,7 +363,8 @@ class StripeFindController(QObject):
             settings = StripeSettings(
                 orientation=str(v["orientation"]), sample_dark=bool(v["sample_dark"]), column_width_px=int(v["column_width"]), column_gap_px=int(v["column_gap"]),  # type: ignore[arg-type]
                 edge_margin_px=float(v["edge_margin"]), height_mode=str(v["height_mode"]), sample_height_px=int(v["sample_height"]),  # type: ignore[arg-type]
-                reference_height_px=int(v["reference_height"]), skip_edge_stripes=bool(v["skip_edge"]), references=str(v["references"]),  # type: ignore[arg-type]
+                reference_height_px=int(v["reference_height"]), skip_edge_stripes=bool(v["skip_edge"]), align_columns=bool(v["align"]),  # type: ignore[arg-type]
+                references=str(v["references"]), link_radius_px=float(v["link_radius"]), link_max=int(v["link_max"]),  # type: ignore[arg-type]
                 height_tolerance=float(v["height_tol"]), level_tolerance=float(v["level_tol"]),  # type: ignore[arg-type]
                 use_cut_bands=bool(v["use_cut"]), cut_min_share=float(v["cut_share"]),  # type: ignore[arg-type]
             )
@@ -390,7 +389,7 @@ class StripeFindController(QObject):
         values = {
             "orientation": s.orientation, "sample_dark": s.sample_dark, "column_width": s.column_width_px, "column_gap": s.column_gap_px, "edge_margin": s.edge_margin_px,
             "height_mode": s.height_mode, "sample_height": s.sample_height_px, "reference_height": s.reference_height_px, "skip_edge": s.skip_edge_stripes,
-            "references": s.references, "height_tol": s.height_tolerance, "level_tol": s.level_tolerance, "use_cut": s.use_cut_bands, "cut_share": s.cut_min_share,
+            "align": s.align_columns, "references": s.references, "link_radius": s.link_radius_px, "link_max": s.link_max, "height_tol": s.height_tolerance, "level_tol": s.level_tolerance, "use_cut": s.use_cut_bands, "cut_share": s.cut_min_share,
             "advanced": p.is_advanced_open(),
             "number_by": p.numbering.by(), "number_x": start[0], "number_y": start[1], "opacity": p.opacity(),
         }
@@ -407,6 +406,21 @@ class StripeFindController(QObject):
         self.panel.refresh_theme()
         if self._result is not None and self._open:
             self._draw(self._result)
+
+
+def _link_notes(result: StripeResult, settings: StripeSettings) -> list[str]:
+    """What to know about the links before Apply: sample ROIs that get fewer reference ROIs than the choice asks for (none within the radius, or a
+    neighbouring gap that is not used)."""
+    if settings.references == "none":
+        return []
+    cells = [cell for row in result.links for cell in row]
+    if settings.references == "radius":
+        lone = sum(1 for cell in cells if not cell)
+        return [f"{lone} sample ROI{'s' if lone != 1 else ''} ha{'ve' if lone != 1 else 's'} no reference ROI within {settings.link_radius_px:g} px: make the "
+                "radius larger."] if lone else []
+    want = 2 if settings.references == "both" else 1
+    lone = sum(1 for cell in cells if len(cell) < want)
+    return [f"{lone} sample ROI{'s' if lone != 1 else ''} next to a gap that is not used get{'s' if lone == 1 else ''} fewer reference ROIs."] if lone else []
 
 
 def _left_out_boxes(result: StripeResult) -> np.ndarray:

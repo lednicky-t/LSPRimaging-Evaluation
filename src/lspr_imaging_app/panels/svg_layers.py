@@ -163,9 +163,10 @@ def generic_parts(plot_item: pg.PlotItem, named: Iterable[SvgPart]) -> list[SvgP
     return parts
 
 
-def write_layered_svg(plot_item: pg.PlotItem, path: Path, parts: Sequence[SvgPart] = (), title: str = "") -> None:
-    """Write ``plot_item`` to ``path`` as a layered SVG. ``parts``: the plot's own names for its items (the rest is named generically)."""
-    rect = plot_item.sceneBoundingRect()
+def write_layered_svg(plot_item: pg.PlotItem, path: Path, parts: Sequence[SvgPart] = (), title: str = "", area: QRectF | None = None) -> None:
+    """Write ``plot_item`` to ``path`` as a layered SVG. ``parts``: the plot's own names for its items (the rest is named generically). ``area``: only this
+    part of the scene (scene coordinates; the Image plot's frame export), else the whole plot."""
+    rect = QRectF(area) if area is not None else plot_item.sceneBoundingRect()
     width, height = max(int(rect.width()), 1), max(int(rect.height()), 1)
     scene = plot_item.scene()
     helper = pg_exporters.ImageExporter(plot_item)  # only for its list of the items that will be painted and its export-mode switch
@@ -215,7 +216,7 @@ def write_layered_svg(plot_item: pg.PlotItem, path: Path, parts: Sequence[SvgPar
     used_ids: set[str] = set()
     # Qt's SVG generator writes no clipping, so a curve or band beyond the visible range ran past the plot's frame. The plot area becomes one clip
     # path, used by every part drawn inside it (in Inkscape: an ordinary clip, Object > Clip).
-    area = plot_item.getViewBox().sceneBoundingRect().translated(-rect.left(), -rect.top())
+    area = plot_item.getViewBox().sceneBoundingRect().intersected(rect).translated(-rect.left(), -rect.top())
     defs = ET.SubElement(root, f"{{{SVG_NS}}}defs")
     clip = ET.SubElement(defs, f"{{{SVG_NS}}}clipPath", {"id": "plot-area", "clipPathUnits": "userSpaceOnUse"})
     ET.SubElement(clip, f"{{{SVG_NS}}}rect", {"x": f"{area.left():.3f}", "y": f"{area.top():.3f}", "width": f"{area.width():.3f}", "height": f"{area.height():.3f}"})

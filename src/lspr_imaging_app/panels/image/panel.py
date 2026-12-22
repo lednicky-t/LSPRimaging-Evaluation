@@ -501,6 +501,7 @@ class ImagePanel(QWidget):
         last left, and keep saving them (see `panels/ui_state.py`). Called
         once by the app shell after construction."""
         self._cursor_overlay.set_enabled(read(store, IMAGE_CURSOR_READOUT) is True)
+        self.image_figure.bind_ui_state(store)  # export menus: "Image frame only"
         self._cursor_overlay.toggled.connect(lambda on: store.set(IMAGE_CURSOR_READOUT.key, bool(on)))
         self._scale_bar_actions.restore(store)  # its colour, place and length
         for kind in ("sample", "reference"):
@@ -747,7 +748,7 @@ class ImagePanel(QWidget):
         self._roi_tab.unlink_requested.connect(self._roi_creation.unlink)
         # The Image plot's figure export (right-click > Export image with overlays...): never shown; the app gives it the export context like the plots' buttons.
         # `image_figure` also makes the signal map's Export button (`app_rewrite`): one way to draw this plot as a figure.
-        self.image_figure = ImageFigure(self._plot, self._image_item, self._roi_overlay)
+        self.image_figure = ImageFigure(self._plot, self._image_item, self._roi_overlay, (self._scale_bar_item, self.signal_map.legend))
         self.image_export: PlotExportButton = self.image_figure.export_button("image", self)
         self.image_export.hide()
         roi_keys = RoiKeys(
@@ -772,6 +773,7 @@ class ImagePanel(QWidget):
             combine_badge=self._selection_tools.combine_badge,
             lock_to_selection=self.selection_regions.lock_to_selection, unlock=self.selection_regions.unlock_selection,
             roi_creation=self._roi_creation, export_image=self.image_export.ask_save_figure, roi_keys=roi_keys,
+            export_frame_only=(self.image_figure.frame_only, self.image_figure.set_frame_only),
             mask_menu=MaskMenuActions(
                 self._mask_tab.selection_editor, self._mask, self._tints.displayed_mask, self._on_tool_status, self,
                 tab_open=lambda: self._tool_ribbon.current_category() == MASK_TAB,

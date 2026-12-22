@@ -7,6 +7,10 @@ pixels. So an object that grows (a longer bar, a wider number) grows away from i
 of it that is on screen**: zoomed in, the image's own corner is out of view and an object tied to it would be lost, also from an exported figure. The object is
 never placed outside the plot. Without an `Anchor` (never moved, or reset) it stands at its default place, in a corner of the plot.
 
+**Frame export** (2026-12-22, `set_frame_only`): while the Image plot is exported as the image frame only (`image_figure_export.ImageFigure.frame_area`),
+"the plot" an object is placed in is the image's own rectangle, so its default corner and its limits are the image's: one standing in the empty space beside
+the image would be cut off. The export switches it on and off around the drawing; on screen it is always off.
+
 `Anchor`, `anchor_for` and `place` are plain geometry; `MovableDecoration` is the item. A subclass gives `_default_box()` (its size and default place), paints
 inside `self._box`, and calls `refresh_place()` when its size changed. `boundingRect` is the box as last placed, never computed on the spot: Qt must be told
 before it changes (`prepareGeometryChange`). Only the box takes the mouse, not the image around it.
@@ -79,6 +83,7 @@ class MovableDecoration(pg.GraphicsObject):
         self._anchor: Anchor | None = None
         self._image_rect: Callable[[], QRectF | None] = lambda: None
         self._drag_from: QRectF | None = None  # the box where the drag began
+        self._frame_only = False
         self._rest_cursor = cursor
         self.setParentItem(view_box)
         self.setZValue(1000)
@@ -97,6 +102,15 @@ class MovableDecoration(pg.GraphicsObject):
     def set_anchor(self, anchor: Anchor | None) -> None:
         self._anchor = anchor
         self.refresh_place()
+
+    def set_frame_only(self, on: bool) -> None:
+        """Place it inside the image's rectangle instead of the plot's (module docstring); only for the time of a frame export."""
+        self._frame_only = bool(on)
+        self.refresh_place()
+
+    def plot_rect(self) -> QRectF:
+        """The rectangle the object is placed in, in the ViewBox's coordinates: the plot, or during a frame export the visible image."""
+        return self._visible_image() if self._frame_only else QRectF(self._vb.boundingRect())
 
     def reset_place(self) -> None:
         self.set_anchor(None)
@@ -118,7 +132,7 @@ class MovableDecoration(pg.GraphicsObject):
         box = self._default_box()
         if self._anchor is None or box.isEmpty():
             return box
-        return place(self._anchor, box.width(), box.height(), self._visible_image(), self._vb.boundingRect())
+        return place(self._anchor, box.width(), box.height(), self._visible_image(), self.plot_rect())
 
     def _visible_image(self) -> QRectF:
         plot = self._vb.boundingRect()

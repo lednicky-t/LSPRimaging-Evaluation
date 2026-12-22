@@ -4,6 +4,8 @@ An icon button on the plot's ribbon with a menu:
 
 * **Save figure...**: the plot as drawn, PNG (twice the screen resolution) or SVG (vector, in named Inkscape layers: ``svg_layers.py``).
 * **Copy figure**: the same picture to the clipboard (paste into a report or a slide).
+* **Image frame only** (the Image plot only, 2026-12-22; a switch, remembered): Save and Copy draw only the image's own rectangle, the whole image at
+  every zoom, with no axes and no empty space beside it (`frame_area`; `image_figure_export.ImageFigure.frame_area` says how).
 * **Save data...**: the numbers behind the plot (``analysis/export_tables.py``: export what is drawn) as CSV, with a JSON record beside it
   (``storage/plot_export.py``: format, app version, time, dataset, session, settings, notes such as out-of-date cubes).
 
@@ -25,7 +27,7 @@ from pathlib import Path
 
 import pyqtgraph as pg
 import pyqtgraph.exporters as pg_exporters
-from PyQt6.QtCore import QSize
+from PyQt6.QtCore import QRectF, QSize, pyqtSignal
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QFileDialog, QMainWindow, QMenu, QMessageBox, QToolButton, QWidget
 
@@ -56,9 +58,27 @@ class ExportData:
 
 
 ContextProvider = Callable[[], tuple[Path | None, Mapping[str, object]]]  # (default folder or None, record entries: dataset, session, ...)
+FrameArea = Callable[[], AbstractContextManager[QRectF]]  # makes the figure show the image frame; gives its scene rectangle while open
+
+
+class _AreaImageExporter(pg_exporters.ImageExporter):
+    """pyqtgraph's PNG exporter, drawing only ``area`` (scene coordinates) of the item when one is given. The target rectangle follows the area too, so
+    the line widths scale as in a whole-plot export (pyqtgraph scales them by target width / on-screen width)."""
+
+    def __init__(self, item: pg.GraphicsItem, area: QRectF | None) -> None:
+        self._area = None if area is None else QRectF(area)  # (before the base class, which asks for the target rectangle)
+        super().__init__(item)
+
+    def getSourceRect(self):  # (pyqtgraph's name)
+        return QRectF(self._area) if self._area is not None else super().getSourceRect()
+
+    def getTargetRect(self):  # (pyqtgraph's name)
+        return self.item.mapRectToDevice(self.item.mapRectFromScene(self._area)) if self._area is not None else super().getTargetRect()
 
 
 class PlotExportButton(QToolButton):
+    frame_only_toggled = pyqtSignal(bool)  # the user switched "Image frame only" (only with ``frame_area``)
+
     def __init__(
         self,
         name: str,
@@ -68,16 +88,19 @@ class PlotExportButton(QToolButton):
         style: Callable[[QToolButton], None] | None = None,
         svg_parts: Callable[[], list[SvgPart]] | None = None,
         figure_scope: Callable[[], AbstractContextManager[None]] | None = None,
+        frame_area: FrameArea | None = None,
     ) -> None:
         """``name``: the start of the suggested file name and the record's ``plot`` (e.g. "sensorgram"). ``plot_item``: the plot to draw.
         ``data``: the tables of what is drawn now (None: nothing to export); None for a plot with figures only. ``style``: how the button looks
         (default: the ribbons' icon button; the Histogram passes its corner-icon style). ``svg_parts``: the plot's names for its items, for the
         layers of an SVG (``svg_layers.py``; without it every item is named by its kind). ``plot_item`` None: a table with no figure (the ROI / Groups
         table's step columns), the button then offers "Save data" only. ``figure_scope``: a context manager made around every drawing of the figure
-        (the Image plot paints its ROI overlay from kept pictures; the scope switches that off while the figure is drawn)."""
+        (the Image plot paints its ROI overlay from kept pictures; the scope switches that off while the figure is drawn). ``frame_area``: offers the
+        "Image frame only" switch; while it is on, every figure is drawn inside ``frame_area()`` and only its rectangle is kept."""
         super().__init__(parent)
         self._svg_parts = svg_parts
         self._figure_scope = figure_scope
+        self._frame_area = frame_area
         self._style = style or style_general_icon_button
         self._name = name
         self._plot_item = plot_item
@@ -95,12 +118,21 @@ class PlotExportButton(QToolButton):
         give_persistent_icon(self.save_figure_action, "save")
         give_persistent_icon(self.copy_figure_action, "copy")
         give_persistent_icon(self.save_data_action, "save_data")
+        self.frame_only_action = QAction("Image frame only", menu)
+        self.frame_only_action.setCheckable(True)
+        self.frame_only_action.setToolTip("On: Save and Copy keep only the image itself, the whole image whatever the zoom, without the axes and the empty "
+                                          "space beside it. The scale bar and the legend are placed inside the image. Off: the plot as on screen.")
+        give_persistent_icon(self.frame_only_action, "frame_only")
+        self.frame_only_action.toggled.connect(self.frame_only_toggled)
         self.save_figure_action.triggered.connect(self._ask_save_figure)
         self.copy_figure_action.triggered.connect(self._copy_with_message)
         self.save_data_action.triggered.connect(self._ask_save_data)
         if plot_item is not None:
             menu.addAction(self.save_figure_action)
             menu.addAction(self.copy_figure_action)
+            if frame_area is not None:
+                menu.addAction(self.frame_only_action)
+                menu.setToolTipsVisible(True)
         if data is not None:
             if plot_item is not None:
                 menu.addSeparator()
@@ -141,6 +173,19 @@ class PlotExportButton(QToolButton):
         kind = self._figure_format() if self._figure_format is not None else "png"
         return kind if kind in _FIGURE_FILTERS else "png"
 
+    def frame_only(self) -> bool:
+        """Figures are drawn as the image frame only (the switch is on, and this plot offers it)."""
+        return self._frame_area is not None and self.frame_only_action.isChecked()
+
+    def set_frame_only(self, on: bool) -> None:
+        """Show the switch as ``on`` without telling `frame_only_toggled` (the owner keeps one setting for several buttons)."""
+        blocked = self.frame_only_action.blockSignals(True)
+        self.frame_only_action.setChecked(bool(on))
+        self.frame_only_action.blockSignals(blocked)
+
+    def _area(self) -> AbstractContextManager[QRectF | None]:
+        return self._frame_area() if self.frame_only() else nullcontext(None)  # type: ignore[misc]
+
     # -- the work (no dialog) ------------------------------------------------------------------------------------------------------
 
     def save_figure(self, path: Path) -> Path:
@@ -149,24 +194,29 @@ class PlotExportButton(QToolButton):
         if self._plot_item is None:
             raise ValueError("This export has no figure.")
         item = self._plot_item()
-        with self._scope():
+        with self._scope(), self._area() as area:
             if path.suffix.lower() == ".svg":
-                write_layered_svg(item, path, self._svg_parts() if self._svg_parts is not None else (), title=path.stem)
+                write_layered_svg(item, path, self._svg_parts() if self._svg_parts is not None else (), title=path.stem, area=area)
             else:
                 if path.suffix.lower() != ".png":
                     path = path.with_suffix(".png")
-                exporter = pg_exporters.ImageExporter(item)
-                exporter.parameters()["width"] = int(max(item.sceneBoundingRect().width(), 1.0) * FIGURE_SCALE)
-                exporter.export(str(path))
-        log_event(logger, "export.figure", logging.INFO, plot=self._name, file=path.name)
+                self._png_exporter(item, area).export(str(path))
+        log_event(logger, "export.figure", logging.INFO, plot=self._name, file=path.name, frame_only=area is not None)
         return path
+
+    @staticmethod
+    def _png_exporter(item: pg.GraphicsItem, area: QRectF | None) -> pg_exporters.ImageExporter:
+        """A PNG exporter of ``item`` (only ``area`` of it when given) at `FIGURE_SCALE` times the screen size."""
+        exporter = _AreaImageExporter(item, area)
+        width = (area if area is not None else item.sceneBoundingRect()).width()
+        exporter.parameters()["width"] = int(max(width, 1.0) * FIGURE_SCALE)
+        return exporter
 
     def copy_figure(self) -> None:
         if self._plot_item is None:
             raise ValueError("This export has no figure.")
-        exporter = pg_exporters.ImageExporter(self._plot_item())
-        with self._scope():
-            exporter.export(copy=True)
+        with self._scope(), self._area() as area:
+            _AreaImageExporter(self._plot_item(), area).export(copy=True)
 
     def _scope(self) -> AbstractContextManager[None]:
         return self._figure_scope() if self._figure_scope is not None else nullcontext()

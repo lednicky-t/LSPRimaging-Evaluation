@@ -208,10 +208,10 @@ class ScaleBarItem(MovableDecoration):
         self.update()
 
     def _default_box(self) -> QRectF:
-        """The bar's right end `_MARGIN` from the plot's bottom-right corner. The box holds the "H" with its halo, and the label chip."""
+        """The bar's right end `_MARGIN` from the plot's bottom-right corner (`plot_rect`). The box holds the "H" with its halo, and the label chip."""
         if not self._label or self._bar_px <= 0.0:
             return QRectF()
-        rect = self._vb.boundingRect()
+        rect = self.plot_rect()
         chip_w, chip_h = self._chip_size()
         width = max(self._bar_px + 2.0 * self._EDGE, chip_w)
         height = chip_h + self._LABEL_GAP + 2.0 * self._TICK_HALF + self._EDGE

@@ -7,7 +7,11 @@ A drawing and nothing else, kept out of ``panel.py`` (its size budget). It is ha
 * draws the legend, a colour bar with its range and title in the top-right corner of the image. The unit stands at the right end of the title's row (2026-12-20), so
   the numbers under the bar have the whole width; their decimals are the user's (`set_legend_decimals`). It is a child of the plot's ViewBox (like the scale bar), so it is
   in a saved or copied figure of the Image plot;
-* shows the value of the ROI under the cursor as a tooltip (`hover`, called from the panel's mouse-move handler).
+* shows the value of the ROI under the cursor as a tooltip (`hover`, called from the panel's mouse-move handler). It **stays** while the cursor is on that ROI
+  (2026-12-22: it vanished after about a second). Two things hid it: Qt's own tooltip request when the mouse rests (the scene answers it with the tooltip of an
+  item under the cursor, and with an *empty* text over a ROI, since only the legend and the scale bar have one: an empty text hides any tooltip), and Qt's
+  automatic hide after ~10 s. `_HoverTipKeeper` answers that request with the value instead while one is shown, and the tip is shown for `HOVER_TIP_MS`. It still
+  goes when the cursor leaves the ROI or the image, on a click or on the wheel.
 
 The legend and the hover text each have an on / off switch on the ribbon (`set_legend_visible`, `set_hover_enabled`); neither changes the colours.
 """
@@ -18,8 +22,8 @@ import math
 from collections.abc import Callable, Mapping
 
 import pyqtgraph as pg
-from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QHelpEvent, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from ...analysis.signal_map import LEGEND_DECIMALS_DEFAULT, SignalMapView, fade, legend_decimals, scheme
@@ -29,6 +33,8 @@ _MARGIN = 12.0
 _BAR_W, _BAR_H = 150.0, 10.0  # the bar's least width: it grows to the title's row and to the three numbers, so nothing overlaps
 _PAD = 6.0
 _UNIT_GAP = 10.0  # between the end of the title and the unit
+HOVER_TIP_MS = 60 * 60 * 1000
+"""How long the hover value stays without a mouse move (Qt's default is ~10 s): an hour, i.e. until the cursor leaves the ROI."""
 
 
 def _number(value: float, decimals: int) -> str:
@@ -106,7 +112,7 @@ class SignalMapLegendItem(MovableDecoration):
         numbers_w = 2.0 * max(low_w, high_w) + mid_w + 2 * _PAD  # the middle number is centred: both ends must clear it
         width = max(_BAR_W, title_row_w, numbers_w) + 2 * _PAD
         height = title_metrics.height() + _BAR_H + metrics.height() + 4 * _PAD
-        rect = self._vb.boundingRect()
+        rect = self.plot_rect()
         return QRectF(rect.right() - _MARGIN - width, rect.top() + _MARGIN, width, height)
 
     def _layout(self) -> dict[str, QRectF]:
@@ -187,6 +193,25 @@ class SignalMapLegendItem(MovableDecoration):
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignRight, high)
 
 
+class _HoverTipKeeper(QObject):
+    """Watches the image view's viewport (module docstring): answers Qt's tooltip request with the hover value while one is shown, and forgets the ROI under the
+    cursor when the cursor leaves the image (Qt hides the tip then), so coming back to the same ROI shows its value again."""
+
+    def __init__(self, display: SignalMapDisplay, parent: QObject) -> None:
+        super().__init__(parent)
+        self._display = display
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        kind = event.type()
+        if kind == QEvent.Type.ToolTip and self._display.hover_text():
+            assert isinstance(event, QHelpEvent)
+            self._display.show_hover_tip(event.globalPos())
+            return True  # not to the scene, whose empty answer would hide the value
+        if kind == QEvent.Type.Leave:
+            self._display.forget_hover()
+        return False
+
+
 class SignalMapDisplay:
     """See the module docstring. ``redraw()``: the panel's forced ROI-overlay redraw. ``roi_at(x, y)``: the ROI whose sample aperture contains a display point.
     ``in_view(scene_pos)``: the point is over the image (not the axes)."""
@@ -202,6 +227,8 @@ class SignalMapDisplay:
         self._legend_visible = True
         self._hover_enabled = True
         self._hovered: int | None = None
+        self._hover_text = ""
+        self._watched: set[int] = set()  # ids of the viewports `_HoverTipKeeper` watches
         self.legend = SignalMapLegendItem(plot.vb)
 
     # -- what the panel reads -------------------------------------------------------------------------------------------------
@@ -223,7 +250,7 @@ class SignalMapDisplay:
             return
         self._view = view
         self.legend.set_view(view, self._legend_visible)
-        self._hovered = None
+        self.forget_hover()
         self._redraw()
 
     def set_legend_decimals(self, decimals: int) -> None:
@@ -236,15 +263,37 @@ class SignalMapDisplay:
     def set_hover_enabled(self, on: bool) -> None:
         self._hover_enabled = bool(on)
         if not on and self._hovered is not None:
-            self._hovered = None
+            self.forget_hover()
             QToolTip.hideText()
 
     # -- the hover text ---------------------------------------------------------------------------------------------------------
+
+    def hover_text(self) -> str:
+        """The value shown for the ROI under the cursor ("" when none is shown)."""
+        return self._hover_text
+
+    def forget_hover(self) -> None:
+        """No ROI is under the cursor any more (the cursor left the image, or the map changed)."""
+        self._hovered = None
+        self._hover_text = ""
+
+    def show_hover_tip(self, where: QPoint) -> None:
+        QToolTip.showText(where, self._hover_text, self._widget, QRect(), HOVER_TIP_MS)
+
+    def _watch_viewports(self) -> None:
+        """Put `_HoverTipKeeper` on every view of the plot's scene (once each; the view exists only after the panel is built, hence here and not in __init__)."""
+        scene = self._plot.scene()
+        for view in scene.views() if scene is not None else ():
+            viewport = view.viewport()
+            if viewport is not None and id(viewport) not in self._watched:
+                self._watched.add(id(viewport))
+                viewport.installEventFilter(_HoverTipKeeper(self, viewport))
 
     def hover(self, scene_pos: object) -> None:
         """The cursor moved over the plot (scene coordinates): show the value of the ROI under it, once per ROI entered."""
         if self._view is None or not self._hover_enabled:
             return
+        self._watch_viewports()
         vb = self._plot.vb
         roi_id = None
         over_legend = self.legend.isVisible() and self.legend.sceneBoundingRect().contains(scene_pos)  # type: ignore[arg-type]
@@ -254,8 +303,8 @@ class SignalMapDisplay:
         if roi_id == self._hovered:
             return
         self._hovered = roi_id
-        text = self._view.describe(roi_id) if roi_id is not None else ""
-        if text:
-            QToolTip.showText(QCursor.pos(), text, self._widget)
+        self._hover_text = self._view.describe(roi_id) if roi_id is not None else ""
+        if self._hover_text:
+            self.show_hover_tip(QCursor.pos())
         else:
             QToolTip.hideText()
