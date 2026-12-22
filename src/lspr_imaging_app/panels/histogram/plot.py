@@ -148,6 +148,24 @@ class HistogramPlot(QWidget):
         # cursor readout read these.
         self._exact: dict[pg.PlotDataItem, tuple[np.ndarray, np.ndarray]] = {}
 
+        self._build_plot()
+
+        self._build_curves()
+
+        self._build_region_and_tick()
+
+        self._build_corner_controls()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._plot_widget)
+
+        self.refresh_theme()
+        self._reposition_settings_button()
+        self._reposition_cursor_overlay()
+
+    def _build_plot(self) -> None:
+        """The plot, its x limits and its autoscale (X: the sensor's full range, Y: fits the data)."""
         self._plot_widget = pg.PlotWidget(parent=self)
         self._plot_widget.setMinimumHeight(100)
         self._plot_item = self._plot_widget.getPlotItem()
@@ -210,6 +228,8 @@ class HistogramPlot(QWidget):
         self._plot_item.autoBtn.clicked.disconnect()
         self._plot_item.autoBtn.clicked.connect(self._on_auto_button_clicked)
 
+    def _build_curves(self) -> None:
+        """One curve per population, in the legend's order."""
         self._all_pixels_curve = self._add_curve("all", get_active_theme().text_primary, "All pixels")
         self._sample_curve = self._add_curve("sample", _SAMPLE_COLOR, "Sample ROI")
         self._reference_curve = self._add_curve("reference", _REFERENCE_COLOR, "Reference ROI")
@@ -228,6 +248,8 @@ class HistogramPlot(QWidget):
             "sel_reference", _REFERENCE_COLOR, "Selected reference (own scale)", dashed=True
         )
 
+    def _build_region_and_tick(self) -> None:
+        """The highlight range and the value tick."""
         self._region = pg.LinearRegionItem(
             values=(0, 1), brush=pg.mkBrush(*_HIGHLIGHT_BRUSH), pen=pg.mkPen(_HIGHLIGHT_LINE, width=1)
         )
@@ -247,6 +269,8 @@ class HistogramPlot(QWidget):
         self._value_tick.hide()
         self._plot_item.addItem(self._value_tick, ignoreBounds=True)
 
+    def _build_corner_controls(self) -> None:
+        """The buttons, range readout and cursor readout over the plot's corners."""
         viewport = self._plot_widget.viewport()
 
         theme = get_active_theme()
@@ -318,14 +342,6 @@ class HistogramPlot(QWidget):
         # "42345 DN, 12.3") once toggled on; only the height/icon size need
         # to match.
         style_bar_icon_button(self._cursor_overlay.icon_label, fixed_width=False)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._plot_widget)
-
-        self.refresh_theme()
-        self._reposition_settings_button()
-        self._reposition_cursor_overlay()
 
     def _add_curve(self, key: str, color_hex: str, name: str, *, dashed: bool = False) -> pg.PlotDataItem:
         curve = self._plot_item.plot(name=name, stepMode="center")

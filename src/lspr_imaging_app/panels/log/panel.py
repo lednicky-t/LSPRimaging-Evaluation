@@ -96,94 +96,13 @@ class LogPanel(QWidget):
         self._buttons: dict[str, QToolButton] = {}
 
         # -- toolbar -------------------------------------------------------------------
-        self._level_combo = QComboBox(self)
-        for label, level in _LEVELS:
-            self._level_combo.addItem(label, level)
-        self._level_combo.setToolTip("Show this level and above (the file always keeps everything captured).")
-        self._search = QLineEdit(self)
-        self._search.setPlaceholderText("Filter: words are ANDed, -word excludes, event names work too")
-        self._search.setClearButtonEnabled(True)
-        self._timed = self._tool_button("clock", "Only entries with a duration (timings).", checkable=True)
-        self._follow = self._tool_button("arrow-bar-to-down", "Follow: scroll to the newest entry.", checkable=True)
-        self._follow.setChecked(True)
-        self._mark = self._tool_button("pin", "Mark: add a marker line to the log (to bracket an experiment).")
-        self._clear = self._tool_button("trash", "Clear the view (the log file and the timings are kept).")
-        self._copy = self._tool_button("copy", "Copy the shown entries (or the selected ones) as text.")
-        self._save = self._tool_button("device-floppy", "Save the shown entries as .jsonl, .csv or .txt.")
-        self._open_folder = self._tool_button("folder-open", "Open the folder with the session log files.")
-        self._profile_button = self._tool_button(
-            "chart-histogram",
-            f"Sample the GUI thread for {PROFILE_SECONDS} s (its stack every 10 ms; a small slowdown), then list where "
-            "its time went and how much of it was the idle event loop, here and in the log. "
-            "Start it, then do the slow thing (e.g. press Play).",
-        )
-        self._capture = QComboBox(self)
-        for label, level in _CAPTURE_LEVELS:
-            self._capture.addItem(f"Capture {label}", level)
-        self._capture.setToolTip(
-            "Record-creation level for the whole app. Info or Warning switches the DEBUG work off everywhere."
-        )
-
-        toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(6, 4, 6, 2)
-        toolbar.setSpacing(4)
-        toolbar.addWidget(self._level_combo)
-        toolbar.addWidget(self._search, 1)
-        for button in (
-            self._timed, self._follow, self._mark, self._clear, self._copy, self._save, self._open_folder,
-            self._profile_button,
-        ):
-            toolbar.addWidget(button)
-        toolbar.addWidget(self._capture)
+        toolbar = self._build_toolbar()
 
         # -- Log tab -------------------------------------------------------------------
-        self._table = QTableView(self)
-        self._table.setModel(self._model)
-        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._table.setShowGrid(False)
-        self._table.setWordWrap(False)
-        self._table.verticalHeader().hide()
-        self._table.verticalHeader().setDefaultSectionSize(18)
-        self._table.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        header = self._table.horizontalHeader()
-        header.setStretchLastSection(False)
-        header.setSectionResizeMode(COL_MESSAGE, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((COL_TIME, 96), (COL_LEVEL, 70), (COL_LOGGER, 190), (COL_MS, 64)):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-            self._table.setColumnWidth(column, width)
-        self._detail = QPlainTextEdit(self)
-        self._detail.setReadOnly(True)
-        self._detail.setPlaceholderText("Select an entry to see its fields and traceback.")
-        self._detail.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        splitter = QSplitter(Qt.Orientation.Vertical, self)
-        splitter.addWidget(self._table)
-        splitter.addWidget(self._detail)
-        splitter.setStretchFactor(0, 4)
-        splitter.setStretchFactor(1, 1)
+        splitter = self._build_log_page()
 
         # -- Timings tab -----------------------------------------------------------------
-        self._timings = QTableWidget(0, len(_TIMING_COLUMNS), self)
-        self._timings.setHorizontalHeaderLabels(_TIMING_COLUMNS)
-        self._timings.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._timings.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._timings.verticalHeader().hide()
-        self._timings.setSortingEnabled(True)
-        self._timings.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self._timings.setToolTip("Double-click an event to filter the Log tab to it.")
-        self._timings.cellDoubleClicked.connect(self._on_timing_double_clicked)
-        self._timings_reset = QPushButton("Reset timings", self)
-        self._timings_reset.setToolTip("Forget the collected statistics (the log file is not touched).")
-        self._timings_reset.clicked.connect(self._reset_timings)
-        timings_page = QWidget(self)
-        timings_layout = QVBoxLayout(timings_page)
-        timings_layout.setContentsMargins(0, 0, 0, 0)
-        timings_layout.addWidget(self._timings, 1)
-        reset_row = QHBoxLayout()
-        reset_row.setContentsMargins(6, 2, 6, 2)
-        reset_row.addStretch(1)
-        reset_row.addWidget(self._timings_reset)
-        timings_layout.addLayout(reset_row)
+        timings_page = self._build_timings_page()
 
         self._tabs = QTabWidget(self)
         self._tabs.addTab(splitter, "Log")
@@ -229,6 +148,100 @@ class LogPanel(QWidget):
         self._apply_filter()
         self._rebuild()
         self.refresh_theme()
+
+    def _build_toolbar(self) -> QHBoxLayout:
+        self._level_combo = QComboBox(self)
+        for label, level in _LEVELS:
+            self._level_combo.addItem(label, level)
+        self._level_combo.setToolTip("Show this level and above (the file always keeps everything captured).")
+        self._search = QLineEdit(self)
+        self._search.setPlaceholderText("Filter: words are ANDed, -word excludes, event names work too")
+        self._search.setClearButtonEnabled(True)
+        self._timed = self._tool_button("clock", "Only entries with a duration (timings).", checkable=True)
+        self._follow = self._tool_button("arrow-bar-to-down", "Follow: scroll to the newest entry.", checkable=True)
+        self._follow.setChecked(True)
+        self._mark = self._tool_button("pin", "Mark: add a marker line to the log (to bracket an experiment).")
+        self._clear = self._tool_button("trash", "Clear the view (the log file and the timings are kept).")
+        self._copy = self._tool_button("copy", "Copy the shown entries (or the selected ones) as text.")
+        self._save = self._tool_button("device-floppy", "Save the shown entries as .jsonl, .csv or .txt.")
+        self._open_folder = self._tool_button("folder-open", "Open the folder with the session log files.")
+        self._profile_button = self._tool_button(
+            "chart-histogram",
+            f"Sample the GUI thread for {PROFILE_SECONDS} s (its stack every 10 ms; a small slowdown), then list where "
+            "its time went and how much of it was the idle event loop, here and in the log. "
+            "Start it, then do the slow thing (e.g. press Play).",
+        )
+        self._capture = QComboBox(self)
+        for label, level in _CAPTURE_LEVELS:
+            self._capture.addItem(f"Capture {label}", level)
+        self._capture.setToolTip(
+            "Record-creation level for the whole app. Info or Warning switches the DEBUG work off everywhere."
+        )
+
+        toolbar = QHBoxLayout()
+        toolbar.setContentsMargins(6, 4, 6, 2)
+        toolbar.setSpacing(4)
+        toolbar.addWidget(self._level_combo)
+        toolbar.addWidget(self._search, 1)
+        for button in (
+            self._timed, self._follow, self._mark, self._clear, self._copy, self._save, self._open_folder,
+            self._profile_button,
+        ):
+            toolbar.addWidget(button)
+        toolbar.addWidget(self._capture)
+        return toolbar
+
+    def _build_log_page(self) -> QSplitter:
+        """The entry table over the detail of the selected entry."""
+        self._table = QTableView(self)
+        self._table.setModel(self._model)
+        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._table.setShowGrid(False)
+        self._table.setWordWrap(False)
+        self._table.verticalHeader().hide()
+        self._table.verticalHeader().setDefaultSectionSize(18)
+        self._table.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        header = self._table.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(COL_MESSAGE, QHeaderView.ResizeMode.Stretch)
+        for column, width in ((COL_TIME, 96), (COL_LEVEL, 70), (COL_LOGGER, 190), (COL_MS, 64)):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+            self._table.setColumnWidth(column, width)
+        self._detail = QPlainTextEdit(self)
+        self._detail.setReadOnly(True)
+        self._detail.setPlaceholderText("Select an entry to see its fields and traceback.")
+        self._detail.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        splitter = QSplitter(Qt.Orientation.Vertical, self)
+        splitter.addWidget(self._table)
+        splitter.addWidget(self._detail)
+        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(1, 1)
+        return splitter
+
+    def _build_timings_page(self) -> QWidget:
+        self._timings = QTableWidget(0, len(_TIMING_COLUMNS), self)
+        self._timings.setHorizontalHeaderLabels(_TIMING_COLUMNS)
+        self._timings.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._timings.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._timings.verticalHeader().hide()
+        self._timings.setSortingEnabled(True)
+        self._timings.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self._timings.setToolTip("Double-click an event to filter the Log tab to it.")
+        self._timings.cellDoubleClicked.connect(self._on_timing_double_clicked)
+        self._timings_reset = QPushButton("Reset timings", self)
+        self._timings_reset.setToolTip("Forget the collected statistics (the log file is not touched).")
+        self._timings_reset.clicked.connect(self._reset_timings)
+        timings_page = QWidget(self)
+        timings_layout = QVBoxLayout(timings_page)
+        timings_layout.setContentsMargins(0, 0, 0, 0)
+        timings_layout.addWidget(self._timings, 1)
+        reset_row = QHBoxLayout()
+        reset_row.setContentsMargins(6, 2, 6, 2)
+        reset_row.addStretch(1)
+        reset_row.addWidget(self._timings_reset)
+        timings_layout.addLayout(reset_row)
+        return timings_page
 
     # -- building helpers -----------------------------------------------------------------
 

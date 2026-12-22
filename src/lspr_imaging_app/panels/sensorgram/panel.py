@@ -256,6 +256,31 @@ class SensorgramPanel(QWidget):
         self._last: tuple[_Job, list[Series]] | None = None
         self._syncing = False
 
+        self._build_trace_controls()
+        self._build_view_toggles(line_order)
+        self._build_baseline_controls()
+        self._build_plot_and_steps(experiment_plan, plot_axes)
+
+        self._build_ribbons_and_layout()
+
+        self._gate = HiddenPanelGate(on_shown=self._schedule_redraw)
+        self._redraw_timer = QTimer(self)
+        self._redraw_timer.setSingleShot(True)
+        self._redraw_timer.setInterval(_REDRAW_COALESCE_MS)
+        self._redraw_timer.timeout.connect(self._redraw)
+
+        self._connect_controls_and_plot()
+
+        self._connect_modules()
+
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.shutdown)
+        self._sync_controls()
+        self._schedule_redraw()
+
+    def _build_trace_controls(self) -> None:
+        """The Plot tab's Statistic and Smoothing controls and the Subtract switch."""
         self._display = PickMenu(self, name_on_face=False)  # pick-up menus that answer like the combo boxes they replaced
         for key in DISPLAY_ORDER:
             self._display.add_choice(key, DISPLAY_LABELS.get(key, key), DISPLAY_TIPS[key], display_picture(key))
@@ -299,6 +324,9 @@ class SensorgramPanel(QWidget):
             "the y axis label.",
             self,
         )
+
+    def _build_view_toggles(self, line_order: PlotLineOrderModule | None) -> None:
+        """The View tab's Show switches and its points / lines / legend menus."""
         self._breaks_toggle = IconToggle(breaks_icon, BREAKS_TIP, self)  # the Show group's switch for the axis breaks (2026-11-27)
         self._breaks_toggle.setChecked(True)
         self._mask_toggle = MaskMarksToggle(self)
@@ -307,6 +335,9 @@ class SensorgramPanel(QWidget):
         self._stale_toggle.setChecked(True)  # on by default: out-of-date results are never hidden unless the user says so
         self._view_controls = SensorgramViewControls(self)  # the View tab's band / anchors toggles, points & lines and legend menus (2026-11-13)
         self._view_controls.look.attach_line_order(line_order, PLOT_SENSORGRAM, "Sensorgram", self.line_rows)  # the Draw order's Manual list is the session's (2026-11-22)
+
+    def _build_baseline_controls(self) -> None:
+        """The baseline selector band, its menu and edit pencil, and the drift baseline."""
         self._band_visible = True  # the baseline selector: the controls hold the truth, these copies follow their signals
         self._band_color = QColor(DEFAULT_COLOR)
         self._band_alpha = DEFAULT_ALPHA
@@ -330,8 +361,11 @@ class SensorgramPanel(QWidget):
         self._band_edit.setChecked(self._band_visible)
         # The drift baseline (2026-11-09): method, shape and the anchor points clicked on the plot.
         self._drift = DriftBaselineControls(
-            self, analysis_settings, lambda: self._roi_toolbox.sample_ids(sorted(self._selection.selected_roi_ids())), self._cube_axis_now
+            self, self._settings, lambda: self._roi_toolbox.sample_ids(sorted(self._selection.selected_roi_ids())), self._cube_axis_now
         )
+
+    def _build_plot_and_steps(self, experiment_plan: ExperimentPlanModule | None, plot_axes: PlotAxesModule | None) -> None:
+        """The plot, its axis options, the plan bar and step table, and the panel's task."""
         self._status = QLabel("", self)
         self._status.setWordWrap(True)
         self._status.setStyleSheet(f"color: {get_active_theme().text_dim};")
@@ -340,7 +374,7 @@ class SensorgramPanel(QWidget):
         self._axis_controls = AxisControls(self, plot_axes, PLOT_SENSORGRAM, lambda: self._plot.axis_labels(), lambda: self._plot.visible_range(), object_prefix="sensorgram_axes", breaks=True, zero_steps=self._zero_step_choices)
         self._axis.set_range_fallback(self._plot.x_range)  # a default baseline window on an axis with fewer than two points goes where the plot is looking
         self._steps = StepOverlays(
-            self, experiment_plan=experiment_plan, plot=self._plot, dataset=dataset, settings=analysis_settings, cube_display=cube_display, drawn=self._drawn, x_axis=self._x_axis,
+            self, experiment_plan=experiment_plan, plot=self._plot, dataset=self._dataset, settings=self._settings, cube_display=self._cube_display, drawn=self._drawn, x_axis=self._x_axis,
             schedule_redraw=self._schedule_redraw, defer=lambda: self._gate.defer(), on_steps_available=self._on_steps_available,  # the gate is made further down
             current_cube=self._selection.current_cube, x_zero=self._plot.x_zero,
         )
@@ -357,6 +391,8 @@ class SensorgramPanel(QWidget):
         self.task = PanelTask(TASK_ID, "Sensorgram", self)  # connected to the status bar's task indicator by app_rewrite
         self._steps.plan_controls.settings_changed.connect(self.plan_bar_settings_changed)
 
+    def _build_ribbons_and_layout(self) -> None:
+        """The Plot, View and Experimental plan ribbon tabs in their drawer, above the plot."""
         self._live_toggle = LiveToggle(self)
         self._live_toggle.bind(self._live)
         self._ribbon = RibbonRow(self)
@@ -405,12 +441,8 @@ class SensorgramPanel(QWidget):
         layout.addWidget(self._plot, 1)
         self._status.hide()  # the status row is not shown (maintainer, 2026-10-23); the label stays so the panel can still keep its message text
 
-        self._gate = HiddenPanelGate(on_shown=self._schedule_redraw)
-        self._redraw_timer = QTimer(self)
-        self._redraw_timer.setSingleShot(True)
-        self._redraw_timer.setInterval(_REDRAW_COALESCE_MS)
-        self._redraw_timer.timeout.connect(self._redraw)
-
+    def _connect_controls_and_plot(self) -> None:
+        """The panel's own controls and the plot's gestures."""
         self._result_ready.connect(self._on_result)
         self._live.live_changed.connect(self._on_live_changed)
         self._progress.connect(self._on_progress)
@@ -464,6 +496,8 @@ class SensorgramPanel(QWidget):
         self._drift.say = lambda text: QToolTip.showText(QCursor.pos(), text, self)
         self._drift.steps_in_plan = lambda: len(self._steps.anchor_step_indices())
 
+    def _connect_modules(self) -> None:
+        """Selection, settings, ROI, axis, scan and dataset changes."""
         self._selection.roi_selection_changed.connect(lambda _ids: self._schedule_redraw())
         self._selection.roi_selection_changed.connect(lambda _ids: self._drift.refresh_tools())  # "apply to all ROIs" depends on the lines shown
         self._following_play = False  # `follow_play`: the cursor follows the frame on screen, not the slider
@@ -481,12 +515,6 @@ class SensorgramPanel(QWidget):
         self._scan.results_changed.connect(self._on_results_changed)
         self._dataset.dataset_loaded.connect(lambda _dataset: self._plot.forget_view())  # a zoom kept over redraws means nothing in another dataset
         self._scan.staleness_changed.connect(self._draw_last)
-
-        app = QApplication.instance()
-        if app is not None:
-            app.aboutToQuit.connect(self.shutdown)
-        self._sync_controls()
-        self._schedule_redraw()
 
     # -- wiring with the owner -------------------------------------------------------------------------------------------------
 

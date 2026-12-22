@@ -88,12 +88,40 @@ class PreferencesDialog(QDialog):
         self.setModal(True)
         self.setMinimumWidth(440)
 
+        general = self._build_general_group()
+        refractive = self._build_refractive_group()
+        memory = self._build_memory_group(current, overlay_cache_status, cache_set_by_environment, running_resolution, resolution_sizes, resolution_available)
+        parallel =self._build_parallel_group(perf_status, core_count, perf_saved_count)
+
+        self.button_box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+            | QDialogButtonBox.StandardButton.RestoreDefaults,
+            self,
+        )
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+        restore = self.button_box.button(QDialogButtonBox.StandardButton.RestoreDefaults)
+        restore.clicked.connect(self._restore_defaults)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(general)
+        layout.addWidget(refractive)
+        layout.addWidget(memory)
+        layout.addWidget(parallel)
+        layout.addWidget(self.button_box)
+
+        self._show(current)
+
+    def _build_general_group(self) -> QGroupBox:
         general = QGroupBox("General", self)
         self.reopen_check = QCheckBox("Reopen the last dataset on launch", general)
         self.reopen_check.setToolTip("When the app starts, load the dataset that was open when it was last closed.")
         general_layout = QVBoxLayout(general)
         general_layout.addWidget(self.reopen_check)
+        return general
 
+    def _build_refractive_group(self) -> QGroupBox:
         refractive = QGroupBox("Refractive indices (RIs.txt)", self)
         self.ri_wavelength_spin = QDoubleSpinBox(refractive)
         self.ri_wavelength_spin.setRange(0.0, 2000.0)
@@ -114,7 +142,10 @@ class PreferencesDialog(QDialog):
         refractive_form = QFormLayout(refractive)
         refractive_form.addRow("Refractometer wavelength:", self.ri_wavelength_spin)
         refractive_form.addRow("Warn when an RI is older than:", self.ri_age_spin)
+        return refractive
 
+    def _build_memory_group(self, current: Preferences, overlay_cache_status: str, cache_set_by_environment: bool, running_resolution: str, resolution_sizes: ResolutionSizes | None, resolution_available: bool) -> QGroupBox:
+        """The overlay cache, OpenGL drawing and screen resolution."""
         memory = QGroupBox("Performance and memory", self)
         self.cache_combo = QComboBox(memory)
         for megabytes in sorted({*BUDGET_CHOICES_MB, int(current.overlay_cache_mb)}):  # a size set by the environment is listed too
@@ -182,7 +213,10 @@ class PreferencesDialog(QDialog):
         memory_layout.addWidget(self.display_note_label)
         memory_layout.addWidget(self.cache_status_label)
         memory_layout.addWidget(self.cache_environment_label)
+        return memory
 
+    def _build_parallel_group(self, perf_status: str, core_count: int, perf_saved_count: int) -> QGroupBox:
+        """The worker count of parallel work (`lspr_core.perf`)."""
         parallel = QGroupBox("Parallel work (export, scans and fits)", self)
         self.perf_mode_combo = QComboBox(parallel)
         self.perf_mode_combo.addItem("Standard (every core but the free ones)", MODE_STANDARD)
@@ -233,26 +267,7 @@ class PreferencesDialog(QDialog):
         self.perf_forget_button.clicked.connect(self._forget_saved_clicked)
         parallel_layout.addWidget(self.perf_forget_button)
         self.perf_mode_combo.currentIndexChanged.connect(self._sync_perf_enabled)
-
-        self.button_box = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel
-            | QDialogButtonBox.StandardButton.RestoreDefaults,
-            self,
-        )
-        self.button_box.accepted.connect(self.accept)
-        self.button_box.rejected.connect(self.reject)
-        restore = self.button_box.button(QDialogButtonBox.StandardButton.RestoreDefaults)
-        restore.clicked.connect(self._restore_defaults)
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(general)
-        layout.addWidget(refractive)
-        layout.addWidget(memory)
-        layout.addWidget(parallel)
-        layout.addWidget(self.button_box)
-
-        self._show(current)
+        return parallel
 
     def values(self) -> Preferences:
         """What the dialog shows now (what OK would apply)."""

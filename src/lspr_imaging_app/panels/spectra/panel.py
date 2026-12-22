@@ -253,6 +253,30 @@ class SpectraPanel(QWidget):
         self._quality_thread: threading.Thread | None = None
         self._syncing = False
 
+        self._build_fit_controls()
+        self._build_window_and_range_controls()
+        self._build_view_and_plot()
+
+        self._build_ribbon_and_layout(spectral)
+
+        self._gate = HiddenPanelGate(on_shown=self._schedule_redraw)
+        self._redraw_timer = QTimer(self)
+        self._redraw_timer.setSingleShot(True)
+        self._redraw_timer.setInterval(_REDRAW_COALESCE_MS)
+        self._redraw_timer.timeout.connect(self._redraw)
+
+        self._connect_controls_and_plot()
+
+        self._connect_modules()
+
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.shutdown)
+        self._sync_controls()
+        self._schedule_redraw()
+
+    def _build_fit_controls(self) -> None:
+        """The Formula, Fit (with the template / response cube fields) and Metric pickers."""
         self._formula = PickMenu(self, name_on_face=False)  # the equation says it all
         for key in FORMULA_KEYS:
             if key not in FORMULA_EQUATIONS:  # modified absorbance is absorbance x 1000, a unit change: calculated, not offered
@@ -304,6 +328,9 @@ class SpectraPanel(QWidget):
             self._metric.add_choice(key, METRIC_LABELS.get(key, key), METRIC_TIPS.get(key, ""), metric_picture(key))
         self._metric.finish()
         self._metric.setToolTip("The number read off each fitted spectrum (marked with a diamond): what the Sensorgram will plot.")
+
+    def _build_window_and_range_controls(self) -> None:
+        """The fit window and the metric's range, with the fields each choice shows."""
         self._half_width = QDoubleSpinBox(self)
         self._half_width.setRange(1.0, 500.0)
         self._half_width.setDecimals(1)
@@ -368,6 +395,9 @@ class SpectraPanel(QWidget):
         self._window_mode.add_footer(self._same_points)
         self._window_mode.finish()
         self._window_mode.setToolTip("Which points of each spectrum are fitted (and the metric is read from): all, a fixed range, or a window around each spectrum's own maximum.")
+
+    def _build_view_and_plot(self) -> None:
+        """The View menu, the plot and the panel's task."""
         # The View menu (2026-10-25): measured points (show, size), the line between them (show, style) and the error bars (show). The error-bar toggle keeps its old name.
         self._show_points = IconToggle(points_icon, "Show or hide the dots that mark the measured points.", self)
         self._show_points.setChecked(True)
@@ -388,6 +418,8 @@ class SpectraPanel(QWidget):
         self._plot = SpectraPlot(self)
         self.task = PanelTask(TASK_ID, "Spectra", self)  # connected to the status bar's task indicator by app_rewrite
 
+    def _build_ribbon_and_layout(self, spectral: SpectralCorrectionModule | None) -> None:
+        """The ribbon in its drawer, above the plot."""
         self._live_toggle = LiveToggle(self)
         self._live_toggle.bind(self._live)
         self._ribbon = RibbonRow(self)
@@ -417,12 +449,8 @@ class SpectraPanel(QWidget):
         layout.addWidget(self._plot, 1)
         self._status.hide()  # the status row is not shown (maintainer, 2026-10-23); the label stays so the panel can still keep its message text
 
-        self._gate = HiddenPanelGate(on_shown=self._schedule_redraw)
-        self._redraw_timer = QTimer(self)
-        self._redraw_timer.setSingleShot(True)
-        self._redraw_timer.setInterval(_REDRAW_COALESCE_MS)
-        self._redraw_timer.timeout.connect(self._redraw)
-
+    def _connect_controls_and_plot(self) -> None:
+        """The panel's own controls and the plot's gestures."""
         self._spectra_ready.connect(self._on_ready)
         self._quality_ready.connect(self._on_quality_ready)
         self._live.live_changed.connect(self._on_live_changed)
@@ -449,6 +477,8 @@ class SpectraPanel(QWidget):
         self._plot.wavelength_dragged.connect(self._on_cursor_dragged)
         self._plot.roi_clicked.connect(self._on_marker_clicked)
 
+    def _connect_modules(self) -> None:
+        """Selection, settings, ROI and scan changes."""
         self._selection.cube_changed.connect(lambda _cube: self._schedule_redraw(follow=True))
         self._selection.wavelength_changed.connect(lambda _wavelength: self._update_cursor())
         self._followed_range: tuple[float, float] | None = None  # the wavelength Range the plot's view was last opened on
@@ -459,12 +489,6 @@ class SpectraPanel(QWidget):
         self._roi_toolbox.cosmetic_changed.connect(self._on_roi_cosmetic)
         self._scan.results_changed.connect(self._on_results_changed)
         self._scan.staleness_changed.connect(self._draw_last)
-
-        app = QApplication.instance()
-        if app is not None:
-            app.aboutToQuit.connect(self.shutdown)
-        self._sync_controls()
-        self._schedule_redraw()
 
     # -- wiring with the owner -------------------------------------------------------------------------------------------------
 

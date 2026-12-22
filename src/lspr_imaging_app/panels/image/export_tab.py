@@ -220,6 +220,21 @@ class ExportTab(QWidget):
         self._estimate_text = ""
         self._layout_text = ""
 
+        self._build_controls(frame_roles, selection, session_carry)
+
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(_REFRESH_DEBOUNCE_MS)
+        self._refresh_timer.timeout.connect(self._refresh_estimates)
+
+        self._connect_modules(roi_toolbox, geometry, chromatic, selection, frame_roles)
+        if ui_state is not None:
+            self.bind_ui_state(ui_state)
+        self._refresh_icons()
+        self._refresh_estimates()
+
+    def _build_controls(self, frame_roles: object | None, selection: object | None, session_carry: SessionCarry | None) -> None:
+        """The tab's buttons and fields, in their labelled groups."""
         self._chunk_grid_button = self._icon_button("Show the export chunk grid on top of the image.", checkable=True)
         self._chunk_grid_button.toggled.connect(self._on_chunk_grid_toggled)
 
@@ -304,11 +319,8 @@ class ExportTab(QWidget):
                 layout.addWidget(widget)
         layout.addStretch(1)
 
-        self._refresh_timer = QTimer(self)
-        self._refresh_timer.setSingleShot(True)
-        self._refresh_timer.setInterval(_REFRESH_DEBOUNCE_MS)
-        self._refresh_timer.timeout.connect(self._refresh_estimates)
-
+    def _connect_modules(self, roi_toolbox: object | None, geometry: GeometryModule | None, chromatic: object | None, selection: object | None, frame_roles: object | None) -> None:
+        """The dataset's export signals, and what changes the estimates."""
         self._dataset_module.dataset_loaded.connect(self._on_dataset_loaded)
         self._dataset_module.dataset_cleared.connect(self._on_dataset_cleared)
         self._dataset_module.export_progress.connect(self._on_export_progress)
@@ -327,10 +339,6 @@ class ExportTab(QWidget):
             selection.range_changed.connect(self._schedule_refresh)
         if frame_roles is not None:
             frame_roles.roles_changed.connect(self._schedule_refresh)
-        if ui_state is not None:
-            self.bind_ui_state(ui_state)
-        self._refresh_icons()
-        self._refresh_estimates()
 
     # -- public ---------------------------------------------------------------
 

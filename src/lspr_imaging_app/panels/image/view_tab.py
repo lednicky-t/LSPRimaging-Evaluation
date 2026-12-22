@@ -104,6 +104,48 @@ class ViewTab(QWidget):
         self._openers: list[MenuOpener] = []  # one per button that has a right-click menu (`_attach`)
         rows: list[QWidget] = []  # the widgets that hold a row of buttons, which `_arrange_column` turns into a column
 
+        display_range_group = self._build_image_section(rows, highlight_tint)
+
+        # All: Show all / Hide all, wired below once every overlay control exists (`set_all_overlays`).
+        self._all_controls = OverlayAllControls(self)
+        self._all_controls.show_all_requested.connect(lambda: self.set_all_overlays(True))
+        self._all_controls.hide_all_requested.connect(lambda: self.set_all_overlays(False))
+        rows.append(self._all_controls)
+        all_group = self._section(self._all_controls)  # All
+
+        masks_group = self._build_masks_section(rows, mask_tint, mask_controls, chromatic_tab, background_tab)
+
+        roi_group = self._build_roi_section(rows, roi_tab)
+
+        group_labels_group = self._build_group_labels_section(roi_tab)
+
+        chunk_grid_group = self._build_scale_bar_and_chunks(geometry, scale_bar_color, dataset, export_tab)
+
+        # ROIs and Groups read as one section: side by side, no separator between them.
+        roi_groups_group = QWidget(self)
+        roi_groups_layout = QHBoxLayout(roi_groups_group)
+        roi_groups_layout.setContentsMargins(0, 0, 0, 0)
+        roi_groups_layout.setSpacing(6)
+        roi_groups_layout.addWidget(roi_group)
+        roi_groups_layout.addWidget(group_labels_group)
+        rows.append(roi_groups_group)
+
+        groups = (all_group, display_range_group, masks_group, roi_groups_group, chunk_grid_group)  # All first: the top of the side ribbon
+        self._separators = [ribbon_separator(self) for _ in groups[1:]]
+        self._side = RIGHT  # the side of the image the column stands on (`set_side`)
+        layout = QVBoxLayout(self)
+        self._layout = layout
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        layout.addWidget(groups[0])
+        for separator, group in zip(self._separators, groups[1:], strict=True):
+            layout.addWidget(separator)
+            layout.addWidget(group)
+        layout.addStretch(1)
+        self._arrange_column(rows)
+
+    def _build_image_section(self, rows: list[QWidget], highlight_tint: OverlayTint) -> QWidget:
+        """The Image section (display range), and the histogram highlight controls the Masks section shows."""
         # Histogram highlight-overlay show/hide + colour + transparency.
         self._highlight_controls = HistogramHighlightOverlayControls(
             visible=highlight_tint.visible, color=highlight_tint.color, alpha=highlight_tint.alpha, parent=self
@@ -119,14 +161,9 @@ class ViewTab(QWidget):
         # The AR / MR switch opens the numbers on a right-click (the "..." button that did it on a left click was removed 2026-11-23).
         self._attach(self._display_range_controls.toggle_button, self._display_range_controls.range_menu)
         display_range_group = self._section(self._display_range_controls)  # Image
+        return display_range_group
 
-        # All: Show all / Hide all, wired below once every overlay control exists (`set_all_overlays`).
-        self._all_controls = OverlayAllControls(self)
-        self._all_controls.show_all_requested.connect(lambda: self.set_all_overlays(True))
-        self._all_controls.hide_all_requested.connect(lambda: self.set_all_overlays(False))
-        rows.append(self._all_controls)
-        all_group = self._section(self._all_controls)  # All
-
+    def _build_masks_section(self, rows: list[QWidget], mask_tint: OverlayTint, mask_controls: MaskOverlayControls, chromatic_tab: ChromaticCorrectionTab, background_tab: BackgroundTab) -> QWidget:
         # Mask: a second copy of the Mask tab's Visibility icons; each copy mirrors the other.
         self._mask_controls = MaskOverlayControls(
             visible=mask_tint.visible, color=mask_tint.color, alpha=mask_tint.alpha, parent=self
@@ -162,7 +199,9 @@ class ViewTab(QWidget):
         masks_row = self._button_row(highlight_toggle, mask_toggle, landmarks_mirror, background_mirror)
         rows.append(masks_row)
         masks_group = self._section(masks_row)  # Masks
+        return masks_group
 
+    def _build_roi_section(self, rows: list[QWidget], roi_tab: RoiTab) -> QWidget:
         # ROIs: copies of the ROIs tab's Sample / Reference / Labels controls, one icon each (the switch); the sample and
         # reference colour and transparency, and the label place and text size, are in the menu of a right-click.
         self._roi_tab = roi_tab
@@ -197,7 +236,9 @@ class ViewTab(QWidget):
         roi_row = self._button_row(sample_toggle, reference_toggle, labels_mirror)
         rows.append(roi_row)
         roi_group = self._section(roi_row)  # ROIs
+        return roi_group
 
+    def _build_group_labels_section(self, roi_tab: RoiTab) -> QWidget:
         # Group labels: a second copy of the ROIs tab's Groups label menu, equal to it both ways. A change made
         # here is handed to the original as if the user had made it there (so the panel redraws and it is saved).
         # Its icon is the switch (`click_toggles`); the strip opens on a right-click.
@@ -208,7 +249,10 @@ class ViewTab(QWidget):
         self._group_label_menu.changed.connect(lambda: original_menu.sync_from(self._group_label_menu, silent=False))
         original_menu.changed.connect(lambda: self._group_label_menu.sync_from(original_menu))
         group_labels_group = self._section(self._group_label_menu)  # Groups
+        return group_labels_group
 
+    def _build_scale_bar_and_chunks(self, geometry: GeometryModule, scale_bar_color: QColor, dataset: DatasetModule, export_tab: ExportTab) -> QWidget:
+        """The scale bar (in the Image section) and the Chunks section."""
         self._scale_bar_controls = ScaleBarControls(geometry, scale_bar_color, self)
         self._scale_bar_controls.color_changed.connect(self.scale_bar_color_changed)
         # Scale bar: the ruler icon is the switch; pixels / micrometers and the colour (the control without its switch) are in the menu of a right-click.
@@ -227,29 +271,7 @@ class ViewTab(QWidget):
             self._chunk_grid_controls, settings_menu(self, [("Export chunk grid", self._export_grid_mirror)]), also_disabled=True
         )
         chunk_grid_group = self._section(self._chunk_grid_controls)  # Chunks
-
-        # ROIs and Groups read as one section: side by side, no separator between them.
-        roi_groups_group = QWidget(self)
-        roi_groups_layout = QHBoxLayout(roi_groups_group)
-        roi_groups_layout.setContentsMargins(0, 0, 0, 0)
-        roi_groups_layout.setSpacing(6)
-        roi_groups_layout.addWidget(roi_group)
-        roi_groups_layout.addWidget(group_labels_group)
-        rows.append(roi_groups_group)
-
-        groups = (all_group, display_range_group, masks_group, roi_groups_group, chunk_grid_group)  # All first: the top of the side ribbon
-        self._separators = [ribbon_separator(self) for _ in groups[1:]]
-        self._side = RIGHT  # the side of the image the column stands on (`set_side`)
-        layout = QVBoxLayout(self)
-        self._layout = layout
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-        layout.addWidget(groups[0])
-        for separator, group in zip(self._separators, groups[1:], strict=True):
-            layout.addWidget(separator)
-            layout.addWidget(group)
-        layout.addStretch(1)
-        self._arrange_column(rows)
+        return chunk_grid_group
 
     # -- the column --------------------------------------------------------------------------------------------
 

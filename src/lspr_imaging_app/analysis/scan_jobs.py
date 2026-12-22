@@ -246,7 +246,9 @@ def build_scan_plan(
     hashed but not scanned (``scan_cubes`` refuses it).
 
     Always every ROI: the reference-ring exclusion uses **all** ROIs of a cube (a stored value must not depend on what else was
-    selected), and the frame stage dominates the cost, so a caller who wants some ROIs keeps those rows of the result."""
+    selected), and the frame stage dominates the cost, so a caller who wants some ROIs keeps those rows of the result.
+
+    Stages: `_wavelength_axis` -> `_roi_sets` -> `_frame_jobs` -> `_acquired_times`."""
     chosen = _choose_cubes(source, cubes)
     if not chosen:
         raise ValueError("nothing to scan: no cubes")
@@ -254,11 +256,39 @@ def build_scan_plan(
     geometry = source.geometry()
     background = source.background()
     detection = source.detection()
-    default_border = source.default_border()
-    timeline = bool(source.has_timeline())
-
-    # -- wavelength axis: union over EVERY cube of the dataset (so a partial scan fits the same result file as a full one) ----
     dataset_cubes = _dataset_cubes(source)
+    axis = _wavelength_axis(source, dataset_cubes)
+    warnings = list(axis.warnings)
+    roi_sets, roi_ids = _roi_sets(source, chosen)
+    frames = _frame_jobs(source, chosen, axis, roi_sets, geometry, resolve_masks)
+
+    distinct = {id(a): a for a in frames.ignore_cache.values() if a is not None}  # the resolver may already share arrays by content
+    ignore_bytes = sum(int(a.nbytes) for a in distinct.values())
+    if ignore_bytes > IGNORE_MASK_WARN_BYTES:
+        message = f"the scan holds {len(distinct)} distinct ignore masks, {ignore_bytes / 1024**3:.1f} GB"
+        warnings.append(message)
+        logger.warning(message)
+
+    settings = ScanSettings(geometry, background, detection, methods, exclusion_mode, trimmed_fraction, fast_tiff_decoder)
+    return ScanPlan(
+        settings, frames.jobs, chosen, axis.wavelengths_nm, frames.positions, roi_ids, tuple(warnings), ignore_bytes,
+        dataset_cubes=dataset_cubes, acquired_at_unix_ms=_acquired_times(source, chosen, axis, frames.positions), masks_resolved=resolve_masks,
+        mask_resolver=_mask_resolver(frames.mask_table, geometry) if frames.mask_table else None,
+    )
+
+
+@dataclass(frozen=True)
+class _WavelengthAxis:
+    """The result file's wavelength axis and which of its columns each cube's spectral frames go to."""
+
+    wavelengths_nm: tuple[float, ...]  # the axis, sorted by key
+    column_of_key: dict[float, int]  # `_wl_key(wl)` -> column
+    frames_of: dict[int, list[float]]  # cube -> its spectral wavelengths, in the order the source lists them
+    warnings: tuple[str, ...]
+
+
+def _wavelength_axis(source: ScanSource, dataset_cubes: tuple[int, ...]) -> _WavelengthAxis:
+    """Union of the spectral wavelengths over EVERY cube of the dataset, so a partial scan fits the same result file as a full one."""
     frames_of: dict[int, list[float]] = {}
     axis_by_key: dict[float, float] = {}
     for cube in dataset_cubes:
@@ -277,7 +307,6 @@ def build_scan_plan(
     if not axis_by_key:
         raise ValueError("no spectral frames in the cubes to scan")
     axis_keys = sorted(axis_by_key)
-    axis_index = {key: i for i, key in enumerate(axis_keys)}
     axis = tuple(axis_by_key[key] for key in axis_keys)
 
     warnings: list[str] = []
@@ -289,8 +318,13 @@ def build_scan_plan(
         )
         warnings.append(message)
         logger.warning(message)
+    return _WavelengthAxis(axis, {key: i for i, key in enumerate(axis_keys)}, frames_of, tuple(warnings))
 
-    # -- ROIs: one RoiSet per distinct layout ------------------------------------------------------------------------------
+
+def _roi_sets(source: ScanSource, chosen: tuple[int, ...]) -> tuple[dict[int, RoiSet], tuple[int, ...]]:
+    """One `RoiSet` per distinct ROI layout, and the ROI ids (the result file's ROI axis: the same list in every cube, or ValueError)."""
+    default_border = source.default_border()
+    timeline = bool(source.has_timeline())
     roi_sets: dict[int, RoiSet] = {}
     shared: RoiSet | None = None
     reference_ids: tuple[int, ...] | None = None
@@ -318,19 +352,37 @@ def build_scan_plan(
         roi_sets[cube] = current
     if not reference_ids:
         raise ValueError("nothing to scan: no ROIs")
+    return roi_sets, reference_ids
 
-    # -- frames: path, chromatic affine, ignore mask in processed space ----------------------------------------------------
+
+@dataclass(frozen=True)
+class _FrameJobs:
+    jobs: tuple[CubeJob, ...]
+    positions: tuple[tuple[int, ...], ...]  # per chosen cube: the axis column of each of its frames
+    ignore_cache: dict[tuple, np.ndarray]  # (authored frame, scope, warp bytes) -> processed-space ignore mask (empty without resolve_masks)
+    mask_table: dict[bytes, tuple]  # ignore_key -> (MaskRef, chromatic warp, digest of the authored pixels): what `mask_resolver` needs
+
+
+def _frame_jobs(
+    source: ScanSource,
+    chosen: tuple[int, ...],
+    axis: _WavelengthAxis,
+    roi_sets: dict[int, RoiSet],
+    geometry: GeometrySettings,
+    resolve_masks: bool,
+) -> _FrameJobs:
+    """Per frame: its path, chromatic affine and ignore mask in processed space (or only the mask's ``ignore_key``)."""
     ignore_cache: dict[tuple, np.ndarray] = {}
     authored_digests: dict[tuple, bytes] = {}  # (authored frame, scope) -> digest of the authored pixels
     decoded: dict[tuple, np.ndarray] = {}  # (authored frame, scope) -> pixels, for a MaskRef that cannot make its digest without decoding
-    mask_table: dict[bytes, tuple] = {}  # ignore_key -> (MaskRef, chromatic warp, digest of the authored pixels): what `mask_resolver` needs
+    mask_table: dict[bytes, tuple] = {}
     jobs: list[CubeJob] = []
     positions: list[tuple[int, ...]] = []
     for cube_pos, cube in enumerate(chosen):
         let_gui_run()  # (a background thread hands the interpreter lock to a waiting GUI thread now and then: gil_yield.py)
         frames: list[FrameJob] = []
         columns: list[int] = []
-        for wl in frames_of[cube]:
+        for wl in axis.frames_of[cube]:
             frame: Frame = (cube, wl)
             affine = np.array(source.chromatic_affine(cube, wl), dtype=np.float64, copy=True)
             ignore = None
@@ -361,29 +413,22 @@ def build_scan_plan(
                         )
                     ignore = ignore_cache[key]
             frames.append(FrameJob(str(source.record_path(cube, wl)), affine, ignore, ignore_key))
-            columns.append(axis_index[_wl_key(wl)])
+            columns.append(axis.column_of_key[_wl_key(wl)])
         jobs.append(CubeJob(cube_pos, roi_sets[cube], tuple(frames)))
         positions.append(tuple(columns))
+    return _FrameJobs(tuple(jobs), tuple(positions), ignore_cache, mask_table)
 
-    distinct = {id(a): a for a in ignore_cache.values() if a is not None}  # the resolver may already share arrays by content
-    ignore_bytes = sum(int(a.nbytes) for a in distinct.values())
-    if ignore_bytes > IGNORE_MASK_WARN_BYTES:
-        message = f"the scan holds {len(distinct)} distinct ignore masks, {ignore_bytes / 1024**3:.1f} GB"
-        warnings.append(message)
-        logger.warning(message)
 
+def _acquired_times(
+    source: ScanSource, chosen: tuple[int, ...], axis: _WavelengthAxis, positions: tuple[tuple[int, ...], ...]
+) -> np.ndarray:
+    """``[cube position, column]`` -> acquisition time of the frame in Unix ms (0 = unknown)."""
     times = source.frame_times_ms() if source.frame_times_ms is not None else {}
-    acquired = np.zeros((len(chosen), len(axis)), dtype=np.int64)
+    acquired = np.zeros((len(chosen), len(axis.wavelengths_nm)), dtype=np.int64)
     for p, cube in enumerate(chosen):
-        for wl, column in zip(frames_of[cube], positions[p]):
+        for wl, column in zip(axis.frames_of[cube], positions[p]):
             acquired[p, column] = int(times.get((cube, float(wl)), 0))
-
-    settings = ScanSettings(geometry, background, detection, methods, exclusion_mode, trimmed_fraction, fast_tiff_decoder)
-    return ScanPlan(
-        settings, tuple(jobs), chosen, axis, tuple(positions), reference_ids, tuple(warnings), ignore_bytes,
-        dataset_cubes=dataset_cubes, acquired_at_unix_ms=acquired, masks_resolved=resolve_masks,
-        mask_resolver=_mask_resolver(mask_table, geometry) if mask_table else None,
-    )
+    return acquired
 
 
 def _mask_resolver(table: dict[bytes, tuple], geometry: GeometrySettings) -> Callable[[bytes], np.ndarray]:
