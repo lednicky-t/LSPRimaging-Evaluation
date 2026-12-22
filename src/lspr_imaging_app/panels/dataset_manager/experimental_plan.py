@@ -14,7 +14,7 @@ classify-then-import function, reused as-is, no GUI dependency to strip)
 identifies any mix of legacy CSV/TXT, a native v6.4 file, or a previously
 exported sidecar JSON by content, not filename. `DatasetModule.
 set_acquisition_metadata`/`rehydrated_acquisition_metadata` (added
-2026-09-25 alongside this file) give this widget the command/query surface
+alongside this file) give this widget the command/query surface
 the source's controller had direct `window._state.dataset` access to.
 
 **The file-path field only reflects an explicit Import this session** -
@@ -145,7 +145,7 @@ def _format_seconds(value_s: float) -> str:
 
 def _format_cube_interval_line(stats: CubeIntervalStats) -> str:
     """Compact "mean ± std" - matches how a measurement's central value and
-    spread are normally reported together (maintainer's call, 2026-09-30:
+    spread are normally reported together (maintainer's call:
     mean-with-spread, not a single robust median, so an irregular gap shows
     up as spread rather than being silently absorbed - see `cube_interval_
     stats`'s own docstring). Falls back to a bare mean when there's only
@@ -169,7 +169,7 @@ class ExperimentalPlanSection(QWidget):
     a live current-frame comment/step preview.
 
     `header_stats_label` (the Workflow
-    section's title row until 2026-11-11, now the line under the file
+    now the line under the file
     row). Two independent completeness signals, shown together when both apply
     (`_experimental_data_file_counts`'s docstring explains why only
     `Experimental_data/` gets a file-count ratio at all):
@@ -340,8 +340,8 @@ class ExperimentalPlanSection(QWidget):
     def _refresh_current_frame_preview(self, *_args: object) -> None:
         # Runs on EVERY cube / wavelength change, also while Play steps through the dataset. It used to
         # rebuild all per-image timing objects (`rehydrated_acquisition_metadata`: 8478 pydantic models on
-        # a 314-cube dataset) and scan them for the current frame: 25 ms (up to 100 ms) per step, measured
-        # 2026-10-14. `DatasetModule.frame_comment` answers the same question from the compact timings
+        # a 314-cube dataset) and scan them for the current frame: 25 ms (up to 100 ms) per step, measured.
+        # `DatasetModule.frame_comment` answers the same question from the compact timings
         # in O(1) (it is what the Image panel's title bar uses).
         if self._dataset_module.acquisition_metadata() is None:
             self._current_frame_label.setText("")

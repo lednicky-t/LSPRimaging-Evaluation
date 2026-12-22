@@ -7,7 +7,7 @@ Screen purpose (of the numbers): how far the resonance moves per refractive inde
 step's mean of the line as drawn (the same number as the ROI / Groups table's step column, `step_table.RowNumbers`). Each step is its own point; steps of the same solution are
 never pooled. A baseline subtracted from the line moves every y by the same amount and so changes the intercept, never the slope.
 
-**Fit** (`fit_bulk`), maintainer's choice 2026-11-12:
+**Fit** (`fit_bulk`), maintainer's choice:
 
 - *Weighted* (default): least squares with weights ``w_i = 1 / s_i^2``, where ``s_i`` is the uncertainty of point i (the step's SEM, or its SD; the caller picks).
   When the RI file gives an uncertainty of the RI (its Std column, ``u_ri``), it enters as an *effective variance* ``s_i^2 = u_y^2 + S^2 u_ri^2`` (S = the slope; the

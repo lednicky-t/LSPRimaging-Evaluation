@@ -9,10 +9,10 @@ Layout: one ribbon button (`BUTTON_SIZE`), the same size as every other icon in 
 
     [AR / MR]
 
-(The View tab's "Image" group puts the cursor-readout toggle before it. The separate "..." button was removed 2026-11-23: the numbers are
+(The View tab's "Image" group puts the cursor-readout toggle before it. There is no separate "..." button: the numbers are
 in the right-click menu of AR / MR, which the View ribbon wires in `view_tab.py`.)
 
-* AR / MR (checkable; "auto range" / "manual range", was a pin until 2026-10-23): off = automatic per frame; on = every frame uses the fixed range. Its tooltip names the
+* AR / MR (checkable; "auto range" / "manual range"): off = automatic per frame; on = every frame uses the fixed range. Its tooltip names the
   range that is in use.
 * A right-click on it opens a small panel (a `QWidgetAction` in a `QMenu`, like the ROIs tab's display menu) with
 
@@ -27,11 +27,11 @@ in the right-click menu of AR / MR, which the View ribbon wires in `view_tab.py`
   that range into the fixed one; "full" sets 0 to 65535, the whole 16-bit scale. Both act on the fixed range, so
   they are available while the pin is on.
 
-The fixed range **starts at the full 16-bit range** (0 to 65535, maintainer's choice 2026-10-14): the same
+The fixed range **starts at the full 16-bit range** (0 to 65535, maintainer's choice): the same
 absolute scale as the Histogram's X axis, so a frame's grey means the same number whichever frame it is. The
 pin itself starts off (automatic), as before.
 
-Why a popup and not the numbers in the ribbon row: measured 2026-10-14 with real fonts, two number fields in the
+Why a popup and not the numbers in the ribbon row: measured with real fonts, two number fields in the
 row made the Image panel's minimum width 80 px larger (the View tab is the widest ribbon tab; it only has
 ~88 px of room before it sets the width of the whole panel). Display only: the measured values, the Histogram, the cursor readout and every
 analysis are unchanged. Nothing here validates the pair (max must be above min): `ImagePanel` reports that and

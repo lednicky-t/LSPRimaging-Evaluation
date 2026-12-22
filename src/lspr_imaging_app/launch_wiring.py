@@ -58,7 +58,7 @@ def hide_windows_when_quitting(app: QApplication) -> None:
 
     Why: on Windows a window that is still on screen when its process ends abnormally (or in the 0.15 - 0.6 s of Python teardown after the event loop, where the app log's
     `app.exit` comes from) can be left behind by the desktop compositor as an empty frame that clicks pass through and that only goes when the user locks the screen. This
-    happened to the floating LbL plot window on 2026-11-29. The floating plot windows (LbL, S_bulk) are top-level windows that Qt does not hide when the main window goes, so
+    happened to the floating LbL plot window. The floating plot windows (LbL, S_bulk) are top-level windows that Qt does not hide when the main window goes, so
     nothing hid them. A hidden window has nothing on screen to leave behind.
 
     Connect it **last** (right before `quit_clock.connect_end`): the slots before it save the window geometry and dock layout, which should see the windows as they were. It

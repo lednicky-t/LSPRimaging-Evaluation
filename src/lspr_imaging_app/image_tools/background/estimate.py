@@ -3,7 +3,7 @@ of the estimate/apply split discussed in sketch §7 "Background") - ports the
 background functions out of ``processing/preprocess.py`` (sketch §10's
 ``preprocess.py`` note) verbatim.
 
-**Estimate/apply split built 2026-09-21**: ``flatten_background`` below now
+**Estimate/apply split**: ``flatten_background`` below now
 computes the background estimate (and, on the binned+region path, the
 scalar baseline) itself, then hands both to ``apply.apply_background()`` for
 the actual subtract-recenter-clip - it no longer inlines that arithmetic.
@@ -290,7 +290,7 @@ def roi_exclusion_mask(
 
     Each sample ROI's **own shape** is excluded, grown by `exclusion_margin_px` (every pixel whose centre is within the margin of it):
     a circle as before (a larger circle), a rectangle its rectangle with rounded outer corners, a mask its pixels grown by a disk.
-    Until 2026-12-18 a rectangle or mask excluded the circle of 1.35 x its reach (half diagonal) instead: around a long, narrow
+    A rectangle or mask used to exclude the circle of 1.35 x its reach (half diagonal) instead: around a long, narrow
     rectangle that took away the substrate on both sides of it, references included."""
     exclusion_mask = np.zeros(image_shape, dtype=bool)
     if not rois:

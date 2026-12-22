@@ -8,7 +8,7 @@ Layout (one ribbon row):
     [grid] [W] x [H] [style v]  |  [Shard v]  [zip]     [ban]       [range]  |  [export]
           Chunk grid                   Shard        Compress  Skip excl.  Range       Export
 
-- **Rotate/crop (always on since 2026-10-21, the on/off icon was removed):** export the image as shown - rotated (Lanczos4),
+- **Rotate/crop (always on, the on/off icon was removed):** export the image as shown - rotated (Lanczos4),
   flipped and cropped (`GeometryModule` settings, passed as `preprocessing`) - in the source's bit depth. Pixels the
   rotation creates are stored as 0 and listed in the file's `valid_mask`; readers load them as NaN
   (`dataset/io.py`, docs/rotated_zarr_export_interpolation_2026-10-20.md). The chunk grid, the ROI alignment and
@@ -17,15 +17,15 @@ Layout (one ribbon row):
   its pixels are this session's processed image, so ROI positions carry over 1:1.
 
 - **Chunk grid:** show the grid on the image (state on `DatasetModule.chunk_grid_preview`, drawn by `ImagePanel`;
-  this tab and the panel never read each other's state; since 2026-11-22 the View tab's chunk icon also has this switch, in its right-click
+  this tab and the panel never read each other's state; the View tab's chunk icon also has this switch, in its right-click
   menu: a copy of this button, `ViewTab`), chunk width x height in px, and the chunk-style menu
-  (`chunk_style_picker.py`, 2026-10-21, replaced the Find best dialog: 1 ROI / column / row per chunk; a
+  (`chunk_style_picker.py`: 1 ROI / column / row per chunk; a
   pick applies at once - width, height, grid position and the exact grid offsets of that
   `chunk_plan.suggest_layouts` entry, kept until the size is edited by hand; no scores or compression sample any
-  more, `chunk_layout_dialog.py` was removed 2026-10-29). Chunks are always W x H (no square/rectangle switch). The
+  more). Chunks are always W x H (no square/rectangle switch). The
   width field keeps the old `export/chunk_size` key, so a saved square size restores as width; the height
   defaults to the width until it is saved itself.
-- **Grid position (no field since 2026-10-21):** always aligned to the ROIs, so each ROI touches as few chunks as
+- **Grid position (no field):** always aligned to the ROIs, so each ROI touches as few chunks as
   possible; the left/top edge is padded with empty pixels (less than one chunk, nothing is lost). Without ROIs the grid
   starts at the image corner. The old Corner and lossy-trim choices were removed: auto crop leaves a border, and parts
   of the image are left out by cropping in the Image tools. The alignment is computed from the ROI read
@@ -33,7 +33,7 @@ Layout (one ribbon row):
   changes, or the ROIs/geometry/chromatic correction change (cheap integer arithmetic; the preview follows).
 - **Shard:** one wavelength frame or one whole cube per shard file.
 - **Compress:** lz4 + bitshuffle on/off.
-- **Skip excl. (works since 2026-12-04; before, it did nothing):** on = leave out the cubes and wavelengths marked **Ignore** in the slider
+- **Skip excl. (works; before, it did nothing):** on = leave out the cubes and wavelengths marked **Ignore** in the slider
   ribbon (bad data points). Like the Range, the exported stack is shorter and keeps its own cube numbers and wavelengths: nothing is
   written as an empty image. Off (default) = everything, the marks travelling with a carried session.
 - **Range:** on = export only the cubes and wavelengths of the slider ribbon's Range (the dark wavelength is always kept);
@@ -183,7 +183,7 @@ class ExportTab(QWidget):
     ) -> None:
         super().__init__(parent)
         # The chunk estimates (counts, warnings, grid alignment) cost 0.3-0.8 s of the GUI thread for a big session (`affine_reach` over every
-        # fitted chromatic model, `gui.stall` 2026-11-28) and only show while this tab is open. With `lazy_estimates` (the app: `image_ribbon.py`)
+        # fitted chromatic model, `gui.stall`) and only show while this tab is open. With `lazy_estimates` (the app: `image_ribbon.py`)
         # they are worked out when the tab is shown, not on every launch and ROI edit while it is hidden: a hidden panel does no work.
         self._lazy_estimates = lazy_estimates
         self._estimates_stale = False  # an estimate was skipped while hidden; `showEvent` fills it in
@@ -475,7 +475,7 @@ class ExportTab(QWidget):
     def _on_dataset_loaded(self, dataset: ImageDataset) -> None:
         # One real image read, once per load - not on every edit, which only needs the raw shape and the stored dtype.
         # The stored dtype comes from the file itself (`probe_ome_zarr_export_shape`, what the export writes), not from
-        # `load_plane`, which is always float32: until 2026-10-20 that made the folder name say f32 and Find best count
+        # `load_plane`, which is always float32: reading it once made the folder name say f32 and Find best count
         # 4 bytes per pixel (and sample float32 compression) for uint16 data.
         self._has_dataset = True
         self._image_width = self._image_height = None
@@ -485,7 +485,7 @@ class ExportTab(QWidget):
         self._image_count = sum(
             len(self._dataset_module.wavelengths_for_cube(cube)) for cube in self._dataset_module.spectral_cubes()
         )
-        # The probe reads one real plane (1.4 s on the GUI thread in the launch log of 2026-11-28, `gui.stall`: the CRC of the shard
+        # The probe reads one real plane (1.4 s on the GUI thread in a launch log, `gui.stall`: the CRC of the shard
         # index), so it runs on a plain thread (a zarr read; never a QThreadPool) and the estimates fill in when it is done.
         self._probe_for = dataset
 

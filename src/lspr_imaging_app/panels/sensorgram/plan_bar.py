@@ -542,7 +542,7 @@ class PlanBarItem(DeviceSpaceItem):
             painter.setBrush(accent)
             for x in (item.left_edge, item.right_edge):  # solid bars on the left and right edge of every selected step; no frame along the top and bottom
                 if x is not None:
-                    painter.drawRect(QRectF(x - 1.2, item.rect.top(), 2.4, item.rect.height()))  # 2.4 px wide (was 6, 60 % thinner, maintainer 2026-10-26)
+                    painter.drawRect(QRectF(x - 1.2, item.rect.top(), 2.4, item.rect.height()))  # 2.4 px wide (was 6, 60 % thinner, maintainer)
         self._paint_preview(painter, to_device, drawn[0].rect)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         for item in drawn:

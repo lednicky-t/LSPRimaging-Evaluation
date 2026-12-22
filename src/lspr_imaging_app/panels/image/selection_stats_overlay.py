@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 class SelectionStatsItem(pg.GraphicsObject):
     """The two-line label. `set_lines(None)` hides it."""
 
-    _MARGIN = 12.0  # px from the view's top-left corner (moved from the top-right 2026-11-23, maintainer)
+    _MARGIN = 12.0  # px from the view's top-left corner (maintainer)
     _PAD_X = 8.0
     _PAD_Y = 4.0
 

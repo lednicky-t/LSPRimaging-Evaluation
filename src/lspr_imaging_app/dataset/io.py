@@ -715,8 +715,8 @@ def _read_plane_for_cache(path_str: str) -> np.ndarray:
     return array
 
 
-# At most 160 planes (was 96, 2026-10-11: the Image panel reads the viewed cube's other wavelengths ahead, panels/image/prefetch.py, and
-# with 27 wavelengths per cube 96 held only ~3.5 cubes) and, since 2026-12-01, at most a memory budget: 160 float32 planes are 0.75 GB at
+# At most 160 planes (the Image panel reads the viewed cube's other wavelengths ahead, panels/image/prefetch.py, and
+# with 27 wavelengths per cube 96 held only ~3.5 cubes) and,, at most a memory budget: 160 float32 planes are 0.75 GB at
 # 900x1300 but 5.3 GB at 3840x2160. Policy and measurements: plane_cache.py.
 _load_image_array_cached = PlaneCache(_read_plane_for_cache)
 

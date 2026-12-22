@@ -76,7 +76,7 @@ SESSION_SEARCH_HEADER = UiKey("sessions/search_header", None, str)
 HISTOGRAM_Y_MODE = UiKey("histogram/y_mode", "percent", str, "histogram_y_mode")
 HISTOGRAM_LOG_Y = UiKey("histogram/log_y", False, bool, "histogram_log_y")
 HISTOGRAM_BIN_WIDTH = UiKey("histogram/bin_width_px", 512.0, float, "histogram_bin_width_px")
-# "histogram/line_width_px" (Histogram settings > Line width) was removed 2026-12-16: a saved value is no longer read.
+# "histogram/line_width_px" (Histogram settings > Line width) is gone: a saved value is not read.
 
 # -- Image panel: ribbon, overlays, background view -----------------------------------
 IMAGE_RIBBON_CATEGORY = UiKey("image/ribbon_category", None, str, "image_ribbon_category")
@@ -100,7 +100,7 @@ CHROMATIC_MAX_STEP = UiKey("chromatic/max_step_px", 5.0, float, "chromatic_max_s
 CHROMATIC_FEATURE_DIAMETER = UiKey("chromatic/feature_diameter_px", None, float, "chromatic_feature_diameter_px")
 CHROMATIC_SHOW_LANDMARKS = UiKey("chromatic/show_landmarks", True, bool, "chromatic_show_landmarks")
 CHROMATIC_ALL_WAVELENGTHS = UiKey("chromatic/all_wavelengths", False, bool, "chromatic_landmarks_all_wavelengths")
-CHROMATIC_CHECK_STABILITY = UiKey("chromatic/check_stability", False, bool)  # 2026-12-01: Run also compares cubes over the run
+CHROMATIC_CHECK_STABILITY = UiKey("chromatic/check_stability", False, bool)  # Run also compares cubes over the run
 
 # -- Keys with no retired field behind them (panels read and write these through `restore_ui_state`) ----
 HISTOGRAM_CURSOR_READOUT = UiKey("histogram/cursor_readout", False, bool)
@@ -149,7 +149,7 @@ ROI_OVERLAY_KEYS = {
     for kind in ("sample", "reference")
 }
 IMAGE_OVERLAY_CACHE_MB = UiKey("image/overlay_cache_mb", 256, int)  # Edit -> Preferences: ROI overlay cache size in MB; 0 = off
-# Edit -> Preferences: draw the image view with the graphics card (OpenGL viewport). Off by default since 2026-11-11 (faster Play at 4K:
+# Edit -> Preferences: draw the image view with the graphics card (OpenGL viewport). Off by default (faster Play at 4K:
 # docs/play_diagnosis_2026-11-11.md section 6d). The removed keys "display/resolution" and "image/own_window" may linger in old settings: unread.
 IMAGE_GPU_DRAWING = UiKey("image/gpu_drawing", False, bool)
 # The Image panel's two side ribbons (`panels/image/side_rails.py`): which side of the image each stands on ("left" | "right"; anything else in a
@@ -177,7 +177,7 @@ PERF_MODE = UiKey("perf/mode", "standard", str)
 PERF_MANUAL_WORKERS = UiKey("perf/manual_workers", 0, int)
 PERF_RESERVED_CORES = UiKey("perf/reserved_cores", 1, int)
 PERF_LOW_PRIORITY = UiKey("perf/low_priority", True, bool)
-# "analysis/mode" (the Analysis tab's Normal / Performance pick-up) was retired 2026-12-04: the app always keeps its scan workers ready; a saved value is ignored.
+# "analysis/mode" (the Analysis tab's Normal / Performance pick-up) is gone: the app always keeps its scan workers ready; a saved value is ignored.
 SCAN_FOLLOW_RANGE = UiKey("analysis/follow_range", False, bool)  # Analysis > Update menu: the scan reads only the cubes of the Range
 CUBE_DISPLAY_MODE = UiKey("app/cube_display_mode", "cube", str)  # "cube" (number) | "time" (start time of the first frame)
 MASK_SCOPE = UiKey("mask/scope", None, str)  # a `MaskScope` value
@@ -328,7 +328,7 @@ DATASET_MANAGER_SIZE = "dataset_manager/size"  # [width, height] of File -> Data
 DATASET_MANAGER_PAGE = "dataset_manager/page"  # str: the page (tab) it was showing, "overview" | "plan" | "sessions"
 CHECKS_WINDOW_SIZE = "checks_window/size"  # [width, height] of the Sensorgram's data-checks report window
 CHECKS_WINDOW_NUMBERS = "checks_window/numbers_open"  # bool: its table of numbers per step is unfolded
-POSITION_WINDOW_SIZE = "position_window/plot_size"  # [width, height] of the position window (with a plot since 2026-12-05; the older keys "position_window/size" and "position_window/compact_size" are ignored)
+POSITION_WINDOW_SIZE = "position_window/plot_size"  # [width, height] of the position window (with a plot; the older keys "position_window/size" and "position_window/compact_size" are ignored)
 POSITION_WINDOW_VIEW = "position_window/view"  # "shift" | "steps": what its plot shows
 POSITION_EVERY = UiKey("position/every", 5, int)  # the position check's density: one frame in every N, recording order
 POSITION_GRID = UiKey("position/grid_px", 0.05, float)  # the position correction's grid (px): 0.02 / 0.05 / 0.1 (2026-12-07)

@@ -1,4 +1,4 @@
-"""``PlaybackStats`` - where the time goes while the slideshow plays (2026-10-14,
+"""``PlaybackStats`` - where the time goes while the slideshow plays (
 maintainer request: previewed images do not update fast enough, find the bottleneck).
 
 Pure (no Qt): the panel feeds it timestamps from five points of one frame's trip
@@ -14,11 +14,10 @@ One frame's trip, and the stage each gap measures:
    redraw coalescing timer (100 ms, restarted by every step), so it is the first
    suspect at fast speeds.
 3. **redraw**: the GUI-thread snapshot of the module state, up to the moment the render request leaves.
-   (Until 2026-10-14 this included the overlay drawing; the overlays are now drawn right after the request
+   (The overlays are drawn right after the request
    is sent, while the render thread works, and show up only in the `overlays` detail.)
 4. **queue**: what is left of the request's trip after load, prep and pic: the render thread was busy (or
    prefetching) when the request arrived, or the finished result waited for the GUI thread.
-   (Until 2026-10-21 the picture time was not subtracted and showed up here.)
 5. **load** / **prep** / **pic**: reading the plane (disk, or the plane cache) / geometry,
    background flattening / the grey picture (`prepare_frame_display`), all on the render thread.
 6. **gui**: applying the result on the GUI thread (`setImage`, levels, overlays,
@@ -61,7 +60,7 @@ class _Window:
     stale: int = 0  # rendered but superseded by a newer request before it arrived
     thread_s: float = 0.0  # queue part 1: request waited for the render thread to be free (a render in progress, or the GIL)
     deliver_s: float = 0.0  # queue part 2: finished result waited for the GUI thread
-    blocked: int = 0  # requests whose own plane was still being read ahead on arrival (before 2026-10-14: any read-ahead was running)
+    blocked: int = 0  # requests whose own plane was still being read ahead on arrival (not: any read-ahead was running)
     detail: dict[str, float] = field(default_factory=dict)  # finer GUI-thread stages, seconds summed
     cycle_s: float = 0.0  # time between the starts of consecutive steps, summed
     cycles: int = 0

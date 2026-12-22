@@ -4,10 +4,10 @@ No frame, no fill, exactly one icon button high (`BUTTON_SIZE`) and only as wide
 field can show. Same height as the icons beside it means the caption of a group (`ribbon_group.
 labeled_icon_group`) sits at the same height under a field as under an icon; a framed field was 26 px
 (content + padding + border) and pushed its caption 2 px down. Before this module the Mask tab had a private
-copy of the number-field look (`_narrow_spinbox`, maintainer request 2026-10-16: "number controls without
+copy of the number-field look (`_narrow_spinbox`, maintainer request: "number controls without
 field frame so it is more compact") and the Background tab drew framed fields.
 
-**A bare `setFixedWidth` does not hold** (found 2026-10-16, measured offscreen: boxes were 56 px wide
+**A bare `setFixedWidth` does not hold** (found, measured offscreen: boxes were 56 px wide
 around 34 px of text). The theme's `QSpinBox { min-width: 0px }` rule makes Qt reset `minimumWidth()` to 0
 every time the widget is polished, which defeats the "already past the threshold" back-off in
 `lspr_ui.ui_helpers._apply_content_based_minimum_width`, so a box that went through `make_compact_spinbox`
@@ -16,11 +16,11 @@ into the box's own `min-width` / `max-width` style rules, which beat the theme's
 polish. `ensurePolished()` comes first so the text is measured in the font the box is drawn with (Segoe UI
 9 pt from the theme), not the application default it has before its style sheet applies.
 
-A box is the widest text plus 14 px wide in total (measured 2026-10-19 in the real panel: 54 px for
+A box is the widest text plus 14 px wide in total (measured in the real panel: 54 px for
 "2000 px", whose text is 40 px): in a style sheet `min-width` / `max-width` are the width of the *content*,
 and the 2 px of side padding are added outside it, so the rule asks for text + 10 and the box ends up 4 px
 wider. (The Mask tab's earlier private helper had the same result, with a comment that miscounted the
-padding as inside the 10; the widths the maintainer approved on 2026-10-16 are therefore unchanged.) Pass
+padding as inside the 10; the widths the maintainer approved stay.) Pass
 the widest text the field can really show (`"2000 px"`, not `"99 px"`): a narrower sample clips a long entry.
 """
 

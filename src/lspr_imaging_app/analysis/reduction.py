@@ -1,6 +1,6 @@
 """Pure per-ROI pixel reduction math (sketch §10: ports `roi_math.py`).
 
-**Moved here from `roi/reduction.py` on 2026-09-21** - maintainer decision:
+**Lives in `analysis/`, not `roi/`** - maintainer decision:
 turning masked pixel values into a scalar (mean/median/trimmed_mean/
 plane_fit) is an analysis computation, not a ROI concern, so this whole
 file (not just the not-yet-built `weighted_*` variants) belongs under
@@ -16,33 +16,24 @@ non-negotiable invariants: never pool pixels across ROIs before computing
 sample/reference ratios; always average already-fitted per-ROI values,
 never average raw spectra and fit once.
 
-**Placeholder shape corrected 2026-09-20** (same family as the
-`AreaRoiGroup.group_id: int` and guessed `preprocess_image()` bugs already
-caught on this branch): the scaffold guessed single-array functions
-(`mean(values)`, `plane_fit(values)`). The real
-`lspr_imaging_app/processing/roi_math.py` on `develop`/`main` is built
-around **sample+reference pairs**, not lone arrays -
+**Built around sample+reference pairs**, not lone arrays (ported verbatim
+from the original app's `processing/roi_math.py`):
 `reduce_sample_and_reference_all_methods()` computes every REDUCTION_METHODS
 entry from one already-extracted pixel pair in a single call, which is what
 lets switching "Reduction method" in the GUI be instant instead of
 re-reading pixels. `plane_fit` isn't a per-array function at all - it fits a
 plane to the *reference* ROI's pixels and evaluates it at the *sample* ROI's
 center, needing the reference region's pixel coordinates and the sample
-center as extra arguments. Ported verbatim below (diffed after - only
-`REDUCTION_METHODS`'s docstring/import block unchanged, no logic altered).
+center as extra arguments.
 
-**The ``weighted_*`` variants are built** - §6a (fractional
-pixel weighting), real implementations now, not `NotImplementedError`
-stubs. Each has its own docstring explaining its specific design choice
+**The ``weighted_*`` variants** - §6a (fractional
+pixel weighting). Each has its own docstring explaining its specific design choice
 and the empirical verification behind it (matching the unweighted
 counterpart exactly, or to float noise, in the degenerate equal-weights
-case - CLAUDE.md's testing rule) - `weighted_plane_fit`'s signature was
-also corrected in the process (the scaffold's `(values, weights)`
-placeholder couldn't have actually fit a plane; real callers need pixel
-coordinates too). Consumed by `roi/rasterize.py`'s `rasterize_fractional`
-(built earlier this rewrite) producing the weight arrays these functions
-take - not yet wired into `analysis/tasks.py`'s `compute_cell`, which
-still uses the binary `rasterize_sample`/`rasterize_reference` (see that
+case - CLAUDE.md's testing rule); `weighted_plane_fit` takes pixel
+coordinates as well as weights. `roi/rasterize.py`'s `rasterize_fractional`
+makes the weight arrays these functions take. Not used by
+`analysis/tasks.py`'s `compute_cell`, which uses the binary `rasterize_sample`/`rasterize_reference` (see that
 file's own module docstring for why - deliberate, not an oversight).
 """
 
@@ -267,7 +258,7 @@ def weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
     return float(np.sum(values * weights) / total_weight)
 
 
-# `weighted_median` was removed on 2026-12-04 (maintainer's decision: no caller, no test, the scan offers no median). Its method, should a
+# There is no `weighted_median` (maintainer's decision: no caller, no test, the scan offers no median). Its method, should a
 # weighted median ever be wanted: interpolate on the weighted cumulative distribution, `(cumsum(w) - 0.5 w) / sum(w)` at 0.5 (`np.interp`),
 # which equals `np.median` for equal weights also for an even number of pixels; the code is in git history before that date.
 
@@ -283,7 +274,7 @@ def weighted_trimmed_mean(values: np.ndarray, weights: np.ndarray, trim_fraction
     *by construction* (same slice indices; a weighted mean over elements
     that all share one weight is definitionally the arithmetic mean of
     those elements), which is what makes the parity guarantee below
-    provable rather than approximate. **Verified 2026-09-22**: exact
+    provable rather than approximate. **Verified**: exact
     (0.0 max diff, not just within tolerance) against `reduce_trimmed_mean`
     over 3000 random trials at equal weights across several trim
     fractions; a non-uniform-weight sanity check (down-weighting two large
@@ -334,7 +325,7 @@ def weighted_plane_fit(
     a least-squares problem by the same per-row constant doesn't change
     its minimizer when every weight is equal, which is exactly what makes
     the parity guarantee below hold, and keeps this implementation close
-    to the one it's a generalization of. **Verified 2026-09-22**: exact
+    to the one it's a generalization of. **Verified**: exact
     (0.0 max diff) against `reduce_plane_fit_reference` over 1000 random
     trials at equal weights, matches its fallback behavior for the
     degenerate <4-point case, and a down-weighted-outlier sanity check

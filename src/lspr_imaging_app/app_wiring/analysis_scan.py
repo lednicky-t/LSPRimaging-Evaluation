@@ -1,5 +1,5 @@
 """The Image panel's Analysis tab (Update / Complete scan / Scan file) wired to the scan task and the results module
-(out of `app_rewrite.py` 2026-12-22, maintainability audit F4)."""
+."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore) 
     """The Image panel's Analysis tab (Update / Complete scan / Scan file) and the scan task: the tab only emits requests and shows text; this
     decides where the file goes, starts the task on the GUI thread and turns its outcome into the tab's status line, and tells the Update button
     how many cubes are out of date for the selected ROIs (`ScanResultsModule.stale_cubes(roi_ids)`).
-    The worker processes kept ready between scans (Performance mode, the only one since 2026-12-04) are switched on by `main()` and started by
+    The worker processes kept ready between scans (Performance mode, the only one) are switched on by `main()` and started by
     `app_rewrite._wire_startup_calculation` once the application has finished starting up; a bare window (tests) keeps Normal, so no processes start there.
     `ui_state` remembers the menu tick "Follow the cube range"."""
     row.set_follow_range(bool(read(ui_state, SCAN_FOLLOW_RANGE)))
@@ -144,8 +144,8 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore) 
         m.roi_toolbox.geometry_changed, m.roi_toolbox.roi_ids_renumbered, m.frame_roles.roles_changed,
     ):
         changed.connect(inputs_changed)
-    # A link, an unlink, a role change or a restored session changes which stored numbers a sample is measured against, never a stored number
-    # (plan 2026-11-18): the display's view is made again from what is stored, so no check and no scan.
+    # A link, an unlink, a role change or a restored session changes which stored numbers a sample is measured against, never a stored number:
+    # the display's view is made again from what is stored, so no check and no scan.
     m.roi_toolbox.links_changed.connect(lambda *_args: results.request_pairing())
     # Deleted or renumbered ROIs: the file keeps the old numbers until Update, so a number that now names another ROI must show nothing
     m.roi_toolbox.roi_ids_renumbered.connect(lambda *_args: results.request_pairing_after_renumbering())

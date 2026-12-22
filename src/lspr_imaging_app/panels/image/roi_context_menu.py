@@ -4,15 +4,15 @@ Pure menu construction: it is handed what to offer and returns what was
 chosen; `interaction.py` turns the choice into toolbox commands. "Lock ROI selection"
 is always there, so the menu never opens with nothing in it (see `context_menu.py`).
 
-Since 2026-11-18 (phase 3 of ``docs/roi_shapes_and_linking_plan_2026-11-18.md``): **Add ROI** is a submenu (Circle, Rectangle, Current selection >
+(``docs/roi_shapes_and_linking_plan_2026-11-18.md``, phase 3): **Add ROI** is a submenu (Circle, Rectangle, Current selection >
 all together as one ROI / separate blobs), **Make this ROI > Sample / Reference** changes a role, and **Link references** / **Unlink** (Ctrl+L / Ctrl+K)
 link the selected samples and references.
 
-Since 2026-11-19 every entry wears an icon (`panels/menu_icons.py`: one icon per command in every menu), **Group** and **Ungroup** show their keys
+Every entry wears an icon (`panels/menu_icons.py`: one icon per command in every menu), **Group** and **Ungroup** show their keys
 (Ctrl+G / Ctrl+Shift+G), and the "Rectangle size..." entry is gone (maintainer: the ROI table's W / H / angle columns and the rectangle's handles
 do that now).
 
-**An entry whose prerequisite is not met is not in the menu** (maintainer, 2026-11-19; it used to be greyed): Unlink needs something linked, Delete / Deselect /
+**An entry whose prerequisite is not met is not in the menu** (maintainer; it used to be greyed): Unlink needs something linked, Delete / Deselect /
 Group / Make this ROI need a selected ROI, Ungroup a grouped one, and so on. The commands about the ROI selection come first, together: Add ROI, Delete, Select
 whole group, Select whole array, Deselect, Lock ROI selection; then the role and links, the groups, and last the cube edit.
 
@@ -112,7 +112,7 @@ def add_shape_entries(
     add_root: QMenu, entry: Callable[[QMenu, str, str, str], QAction], *, can_add: bool, fit_to_blob: bool
 ) -> None:
     """The Circle and Rectangle entries of an "Add ROI" submenu, the one definition behind both menus. While the area selection is exactly one blob
-    (``fit_to_blob``, 2026-11-24, maintainer) they are **fitted to it** and say so in their text, wherever the pointer is (a circle of the blob's area, the smallest
+    (``fit_to_blob``, maintainer) they are **fitted to it** and say so in their text, wherever the pointer is (a circle of the blob's area, the smallest
     rectangle that contains it, a rim of the ROI's own area); the plain entries, which place a 20 px shape at the click, then give way (Ctrl+D drops the selection to get them
     back). Otherwise the plain ones, where a ROI may be placed (``can_add``)."""
     if fit_to_blob:

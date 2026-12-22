@@ -1,11 +1,11 @@
 """Helpers of the array finder that work on a contrast map (pure: numpy / scipy / cv2, no Qt).
 
-The old detector built on these (`find_array`, with its result type, `lattice_nodes` and `refine_centers`) was retired 2026-11-25 together with the old Array group;
+The old detector built on these (`find_array`, with its result type, `lattice_nodes` and `refine_centers`) is gone;
 what is left is what `array_finder.py` shares:
 
 - `prepare_contrast`: the contrast map of an image, spots positive (`image_features.contrast_map`; ``bright=True`` flips the sign for bright spots).
 - `scan_spot_radius`: the spot size when no ROI says it: every radius of `SIZE_SCAN_RADII_PX` runs a candidate search and a lattice fit on a half-size copy and is scored by
-  how many candidates fit one common lattice (debris and small features do not form a lattice, so they cannot win). Added 2026-10-20: it replaced a single scale-space
+  how many candidates fit one common lattice (debris and small features do not form a lattice, so they cannot win). It replaced a single scale-space
   guess that failed on 97 of 156 real images (whole array found in 59 / 156 -> 156 / 156).
 - `matched_filter` and `refine_nodes`: a disk-minus-ring matched filter for the whole image and the sub-pixel peak of it near each node.
 
@@ -240,7 +240,7 @@ def _fit_lattice(points: np.ndarray, radius: float, prior: ArrayPrior, diagnosti
             origin, a1, a2 = _lsq(points, indices, origin, a1, a2)
         indices = _assign_indices(points, origin, a1, a2)
     except np.linalg.LinAlgError:
-        # The two lattice vectors became (nearly) parallel during the fit - found 2026-10-20 while scanning sizes,
+        # The two lattice vectors became (nearly) parallel during the fit - found while scanning sizes,
         # where a wrong size gives a few scattered candidates. Without this it surfaced as an unexpected error.
         return fail("The candidate spots do not form a two-dimensional grid.")
     if len(indices) < MIN_SPOTS:

@@ -180,7 +180,7 @@ _EDIT_MODES = ("move", "resize", "rectangle", "border")
 class RoiGestures(QObject):
     refused = pyqtSignal(str)  # a drag that cannot edit here (the scope does not fit the cube); the reason, for the status bar
     edit_running = pyqtSignal(bool)
-    """True when a drag that edits ROIs starts (a move, a resize, a rectangle handle or a border edge), False when it ends (2026-11-19). Other panels hold their
+    """True when a drag that edits ROIs starts (a move, a resize, a rectangle handle or a border edge), False when it ends. Other panels hold their
     refresh in between (`HiddenPanelGate.set_held`): the table's rebuild ran when the mouse paused and the next move waited behind it."""
 
     def __init__(
@@ -437,7 +437,7 @@ class RoiGestures(QObject):
         moves_maps = bool(self._map_ids) and bool(map_step.any())
         if not (moves_free or moves_maps):
             return
-        # Stage timing, DEBUG only, one line per mouse step: the 2026-10-21 "GUI slow while moving ROIs" report
+        # Stage timing, DEBUG only, one line per mouse step: a "GUI slow while moving ROIs" report
         # needed the toolbox write and the overlay draw told apart (and a drag step is the hot path here).
         started = time.perf_counter()
         if moves_free:

@@ -33,7 +33,7 @@ class ExportStats:
     encode_s: float = 0.0
     folder_s: float = 0.0
     write_s: float = 0.0
-    """Where the workers' time went (2026-11-20), each summed over every worker and every shard so far: reading + decoding + rotating the
+    """Where the workers' time went, each summed over every worker and every shard so far: reading + decoding + rotating the
     source, encoding the chunks, making the shard's folders, writing the file. Filled as results arrive, so a cancelled export has
     them too. Worker seconds, not wall seconds: with 7 workers they add up to about 7 x the wall time."""
 

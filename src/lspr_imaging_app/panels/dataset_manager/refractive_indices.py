@@ -1,4 +1,4 @@
-"""Dataset Manager -> Experiment plan: the refractive indices of the experiment's solutions (editable since 2026-11-13).
+"""Dataset Manager -> Experiment plan: the refractive indices of the experiment's solutions (editable).
 
 Screen purpose: see which refractive index (RI) every step uses, and correct it when the file is wrong or incomplete, with every change marked and reversible.
 

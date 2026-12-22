@@ -9,7 +9,7 @@ Layout (one ribbon row, captioned groups):
     [live]  |  [refresh / stop]  |  [map gear refresh legend hover export]  |  [folder]
      Live        Update                 Signal map                       Scan file
 
-- **Update** (one button since 2026-12-04, maintainer request; before, two buttons "Scan" and "Fast scan" and a Mode pick-up):
+- **Update** (one button, maintainer request; before, two buttons "Scan" and "Fast scan" and a Mode pick-up):
   - Left click: **Update** reads again only the cubes whose inputs changed since the last scan (``analysis/scan_fingerprint.py``); on a
     session with no scan that is every cube. The same numbers as a complete scan, less waiting.
   - Right click: a menu with **Update** and **Complete scan** (read every cube again for every ROI, whatever the file holds: for when the
@@ -27,8 +27,8 @@ Layout (one ribbon row, captioned groups):
   button's face answers for those cubes (the tooltip says how many outside are out of date). The wavelength range is **not** used: a scan
   file holds every wavelength of a cube.
 - **Worker processes:** the app keeps them ready between scans (``analysis/scan_pool.py``); there is no control any more (the Normal / Performance
-  pick-up was retired 2026-12-04). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
-- **Position check** (rebuilt 2026-12-05) moved to the Corrections tab on 2026-12-06: it is a correction by time, beside the chromatic one (``position_group.py``).
+  pick-up is gone). What they are doing is a line of the "i" text; a pool that cannot start is announced on the status bar.
+- **Position check** is on the Corrections tab: it is a correction by time, beside the chromatic one (``position_group.py``).
 - **Signal map**: every ROI coloured by its response; its own widget and docstring, ``signal_map_group.py``.
 - **Scan file:** opens the folder that holds the scan file the Spectra and Sensorgram panels are showing. Visible only while the file exists.
 - **Text:** what the last scan did ("scanned in ...", "up to date", why it could not start) is the "i" icon's text while this tab is open and the

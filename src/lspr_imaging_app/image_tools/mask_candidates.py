@@ -6,7 +6,7 @@ Both users of a candidate - the live preview on the image and the Add / Subtract
 which pixels the tool selects, and a candidate the preview already computed is reused (cache hit) by a click on Add.
 
 **Where it runs.** On a plain ``threading.Thread`` (never ``QThreadPool``: the compute may read an OME-Zarr plane, see ``CLAUDE.md``),
-one thread per computation. scipy's filters release the interpreter lock, so the GUI thread keeps running (measured 2026-10-29:
+one thread per computation. scipy's filters release the interpreter lock, so the GUI thread keeps running (measured:
 longest main-thread stall 8 ms while a worker filtered a 1.2 MP plane). The result comes back through a queued signal and the
 callbacks run on the GUI thread.
 
@@ -98,7 +98,7 @@ class MaskCandidates(QObject):
             self._pending = None
             self._start(key, pending[1], [pending[2], on_ready], preview=False, cache=cache)
             return
-        # (a preview for the waiting key simply takes the slot below: one preview runs at a time, 2026-12-16 S2)
+        # (a preview for the waiting key simply takes the slot below: one preview runs at a time, audit S2)
         if preview and self._preview_key is not None:
             self._pending = (key, compute, on_ready, cache)  # replaces an older waiting preview: nobody asks for it any more
             return

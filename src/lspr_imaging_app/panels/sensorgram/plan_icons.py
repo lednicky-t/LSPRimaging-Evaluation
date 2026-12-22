@@ -43,7 +43,7 @@ def plan_bar_icon(on: bool, off_color: str, on_color: str) -> QIcon:
 
 
 def role_chips_icon(on: bool, off_color: str, on_color: str) -> QIcon:
-    """The evaluation chips (B1 / S1 ...) on the plan bar: a step's bar with two chips inside it (they sit in the bar since 2026-11-13), the left one dimmer (the baseline) and the
+    """The evaluation chips (B1 / S1 ...) on the plan bar: a step's bar with two chips inside it (they sit in the bar), the left one dimmer (the baseline) and the
     right one solid (the signal); in ``on_color``; in ``off_color`` and crossed out when off."""
     pixmap, painter = _canvas()
     color = QColor(on_color if on else off_color)
@@ -314,7 +314,7 @@ def evaluation_picture() -> PictureFor:
 
 
 def bulk_picture() -> PictureFor:
-    """The S_bulk menu: the symbol itself, a bold S with "B" as its subscript (maintainer, 2026-11-22; "bulk" until 2026-11-27; before that a frame with a fit line and three points). Also the ROI
+    """The S_bulk menu: the symbol itself, a bold S with "B" as its subscript (maintainer). Also the ROI
     table's S_bulk switch, so the symbol means the same in both places."""
 
     def draw_into(painter: QPainter, ink: QColor, theme) -> None:

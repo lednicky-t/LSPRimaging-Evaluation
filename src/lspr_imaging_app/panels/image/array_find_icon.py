@@ -1,4 +1,4 @@
-"""The "find the array" icon of the Find* button (moved here 2026-11-25 from the retired Array group's `array_controls.py`)."""
+"""The "find the array" icon of the Find* button."""
 
 from __future__ import annotations
 

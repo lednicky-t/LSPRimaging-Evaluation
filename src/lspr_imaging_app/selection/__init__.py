@@ -19,7 +19,7 @@ Histogram-specific pub/sub.
 restricts editing tools and the Histogram plot - same transient shared-state
 shape; see its own docstring.
 
-``ExperimentPlanModule`` (``experiment_plan_module.py``, moved here from ``plan/`` on 2026-11-02): the experiment steps with the user's edits on top.
+``ExperimentPlanModule`` (``experiment_plan_module.py``): the experiment steps with the user's edits on top.
 Not re-exported here, so importing this package does not load the analysis code it uses.
 """
 

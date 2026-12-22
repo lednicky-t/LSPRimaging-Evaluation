@@ -1,5 +1,4 @@
-"""The Image panel's "edit preview" tint: the pixels the toolbar's Threshold would select, drawn over the image (until 2026-11-23
-the Feature map's too).
+"""The Image panel's "edit preview" tint: the pixels the toolbar's Threshold would select, drawn over the image.
 
 Display only. `MaskEditPreview` decides *which* pixels (raw-space booleans, as authored at the frame on screen); this turns them into
 a coloured layer the same way the mask overlay does (`resolve_external_mask`: crop / rotate / flip, then no chromatic warp, since

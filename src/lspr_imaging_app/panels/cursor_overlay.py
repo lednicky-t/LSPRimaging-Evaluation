@@ -1,5 +1,5 @@
 """Shared crosshair cursor-readout toggle for plot panels (Histogram,
-Image) - maintainer's request, 2026-09-29: "implement... cursor icon on
+Image) - maintainer's request: "implement... cursor icon on
 both histogram and image panel... copy all functions, as hiding, showing
 values" from the stable app's cursor-toggle half of
 `gui/plot_overlay_controller.py`. Its separate "stats" overlay (peak/range

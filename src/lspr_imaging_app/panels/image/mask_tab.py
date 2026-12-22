@@ -1,4 +1,4 @@
-"""The Image panel's "Mask" ribbon tab (split out of `panel.py` 2026-10-10).
+"""The Image panel's "Mask" ribbon tab.
 
 Screen purpose: choose where mask edits land, turn the selection into mask pixels, find dirt and passing particles, and load / save
 the mask as PNG.
@@ -8,10 +8,9 @@ Layout (one ribbon row, captioned icon groups):
     [persistent][individual] | [add][subtract][replace][from mask] | [settings][process][kinds][px] | [scan][settings][trash] | [wand][px] | [load][save][export]
      Scope                      Selection                             Feature map                       Scan                       Auto mask    PNG
 
-History: 2026-11-15 the Histogram selection, Threshold, Local contrast, Morphology and Draw tools moved to the selection toolbar beside the
-image; 2026-11-16 the Eraser and the "Manual edit" picker went; 2026-11-23 the Feature map makes a *selection* (Selection > Add puts it in
-the mask), the Visibility group went to the View rail (the hidden `MaskOverlayControls` here is the twin it mirrors) and Clear the whole
-mask went to the image's right-click menu.
+The selection tools are in the selection toolbar beside the image; the Feature map makes a *selection* (Selection > Add puts
+it in the mask); the visibility controls are in the View rail (the hidden `MaskOverlayControls` here is the twin it mirrors); Clear the
+whole mask is in the image's right-click menu.
 
 Display only (CLAUDE.md "panels/"): every button calls a module or a task. The overlay's own look (colour, transparency, visibility) is
 the panel's `OverlayTint`; this tab only reports changes through its three `overlay_*_changed` signals and the panel redraws.
@@ -102,7 +101,7 @@ class MaskTab(QWidget):
         # "Feature map": finds the small features and makes them the area selection (it made mask pixels before).
         self._features_panel = FeatureMapEditPanel(geometry, dataset, image_panel, image_panel.area_selection(), features, status)
 
-        # "PNG" (Load/Save): a plain action row, not part of the picker/stack. (Clear the whole mask moved to the image's right-click menu, 2026-11-23.)
+        # "PNG" (Load/Save): a plain action row, not part of the picker/stack. (Clear the whole mask is in the image's right-click menu.)
         self._png_actions = MaskPngActions(mask, dataset, mask_scope, image_panel, self, export_task=export, corrections=chromatic)
 
         # "Selection": the area selection (selection toolbar beside the image) into / out of the mask.
@@ -110,7 +109,7 @@ class MaskTab(QWidget):
         self._selection_actions = MaskSelectionActions(self._selection_editor, image_panel.area_selection(), self)
         selection_group, self._selection_label = labeled_icon_group(self, self._selection_actions, "Selection")
         scope_group, self._scope_label = labeled_icon_group(self, self._scope_toggle, "Scope")
-        # 2026-11-23: no "Visibility" group on this tab (the View rail beside the image has these controls). The widget stays as the
+        # no "Visibility" group on this tab (the View rail beside the image has these controls). The widget stays as the
         # twin the View rail mirrors and the Layers button reads; it is hidden, never shown here.
         self._overlay_controls.hide()
         features_group, self._features_label = labeled_icon_group(self, self._features_panel, "Feature map")

@@ -1,4 +1,4 @@
-"""Refractive indices of the experiment's solutions (pure, no Qt; 2026-11-12).
+"""Refractive indices of the experiment's solutions (pure, no Qt).
 
 The lab keeps one table of the stock solutions' refractive indices (RIs), measured with a refractometer, as a
 tab-separated text file that goes with every experiment (``RIs.txt``)::
@@ -151,7 +151,7 @@ class RiTable:
     # -- the working table -----------------------------------------------------------------------------
 
     # The table is immutable, so what is worked out from it is kept (cached_property writes the instance's dict, which a frozen dataclass allows): a step's lookup is
-    # called per step per row of the ROI table by the S_bulk columns, and rebuilding the imported rows at every call made it ~15 times slower (measured 2026-11-14).
+    # called per step per row of the ROI table by the S_bulk columns, and rebuilding the imported rows at every call made it ~15 times slower (measured).
     @cached_property
     def _imported(self) -> tuple[RiRow, ...]:
         return tuple(RiRow.imported(row) for row in self.solutions)

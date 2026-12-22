@@ -6,8 +6,8 @@ of the loaded dataset is replaced); exposes a
 read-only query interface. No other module may read dataset state any other
 way (CLAUDE.md, "Module boundaries").
 
-**Built 2026-09-21** - the state-owner itself, the one piece of the Dataset
-stage left unbuilt after the 2026-09-20 `dataset/io.py`/`model.py` port
+The state-owner itself, the one piece of the Dataset
+stage beyond the `dataset/io.py`/`model.py` port
 (those are the pure IO/dataclass layer this module wraps, not this
 `QObject`). Found while auditing every package for leftover
 `NotImplementedError` stubs during an unrelated MaskModule/ChromaticModule
@@ -121,7 +121,7 @@ class ChunkGridPreview:
     offset_x: int = 0
     offset_y: int = 0
     processed: bool = False
-    """True: the grid lies in processed space (the export applies rotation/flip/crop, 2026-10-20), so it is drawn
+    """True: the grid lies in processed space (the export applies rotation/flip/crop), so it is drawn
     straight on the displayed image; False: in raw pixels, mapped onto the displayed image (tilted under rotation)."""
 
 
@@ -131,11 +131,11 @@ class DatasetModule(QObject):
     dataset_loaded = pyqtSignal(object)  # ImageDataset
     metadata_changed = pyqtSignal(object)  # ImageDataset: the loaded dataset's acquisition metadata was replaced (Import metadata); NOT a new dataset
     dataset_cleared = pyqtSignal()
-    # Both added 2026-09-24 alongside load_dataset_from_folder() - see that
+    # Both belong with load_dataset_from_folder() - see that
     # method's docstring.
     dataset_load_failed = pyqtSignal(str)
     dataset_choice_needed = pyqtSignal(object)  # DatasetLoadChoice
-    # Added 2026-09-24 alongside export_to_ome_zarr() - see that method's
+    # Belongs with export_to_ome_zarr() - see that method's
     # docstring.
     export_progress = pyqtSignal(int, str)  # percent, message
     export_finished = pyqtSignal(object)  # Path
@@ -148,8 +148,8 @@ class DatasetModule(QObject):
     # same shapes as the other tasks (CLAUDE.md "Heavy work reports progress"); `export_*` above stay for the tab.
     task_progress = pyqtSignal(str, str, float, str)  # task_id, label, fraction 0..1, message
     task_finished = pyqtSignal(str, str, str)  # task_id, outcome, message; once per run
-    # Added 2026-09-26 for the Export section's chunk-grid preview toggle
-    # (since 2026-10-20 the Image panel's OME-Zarr tab, `panels/image/export_tab.py`): lives here, not on the section
+    # For the chunk-grid preview toggle
+    # (the Image panel's OME-Zarr tab, `panels/image/export_tab.py`): lives here, not on the section
     # itself, because `ImagePanel` (the only thing that can draw it) may
     # only read state from a module, never from a sibling panel - see
     # module docstring's "no other module may read dataset state any other
@@ -217,7 +217,7 @@ class DatasetModule(QObject):
     def load_plane(self, cube_index: int, wavelength: float) -> np.ndarray:
         """Load the full (cube_index, wavelength) plane's pixel data -
         the pixel-loading counterpart to `current_image()`'s metadata-only
-        lookup (added 2026-09-22, see module docstring's "real correction"
+        lookup (see module docstring's "real correction"
         note). Same `RuntimeError`/`KeyError` semantics as `current_image`,
         since this calls it directly rather than re-deriving the record via
         `dataset.io.dataset_load_plane` (which would redundantly repeat the
@@ -268,11 +268,11 @@ class DatasetModule(QObject):
         (carrying the dataset) is emitted when it is in; every ask after that returns the cached value. Counted once per dataset
         (the Dataset summary and the menu bar's info row both ask on every load or metadata import).
 
-        2026-10-24: this used to count on the calling (GUI) thread, 3.3-3.7 s for an OME-Zarr of 8905 files
+        Never on the calling (GUI) thread: that took 3.3-3.7 s for an OME-Zarr of 8905 files
         (`docs/startup_gui_thread_audit_2026-10-24.md`). Plain thread, not `QThreadPool`: the work is `os.scandir` only, but it
         is dataset-adjacent (CLAUDE.md invariant).
 
-        2026-11-28: the count of a big OME-Zarr takes ~21 s even alone (89 GB in 71,720 files in 146,042 folders: the file system
+        The count of a big OME-Zarr takes ~21 s even alone (89 GB in 71,720 files in 146,042 folders: the file system
         lists the folders one by one), so until it is in, the answer is **the count of the last time this dataset was opened**
         (`set_file_stats_memory`), if there is one; the new count replaces it when it arrives. During start-up the count itself
         is held back (`hold_file_stats_walk`) so it does not compete with the loading."""
@@ -379,7 +379,7 @@ class DatasetModule(QObject):
         `wavelengths()`.
 
         **Use this, not `wavelengths()`, for anything that then loads a
-        plane** (added 2026-09-23 while wiring the former `AnalysisEngine`).
+        plane**.
         `wavelengths()` is the union across every cube, so feeding it to a
         per-cube loop would ask for a (cube, wavelength) pair that may not
         exist - `load_plane` would raise `KeyError` for a cube that is
@@ -410,7 +410,7 @@ class DatasetModule(QObject):
         `is_dark_frame_wavelength` themselves, so a dark frame never becomes
         a point in a stored spectrum, fit, or metric. (Until cut-over phase 2e
         the former `AnalysisEngine` was the enforcement point; fixed
-        2026-09-30 - see the build log for the gap this closed.)"""
+        here - see the build log for the gap this closed.)"""
         if self._dataset is None:
             return ()
         return tuple(self._dataset.wavelengths_for_cube(int(cube_index)))
@@ -437,7 +437,7 @@ class DatasetModule(QObject):
 
     def dataset_home(self) -> Path | None:
         """Where this dataset's own derived state is saved (`ImageDataset.
-        home`) - `None` if no dataset is loaded. Added 2026-09-25 as a
+        home`) - `None` if no dataset is loaded. Added as a
         narrow, legitimate query need: a file dialog's starting directory
         and the acquisition-metadata sidecar's path both need it, and
         neither is "dataset state" in the sense the module-boundary rule
@@ -454,7 +454,7 @@ class DatasetModule(QObject):
         rehydrated_acquisition_metadata`) - `None` under the same
         conditions as `acquisition_metadata()`.
 
-        **Added 2026-09-25** for two real callers that need real per-frame
+        For two real callers that need real per-frame
         data, not `acquisition_metadata()`'s possibly-already-compacted
         version: exporting metadata to a standalone file (a compacted
         export would silently lose per-image timestamps), and looking up
@@ -799,8 +799,8 @@ class DatasetModule(QObject):
     @instrumented("DatasetModule.set_acquisition_metadata")
     def set_acquisition_metadata(self, metadata: ImagingAcquisitionMetadata) -> None:
         """Replace the loaded dataset's acquisition metadata - the command
-        an explicit "Import metadata" action needs (added 2026-09-25;
-        previously the only way metadata got attached was automatically,
+        an explicit "Import metadata" action needs
+        (previously the only way metadata got attached was automatically,
         inside `dataset.io.load_dataset`, at load time - see that
         function's docstring). Raises `RuntimeError` if no dataset is
         loaded (matches `current_image`'s "asking before any load is a

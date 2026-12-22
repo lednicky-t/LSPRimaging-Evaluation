@@ -11,18 +11,18 @@ disabled spin boxes - the testability rule is about *clickable* widgets,
 and a label showing a number the user cannot edit needs no input widget at
 all.
 
-**Layout**: a `QGridLayout` shaped like a 3x3 table (maintainer's spec,
-2026-09-29) - a header row ("dx"/"dy"/"d" column labels, replacing the
+**Layout**: a `QGridLayout` shaped like a 3x3 table (maintainer's spec)
+- a header row ("dx"/"dy"/"d" column labels, replacing the
 per-cell "Δx "/"Δy " prefixes the two-column version used, since the
 header now carries that meaning once for the whole column) above a
 read-only px row and an editable um row, with Apply in a fourth column
-aligned with the um row (not spanning rows - see the 2026-09-29 revision
+aligned with the um row (not spanning rows - see the revision
 two entries back). `panel.py` positions the whole widget so Apply's
 column sits directly under the ruler's second point
 (`apply_button_center_x()`), fields to its left.
 
 **"d" is the straight-line distance** (hypotenuse, `sqrt(dx^2+dy^2)`) -
-added alongside dx/dy, maintainer's spec, 2026-09-29: "often you know the
+added alongside dx/dy, maintainer's spec: "often you know the
 total distance between two features but not its x/y components". Unlike
 the read-only px row, **d_um is editable**, and ties into the *same*
 single-scale model dx_um/dy_um already used: typing into *any one* of the
@@ -38,7 +38,7 @@ to express it. `apply_requested` still only ever carries (dx_um, dy_um) -
 calibration parameter `GeometryModule.apply_measurement_calibration` needs
 to know about.
 
-**No unit toggle here** - removed 2026-09-29, same day it was added. Two
+**No unit toggle here**. Two
 maintainer decisions, not one: (a) this floating widget was the wrong place
 for it - "I was misunderstood that switch is next to apply button" - and
 (b) more fundamentally, the toggle itself is out of scope for now: px<->um

@@ -25,10 +25,10 @@ FIT_METHODS: tuple[str, ...] = ("none", "polynomial", "gaussian", "voigt", "temp
 """How a ROI's formula spectrum becomes a curve before the metric is read
 off it. ``"none"`` reads the metric straight off the measured points - a
 real option, not a disabled state (see `query.metric_from_spectrum`).
-``"template"`` (2026-10-25) is not a curve with a top to find: the spectrum is compared, point by point over its whole range, with the reference spectrum
+``"template"`` is not a curve with a top to find: the spectrum is compared, point by point over its whole range, with the reference spectrum
 of the same ROI and the sideways shift that fits best is the metric (`template_shift.py`). It has no fit window, order or maximum / centroid choice.
-``"voigt"`` (2026-11-02): a Voigt peak (Gaussian convolved with Lorentzian) on a flat offset, fitted in photon energy (`voigt_fit.py`).
-``"response"`` (2026-11-06): the response shape (`response_shape.py`): each spectrum is projected on the change measured between a baseline and a signal cube
+``"voigt"``: a Voigt peak (Gaussian convolved with Lorentzian) on a flat offset, fitted in photon energy (`voigt_fit.py`).
+``"response"``: the response shape (`response_shape.py`): each spectrum is projected on the change measured between a baseline and a signal cube
 range, weighted by the noise at each wavelength, learned per ROI group. Not a peak position: a shift-equivalent in nm. No fit window, order or metric choice."""
 
 METRIC_KEYS: tuple[str, ...] = ("maximum", "centroid")
@@ -201,7 +201,7 @@ class MetricSettings:
         return ("manual", low, high)
 
 
-# Defaults changed on 2026-11-06 (centroid of the top 20 % instead of the maximum; docs/snr_methods_comparison_2026-11-06.md): same SNR as the all-points
+# Defaults: centroid of the top 20 %, not the maximum (docs/snr_methods_comparison_2026-11-06.md): same SNR as the all-points
 # centroid, but it reads the full shift. A saved session fills the keys it lacks from these OLD defaults, so a session saved before a key existed
 # gives the numbers it always gave; only a new session gets the new defaults.
 LEGACY_METRIC_DEFAULTS = MetricSettings(metric_key="maximum", metric_range="off", metric_top_fraction=0.3)
@@ -258,7 +258,7 @@ class StatisticsSettings:
     sensorgram_band: str = "sd"
 
     def __post_init__(self) -> None:
-        if self.baseline_method == "steps":  # the method's name while it also took plan steps (a few test sessions of 2026-11-09)
+        if self.baseline_method == "steps":  # the method's name while it also took plan steps (a few early test sessions)
             self.baseline_method = "anchors"
         # A session file holds the pairs as JSON lists: made tuples again, so equal settings compare equal and nothing shares a mutable list.
         self.baseline_anchor_points = tuple(sorted({(int(roi_id), int(cube)) for roi_id, cube in (self.baseline_anchor_points or ())}))

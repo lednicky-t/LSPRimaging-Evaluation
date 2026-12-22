@@ -17,7 +17,7 @@ four kinds of edit since schema 1.5, the rest since 1.6):
 - the **S_bulk set** (since 1.8): the steps whose means are fitted against their solutions' refractive indices for the bulk sensitivity (``"bulk"``, a list of
   references in time order of adding; shown as ``Sb`` on the bar). Any number of steps; a step gone from the plan is dropped from the set by the operation that removed it.
 
-- the **LbL series** (since 1.15, 2026-11-22; layer-by-layer deposition): one starting step and the number of steps in one cycle (``"lbl"``: ``{"start": ref, "period": n}``). The
+- the **LbL series** (session 1.15; layer-by-layer deposition): one starting step and the number of steps in one cycle (``"lbl"``: ``{"start": ref, "period": n}``). The
   steps the series uses are the start step and every ``period``-th step after it in time order (``plan/lbl.py``); the bar numbers them 0, 1, 2 ... A start step gone from the plan
   leaves the record dormant (it is not applied), as for the S_bulk set.
 

@@ -1,5 +1,5 @@
 """Histogram plot settings dialog - opened from the plot's corner gear icon
-(maintainer's spec, 2026-09-29: "implement in this plot plot setting, you
+(maintainer's spec: "implement in this plot plot setting, you
 can find similar ones in stable app for sensogram/spectra... a settings
 icon in top right corner").
 
@@ -12,7 +12,7 @@ model this one dialog alone would have. Non-modal (`.show()`, not `.exec()`)
 so the plot - and the Highlight region on it - stays interactive while the
 dialog is open.
 
-Deliberately small (axis mode, scale, bin size). The line-width control was removed on 2026-12-16 (maintainer): it only set the
+Deliberately small (axis mode, scale, bin size). There is no line-width control (maintainer): it only set the
 width of curves without a width of their own, and every curve gets its width from its own legend menu (`curve_style_menu.py`), so
 it looked like it did nothing. Curves without their own width are drawn `plot.DEFAULT_LINE_WIDTH` wide.
 """

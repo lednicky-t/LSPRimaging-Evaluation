@@ -46,8 +46,8 @@ _RENDER_SIZE = _ICON_SIZE * 2  # rendered at 2x, scaled down - crisper than a na
 _STROKE_WIDTH = 2.1
 _ACTIVE_COLOR = "#38bdf8"  # GuiTheme.accent_blue - same "active" blue as MaskScopeToggle
 _SWATCH_SIZE = 14
-# Narrower than `CompactWedgeSlider`'s own 24px default minimum (2026-10-02,
-# maintainer request: "make this control a bit narrow... the triangle will
+# Narrower than `CompactWedgeSlider`'s own 24px default minimum (maintainer
+# request: "make this control a bit narrow... the triangle will
 # be more steeper") - the wedge's height is fixed at 12px
 # (`CompactWedgeSlider.setMaximumHeight`), so narrowing the width is the only
 # way to steepen its slope; 28px read as a shallow, wide ramp, 18px reads as

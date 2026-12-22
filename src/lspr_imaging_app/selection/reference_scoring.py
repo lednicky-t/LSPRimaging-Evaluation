@@ -7,7 +7,7 @@ independent of how bright the wavelength is overall) and the highest score
 wins; the first of equal scores wins. The 0 nm dark frame is never a candidate
 (it is the LED-off frame, not a spectral image).
 
-Changed 2026-12-16 from the stable app's rule (`MainWindow._auto_reference_image_
+Not the stable app's rule (`MainWindow._auto_reference_image_
 key_for_spectral_cube`, which scored the *darkest* peak of any kind: on 04_Bulk a
 dark band at the image bottom, not the particles; see `spot_peak_separation`).
 

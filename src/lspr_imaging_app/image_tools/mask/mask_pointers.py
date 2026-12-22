@@ -1,5 +1,5 @@
-"""``MaskPointersModule`` - the list of mask pointers a transient scan found (renamed from "transient events" on
-2026-10-22, so the code says what the Mask rows show). Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
+"""``MaskPointersModule`` - the list of mask pointers a transient scan found (the name the Mask rows show).
+ Plan: `docs/auto_transient_scan_and_mask_plan_2026-10-16.md`.
 
 A mask pointer (`MaskPointer`; it wraps the `TransientEvent` the scan detected) is a **pointer**, not a mask: the scan marks the frames where something dark and sharp crossed the field (a particle, a
 hair, a bubble) and this module keeps the list; it never touches `MaskModule`. A later step ("Auto mask") reads the list and makes

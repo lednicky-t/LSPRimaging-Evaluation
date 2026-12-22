@@ -6,7 +6,7 @@ crop tool, reset crop, flip H/V, measure tool -
 `gui/main_window.py`'s `rotate_action`/`reset_rotation_action`/
 `crop_action`/`reset_crop_action`/
 `flip_*_action`/`measure_action`), all eight in one row, in four groups:
-rotation | flip | crop | measure (maintainer's ordering, 2026-09-29 - flip
+rotation | flip | crop | measure (maintainer's ordering - flip
 moved between rotation and crop, and Measure folded back into this same
 row instead of a second one underneath it, now that there's nothing left
 in that second row to justify its own space - Measure's floating
@@ -23,8 +23,8 @@ Icon choices, per the maintainer's spec:
   "reload page", not "undo the rotation"; the slash is the usual
   "off/none" convention (tabler's own `*-off` icons do the same).
 - **Rotation fill**: there is no such control. Pixels created by rotation
-  have no measurement behind them and are always NaN (removed 2026-10-03,
-  TASK_rotation_fill_handling); the former dark/edge-stretch checkbox is gone.
+  have no measurement behind them and are always NaN
+  (TASK_rotation_fill_handling).
 - **Crop tool**: same vendored tabler `crop` glyph as the stable app, sky
   blue `#38bdf8` when active (the source's literal).
 - **Reset crop**: the crop glyph with the same diagonal slash as reset
@@ -75,7 +75,7 @@ the shared "which canvas tool is on" state the Image panel reads. That makes
 the tools mutually exclusive without the buttons knowing about each other:
 switching one on switches the other off, and the buttons re-sync when the
 active tool changes from elsewhere (e.g. a dataset being closed). Both tools
-are real: rotate (`panels/image/rotate_line_tool.py`) and, since 2026-09-29,
+are real: rotate (`panels/image/rotate_line_tool.py`) and,,
 crop (`panels/image/crop_tool.py` - a click-drag rectangle, not the old
 app's `pg.RectROI`). Reset rotation, reset crop and flip are real too -
 they call `GeometryModule` directly.
@@ -123,10 +123,10 @@ _AUTO_CROP_STEPS = (
 # taller than a plain icon button: icon row + 2px spacing + 12px
 # single-line 9px-font caption, the same height `ribbon_group.py`'s other
 # captioned groups land on (`ribbon_icon_size.CAPTIONED_GROUP_HEIGHT`).
-# The row's total height is that tallest child. No margin round the row
-#: it used to have 4 px on every side, which put this tab's icons
+# The row's total height is that tallest child. No margin round the row:
+# 4 px on every side would put this tab's icons
 # and captions 4 px lower (and 4 px further right) than every other tab's, and
-# made this tab, and so the whole ribbon, 8 px taller than any content needs.
+# make this tab, and so the whole ribbon, 8 px taller than any content needs.
 # Exposed so `panels/image/tool_ribbon.py` can size its fixed-height stack to
 # fit this section without guessing at or duplicating these numbers.
 ROW_HEIGHT = max(_BUTTON_SIZE, _CALIBRATE_GROUP_HEIGHT)
@@ -169,7 +169,7 @@ def _slashed_icon(name: str, color: str) -> QIcon:
 
 def _auto_rotate_icon(color: str) -> QIcon:
     """The rotate glyph with a small "A" (auto) inside its arc - same insert-a-path approach as `_slashed_icon`
-    (maintainer's request 2026-10-20: "icon of rotation and A in the middle")."""
+    (maintainer's request: "icon of rotation and A in the middle")."""
     return _glyph_with_paths("rotate-clockwise-2", color, '<path d="M9.6 15.2l2.4 -6.4l2.4 6.4m-3.5 -2.3h2.2" />')
 
 
@@ -333,8 +333,8 @@ class TransformsSection(QWidget):
         # Every cluster is now a captioned group (maintainer
         # request: "rotation section containing 3 rotation icons, and flip
         # section containing flipping icons, and crop section containing 2
-        # crop icons" - "Calibrate" already was one, from the previous
-        # 2026-10-02 session). `_cluster` wraps each cluster's buttons in a
+        # crop icons" - "Calibrate" already was one, from an earlier
+        # session). `_cluster` wraps each cluster's buttons in a
         # plain row before handing it to `labeled_icon_group`, since that
         # takes one content widget, not several.
         rotation_group, self._rotation_label = labeled_icon_group(

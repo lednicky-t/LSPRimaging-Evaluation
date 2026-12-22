@@ -475,7 +475,7 @@ class RoiOverlay:
         # the sample and reference parts through `_draw_shapes` (phase 2.4).
         circles_only = all(isinstance(roi.shape, Circle) for roi in rois)
 
-        # A part that is hidden is not computed (testing10, 2026-10-14: with every overlay switched off the overlay still
+        # A part that is hidden is not computed (testing10: with every overlay switched off the overlay still
         # re-computed all its geometry on every wavelength step, ~7 ms). Showing it again goes through `apply_style` + a
         # forced redraw (`ImagePanel._apply_roi_overlay_style`), and the panel's "unchanged" test includes the visibility.
         # The Sample switch shows the sample ROIs; the Reference switch shows the reference ROIs and the rims.

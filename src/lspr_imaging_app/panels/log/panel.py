@@ -1,4 +1,4 @@
-"""``LogPanel`` - the Log console (Help -> Log Console, Ctrl+Shift+L), 2026-10-14.
+"""``LogPanel`` - the Log console (Help -> Log Console, Ctrl+Shift+L).
 
 Display only. The records live in `applog` (the ring buffer and the JSON Lines
 file); this panel pulls new entries on a 100 ms timer while it is visible, filters
@@ -375,7 +375,7 @@ class LogPanel(QWidget):
 
     def set_busy(self, busy: bool) -> None:
         """Play started / stopped: refresh the table once a second instead of 10 times a second. Playing
-        adds ~13 records per frame, so every refresh repaints the table; measured 2026-10-14, an open Log
+        adds ~13 records per frame, so every refresh repaints the table; measured, an open Log
         panel cost Play about 40 % of its frame rate. The records are collected either way."""
         self._timer.setInterval(_POLL_BUSY_MS if busy else _POLL_MS)
         if not busy and self.isVisible():

@@ -1,6 +1,6 @@
 """What is the GUI thread doing while the window does not answer?
 
-**Why.** A launch log of 2026-11-28 showed the GUI thread busy for ~2.4 s (`analysis.scan_checked handover_ms=2407`) with *nothing logged*
+**Why.** A launch log showed the GUI thread busy for ~2.4 s (`analysis.scan_checked handover_ms=2407`) with *nothing logged*
 in between: the work was Python code on the GUI thread that nobody had put a timer around. Looking for it one suspect at a time is slow;
 this records it whatever it is.
 

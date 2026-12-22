@@ -2,7 +2,7 @@
 
 **Why.** The check needs a snapshot of the app's inputs, and reading them is 1.2-3.3 s of work that only the GUI thread may do (the modules are not
 thread-safe). With the cache a *second* snapshot costs 63 ms, but the first one after the launch, or after a change that invalidates the cache, is a
-single 1.2-3.3 s freeze (log of 2026-11-27: ``snapshot_ms`` 1.9-8.2 s; `docs/startup_and_close_2026-11-28.md`). This reads the same tables a few
+single 1.2-3.3 s freeze (a launch log: ``snapshot_ms`` 1.9-8.2 s; `docs/startup_and_close_2026-11-28.md`). This reads the same tables a few
 milliseconds at a time (``warm_frame_tables``), with a pause between steps in which the event loop draws and answers input, and then lets the check go on;
 its snapshot reads nothing.
 

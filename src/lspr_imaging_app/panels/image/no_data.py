@@ -21,7 +21,7 @@ _DARK = 105
 NO_DATA_TEXT = "no data"
 
 
-# Measured 2026-10-14 on the maintainer's data (900x1300, NaN borders from a rotation): building the
+# Measured on the maintainer's data (900x1300, NaN borders from a rotation): building the
 # checker for every frame cost ~33 ms of the GUI thread per frame during Play. The grey pattern depends
 # only on the image shape, and the NaN mask is the same for every wavelength, so both are kept.
 _grey_cache: dict[tuple[int, int], np.ndarray] = {}

@@ -1,7 +1,7 @@
 """Reads the pixels of one plane from disk: OME-Zarr (the whole plane, or only the chunks around some pixels), raw camera
 frames (`raw_frame.py`) and TIFF / PNG (the native libtiff decoder, with tifffile as the checked fallback).
 
-Moved here from `dataset/io.py` on 2026-11-02 (layering): the analysis scan and the Zarr export worker process read planes, and
+Here, not in `dataset/io.py` (layering): the analysis scan and the Zarr export worker process read planes, and
 `analysis` and `io` sit below `dataset`. The code was cut and pasted, not changed (the parsed code is identical to the committed
 `dataset/io.py`); `dataset/io.py` imports what its dataset loading and export still use. Names with a leading underscore are shared with
 `dataset/io.py` on purpose.
@@ -163,7 +163,7 @@ def _ome_zarr_fast_read_metadata(root_str: str) -> dict | None:
             return None
         array = group[OME_ZARR_ARRAY_DIRNAME]
         _n_spectral_cubes, n_wl, height, width = array.shape
-        chunk_shape = lspr_attrs.get("chunk_shape_px")  # (h, w), 2026-10-20; older exports have square chunk_size_px only
+        chunk_shape = lspr_attrs.get("chunk_shape_px")  # (h, w); older exports have square chunk_size_px only
         if chunk_shape is not None:
             ich, icw = int(chunk_shape[0]), int(chunk_shape[1])
         else:
@@ -311,12 +311,12 @@ def _fast_read_zarr_plane(meta: dict, spectral_cube_pos: int, wavelength_pos: in
 # a shard's index (every chunk's offset and length, 191 KB in the 50 px test export) **once per shard and process**, not once per plane.
 # Anything unexpected returns None and the caller reads the whole plane instead, so this is never the only way to read a dataset.
 
-# KNOWN BOTTLENECK (maintainer, 2026-10-27: "mark it, solve it later"): every shard's index is read and CRC-checked before its first chunk is
+# KNOWN BOTTLENECK (maintainer: "mark it, solve it later"): every shard's index is read and CRC-checked before its first chunk is
 # trusted, and a scan visits every cube's shard once, so this cost is paid once per cube and process and nothing can amortise it. The cost
 # is the file read of the index (191 KB in the 50 px test export) plus the CRC32C of it.
 #   * Without the `crc32c` package `_crc32c` is a pure-Python loop: ~110-180 ms per index, 56 % of the read time of a one-ROI refresh
-#     (measured 2026-10-27, 6.8 -> 3.0 ms per frame when the check was bypassed in an experiment).
-#   * With the package (declared in pyproject.toml since 2026-10-27): ~30 us per index plus a one-time import of ~0.3 s per worker process.
+#     (measured, 6.8 -> 3.0 ms per frame when the check was bypassed in an experiment).
+#   * With the package (declared in pyproject.toml): ~30 us per index plus a one-time import of ~0.3 s per worker process.
 #     In a 63-cube run (7 workers) the index took 0.8 s of the 22 s read + reduce busy time, the CRC 0.7 s of it (mostly the import): ~4 %.
 # `shard_index_seconds()` reports both and every scan logs them (`busy_index_s`, `busy_crc_s` of `analysis.scan_done`), so the share stays
 # visible on any machine, e.g. one without the package. Cheaper ways to be sure the index is sound, if the remaining share ever matters:
@@ -641,9 +641,8 @@ def _read_ome_zarr_plane_by_path(path: Path, ome_root: Path) -> np.ndarray:
 # dependency) decodes the whole file in ONE native call: identical pixels, 2-3x faster (43 -> 16 ms for
 # 16-bit data, 72 -> 34 ms for float32, still ~2x faster while the GUI thread is busy).
 #
-# **On for every thread since 2026-10-22** (maintainer decision; until then only the render thread, the Scan and the export
-# workers opted in, and the analysis workers, the auto-detects and the GUI thread stayed on tifffile "because of an
-# earlier measurement"). Re-measured 2026-10-22 on the same LZW files, warm cache, files/s with tifffile -> libtiff:
+# **On for every thread** (maintainer decision, not only the render thread, the Scan and the export
+# workers). Measured on the same LZW files, warm cache, files/s with tifffile -> libtiff:
 # 1 thread 43 -> 81, 2 threads 41 -> 102, 4 threads 41 -> 182, 8 threads 38 -> 252, identical pixels on all 120 files.
 # tifffile does not scale with threads at all (its per-strip Python work holds the GIL), libtiff does (one native call
 # per file), so the analysis pools gain the most. `use_fast_tiff_decoder(False)` still opts one thread out.

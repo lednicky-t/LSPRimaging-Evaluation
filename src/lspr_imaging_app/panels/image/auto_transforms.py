@@ -2,8 +2,8 @@
 
 Calls only public interfaces. The panel owns no ROI state: this turns clicks into commands.
 
-Rules (maintainer, 2026-10-08 and later)
-- **Auto rotate** (button in the Rotation group): finds the spot array with the **array finder** (`roi/array_finder.py`, the engine behind Array > Find; since 2026-11-25 the
+Rules (maintainer and later)
+- **Auto rotate** (button in the Rotation group): finds the spot array with the **array finder** (`roi/array_finder.py`, the engine behind Array > Find; the
   old detector is gone) on the **reference wavelength** of the current cube, then rotates the image by the measured tilt of the array's rows, however small (no question).
   **No ROIs are placed or changed** (existing ROIs follow the rotation through the geometry sync). One pass: the tilt is measured on the image as it is now shown, so it
   adds to the current rotation. Started on another wavelength, the user is asked whether to jump to the reference first. The finder is guided as in Array > Find: by the
@@ -12,7 +12,7 @@ Rules (maintainer, 2026-10-08 and later)
 - **Auto crop** (button in the Crop group): crops to the ROI lattice - half a lattice constant of border beyond the outermost ROI centres
   (`dataset.chunk_plan.lattice_crop`; that docstring says why half a pitch is the number). Goal (maintainer): a smaller export whose chunk grid lines up with the ROI array.
 
-  It **does the crop and nothing else** (maintainer, 2026-10-21, after a first version that levelled and detected too): levelling the image, placing the ROIs and fitting
+  It **does the crop and nothing else** (maintainer, after a first version that levelled and detected too): levelling the image, placing the ROIs and fitting
   the chromatic correction are its three **dependencies**, which the user runs themselves. `auto_crop_readiness()` reports which are met; the button is green when all three
   are and amber otherwise, and an amber click opens a menu of the missing steps instead of cropping (`transforms_settings.py`). Each dependency is measured, never
   remembered: the lattice tilt from the ROI centres as they are now (`chunk_plan.lattice_tilt_deg`, within `LEVEL_TOLERANCE_DEG`), the ROIs from the toolbox, the chromatic
@@ -128,7 +128,7 @@ class AutoTransforms(QObject):
         self._ask = ask or (lambda title, text: _ask(dialog_parent, title, text))
         self._tell = tell or (lambda title, text: _tell(dialog_parent, title, text))
         # The Auto rotate level the array was last put at. Auto crop's "tilt" is normally measured from the ROI lattice, but the maintainer's flow is Auto rotate *first*,
-        # when there are no ROIs to measure yet (2026-10-21 report: "the leveling array is still present even though I run it"). Auto rotate did measure the tilt on the
+        # when there are no ROIs to measure yet (maintainer's report: "the leveling array is still present even though I run it"). Auto rotate did measure the tilt on the
         # image, so its result stands in until a lattice can confirm it - and only while the rotation is still the one it set.
         self._levelled_at: float | None = None
 

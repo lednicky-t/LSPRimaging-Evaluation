@@ -1,6 +1,6 @@
 """The histogram highlight tint built off the GUI thread while its range is dragged on a large frame.
 
-Built 2026-12-16 (image panel perf audit, finding 6, `docs/image_panel_perf_audit_2026-12-16.md`). Building the tint is a
+From the image panel perf audit (finding 6, `docs/image_panel_perf_audit_2026-12-16.md`). Building the tint is a
 threshold over every pixel plus an RGBA layer: 3.5 ms at 1.2 MP, 12.5 ms at 4 MP, once per drag step of the Histogram's
 highlight handles. `TintOverlays` hands a range change on a frame of `ASYNC_MIN_PIXELS` or more to this worker; smaller frames,
 and every other cause (a new frame, colour, opacity, show / hide), stay synchronous, so the tint is never a frame behind the

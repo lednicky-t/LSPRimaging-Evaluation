@@ -1,7 +1,7 @@
 """The decoded-plane cache behind `dataset.io.load_image_array`, limited in bytes as well as in planes.
 
 **Why.** It was `functools.lru_cache(maxsize=160)`: 160 float32 planes whatever their size. That is 0.75 GB at 900 x 1300, but 5.3 GB at
-3840 x 2160 (the planned primary camera) and 12.8 GB at 5472 x 3648 (maintainability audit 2026-11-01, item 6; sanity pass
+3840 x 2160 (the planned primary camera) and 12.8 GB at 5472 x 3648 (maintainability audit, item 6; sanity pass
 `docs/perf_resource_sanity_pass_2026-12-01.md`). A plane is now dropped, oldest use first, while **either** limit is exceeded:
 
 * ``max_planes`` (160, as before): small frames hold as many planes as they did;
@@ -11,7 +11,7 @@ but never below ``min_planes`` (32 = one cube of 27 wavelengths plus Play's read
 wavelengths ahead (`panels/image/prefetch.py`), and a cache smaller than that would read the same planes from disk on every slider move.
 Measured before / after on the app's own access pattern (`tools/plane_cache_policy_check.py`, numbers in the doc above).
 
-**Planes that were used are kept before read-ahead guesses (a segmented LRU, 2026-12-01, same day).** With one least-recently-used order
+**Planes that were used are kept before read-ahead guesses (a segmented LRU).** With one least-recently-used order
 the budget made the read-ahead fetch, drop and fetch again the neighbour cubes' planes, and a user flipping between two cubes at 3840 x 2160
 waited 10 times instead of 2. So a plane read by a read-ahead thread (:func:`mark_read_ahead_thread`, set by `ImageRenderer`'s reader
 threads) starts in *probation*; the first use by any other thread (the render, the Histogram, a scan snapshot) moves it to *protected*. The

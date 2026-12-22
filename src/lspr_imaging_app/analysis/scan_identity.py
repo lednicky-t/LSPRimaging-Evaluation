@@ -2,7 +2,7 @@
 
 The scan file keeps one row per ROI number. Deleting or reordering ROIs renumbers the others, and the file keeps the old numbers until the next
 Update carries the cells over (``scan_carry``, proven by hash). In between, a display that looks a row up by the *new* number reads **another ROI's
-numbers**: on 2026-12-19 "ROI 1041" showed the deleted, fully masked old ROI 1041 (a spectrum that ended at 530 nm on cube 0 and nothing on the other
+numbers**: once "ROI 1041" showed the deleted, fully masked old ROI 1041 (a spectrum that ended at 530 nm on cube 0 and nothing on the other
 cubes) while the real ROI was old 1044. Out-of-date marks cannot tell this from an edit, so the displays showed those numbers, only dimmed.
 
 ``ids_with_changed_identity`` finds those numbers: a current ROI whose geometry is **not** that of the file's ROI of the same number, but **is exactly**

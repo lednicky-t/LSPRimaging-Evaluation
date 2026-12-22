@@ -16,7 +16,7 @@ drawn at full strength, the others softer, and a hairline shows the tick shown n
 
 Display only: marks, colour, axis and cursor are handed in; a click or drag on a mark leaves as `index_requested` (its tick,
 exactly: the panel moves the slider there), on empty row space as `position_requested` (the nearest tick; the panel moves the
-slider as its own drag would, obeying the Range and the slideshow's Skip settings: 2026-12-17, maintainer), and the mouse wheel as `step_requested` (+1 = the next mark, -1 = the previous one;
+slider as its own drag would, obeying the Range and the slideshow's Skip settings: maintainer), and the mouse wheel as `step_requested` (+1 = the next mark, -1 = the previous one;
 one per wheel notch, wheel up = next, like the sliders), and a right click on a mark as `mark_menu_requested` (the
 menu itself: `roi_layout_menu.py` / `mask_rows.py`).
 

@@ -109,7 +109,7 @@ class StoredScan:
     recipes: dict[int, str] = field(default_factory=dict)
     layouts: dict[int, str] = field(default_factory=dict)
     spectral: CorrectionAxis | None = None
-    """The spectral correction the display applies (2026-11-20, ``spectral_passband.py``): None = none, the nominal wavelengths. Never read from the file: ``ScanResultsModule``
+    """The spectral correction the display applies (``spectral_passband.py``): None = none, the nominal wavelengths. Never read from the file: ``ScanResultsModule``
     puts it on the display's copy, so a changed correction is a different object (every cache that keys on the object's identity misses) and the file's own object, which the
     staleness check compares with, is untouched. ``wavelength_nm`` stays the nominal axis (hashes, plan matching); only the spectrum builders read ``abscissa_nm``."""
 
@@ -596,7 +596,7 @@ class ScanStore:
             state.create_dataset("recipe_id", shape=(n_cube, n_roi), dtype=np.int32, fillvalue=0, chunks=(1, n_roi))
             state.create_dataset("layout_id", shape=(n_cube,), dtype=np.int32, fillvalue=0)
 
-    # -- a file written with compression (before 2026-10-28) -------------------------------------------------------------------
+    # -- a file written with compression (older files) -------------------------------------------------------------------
 
     def _is_compressed(self) -> bool:
         try:
@@ -669,7 +669,7 @@ class ScanStore:
         None for a whole cube (see :meth:`write_cube`) or the ROI rows to refresh (see :meth:`write_cells`). The crash-safe order holds for
         the whole batch: first the hashes of everything about to be replaced are set to 0 for **all** its cubes, then the values of all of
         them are written, then the real hashes; a crash leaves every cube of the batch complete or marked "never computed" (a cube is never
-        half of each). Opening the file is 45 % of the cost of writing one cube (7.8 of 17 ms measured 2026-10-27), so batches are cheaper."""
+        half of each). Opening the file is 45 % of the cost of writing one cube (7.8 of 17 ms measured), so batches are cheaper."""
         batch = []
         for cube_pos, roi_rows, cell_hash_row in items:
             idx = None if roi_rows is None else np.asarray(tuple(roi_rows), dtype=np.intp)

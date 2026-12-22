@@ -11,9 +11,9 @@ path in one place means a future tool gets the same menu behavior for
 free, and a design change (e.g. icons on the actions) is one edit, not one
 per tool.
 
-**An entry whose prerequisite is not met is left out, not greyed** (maintainer, 2026-11-19: "options are not available when they do not have
+**An entry whose prerequisite is not met is left out, not greyed** (maintainer: "options are not available when they do not have
 their prerequisites satisfied"). Before that a menu with every action greyed out looked exactly like a broken/frozen one, which is what the
-maintainer hit on 2026-09-29 (not a Qt bug, as first suspected). Now the rule is the same in a better shape: **a menu with nothing in it does not
+maintainer hit (not a Qt bug, as first suspected). Now the rule is the same in a better shape: **a menu with nothing in it does not
 open** (`show_tool_context_menu` returns `None`), and the tools' own "Cancel" / "Exit tool" entries are always offered, so a tool's menu is
 never empty anyway - they always mean "exit the tool", which is always a valid thing to do, dropping whatever was pending along the way; "Apply crop"
 (Crop's second entry) appears only with something pending (`CropTool.has_pending_changes`).

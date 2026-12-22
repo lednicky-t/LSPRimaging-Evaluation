@@ -1,5 +1,5 @@
 """The three View-tab controls for the canvas scale bar: show/hide,
-px <-> µm units, and colour. Since 2026-11-22 the show/hide icon is the scale bar's switch (a left click) and the units and the colour
+px <-> µm units, and colour. The show/hide icon is the scale bar's switch (a left click) and the units and the colour
 are in the menu of its right-click (`take_toggle`; `view_tab.py`). Show/hide and units live in `GeometryModule`
 (`set_scale_bar_visible` / `set_display_units`, saved with the session); the
 colour is plain UI state, owned by `ImagePanel`. See `scale_bar_overlay.py`."""

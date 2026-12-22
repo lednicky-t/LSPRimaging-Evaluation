@@ -587,7 +587,7 @@ class DataAxisSlider(QSlider):
     def paintEvent(self, _event) -> None:
         """The rail, ticks, labels and marks come from a picture made once (`_static_picture`); only the handle is drawn each time. During
         Play the value changes every frame, and drawing every tick and label in Python each time was ~17 % of the GUI thread (py-spy,
-        2026-11-02, ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``)."""
+        ``docs/spectra_sensorgram_draw_cost_2026-11-02.md``)."""
         theme = get_active_theme()
         enabled = self.isEnabled()
         count = len(self._tick_values)

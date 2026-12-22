@@ -233,8 +233,8 @@ def build_canvas(panel: ImagePanel) -> None:
         brush_diameter=lambda: float(panel._mask.settings().brush_size_px),
     )
 
-    # Cursor readout text lives on the canvas, top-left (maintainer,
-    # 2026-10-03) - the toggle itself sits in the "General" group (cursor_readout.py).
+    # Cursor readout text lives on the canvas, top-left (maintainer)
+    # - the toggle itself sits in the "General" group (cursor_readout.py).
     panel._cursor_readout = CursorReadout(
         panel._view.viewport(), panel._image_item, value_changed=panel.cursor_value_changed.emit
     )

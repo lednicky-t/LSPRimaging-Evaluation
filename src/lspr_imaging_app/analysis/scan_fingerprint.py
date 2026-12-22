@@ -4,17 +4,17 @@ A cell is the scan of one ROI on one cube (all wavelengths, both sides). Its has
 
 * the **recipe**: the settings that reach the pixels (geometry, background, detection settings, reduction methods, exclusion mode,
   trimmed fraction) and :data:`SCAN_ALGORITHM_VERSION`;
-* the **ROI geometry that decides the cell's pixels** (since 2026-10-27, ``frame_reduce.local_roi_keys``): the ROI's own geometry and that of
+* the **ROI geometry that decides the cell's pixels** (``frame_reduce.local_roi_keys``): the ROI's own geometry and that of
   the other ROIs whose sample disk can touch its reference ring (the ring leaves out the sample apertures of all ROIs). Moving one ROI changes
   its own cells, and a neighbour's only if the two came within reach; on a lattice with a ring smaller than the pitch, one ROI. **Exception:**
   when background removal is on *and* excludes the ROIs from its estimate (``flatten_background_exclude_area_rois``), the background of the
-  whole frame depends on every ROI's position, so the hash covers the whole layout (``RoiSet.key``) exactly as before 2026-10-27 and a moved
+  whole frame depends on every ROI's position, so the hash covers the whole layout (``RoiSet.key``) exactly as a whole-layout hash would and a moved
   ROI makes every cell stale. Changing from the whole-layout hash to the local one changed every hash once: files written before read as out
   of date until a Fast scan refreshes them (same numbers, new hashes); sessions under the exception above kept their hashes;
 * every frame of the cube: its wavelength column, the file *name* (not the folder, so moving a dataset does not invalidate anything), the
   chromatic affine and the **content** of the ignore mask (not a version number). The mask enters as what the processed-space mask is made
   from: a digest of the *authored* pixels plus the chromatic warp to this frame (``FrameJob.ignore_key``; the rotation and crop are in the
-  recipe). Since 2026-10-24 the processed-space mask itself is not built to be hashed: that was 3 s of a 3.9 s check (411 masks decoded, rotated
+  recipe). The processed-space mask itself is not built to be hashed: that was 3 s of a 3.9 s check (411 masks decoded, rotated
   and warped) and gave the same answer, because the processed mask is a function of exactly those inputs. Changing from the old form (a digest of
   the resolved pixels) changed the hash of every cube that has a masked frame once (49 of 314 on the test dataset): those cubes read as out of
   date until a Fast scan refreshes them; the numbers they hold are unchanged, and cubes without a mask kept their hash;
@@ -211,13 +211,13 @@ _FOOTPRINTS = _MaskFootprints()
 def cell_hashes(plan: ScanPlan, *, local_masks: bool = True, identities: Sequence[tuple[int, int]] | None = None) -> np.ndarray:
     """``uint64 [cube, roi]`` for the cubes of ``plan`` (0 is never returned: it means "never computed" in the file).
 
-    **The mask part is local since 2026-10-28** (``local_masks=True``): a cell's numbers depend on an ignore mask only through the mask pixels the
+    **The mask part is local** (``local_masks=True``): a cell's numbers depend on an ignore mask only through the mask pixels the
     ROI can read, and those lie in the ROI's window (`frame_reduce.roi_window_boxes`, in the frame's own geometry), so a cell is hashed with the mask
     pixels *in its window* and not with the whole mask. A mask edit then makes stale only the ROIs it touches, instead of every ROI of every cube it
     applies to. A frame whose mask does not meet a ROI's window contributes nothing to that ROI's hash: it hashes as if the frame had no mask, which
     is also what the numbers are. Whole-mask hashing remains for the cases that cannot be local: background removal that cuts the masked pixels out
     of its estimate (`masks_are_global`), a plan that cannot make its masks (no ``mask_resolver``) and a frame whose mask cannot be made. (A free-form
-    or rectangular ROI has a window like any other since phase 2.2, 2026-11-18.) ``local_masks=False`` gives the hashes as they were before (cubes without masks never changed): used to recognise cells stamped
+    or rectangular ROI has a window like any other.) ``local_masks=False`` gives the hashes as they were before (cubes without masks never changed): used to recognise cells stamped
     with the previous formula, whose inputs are then known to be unchanged (`stamped_by_previous_formula`).
 
     ``identities``: ``(roi_id, position)`` to hash in place of each ROI's own (one pair per ROI of the plan). A hash made so equals the stored one
@@ -333,7 +333,7 @@ def cell_hashes(plan: ScanPlan, *, local_masks: bool = True, identities: Sequenc
 
 
 def stamped_by_previous_formula(stored: np.ndarray, current: np.ndarray, plan: ScanPlan) -> np.ndarray:
-    """``bool [cube, roi]``: cells whose stored hash is not the current one but **is** what the formula before 2026-10-28 (whole ignore mask in every
+    """``bool [cube, roi]``: cells whose stored hash is not the current one but **is** what the earlier formula (whole ignore mask in every
     cell, ``cell_hashes(plan, local_masks=False)``) gives for the current inputs. Their inputs have not changed since they were computed, so the
     numbers are current and only the stamp is old: they are re-stamped, not scanned again. Without this, the first Fast scan after the change
     would redo every cube that has an ignore mask. Costs one more hash pass, and only when something differs."""

@@ -128,7 +128,7 @@ class RoiGeometrySync(QObject):
             return
         raw_shape = self._raw_shape
 
-        # The matrix once for all ROIs, not once per point (~210 ms per rotation step for 1000 ROIs before 2026-12-16; same numbers).
+        # The matrix once for all ROIs, not once per point (~210 ms per rotation step for 1000 ROIs otherwise; same numbers).
         remap_point = geometry_change_remapper(raw_shape, old_settings, new_settings)
 
         def remap_mask(roi_mask: RoiMask) -> RoiMask | None:

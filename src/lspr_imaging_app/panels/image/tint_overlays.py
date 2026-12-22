@@ -1,6 +1,6 @@
 """The two display-only tints over the Image panel: the mask overlay and the histogram highlight overlay.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 1). The drawing code is the code that was in `ImagePanel`;
+Split out of `panel.py` (maintainability audit item D, batch 1). The drawing code is the code that was in `ImagePanel`;
 what changed is where the state lives: the cached mask (`mask_state`) and the last painted mask are owned here, and the three things
 this needs from the panel (the displayed pixels, their finite range, "the background estimate is on show") come in as small functions.
 
@@ -54,8 +54,8 @@ class TintOverlays:
         # (resolved mask object, colour, alpha) last painted into the mask tint.
         self._mask_painted: tuple[np.ndarray, int, float] | None = None
         # The highlight tint has nothing to "resolve" - it is the already-displayed pixel array (`display_image()`) thresholded
-        # against `HighlightRangeModule.current_range()`. (image object, lower, upper, colour, alpha) last painted into it
-        #: a re-render with the same pixels hands back the same image object (`ImageRenderer._reuse_if_unchanged`),
+        # against `HighlightRangeModule.current_range()`. (image object, lower, upper, colour, alpha) last painted into it:
+        # a re-render with the same pixels hands back the same image object (`ImageRenderer._reuse_if_unchanged`),
         # e.g. every Display-range edit, and then the threshold and the upload are skipped.
         self._highlight_painted: tuple[np.ndarray, float, float, int, float] | None = None
         # A range drag on a large frame builds the tint on a worker (highlight_tint_worker.py). Every highlight update and

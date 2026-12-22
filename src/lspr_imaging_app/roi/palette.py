@@ -70,8 +70,8 @@ def normalize_hex(color: str) -> str:
 
 def next_group_color(existing_base_colors: Iterable[str]) -> str:
     """The first base colour no group uses yet; once all twenty are used, a further colour as different as possible
-    from every colour in use (`next_distinct_color`), so groups past twenty do not repeat. (Until 2026-12-18 it
-    cycled by the number of *distinct* colours, which stays at twenty, so every group past the twentieth was blue.)"""
+    from every colour in use (`next_distinct_color`), so groups past twenty do not repeat. (It does not
+    cycle by the number of *distinct* colours, which stays at twenty: every group past the twentieth would be blue.)"""
     used = {color.lower() for color in existing_base_colors}
     for color in GROUP_BASE_COLORS:
         if color not in used:

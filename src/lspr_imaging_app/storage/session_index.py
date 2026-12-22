@@ -32,7 +32,7 @@ a schema change, but no UI or method sets it yet - this pass is
 create + switch only, per the maintainer's explicit scope decision
 . Cloning a session's settings into a new one was also declined
 (new sessions always start blank) - don't add a "duplicate" path without
-checking that decision again first. (One approved exception, 2026-10-22: `session_carry_task.py` creates a session in an
+checking that decision again first. (One approved exception: `session_carry_task.py` creates a session in an
 *exported* dataset and fills it from the source session the user exported from; it reuses `create_session` and adds no clone path.)
 (Second approved exception, 2026-12-15: `session_package.py` imports a session package as a new session, `docs/packages_2026-12-15.md`.)
 

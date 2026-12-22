@@ -6,7 +6,7 @@ was found as outlines on the canvas (blue = ROIs Apply makes, grey = a node of t
 new ROIs (`RoiToolbox.place_found_array`, one undo step); Cancel or the button again closes it and makes nothing.
 
 Design: `docs/array_finder_design_2026-11-25.md`. This file wires the pieces and owns no ROI state; the maths is `roi/array_finder.py`, the threads are
-`roi/array_find_task.py`, the ROI command is `RoiToolbox.place_found_array`. The old Array group (Auto / Semi / Manual detector) was retired 2026-11-25; Auto rotate (Image tools tab) uses this finder too (`auto_transforms.py`).
+`roi/array_find_task.py`, the ROI command is `RoiToolbox.place_found_array`. The old Array group (Auto / Semi / Manual detector) was retired; Auto rotate (Image tools tab) uses this finder too (`auto_transforms.py`).
 
 Work is split in two (the Feature map's pattern): the **search** (image -> candidates; slow, cached) runs when the guide, the frame or the image settings change; the
 **build** (candidates -> array; quick) runs on every change of a slider or switch. Both run off the GUI thread; the old picture stays until the new one is ready.

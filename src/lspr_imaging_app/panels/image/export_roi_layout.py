@@ -1,6 +1,6 @@
 """The ROI layout in the OME-Zarr export's pixel space, for the Export section's chunk tools.
 
-The export writes **raw** pixels (`docs/zarr_chunk_planner_2026-10-19.md`, decision 2026-10-20), while ROIs live in
+The export writes **raw** pixels (`docs/zarr_chunk_planner_2026-10-19.md`, decision), while ROIs live in
 processed space (after rotation/flip/crop). This gathers, from the modules' public queries only:
 
 - each ROI's read box (`dataset.chunk_plan.roi_read_boxes`: sample disk + reference ring, widened for the fitted
@@ -9,7 +9,7 @@ processed space (after rotation/flip/crop). This gathers, from the modules' publ
 - the ROI centres in raw pixels (pitch estimate), and the ROI-table groups as index lists.
 
 Gathered on the GUI thread (cheap: integer box arithmetic, ~10 ms for 160 ROIs); the suggestions and the
-compression sampling that use it run on a worker (this was `chunk_layout_dialog.py`, removed 2026-10-29).
+compression sampling that use it run on a worker (never on the GUI thread).
 
 **The chromatic correction is two numbers here, not one box per fitted frame**: the union over every
 affine cost 1.3 s at the 8478 fitted models of a 314-cube session, and this runs on every ROI edit whenever the
@@ -41,7 +41,7 @@ class ExportRoiLayout:
     reach: tuple[float, float] = (0.0, 1.0)
     """The chromatic ``(shift_px, stretch)`` this layout was built with (`chunk_plan.affine_reach`), so the
     caller can hand the same pair back instead of walking the fitted models again - they only change when the
-    correction itself does, never because a ROI moved (2026-10-21: walking 8478 models cost 755 ms per ROI
+    correction itself does, never because a ROI moved (walking 8478 models cost 755 ms per ROI
     edit)."""
 
     @property

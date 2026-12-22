@@ -1,6 +1,6 @@
 """The floating size / calibration controls of the Crop and Measure tools, and what the two tools' signals do to them.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`. The tools
+Split out of `panel.py` (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`. The tools
 (`CropTool`, `MeasureLineTool`) and their control widgets are still created by the panel; this class keeps the widgets next to the tool's
 rectangle / ruler point, pushes the tool's values into them, and applies the result.
 """
@@ -108,7 +108,7 @@ class CropMeasureControls:
 
         **If a calibration already exists**, the tool doubles as a plain
         ruler: the um fields are live-filled from the existing microns-per-
-        pixel scale on *every* update (maintainer's spec, 2026-09-29 -
+        pixel scale on *every* update (maintainer's spec -
         "moving... should automatically use this coefficient"). Typing a
         different value still works afterward (to re-calibrate against a
         different reference), it just gets overwritten by the next
@@ -134,9 +134,9 @@ class CropMeasureControls:
         """Moves the floating calibration controls so the Apply button (not
         the widget's top-left corner) sits under the ruler's second point -
         or, while point 2 hasn't been clicked yet, under the live cursor
-        (`current_anchor_point()`, maintainer's "live measurement" request,
-        2026-09-29) - with the px/um fields to its left (maintainer's spec,
-        2026-09-29) - same idea as `reposition_crop`, just
+        (`current_anchor_point()`, maintainer's "live measurement" request)
+        - with the px/um fields to its left (maintainer's spec)
+        - same idea as `reposition_crop`, just
         anchored at a point in the middle of the widget instead of at one
         edge. Called on every placement, every hover/drag update, and every
         pan/zoom. Hidden whenever Measure isn't active or nothing has been
@@ -161,7 +161,7 @@ class CropMeasureControls:
         guards) is reported as a status message rather than raised, the
         same convention `RotateLineTool`/`CropTool` callers already use for
         this module's other guarded commands. A *successful* apply exits
-        Measure mode (maintainer's spec, 2026-09-29 - "apply, the tool will
+        Measure mode (maintainer's spec - "apply, the tool will
         cancel and settings will [be] applied"), the same shape as
         `on_crop_apply_requested`: a failed attempt leaves the session
         exactly as it was, still in the tool, so a mistyped value doesn't

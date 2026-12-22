@@ -122,7 +122,7 @@ def format_density(blobs: int, total_px: int, um_per_px: float | None) -> str:
 
 def format_stats(stats: SelectionStats, um_per_px: float | None) -> tuple[str, ...]:
     """The three lines of the corner label (``um_per_px`` None = pixels): the share selected, the number of blobs, and their diameter. (The pixel
-    counts, the area, the density, the median and range and the blob area were shown until 2026-11-23, maintainer: too much; the numbers stay in
+    counts, the area, the density, the median and range and the blob area are not shown (maintainer: too much); the numbers stay in
     `SelectionStats` and the `format_*` helpers.)"""
     lines = [f"Selected: {format_percent(stats.percent)}"]
     if stats.blobs == 0:

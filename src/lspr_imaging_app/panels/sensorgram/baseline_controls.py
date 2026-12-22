@@ -10,7 +10,7 @@ Main user actions:
 - Anchor-point edit toggle (Anchor points only): while on, a left click on the plot adds an anchor point at the nearest cube, a right click on a
   point's square removes it, a right click anywhere else opens `fill_context_menu` (the cube cursor, the plot's own menu and the plan bar wait until
   it is off).
-- Anchor tools (`anchor_tools.AnchorTools`; 2026-11-13, replacing the Anchors drop-down): they roll out beside the pencil while it is on and go away
+- Anchor tools (`anchor_tools.AnchorTools`): they roll out beside the pencil while it is on and go away
   when it is off. The number of points, whom new points apply to (all ROIs / the lines shown), handing the points of the lines shown on to every ROI
   (also in the right-click menu), how many cubes each point averages, clearing the points. What the last fit said (anchor scatter, lines that could
   not be corrected and why) is the tool tip of the number.

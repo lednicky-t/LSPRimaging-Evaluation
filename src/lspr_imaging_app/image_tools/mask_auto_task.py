@@ -4,7 +4,7 @@ The pure part is `mask/transient_masks.py` (which events count, what mask a fram
 Cancel wrapper the rule in CLAUDE.md asks for ("Heavy work reports progress and can be cancelled"), with the same signals as
 `ChromaticAutoDetect` and `TransientScanTask` (`task_progress`, `task_finished` for the status bar's task indicator).
 
-**Where the work runs** (changed 2026-10-17, audit B1; it used to run on the GUI thread in 30 ms slices). Per frame the task needs
+**Where the work runs** (audit B1: never on the GUI thread). Per frame the task needs
 the mask already in effect there. Only *finding* it needs the modules (`MaskModule.resolve_mask_change`, one dict lookup, and
 `ChromaticModule.affine_between`, a 2x3 matrix, ~40 microseconds together): `start()` does that for all frames in one quick loop on the
 GUI thread and hands the results to a plain `threading.Thread` as `BaseMask`es (an immutable compressed mask and a matrix). The thread

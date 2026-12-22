@@ -11,7 +11,7 @@ the main window read and wrote directly.
 in progress at a time regardless of which toolbar it came from. Splitting
 the tools into several enums would let that invariant silently break; one
 shared enum makes it structural instead. (An ``ADD_ROI`` click-to-add tool
-was the fourth member until it was deleted 2026-11-24: no screen could turn
+was a fourth member, deleted: no screen could turn
 it on any more. A ROI is added from the right-click menu.)
 
 **At most one tool is active.** Activating a tool switches the previous one

@@ -1,4 +1,4 @@
-"""The position window (reworked 2026-12-06): where each frame sat during a run against the reference cube.
+"""The position window: where each frame sat during a run against the reference cube.
 
 Layout, top to bottom::
 
@@ -8,7 +8,7 @@ Layout, top to bottom::
                  Sensorgram's plan bar, looking as set there (`position_plan_bar.py`)
     [Copy] [Save report...]                                                                              [Close]
 
-2026-12-06 (maintainer): one check (every frame; the quick check is retired), the views named Per cube / Per step (both show the position), no
+Maintainer's choices: one check (every frame; the quick check is retired), the views named Per cube / Per step (both show the position), no
 status lines between the buttons and the plot, no problems table (the offsets are to be corrected, so pointing at each event is not needed). The
 state (running with its progress, out of date with the reason, failed with the reason, no result yet) is in the **window title**; the result's
 summary is on the status bar (`position_presenter.py`) and in the report. Clicking in a plot goes to the nearest cube.
@@ -366,7 +366,7 @@ class PositionWindow(QDialog):
         self._made_room = tuple(view_box.viewRange()[1])
 
     def _render_status(self) -> None:
-        """The state goes into the window title (no status lines in the window, maintainer 2026-12-06)."""
+        """The state goes into the window title (no status lines in the window, maintainer)."""
         view = self._view
         if self._running:
             status = self._progress or "running…"

@@ -1,4 +1,4 @@
-"""The colours of a selection gesture, one source for the outlines on the image, the + / - / x badge and the mode icons (2026-11-16,
+"""The colours of a selection gesture, one source for the outlines on the image, the + / - / x badge and the mode icons (
 maintainer: "3 colours for selection (past, present, resulting), while icons will use fills, in the image area it will be just borders").
 
 Every combine gesture has three sets, and each has its colour:
@@ -40,7 +40,7 @@ ICON_SELECTED_FILL = "#606977"  # grey: "ends up selected" on the mode icons; co
 # The looks the user can set (View pop-up: colour, infill, border): two, the left and the right circle of the mode icons. `selection_style.SelectionStyle`
 # starts from these colours.
 COLORS = {PAST: PAST_COLOR, PRESENT: PRESENT_COLOR}
-# The three outlines the image can draw, and which of the two looks each wears. **The result has no look of its own** (maintainer, 2026-11-16: a third
+# The three outlines the image can draw, and which of the two looks each wears. **The result has no look of its own** (maintainer: a third
 # row in the pop-up was confusing; the result only exists mid-drag in Subtract / Intersect and has no circle on the icons): it is "the selection as it will
 # stand", so it wears the selection's look.
 OUTLINE_ROLES = (PAST, PRESENT, RESULT)

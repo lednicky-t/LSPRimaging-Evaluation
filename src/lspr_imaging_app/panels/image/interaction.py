@@ -1,5 +1,5 @@
 """Canvas click / move / drag routing for the Image panel (split out of
-`panel.py` on 2026-10-07; the methods are moved as they were).
+`panel.py`).
 
 Which tool owns a mouse or key event, and what a right-click menu offers while a
 tool is active, is decided here; the tools themselves (`RotateLineTool`,
@@ -101,7 +101,7 @@ shape is the only hint that an edge/corner/interior is grabbable."""
 
 
 SELECT_ROIS_IN_SELECTION = "Select ROIs in selection"
-LOCK_TO_SELECTION = "Lock"  # 2026-11-15: the selection becomes the fence (`AreaSelectionModule.lock_selection`); the menu entry reads just "Lock" since 2026-11-16
+LOCK_TO_SELECTION = "Lock"  # the selection becomes the fence (`AreaSelectionModule.lock_selection`); the menu entry reads just "Lock"
 UNLOCK = "Unlock"
 INVERT_SELECTION = "Invert selection"
 DESELECT_SELECTION = "Deselect"
@@ -122,7 +122,7 @@ _TOOL_MENU_ICONS = {
     UNLOCK: "unlock",
     INVERT_SELECTION: "invert",
     DESELECT_SELECTION: "deselect",
-    MASK_SUBMENU: "mask",  # 2026-11-23: Mask > Add / Subtract / Convert to mask (`mask_menu_actions.py`)
+    MASK_SUBMENU: "mask",  # Mask > Add / Subtract / Convert to mask (`mask_menu_actions.py`)
     REMOVE_BLOB: "remove_blob",
     EXTEND_TO_CUBE_START: "persistent",  # as the slider-row menus' "Extend it to the start of this cube"
     DELETE_THIS_FRAME: "delete",
@@ -636,7 +636,7 @@ class CanvasInteraction:
         )
         point = self._plot.vb.mapSceneToView(scene_pos)
         x, y = float(point.x()), float(point.y())
-        # 2026-11-23: Add ROI also offers Circle / Rectangle at the click, where the ROIs tab's menu does (the point is editable under the selection).
+        # Add ROI also offers Circle / Rectangle at the click, where the ROIs tab's menu does (the point is editable under the selection).
         can_add_shapes = self.in_selection(x, y)
         can_add_from_selection = self._roi_creation.has_pixel_selection()
         fit_to_blob = self._roi_creation.has_single_blob()  # one blob selected: Circle / Rectangle are fitted to it
@@ -717,13 +717,13 @@ class CanvasInteraction:
         inside = self._point_in_selection(scene_pos)
         if inside and self._lock_to_selection is not None and all(label != LOCK_TO_SELECTION for label, _on in entries):
             entries.append((LOCK_TO_SELECTION, True))
-        # 2026-12-21 (maintainer): Deselect is offered wherever the click lands while there is a selection (as Photoshop); Invert stays inside-only.
+        # Deselect is offered (maintainer) wherever the click lands while there is a selection (as Photoshop); Invert stays inside-only.
         has_area_selection = bool(self._area_selection.has_selection())
         if inside:
             entries += [(INVERT_SELECTION, True), (DESELECT_SELECTION, True)]
         elif has_area_selection:
             entries.append((DESELECT_SELECTION, True))
-        # 2026-11-23: the selection's Mask submenu (while something is selected), then the entries about the mask (`pointer_entries`).
+        # the selection's Mask submenu (while something is selected), then the entries about the mask (`pointer_entries`).
         mask_entries: list[str] = []
         if self._mask_menu is not None and self._active_tool.active() in (None, ImageTool.SELECT_AREA):  # not in Crop / Rotate / Measure's menus
             has_selection, has_mask = self._area_selection.has_selection(), self._mask_menu.has_mask()
@@ -929,7 +929,7 @@ class CanvasInteraction:
         return True
 
     def on_measure_drag(self, ev: Any) -> bool:
-        """Drags an already-placed point (maintainer's request, 2026-09-29
+        """Drags an already-placed point (maintainer's request
         - added after the click-twice-only version shipped). A drag that
         doesn't start on an existing point is left unclaimed - a *new* pair
         is placed by ordinary clicks (`on_left_click`), not by dragging

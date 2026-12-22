@@ -15,9 +15,9 @@ error the scaled ones do not); and so the roots and integrals are found in t. Th
 (measured: ``docs/sensorgram_fit_freeze_2026-10-24.md``; pinned by ``tests/unit/test_lspri_analysis_trace_fit.py``).
 
 **The Gaussian fit** is batched the same way (``gaussian_fit.py``: centre and width iterated, amplitude and offset solved), and so is **the Voigt
-fit** (``voigt_fit.py``, 2026-11-02: centre and the two widths iterated, in photon energy). **The "no fit" metric** (read off the measured points)
-is batched too since 2026-11-02 (``_points_group``: the same numpy calls per row; it was one cube at a time, 2 s for 160 ROIs x 314 cubes).
-**Speed-ups of 2026-11-02** (same numbers): the cubes are grouped by their usable wavelengths with ``row_patterns`` (``np.unique(axis=0)`` was
+fit** (``voigt_fit.py``: centre and the two widths iterated, in photon energy). **The "no fit" metric** (read off the measured points)
+is batched too (``_points_group``: the same numpy calls per row; it was one cube at a time, 2 s for 160 ROIs x 314 cubes).
+**Speed-ups** (same numbers): the cubes are grouped by their usable wavelengths with ``row_patterns`` (``np.unique(axis=0)`` was
 ~300 ms of a 160-ROI Sensorgram), and a sampled curve's centroid is one matrix product with the trapezoid weights (``trapezoid_weights``;
 rounding differences <= 1e-12 nm).
 
@@ -27,7 +27,7 @@ Gaussian fit a cube the solver did not converge on (or whose width ran away: a f
 cannot be told from a parabola), which goes to scipy's ``curve_fit`` as it did before the solver existed. A fit that fails there is a gap (NaN),
 never a stop.
 
-**The template shift** (``fit_method == "template"``, 2026-10-25, ``template_shift.py``) is not batched across ROIs: each ROI's whole trace is one call (the reference cubes of the ROI are
+**The template shift** (``fit_method == "template"``, ``template_shift.py``) is not batched across ROIs: each ROI's whole trace is one call (the reference cubes of the ROI are
 part of that trace, so a ROI's cubes must never be split between calls), and that call is already vectorised over cubes and shifts (~5 ms per ROI of 314 cubes).
 """
 
@@ -111,7 +111,7 @@ def traces_from_inputs(
         raise ValueError("The response shape is computed for every ROI at once (scan_trace.response_traces), not per ROI.")
     group_fit = {"gaussian": _gaussian_group, "voigt": _voigt_group, "none": _points_group}.get(method, _polynomial_group)
     min_points = 1 if method == "none" else 2  # read off the points, one point still has a maximum (and a "centroid": itself)
-    per_cube = False  # every method is batched (the "no fit" metric too since 2026-11-02: it was one cube at a time, 2 s for 160 ROIs)
+    per_cube = False  # every method is batched (the "no fit" metric too: it was one cube at a time, 2 s for 160 ROIs)
     template_here = 0.0  # seconds of the template shift in this call (not part of the preparation)
     pending: dict[bytes, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]]] = {}  # wavelengths (+ bands) -> (cube addresses, x, rows of values, moments, band widths)
     for i, data in enumerate(inputs):
@@ -343,7 +343,7 @@ def _points_group(x: np.ndarray, y: np.ndarray, metric: MetricSettings) -> tuple
 def _blocked_range_centroid(grid: np.ndarray, make_curves, base: np.ndarray, metric: MetricSettings) -> np.ndarray:
     """``range_centroid`` of curves that are sampled on the way: ``make_curves(rows)`` (``rows`` a slice of ``ROW_BLOCK`` curves) gives that block's ``[rows, grid]`` array. The curves of the
     whole batch (2000 x 400 x 8 bytes = 6.4 MB per array, five passes over it to sample) never exist at once: each block is sampled and read while it is still in the processor's cache
-    (speed only, 2026-12-01: the blocks are the ones ``range_centroid`` works in, so every number is the one of the whole-array route)."""
+    (speed only: the blocks are the ones ``range_centroid`` works in, so every number is the one of the whole-array route)."""
     out = np.empty(base.shape[0])
     for start in range(0, out.size, ROW_BLOCK):
         rows = slice(start, min(start + ROW_BLOCK, out.size))

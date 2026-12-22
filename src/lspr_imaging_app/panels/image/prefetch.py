@@ -1,7 +1,7 @@
 """Which planes the Image panel reads ahead, and in what order.
 
 Moving the wavelength slider to a plane that is not in `dataset.io`'s plane
-cache costs a disk read (62-92 ms per 900x1300 TIFF plane, measured 2026-10-11)
+cache costs a disk read (62-92 ms per 900x1300 TIFF plane, measured)
 before any processing starts. After a frame is shown, `ImageRenderer.prefetch`
 reads the planes returned here into that cache while the render thread is idle
 (see its docstring for the threading rules), so the next slider moves hit the

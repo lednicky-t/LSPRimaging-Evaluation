@@ -366,7 +366,7 @@ def run_stability_check(
             )
             transforms = transforms_from_result(result, params, use_similarity=use_similarity)
         except (AutoLandmarkError, KeyError) as exc:
-            # KeyError: the cube has no image at one of the wavelengths (an acquisition stopped mid-cube). Before 2026-12-16 it escaped
+            # KeyError: the cube has no image at one of the wavelengths (an acquisition stopped mid-cube). It used to escape
             # and threw away the whole Run, the reference cube's correction included (`docs/corrections_tab_audit_2026-12-16.md` B2).
             error = str(exc) if isinstance(exc, AutoLandmarkError) else "the cube lacks an image at one of the wavelengths (incomplete cube?)"
             rows.append(CubeStability(cube, run_fraction, False, error=error))

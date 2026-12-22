@@ -1,7 +1,7 @@
 """Questions the Image canvas asks about the ROIs at the frame on screen: which one is under a point, which are inside a rectangle
 or touch the area selection, where the selected ones are, and how a display-space point maps to the reference frame.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`; the panel still has
+Split out of `panel.py` (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`; the panel still has
 `roi_at` and `rois_in_rect` as its public hit-testing API (tests drive them directly) and forwards to this class. Read-only: nothing here
 changes a ROI, drags go through `RoiToolbox`.
 """

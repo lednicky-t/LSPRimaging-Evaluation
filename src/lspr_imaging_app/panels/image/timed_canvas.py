@@ -20,7 +20,7 @@ class TimedLayoutWidget(pg.GraphicsLayoutWidget):
 
     paint_listener: Callable[[float], None] | None = None
     paint_cpu_listener: Callable[[float], None] | None = None
-    """Gets the CPU time this thread spent in the paint (2026-11-02): with `paint_listener`'s wall time it tells drawing from waiting (for the
+    """Gets the CPU time this thread spent in the paint: with `paint_listener`'s wall time it tells drawing from waiting (for the
     interpreter lock, the screen, the graphics driver). A Play log had 33 ms of paint wall time per frame on a GUI thread busy only 26 %."""
 
     def paintEvent(self, event) -> None:

@@ -1,7 +1,7 @@
 """Pure raster mask-editing math: threshold/contrast candidate generation,
 morphology, candidate merging, and the mask blob a displayed blob stands for.
 
-2026-12-16 (`docs/mask_tab_audit_2026-12-16.md`): the brush stamp (`brush_stamp_bounds`, `apply_brush_stamp`), the old value-range
+Not here any more (`docs/mask_tab_audit_2026-12-16.md`): the brush stamp (`brush_stamp_bounds`, `apply_brush_stamp`), the old value-range
 `create_histogram_mask` and `morphology_changed_pixels` were removed; nothing called them since the selection tools took over painting,
 Select by value and Modify selection (the brush paints a selection, `panels/image/selection_modify.py`).
 
@@ -16,15 +16,14 @@ maintainer's own framing: these are "raster tools/editor" functions in the
 sense Photoshop/Gwyddion use the term (threshold, morphology, freehand
 paint), not owned by any one consumer.
 
-**The intended shared consumers**: `MaskModule`'s whole-image raw-pixel-
-space ignore mask, and (not built yet) `RoiToolbox`'s per-ROI arbitrary
-mask geometry (`MaskShape.mask` of `AreaRoi.shape`, a `RoiMask` -
+**Consumers**: `MaskModule`'s whole-image raw-pixel-space ignore mask and
+the Image panel's area-selection tools, whose selections can also become
+mask ROIs (`MaskShape.mask` of `AreaRoi.shape`, a `RoiMask` -
 `domain/roi_model.py`). Both are "a raster canvas authored once, edited with these
 same tools" - they differ only in size (full image vs. a small cropped
-bounding box) and in what happens *after* an edit (both are meant to be forward-warped through
-`CorrectionsModule.warp_mask()` per frame at use time - already built
-for the ignore mask, flagged as a real, scoped future task for `RoiMask` in
-`roi/rasterize.py`'s own docstring).
+bounding box) and in what happens *after* an edit (both are forward-warped per frame at use time: the ignore mask through
+`CorrectionsModule.warp_mask()`, a mask ROI inside its own box in
+`roi/rasterize.py`).
 
 No Qt import allowed in this file (CLAUDE.md testing rule).
 """
@@ -146,7 +145,7 @@ def apply_morphology_to_mask(mask: np.ndarray, operation: str, radius_px: int) -
 
 def connected_grain(mask: np.ndarray, row: int, col: int, *, diagonal: bool = True) -> np.ndarray | None:
     """The "grain" of `mask` that contains pixel (`row`, `col`): all the masked pixels connected to it through masked neighbours
-    (for the Mask tab's Eraser, retired 2026-11-16: nothing calls it now; kept, with its tests, as the base of a possible
+    (made for the Mask tab's Eraser, which is gone: nothing calls it now; kept, with its tests, as the base of a possible
     "mask grain" wand method). ``diagonal=True`` (the default) counts the four diagonal neighbours too (8-connected),
     so two squares touching only at a corner are one grain; ``False`` needs a shared edge (4-connected). ``None`` when the pixel is
     not masked or lies outside the array. The result is a new boolean array of the same shape; `mask` is not changed."""
@@ -168,7 +167,7 @@ def merge_mask_candidate(current: np.ndarray, candidate: np.ndarray, *, subtract
 
 def fill_mask_holes(mask: np.ndarray) -> np.ndarray:
     """`mask` with every hole filled: the background pixels that cannot reach the border of the array through background pixels
-    (4-connected) become part of the mask (a ring becomes a disk). Non-mutating. 2026-11-15: for the selection's Fill holes."""
+    (4-connected) become part of the mask (a ring becomes a disk). Non-mutating. For the selection's Fill holes."""
     return ndimage.binary_fill_holes(np.asarray(mask, dtype=bool))
 
 

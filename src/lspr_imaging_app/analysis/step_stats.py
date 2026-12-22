@@ -279,7 +279,7 @@ class LineStepValues:
     between_rois: bool
     noise: np.ndarray | None = None  # SD about the straight line through the step (`StepStats.noise`); the signal-to-noise column of the ROI table divides by it
     # The `EffectiveStep.extent_key` of each column: the steps these numbers were computed for. A reader looks a step up with `at`, never by position
-    # (2026-12-17 audit, B2: after a step was removed or re-ordered, the position named another step until the next computation). Empty: not known (looked up by nothing).
+    # (audit B2: after a step was removed or re-ordered, the position named another step until the next computation). Empty: not known (looked up by nothing).
     step_keys: tuple = field(default=(), compare=False)
 
     @cached_property

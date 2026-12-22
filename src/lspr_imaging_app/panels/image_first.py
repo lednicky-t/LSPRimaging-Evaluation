@@ -1,6 +1,6 @@
 """``ImageFirst`` - lets the Image panel draw its frame before a display panel starts a long computation.
 
-Why: in the launch log of 2026-10-24, reading one 4 MB plane for the restored cube took 1.4-2.9 s while the Sensorgram was fitting, and
+Why: in a launch log, reading one 4 MB plane for the restored cube took 1.4-2.9 s while the Sensorgram was fitting, and
 110-160 ms again the moment the fit ended (`docs/startup_gui_thread_audit_2026-10-24.md`). Both are Python threads sharing the GIL (the lock
 that lets one thread run Python at a time), and a number-crunching thread slows down a thread that needs many small GIL hand-overs, such as
 a zarr read. The image is what the user is waiting for, so the long computation starts after it.

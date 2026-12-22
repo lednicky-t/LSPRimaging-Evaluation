@@ -33,8 +33,8 @@ class RibbonSeparator(QFrame):
     bar). The widget fills the row's height like any layout child, but the line is drawn only as tall as an
     icon button (`BUTTON_SIZE`, the same proportion as the dividers of the slider ribbon below the image) and
     starts `top_offset` px from the top: that is where the icon row of a group is (its caption is under the
-    icons), so the line spans the icons and shares their centre. Before 2026-10-18 it ran the full row height,
-    caption included, which put its centre about 11 px below the icons'.
+    icons), so the line spans the icons and shares their centre. Not the full row height,
+    caption included, which would put its centre about 11 px below the icons'.
 
     A `QFrame` so a stylesheet `color:` still sets its colour (taken from the palette's foreground, the usual
     trick for line frames), as for `vertical_separator`."""

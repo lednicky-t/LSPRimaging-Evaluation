@@ -17,8 +17,8 @@ chromatic affine). `epoch` = everything else that changes how the overlay looks 
 group-label settings, line width, detection ring sizes): when it changes, every cached picture is dropped. The view
 (zoom / pan / widget size / pixel ratio) is part of the key inside the effect, read live, so a pan or resize can never show a
 picture made for another view. A picture is only kept once the epoch has been stable for a frame (a drag that changes it
-at every step caches nothing), or, at rest, once a forced re-draw has held for `SETTLE_MS` (`settle_later`, 2026-12-16: before, the
-cache stayed off after any ROI click or edit until two frame steps, so every repaint at rest painted the whole overlay again).
+at every step caches nothing), or, at rest, once a forced re-draw has held for `SETTLE_MS` (`settle_later`; otherwise every repaint at rest
+after a ROI click or edit painted the whole overlay again).
 
 **Memory policy.** A byte budget (default 256 MB; 0 switches the cache off). Chosen in Edit -> Preferences ("ROI overlay cache",
 saved with the other UI state); ``LSPR_OVERLAY_CACHE_MB`` overrides the saved value at start-up (for comparing runs). Pictures are
@@ -28,10 +28,10 @@ cache). A full budget therefore gives a partial hit rate, not a loss.
 
 **Not pixel-identical to direct painting**: anti-aliased edges are blended into a transparent layer first and composited
 afterwards (`tests/integration/test_lspri_rewrite_overlay_layer_cache.py` measures the difference). Cached pictures sit on
-the device pixel grid like any Qt item cache. Measured 2026-10-18 with the app theme and real fonts: circles, rings and the
+the device pixel grid like any Qt item cache. Measured with the app theme and real fonts: circles, rings and the
 ROI labels come out identical (0/255); the **group label text** has about 23 % less ink (looks lighter) and sits about 1 px
-to the left and 0.6 px higher. Accepted by the maintainer as cosmetic (2026-10-18 for Play; 2026-12-16 also at rest, where
-`settle_later` now caches too: "the faster way"). Why: text drawn into the transparent layer cannot be blended against the picture
+to the left and 0.6 px higher. Accepted by the maintainer as cosmetic (for Play, and at rest, where
+`settle_later` caches too: "the faster way"). Why: text drawn into the transparent layer cannot be blended against the picture
 under it, so its anti-aliased edges come out weaker. If it ever matters: draw the group labels outside
 the cached layer (they then repaint every frame, which gives back part of the saving above).
 """
@@ -371,7 +371,7 @@ class OverlayLayers:
         if self.enabled and self._refresher is not None and self._shown_state is not None and not self.items_current():
             self._refresher()
         # The pictures are keyed by the exact view, so one made during a pan or zoom is only good for that one step: making it cost an
-        # offscreen render of both layers per step (1000 ROIs, 4K: pan step 99 -> 124 ms; audit 2026-12-16 finding 4). Paint directly
+        # offscreen render of both layers per step (1000 ROIs, 4K: pan step 99 -> 124 ms; audit finding 4). Paint directly
         # until the view has held for `SETTLE_MS`; the next paint after that makes the picture.
         self._view_moving = True
         self._view_timer.start()
@@ -426,7 +426,7 @@ class OverlayLayers:
     def repeat(self, epoch: Hashable, state: Hashable) -> None:
         """The caller shows the same overlay as at its last frame and skipped `begin` (Play through cubes at one wavelength: the
         overlay never changes). Without this the picture was never kept: `begin` ran once, before the epoch had held for a frame,
-        so all 160 ROIs and their labels were painted again at every frame (~25 % of the GUI thread, py-spy 2026-11-11).
+        so all 160 ROIs and their labels were painted again at every frame (~25 % of the GUI thread, py-spy).
         A repeat of the announced state says the epoch held: the picture may be kept now. A state the cache was not told about
         (after `invalidate`, i.e. a forced redraw) is announced first, and is kept from the repeat after."""
         if not self.enabled or self._paused:

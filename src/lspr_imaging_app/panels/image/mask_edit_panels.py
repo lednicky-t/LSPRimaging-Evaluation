@@ -1,16 +1,13 @@
 """The Mask tab's "Feature map" section: `FeatureMapEditPanel` (`mask_tab.py`).
 
-**History.** The section was "Manual edit" (a tool picker over per-tool panels). 2026-11-15: the Histogram selection, Threshold, Local contrast,
-Morphology and Draw panels moved into the selection toolbar beside the image (they make or modify a *selection* now, and the Mask tab's
-Selection group turns a selection into mask pixels: `panels/image/selection_by_value.py`, `selection_modify.py`, `brush_settings.py`,
-`mask_selection_editor.py`; record `docs/selection_lock_and_tool_move_2026-11-15.md`). 2026-11-16: the Eraser went too (maintainer's
-request; a wand click plus the Selection group's Subtract does a similar job), the picker with it, so the Feature map is the one tool left and the section carries its name.
+The Feature map is the one tool of this section, which carries its name; the selection tools (Histogram selection, Threshold,
+Local contrast, Morphology, Draw) are in the selection toolbar beside the image (`docs/selection_lock_and_tool_move_2026-11-15.md`).
 
-**Feature map** (replaced the ROI features tool of 2026-10-29): not a live preview but a Process button
+**Feature map**: not a live preview but a Process button
 (~20-30 s, worker processes, progress and Cancel in the status bar), a settings popup with the search limits and the cubes, then
  a kinds popup (one check box per kind) and a margin field that act on the finished map at once. No ROIs: the result stays
 right when ROIs move.
-**2026-11-23 (maintainer: "simplification / unification"): the map is a *selection*, not a mask.** When a run ends, the pixels of the enabled
+**The map is a *selection* (maintainer: "simplification / unification"), not a mask.** When a run ends, the pixels of the enabled
 kinds become a new selection (Replace; undoable, cut to the lock) and the Selection group's Add puts them in the mask, like any other selection.
 So the tool has no eye (the selection's own outline is the picture), no Add button and no preview of its own. Changing the kinds or the margin
 afterwards re-makes that selection, but only while it is still the one the tool made (any other change of the selection, an undo included,
@@ -205,8 +202,7 @@ class _KindsPopover(QWidget):
 
 
 class FeatureMapEditPanel(QWidget):
-    """The Feature map tool: settings, Process, kinds, margin (replaces the ROI features tool of 2026-10-29; the eye and the
-    Apply button went 2026-11-23).
+    """The Feature map tool: settings, Process, kinds, margin (no eye, no Apply button).
 
     Screen purpose: map every small feature of the image (light-blocking spots, light-adding spots, faint light-blocking spots, disks
     whose resonance is weaker or stronger: `feature_map.KIND_LABELS`, named for what is measured, not for a cause), without ROIs, and
@@ -468,7 +464,7 @@ class FeatureMapEditPanel(QWidget):
     def _numbers_changed_since(self, result: FeatureMapResult) -> bool:
         """Whether a *search* setting differs from the run's. The kinds and the margin act on the map at once, so they never make it stale.
         The cubes are compared as the cubes a run would average now (from the result's own cube) against the ones it averaged: asking
-        for 12 on a dataset of 2 cubes is the same run as asking for 2 (before 2026-11-05 the number asked was compared with the number
+        for 12 on a dataset of 2 cubes is the same run as asking for 2 (the number asked is not compared with the number
         used, so the tooltip always called the settings changed on a dataset with fewer cubes than asked)."""
         now = dataclasses.replace(self.settings(), kinds=frozenset(), grow_px=0)
         then = dataclasses.replace(result.settings, kinds=frozenset(), grow_px=0)

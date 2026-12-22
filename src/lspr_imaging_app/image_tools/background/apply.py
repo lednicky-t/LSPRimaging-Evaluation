@@ -1,7 +1,7 @@
 """Pure background-model application (cheap formula/lookup; the "apply" half
 of the estimate/apply split discussed in sketch §7 "Background").
 
-**Built 2026-09-21**: ``estimate.py``'s ``flatten_background`` used to do
+``estimate.py``'s ``flatten_background`` used to do
 estimate *and* apply (subtract-then-recenter-then-clip) inline, in one call,
 exactly as ported from the old app. This file now holds that "apply" half as
 its own pure function, and ``flatten_background`` composes
@@ -43,7 +43,7 @@ def apply_background(image: np.ndarray, background: np.ndarray, baseline: float)
     absorbance (sample / reference) needs. Where the background is not
     positive there is no valid white level, so the result is NaN (never an
     invented number). The earlier ``image - background + baseline`` was
-    removed 2026-10-06: it is only right for an additive offset (that is the
+    removed: it is only right for an additive offset (that is the
     dark frame's job) and measured worse than no removal for a reference near
     the sample (`docs/background_method_study_2026-10-06.md`).
 

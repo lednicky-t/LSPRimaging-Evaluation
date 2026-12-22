@@ -1,7 +1,7 @@
 """The View (eye) button of the selection toolbar says "a selection is applied".
 
-**While there is an area selection the eye blinks without stopping** between its plain icon and a lit one in the selection's colour (maintainer,
-2026-11-23: first three blinks then steady, changed to nonstop). Without a selection it is the plain icon and the timer is stopped, so nothing runs
+**While there is an area selection the eye blinks without stopping** between its plain icon and a lit one in the selection's colour (maintainer).
+Without a selection it is the plain icon and the timer is stopped, so nothing runs
 when there is nothing to show. `INTERVAL_MS` is one lit or one plain phase.
 
 A change of the selection (a brush stroke, a new shape) lights the eye at once and keeps the rhythm going, so it never flashes plain in the middle

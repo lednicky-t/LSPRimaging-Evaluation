@@ -26,7 +26,7 @@ from .label_rule import DEFAULT_SEPARATORS, MODE_SOLUTION, MODE_WHOLE, shown_lab
 
 POSITION_TOP = "top"
 POSITION_BOTTOM = "bottom"
-ROLES_AUTO = "auto"  # the evaluation chips in the middle of the bar's height (the top of a full-height bar); until 2026-11-13 they hung below / above a bar that was not full
+ROLES_AUTO = "auto"  # the evaluation chips in the middle of the bar's height (the top of a full-height bar)
 SIDE_LEFT, SIDE_RIGHT = "left", "right"  # which end of its step the evaluation chips sit at
 # The Evaluation menu's "dice" picker: five places, the four corners and the middle (auto). Each is an (edge, side) pair of `PlanBarSettings`; the middle keeps the
 # left end. All of them are inside the step's own bar, so they follow its height. (Auto at the right end is not a place of its own.)
@@ -82,13 +82,13 @@ class PlanBarSettings:
     text_align: str = ALIGN_BAR
     text_stop: int = 3  # 1 (low) - 5 (high), meaning depends on text_align
     text_pt: int = 9
-    show_ri: bool = False  # 2026-11-12: write the step's refractive index in ( ) after its text (only a step whose solution has an imported RI gets one)
-    # The evaluation chips (B1 / S1 / ... / Sb; 2026-11-13). Where, inside each step's bar: `roles_edge` is ROLES_AUTO (the middle of the bar's height), POSITION_TOP or
+    show_ri: bool = False  # write the step's refractive index in ( ) after its text (only a step whose solution has an imported RI gets one)
+    # The evaluation chips (B1 / S1 / ... / Sb). Where, inside each step's bar: `roles_edge` is ROLES_AUTO (the middle of the bar's height), POSITION_TOP or
     # POSITION_BOTTOM (the top / the bottom of the bar); `roles_side` is the left or the right end of each step.
     show_roles: bool = True
     roles_edge: str = ROLES_AUTO
     roles_side: str = SIDE_LEFT
-    # 2026-12-17 (audit D3): the step hover text and the drag readout print x counted from the Plot menu's x zero, like the axis; off = the data's own x (as before)
+    # (audit D3) the step hover text and the drag readout print x counted from the Plot menu's x zero, like the axis; off = the data's own x (as before)
     times_from_zero: bool = False
 
     @property

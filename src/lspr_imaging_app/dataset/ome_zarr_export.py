@@ -390,7 +390,7 @@ def _plan_export(
         (frame_x0, frame_y0, width, height), target_dtype,
     )
     # Rotated integer values are rounded onto the camera's value step (16 for 12-bit data in 16-bit files;
-    # maintainer decision 2026-10-20, see `_zarr_export_worker._to_stored`). Detected on the first plane; every plane
+    # maintainer decision, see `_zarr_export_worker._to_stored`). Detected on the first plane; every plane
     # is checked against it in the worker. Flip and crop alone copy values, so nothing is rounded then.
     from lspr_imaging_app.io._zarr_export_worker import value_step as _detect_value_step
 

@@ -8,7 +8,7 @@ that fill with the theme's blue when picked, the middle one round. Only five of 
     [] .  []
 
 The four corners are the top / bottom edge x left / right end of the step; the middle is "auto" (in the middle of the bar's height, at the left end). Exactly one cell is picked.
-(Until 2026-11-13 the cells were pip pictures, a solid dot and small rings, like the 5 of a die; the maintainer asked for the ROI labels' cells instead.)
+(The cells look like the ROI labels' cells, at the maintainer's request.)
 
 Display only: it holds no state of its own beyond which cell is picked; the owner (`PlanBarControls`) reads `place()`, remembers it and turns it into settings (`bar_model.ROLES_PLACES`).
 `changed(place)` is sent when the user presses a cell; `set_place` picks one without sending it (a restored value, a reset).

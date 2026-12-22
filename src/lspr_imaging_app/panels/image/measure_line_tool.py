@@ -23,8 +23,8 @@ look at), the whole point of Measure is comparing the line against image
 features while typing a distance and deciding whether to Apply. It clears
 only when a new first point is placed or the tool is deactivated.
 
-**Live during placement, not just after point 2 commits** (2026-09-29,
-maintainer's request - "add the fields also during the first drag before
+**Live during placement, not just after point 2 commits** (maintainer's
+request - "add the fields also during the first drag before
 the second point is placed"): `on_mouse_moved` treats the cursor as a
 provisional point 2 while point 1 is pending, updating `GeometryModule`'s
 anchors and the floating controls on every move - the exact same call
@@ -49,7 +49,7 @@ by `measure_controls.py` - this tool only supplies the two points.
 look/refinement before the maintainer is happy with it, and there is no
 destructive pixel change here the way Crop's apply has, so there is no
 reason to force an exit just from moving a point. **Clicking Apply does
-exit** (maintainer's spec, 2026-09-29, added after the first cut left
+exit** (maintainer's spec, added after the first cut left
 Measure the only Image Tools tool that didn't - `panel.py`'s
 `CropMeasureControls.on_measure_apply_requested`, the same shape as Crop's own apply-exits
 rule), matching the expectation that Apply is "done, not just try it".
@@ -79,7 +79,7 @@ class MeasureLineTool(QObject):
 
     # Emitted with (dx_px, dy_px, is_fresh_placement) on every change to the
     # current measurement - point 1 being placed (dx=dy=0, a reset),
-    # hovering toward point 2 before it is clicked (2026-09-29 - "live
+    # hovering toward point 2 before it is clicked ("live
     # measurement" during placement, not just after), point 2's click
     # committing the pair, and any later drag of either point.
     # `is_fresh_placement` is True *only* for the point-1-placed reset -
@@ -185,7 +185,7 @@ class MeasureLineTool(QObject):
 
     def on_mouse_moved(self, x: float, y: float) -> None:
         """Stretch the rubber-band line from point 1 to the cursor, show the
-        distance a click here would measure, and - 2026-09-29, "live
+        distance a click here would measure, and - "live
         measurement" - live-update `GeometryModule`'s anchors and the
         floating controls exactly as a drag of an already-placed point
         would, using the cursor as a provisional point 2. This is why

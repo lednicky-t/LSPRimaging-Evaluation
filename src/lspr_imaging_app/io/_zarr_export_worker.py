@@ -192,7 +192,7 @@ def _load_image(path_str: str) -> np.ndarray:
     if path.suffix.lower() in {".tif", ".tiff"}:
         # libtiff decodes the whole file in ONE native call, the decoder the Image panel's render thread already uses
         # (`plane_reader.py`, "fast TIFF decoding"): the same pixels, 2x faster on LZW files with hundreds of strips
-        # (measured 2026-10-22 on the 04_Bulk set: 27 ms against 56 ms a plane, 28 % of an export's CPU time). Each worker
+        # (measured on the 04_Bulk set: 27 ms against 56 ms a plane, 28 % of an export's CPU time). Each worker
         # process checks its own first files against tifffile before it trusts it, falls back to tifffile for anything but a
         # plain 2-D image, and `LSPR_TIFF_DECODER=tifffile` switches it off.
         use_fast_tiff_decoder(True)
@@ -297,7 +297,7 @@ def write_shard(spec: ShardWriteSpec) -> ShardWriteResult:
                 _t0 = time.perf_counter()
                 # Encode the array, not its bytes: Blosc takes the element size from it (2 for uint16, 4 for
                 # float32), which bit-shuffle needs. From bytes it used 1, and real data did not compress at
-                # all (measured 2026-10-20: 100 % vs 66 % of raw). The stored format is the same either way.
+                # all (measured: 100 % vs 66 % of raw). The stored format is the same either way.
                 encoded = codec.encode(tile) if codec else tile.tobytes()
                 compress_s += time.perf_counter() - _t0
                 ci = base_ci + cy * n_cx + cx

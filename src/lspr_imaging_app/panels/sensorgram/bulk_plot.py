@@ -1,7 +1,7 @@
 """The S_bulk plot: a floating window with the step means against the refractive index, the fitted bulk line and the steps that do not follow it.
 
 Screen purpose: see the fit behind the S_bulk numbers: is it a straight line, which step is off, and how far a step outside the set (e.g. a protein) sits from the line
-(the ROI table's measured − predicted, drawn). A floating window, not a panel (maintainer, 2026-11-12: a rare check), opened and closed from the Sensorgram's S_bulk pop-up.
+(the ROI table's measured − predicted, drawn). A floating window, not a panel (maintainer: a rare check), opened and closed from the Sensorgram's S_bulk pop-up.
 
 Layout::
 
@@ -477,7 +477,7 @@ class BulkPlotWindow(QWidget):
 def lines_from_series(series: Sequence[object], steps: Sequence[tuple]) -> list[BulkLine]:
     """The Sensorgram's drawn lines as plot lines, with their mean / SD / n in each of `steps` (the plan's steps in order, as `EffectiveStep.extent_key`s). A line's numbers
     are looked up by the step they were computed for (`LineStepValues.at`), never by position, and only numbers computed for the step as it is now are used (a fit takes
-    them): a step added or moved since gets NaN until the Sensorgram's next computation (2026-12-17 audit, B2). A line with no number for any step is left out."""
+    them): a step added or moved since gets NaN until the Sensorgram's next computation (audit B2). A line with no number for any step is left out."""
     refs = tuple(key[0] for key in steps)
     out = []
     for s in series:

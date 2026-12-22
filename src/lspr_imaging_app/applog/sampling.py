@@ -1,4 +1,4 @@
-"""A lightweight sampling profiler for ONE thread (the GUI thread), 2026-10-14.
+"""A lightweight sampling profiler for ONE thread (the GUI thread).
 
 Why not `cProfile` (`profiling.py`): since Python 3.12 it records every thread, slows
 Python code 2-5x, and mixes the render thread, the log writer and the Histogram worker into

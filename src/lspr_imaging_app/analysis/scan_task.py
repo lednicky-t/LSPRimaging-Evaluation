@@ -13,9 +13,9 @@ in CLAUDE.md asks for. The thread, signals, Cancel and the stale-result rule are
   is handed to ``scan_store.ScanWriter`` (a thread of its own, batches of up to 16 cubes, crash-safe order of ``scan_store``), so the collector never
   waits for the disk and the pool is not left idle; a cancelled run keeps every cube it finished (the writer drains first).
 
-**What is scanned.** With a ``store_path`` and ``only_stale`` (Update; it was called Fast scan until 2026-12-04) a cube is scanned only if the file holds no current result
+**What is scanned.** With a ``store_path`` and ``only_stale`` (Update) a cube is scanned only if the file holds no current result
 for one of its cells (hash differs or never computed); a run on an unchanged session finishes in a few seconds with "up to date". The unit
-of work is the cube, but since 2026-10-27 a cube with only a few stale ROIs is computed for those ROIs alone (``CubeJob.roi_subset``; the
+of work is the cube, but a cube with only a few stale ROIs is computed for those ROIs alone (``CubeJob.roi_subset``; the
 pixels read are still the whole frame, so the saving is the per-ROI work, until chunk reads exist): moving one ROI makes its cells stale
 (``scan_fingerprint``) and nothing else, unless background removal depends on the ROI positions. More than ``SUBSET_MAX_SHARE`` of a cube's ROIs
 stale: the whole cube is computed (the cells that were current come out identical and are rewritten), which keeps the layouts a worker holds small.
@@ -75,7 +75,7 @@ idle half the time); throughput levels off at 3-5 s on the 2,655-cube test datas
 only; the numbers are the same at any task size."""
 
 IDLE_CLOSE_SECONDS = 600.0
-"""Performance mode: the warm workers are closed after this long without a scan (2026-12-04, with the retirement of Normal mode), so an app left
+"""Performance mode: the warm workers are closed after this long without a scan, so an app left
 open does not hold ~150 MB per worker for hours. They start again when something becomes out of date (``wake_pool``) or with the next scan."""
 IDLE_CHECK_MS = 60_000  # how often the idle time is looked at
 
@@ -511,7 +511,7 @@ class ScanTask(ThreadedTask):
         if s.limited_cubes:
             text += f"; limited to the {s.limited_cubes} cubes of the range"
         if s.cubes_current:
-            text += f"; {s.cubes_current} cubes were already current" + (" for the selection" if s.selected else "")  # audit 2026-12-17 S2
+            text += f"; {s.cubes_current} cubes were already current" + (" for the selection" if s.selected else "")  # audit S2
         if s.store_path is not None:
             text += f"; saved to {s.store_path.name} ({s.file_mb:.0f} MB)"
         text += _file_note(s)

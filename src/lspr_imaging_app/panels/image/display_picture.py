@@ -65,7 +65,7 @@ class FrameDisplay:
     "from this frame" button), whether or not a fixed range is in use; None when it has no finite range."""
     no_data: np.ndarray | None = None
     """The grey checker under pixels without a value (`no_data.no_data_overlay_rgba`), None when every pixel has one.
-    Only meaningful when ``no_data_known``; otherwise the panel works it out itself (2026-11-11: it was ~1.4 ms of the
+    Only meaningful when ``no_data_known``; otherwise the panel works it out itself (it was ~1.4 ms of the
     GUI thread per Play frame at 4K)."""
     no_data_known: bool = False
 
@@ -76,7 +76,7 @@ def prepare_frame_display(
     """The `FrameDisplay` of one frame, or None when it is not a plain 2-D float32 image
     (the panel then does everything itself, as before).
 
-    `fast` (display while the slideshow plays, nothing else; 2026-10-21): build the grey picture in one saturating
+    `fast` (display while the slideshow plays, nothing else): build the grey picture in one saturating
     OpenCV pass that *rounds* to the nearest grey level instead of truncating, so it costs 3 native calls instead of
     7. Reason: each native call hands the GIL back and waits for it again, up to one switch interval (5 ms) while
     the GUI thread is busy, so during Play the picture cost ~40 ms instead of ~9. Grey values differ from the exact

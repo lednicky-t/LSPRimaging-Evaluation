@@ -40,8 +40,7 @@ current cube need not be one of them (a step goes to the next state after it / t
 
 **Manual steps** (``SlideshowController.step``: the wheel over the ROI row and the Mask row, and the wheel turned past an end of the
 wavelength slider): one frame back or forward in the order of the mode the caller names, with the same skip rules; never wrapping
-and ignoring End, since the user is the one deciding where to stop. They do not touch the Playing / Paused state. (The Previous /
-Next buttons that stepped in the chosen mode were removed 2026-10-18.)
+and ignoring End, since the user is the one deciding where to stop. They do not touch the Playing / Paused state.
 
 **Nothing to play**: Play that finds no frame to show leaves the state Paused and says why (`refused`), for the
 status bar.
@@ -386,7 +385,7 @@ class SlideshowController(QObject):
     instead of polling every 10 ms and only after the paint. Off = the earlier, strictly serial behaviour."""
 
     hold_frame_s = 0.020
-    """A frame that arrives at most this long before the next step is held and shown *at* that step, together with it (2026-11-11).
+    """A frame that arrives at most this long before the next step is held and shown *at* that step, together with it.
     Otherwise the step's widgets (sliders, frame buttons, Sensorgram cursor) and the image reach the screen in two separate
     window repaints, and with the OpenGL Image view each repaint hands the whole window to the screen: Play measured every step
     coming from the timer (587 of 587) and 2-3 repaints per frame. A slow show (a step far away) is not held: no added delay."""
@@ -415,7 +414,7 @@ class SlideshowController(QObject):
     def _step(self) -> None:
         """Timer slot. **Back-pressure:** do not step again until the previous step's image has
         been shown (or MAX_WAIT_FOR_FRAME_S passed). Without it a GUI that needs 200 ms per frame
-        was fed a step every 67 ms and the screen ran 16 s behind (measured 2026-10-14); with it
+        was fed a step every 67 ms and the screen ran 16 s behind (measured); with it
         the frame rate drops to what the machine can show and the lag stays about one frame."""
         if self._before_step is not None:
             self._step_due = True  # a frame shown now steps at once (`frame_displayed`)

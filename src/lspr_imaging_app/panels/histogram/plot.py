@@ -15,14 +15,14 @@ maintainer asked for, and building a themed substitute for them would be
 pure duplication for no benefit.
 
 **Floating `QWidget` overlays, all parented to the plot viewport**
-(maintainer's spec, 2026-09-29 - "similar to cropping ones", referring to
+(maintainer's spec - "similar to cropping ones", referring to
 `panels/image/crop_size_controls.py`'s technique): a gear icon and a cursor-
 crosshair toggle, both fixed to the top-right corner (the gear opens
 `HistogramPlotSettingsDialog`, built by `panel.py` since it needs panel-
 level state), and a "[min, max]" Highlight-range readout centered under the
 region near the x-axis, live during a drag.
 
-**X is zoomable/pannable, bounded to `[0, 65535]`** (revised 2026-09-30 -
+**X is zoomable/pannable, bounded to `[0, 65535]`** (revised -
 X was originally locked entirely; the maintainer asked for real zoom/pan
 instead). `ViewBox.setLimits(xMin=..., xMax=..., maxXRange=...)` still
 bounds every range-changing path (button, right-click menu, wheel, drag,
@@ -51,7 +51,7 @@ wraps this `ViewBox` instance's own `autoRange()` bound method (not the
 `ViewBoxMenu.autoRange` calls `self.view().autoRange()` directly, and
 `_on_auto_button_clicked` (replacing `PlotItem.autoBtnClicked`'s default
 `enableAutoRange()` call) calls the same wrapped method. Matches this
-exact plot's own prior fix history: an earlier 2026-09-29 bug report found
+exact plot's own prior fix history: an earlier bug report found
 that hiding the "A" button alone missed the right-click menu reaching the
 same underlying range change by a different door - the same two-doors
 shape recurs here, so both are wired through one implementation this time
@@ -127,7 +127,7 @@ class HistogramPlot(QWidget):
     # Icon-row toggle: False = the plot narrows to the area selection (the original behaviour), True = the whole
     # frame stays and the selection / lock are drawn as curves of their own. Reported only; `HistogramPlot` draws the icon.
     show_everything_toggled = pyqtSignal(bool)
-    # Double-clicking the left (Y) axis - maintainer's spec, 2026-09-30:
+    # Double-clicking the left (Y) axis - maintainer's spec:
     # "can y axis be switchable also by double clicking on it." `panel.py`
     # owns what "switchable" means (cycling `Y_MODES`); this plot only
     # reports the gesture, same query/command split as `settings_requested`.
@@ -277,7 +277,7 @@ class HistogramPlot(QWidget):
 
         self._settings_button = QToolButton(viewport)
         self._settings_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        # Sized to match the Image panel's own overlay icons (2026-09-30,
+        # Sized to match the Image panel's own overlay icons (
         # maintainer request - "change cursor and setting icon size to
         # match size of icons in image panel"), not this class's previous
         # `theme.compact_icon_inner/outer` default (22/26px): that token is
@@ -478,8 +478,8 @@ class HistogramPlot(QWidget):
     # -- data -------------------------------------------------------------------
 
     def _draw_curve(self, curve: pg.PlotDataItem, edges: np.ndarray, values: np.ndarray) -> None:
-        """Keep the exact bins and draw them, thinned when there are many more bins than pixels (`step_decimation.py`,
-        2026-12-16: one repaint took ~420 ms at bin width 1, and every cursor move over the image repaints this plot)."""
+        """Keep the exact bins and draw them, thinned when there are many more bins than pixels (`step_decimation.py`:
+        one repaint took ~420 ms at bin width 1, and every cursor move over the image repaints this plot)."""
         self._exact[curve] = (edges, values)
         view_box = self._plot_item.getViewBox()
         width_px = view_box.width() * self._plot_widget.devicePixelRatioF()
@@ -622,7 +622,7 @@ class HistogramPlot(QWidget):
         """One-shot Y-axis fit-to-data, deliberately leaving X untouched -
         used after a bin-size or Y-axis-mode change so the user never has
         to reach for the corner "A" button just to see the new curve's
-        actual shape (maintainer's report, 2026-09-30: after changing
+        actual shape (maintainer's report: after changing
         either, "it is stale" until autoscale is invoked by hand - pyqtgraph
         only keeps Y continuously auto-fitting until *anything* sets an
         explicit range, including a previous manual zoom/pan or this same
@@ -674,8 +674,8 @@ class HistogramPlot(QWidget):
 
     def _on_region_changed_live(self) -> None:
         """`sigRegionChanged` fires continuously while dragging - keeps the
-        readout's displayed numbers in step with the drag AND, as of
-        2026-10-02, emits `highlight_dragged` on every tick (maintainer
+        readout's displayed numbers in step with the drag AND
+        emits `highlight_dragged` on every tick (maintainer
         request - the Image panel's histogram-highlight overlay should track
         a drag live, not just snap into place on release).
 

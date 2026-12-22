@@ -92,7 +92,7 @@ class ModelTable:
 
     @classmethod
     def from_records(cls, records: Iterable[ChromaticTransformModel]) -> ModelTable:
-        """The table of one record per frame (a session written before 2026-12-01, a test): neighbouring cubes with identical numbers become one run. A frame given twice keeps the last record, as a dictionary did."""
+        """The table of one record per frame (an older session, a test): neighbouring cubes with identical numbers become one run. A frame given twice keeps the last record, as a dictionary did."""
         by_wavelength: dict[float, dict[int, ChromaticTransformModel]] = {}
         for record in records:
             by_wavelength.setdefault(float(record.wavelength_nm), {})[int(record.spectral_cube_index)] = record

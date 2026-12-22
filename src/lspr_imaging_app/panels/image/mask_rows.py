@@ -64,7 +64,7 @@ DISMISS = "dismiss"
 RESTORE = "restore"
 MASK_EVENTS = "mask_events"
 
-# The command whose icon each menu entry wears (`panels/menu_icons.py`; 2026-11-19).
+# The command whose icon each menu entry wears (`panels/menu_icons.py`).
 ENTRY_ICONS = {
     GO_TO: "go_to",
     DELETE_PERSISTENT: "delete",

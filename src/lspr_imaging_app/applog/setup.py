@@ -201,7 +201,7 @@ def configure_logging(
 
 BENIGN_QT_WARNINGS = ("QFont::setPointSize: Point size <= 0",)
 """Qt warnings that change nothing: Qt itself ignores the call (the font keeps its size) and the app has nothing to fix. They are still
-recorded, at DEBUG with their origin, but they no longer show as WARNINGS in the console / Log panel. 2026-10-24: "QFont::setPointSize: Point
+recorded, at DEBUG with their origin, but they no longer show as WARNINGS in the console / Log panel. Example: "QFont::setPointSize: Point
 size <= 0 (-1)" appeared about once per session while the pointer was over the ribbon; its origin (logged) is Qt's own event loop, not a Python
 call, and no tooltip, hover or focus change of any widget in the Image panel reproduces it headless (probe in the build log). Add a message here
 only after looking at its origin fields."""

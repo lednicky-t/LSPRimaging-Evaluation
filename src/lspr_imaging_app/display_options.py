@@ -182,7 +182,7 @@ def saved_resolution() -> str:
     """The choice saved by Preferences ("full" when there is none or the file cannot be read).
 
     Reads the one value straight from the settings JSON instead of `storage.app_settings.load_app_settings`: that module imports the session
-    code (numpy, OpenCV, the analysis), which delayed the **launch screen** by ~0.22 s on every start (measured 2026-11-12 in `src/main.py`'s
+    code (numpy, OpenCV, the analysis), which delayed the **launch screen** by ~0.22 s on every start (measured in `src/main.py`'s
     import order: old way 209-252 ms, this way ~19 ms). The app's own loader still decides everything else about the file; this only looks at
     ``ui_state["display/resolution"]``.
     """

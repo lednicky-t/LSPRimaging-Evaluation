@@ -1,4 +1,4 @@
-"""``FrameToolsWidget`` - the icon controls for "what is this frame?" (2026-10-13,
+"""``FrameToolsWidget`` - the icon controls for "what is this frame?" (
 maintainer request): the cube unit (# / time), Reference (go to, set, find), Ignore
 (cube, wavelength, clear) and Dark background (pick, clear).
 
@@ -57,7 +57,7 @@ _icon_cache: dict[tuple[str, str, int], QIcon] = {}
 
 def _cached_icon(name: str, color: str, size: int) -> QIcon:
     """Rendering an SVG icon costs ~0.5 ms; the ribbon refreshes on every wavelength step while
-    the slideshow plays (measured 2026-10-14: this was 90 % of a step), so each look is built once."""
+    the slideshow plays (measured: this was 90 % of a step), so each look is built once."""
     key = (name, color, size)
     icon = _icon_cache.get(key)
     if icon is None:

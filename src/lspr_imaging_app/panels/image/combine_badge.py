@@ -8,7 +8,7 @@ Shift+Alt intersects, no key = the mode picker's sticky mode); this only *shows*
 * ``+`` add (Shift, or the picker on Add), ``-`` take away (Alt, or Subtract), ``x`` intersect (Shift+Alt, or Intersect).
 * Replace shows nothing: it is the plain, classic selection.
 * The brush is a tool like the others: the same symbols (Shift+Alt = ``x``: keep only what the stroke covers of the selection), nothing for a
-  plain Replace. (Until 2026-11-16 it showed no ``+``, and treated Intersect and Replace as Add: fixed, maintainer: "it will always jump to
+  plain Replace. (Maintainer: "it will always jump to
   adding mode", "I select replace, and when I start drawing it switches to add".)
 * During a drag the symbol is the one the drag began with (the combine mode is fixed at the press), whatever keys are held now.
 * An open ring (no fill) with the symbol, a white line under a coloured one so it reads on any image: blue for add and intersect, orange for

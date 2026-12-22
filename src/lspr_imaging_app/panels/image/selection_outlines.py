@@ -14,7 +14,7 @@ offset two pixels per tick to make the dashes crawl; it runs only while an outli
   Made with Qt's boolean path operations on every mouse move, so it is a *preview* (vector edges; the committed result is the pixels whose
   centres are inside the shape and the outline then jumps to pixel edges). Which of the three are drawn in each mode: `OUTLINES_FOR_MODE`.
 
-**Cost of the result** (measured 2026-11-16 on a 1275 x 800 image, a 120-point lasso, whole outline through the operation: 40 particles 3 ms,
+**Cost of the result** (measured on a 1275 x 800 image, a 120-point lasso, whole outline through the operation: 40 particles 3 ms,
 300 particles 22 ms, 1500 particles 156 ms). Two measures keep a drag smooth: the outline is split once into its closed pieces and only the
 pieces whose bounding box meets the shape's bounding box go through the operation (the rest is copied for Subtract, dropped for Intersect;
 a piece inside another one has a bounding box inside it, so a hole or island is never separated from the outline that holds it), and a
@@ -57,7 +57,7 @@ from .selection_palette import LOOK_OF, OUTLINE_ROLES, OUTLINES_FOR_MODE, PAST, 
 from .selection_style import SelectionStyle
 
 # The dashes crawl 12.5 px/s: 2 px every 160 ms (it was 1 px every 80 ms: the same speed with half the repaints; each tick repaints everything
-# under the outline's bounding box, 4 ms for 300 particles and 12 ms for 1500, measured 2026-11-16). A dash period is 2 * _DASH = 8 px, so
+# under the outline's bounding box, 4 ms for 300 particles and 12 ms for 1500, measured). A dash period is 2 * _DASH = 8 px, so
 # the crawl still has four positions per period.
 _ANT_INTERVAL_MS = 160
 _ANT_STEP = 2.0
@@ -177,7 +177,7 @@ def region_outline(editable: np.ndarray) -> QPainterPath:
 def _ant_pen(color: str, *, dashed: bool) -> QPen:
     # Width 0 is Qt's cosmetic hairline (one screen pixel at any zoom), the same line as a cosmetic 1.0 pen. It is not a style choice: with any
     # other width a QGraphicsPathItem measures its bounding rect by running a stroker over the *whole* path every time its pen changes (6.5 ms
-    # per ants tick on a 300-particle outline, measured 2026-11-16); with width 0 it takes the path's control rect (0.01 ms).
+    # per ants tick on a 300-particle outline, measured); with width 0 it takes the path's control rect (0.01 ms).
     pen = QPen(QColor(color))
     pen.setWidth(0)
     pen.setCosmetic(True)

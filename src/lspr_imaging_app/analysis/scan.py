@@ -51,7 +51,7 @@ from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
 
 PARTIAL_READ_MAX_SHARE = 1.0
 """A frame is read as chunks only when the pixels it needs lie in at most this share of the plane's chunks; otherwise the whole plane is read.
-1.0 (maintainer, 2026-10-27): always, when chunk reads apply at all, so a full scan of an OME-Zarr uses the chunk reader too. On three real
+1.0 (maintainer): always, when chunk reads apply at all, so a full scan of an OME-Zarr uses the chunk reader too. On three real
 exports (50, 128 and 256 px chunks) it was faster than the whole-plane reader at every share up to 94 %, mostly because it checks a shard's
 index once per shard instead of once per plane. It was 0.3 for the first day; the cost of 1.0 is memory (a read plan for 160 ROIs holds
 ~4.6 MB per layout and wavelength, measured in docs/roi_nudge_partial_scan_proposal_2026-10-26.md section 8), so lower it again if a
@@ -68,13 +68,13 @@ class ScanSettings:
     methods: tuple[str, ...] = ("mean",)
     exclusion_mode: str = DEFAULT_REFERENCE_EXCLUSION_MODE
     trimmed_fraction: float = DEFAULT_TRIMMED_MEAN_FRACTION
-    fast_tiff_decoder: bool = True  # native decoder, verified against tifffile at runtime by plane_reader (maintainer OK 2026-10-19)
+    fast_tiff_decoder: bool = True  # native decoder, verified against tifffile at runtime by plane_reader (maintainer OK)
     partial_reads: bool = True
     """Read only the chunks around the ROIs of an OME-Zarr plane when that is possible (background removal off, no rotation / flip /
     crop, an export of this app, few enough chunks). Same numbers either way (pinned by tests), so like ``fast_tiff_decoder`` it is not
     in the recipe and never makes a stored cell stale; False reads every plane whole."""
     read_ahead: bool = True
-    """Each worker reads the next frames of a cube in a thread of its own while it reduces the current one (:class:`_FrameReads`, 2026-12-01).
+    """Each worker reads the next frames of a cube in a thread of its own while it reduces the current one (:class:`_FrameReads`).
     Changes when a frame is read, never what is read or computed (pinned by tests), so it is not in the recipe either; False reads each frame
     when it is needed, as before."""
 
@@ -125,16 +125,16 @@ class CubeResult:
 
 IGNORE_LOOKUPS_KEPT = 64
 """How many (layout, ignore mask) lookups a worker keeps at most (~0.35 MB each for 336 k ROI pixels). A persistent mask needs one per wavelength, so
-this covers a whole run; frames that each have their own mask just miss and cost what they cost before the cache (2026-12-01). A lookup is also
+this covers a whole run; frames that each have their own mask just miss and cost what they would without the cache. A lookup is also
 dropped as soon as its layout leaves the worker's `LayoutCache` (see `_Worker._watch`)."""
 READ_PLANS_KEPT = 64
 """How many chunk-read plans a worker keeps at most (one per ROI layout and plane grid). Was unbounded: harmless at ~27 layouts per run, but with
 the position correction there is one layout per wavelength and distinct shift, and an unbounded cache ran a worker out of memory (2026-12-06,
 `docs/corrections_unification_plan_2026-12-06.md` section 11). Same numbers either way.
 
-**A read plan or ignore lookup never keeps its layout alive** (2026-12-07): both used to hold their layout (~9 MB for 160 ROIs) so that the
-``id(layout)`` key stayed valid, which kept up to 64 + 64 layouts per worker alive beside the `LayoutCache`'s 40: with the position correction
-on (a new layout per wavelength and position) that was ~1 GB per worker, 5.9 -> 13.2 GB for an LbL scan (plan doc section 16). Now the entries
+**A read plan or ignore lookup never keeps its layout alive**: holding the layout (~9 MB for 160 ROIs) to keep the
+``id(layout)`` key valid would keep up to 64 + 64 layouts per worker alive beside the `LayoutCache`'s 40: with the position correction
+on (a new layout per wavelength and position) that is ~1 GB per worker, 5.9 -> 13.2 GB for an LbL scan (plan doc section 16). So the entries
 of a layout are dropped when the layout itself is freed (it left the `LayoutCache` and no cube uses it), so the layouts alive are the cache's.
 Without the correction (26 layouts per run, all in the cache) nothing is dropped that was kept before."""
 
@@ -397,8 +397,8 @@ class _Worker:
 _WORKER: _Worker | None = None  # the worker of this process (multiprocessing path)
 _WORKER_RUN: int | None = None  # the run `_WORKER` belongs to: a task of another run gets a fresh worker (caches never leak between scans)
 _SCAN_WORKER_BYTES = 600 * 1024 * 1024  # memory one scan worker process may need, for the automatic worker limit
-_SCAN_WORKER_BYTES_VARYING = 1300 * 1024 * 1024  # the same when the cubes need different layouts (position correction; measured 2026-12-07)
-# The parent watch (a worker ends itself when the application is gone) lives in parent_watch.py since 2026-12-01, shared with the Sensorgram
+_SCAN_WORKER_BYTES_VARYING = 1300 * 1024 * 1024  # the same when the cubes need different layouts (position correction; measured)
+# The parent watch (a worker ends itself when the application is gone) lives in parent_watch.py, shared with the Sensorgram
 # helper; these names stay for scan_pool.py and scan_check_process.py.
 _parent_info = parent_info
 _start_parent_watch = start_parent_watch

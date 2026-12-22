@@ -1,5 +1,5 @@
 """The session's wiring: what is captured from the modules, how a loaded session is applied, what the autosave listens to, and what
-happens when the active session changes (moved from `app_rewrite.py` on 2026-12-17, `docs/app_rewrite_audit_2026-12-17.md`).
+happens when the active session changes.
 
 The modules whose state is the session travel together as one `SessionParts`. Before, each of the four functions here took the same
 14 modules as separate arguments, passed by position in five places; a module added to the session meant editing every one of those
@@ -79,7 +79,7 @@ def capture_session(parts: SessionParts) -> SessionState:
     Lives in the wiring because this is the one place that knows about every module, and keeping the knowledge here leaves
     ``storage/session.py`` a pure data layer that a test can drive with dataclasses and no Qt at all.
 
-    **Not every query below returns a copy** (corrected 2026-10-17): the `settings()` queries do, but `rois()`, `groups()`,
+    **Not every query below returns a copy** (corrected): the `settings()` queries do, but `rois()`, `groups()`,
     `array_groups()` and `landmarks()` return the live, mutable objects (the chromatic models are an immutable `ModelTable`, so they
     are shared as they are). The result is therefore only safe to hand to another thread after `storage.session.prepare_session` has
     copied it, which the autosave does on the GUI thread before its writer runs."""

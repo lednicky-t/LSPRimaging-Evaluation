@@ -37,7 +37,7 @@ def histogram_edges(
 ) -> np.ndarray:
     """Bin edges `bin_width` apart, spanning the full `[floor, ceiling]`
     range - fixed regardless of what the current frame's own pixel values
-    happen to span (maintainer's spec, 2026-09-29: "x-axis should be from
+    happen to span (maintainer's spec: "x-axis should be from
     min to max, using 0 as min and max of 16bit value as max"). Every curve
     is binned against the same edges either way, so this only changes how
     much empty axis is visible around the data, never a curve's shape.
@@ -76,7 +76,7 @@ def population_counts(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
 def counts_of_finite(finite_values: np.ndarray, edges: np.ndarray) -> np.ndarray:
     """`population_counts` for values the caller has already reduced to the finite ones (no NaN / inf):
     skips the `float64` copy, `isfinite` pass and boolean indexing `population_counts` repeats. The
-    redraw does those once for the whole frame (measured 2026-10-14: ~12 of ~39 ms per redraw on a
+    redraw does those once for the whole frame (measured: ~12 of ~39 ms per redraw on a
     1.2 MP image; the sort inside `np.histogram` is the other ~21 ms and cannot be avoided: a
     searchsorted + bincount version is identical but slower)."""
     counts, _ = np.histogram(np.asarray(finite_values, dtype=np.float64), bins=edges)
@@ -191,7 +191,7 @@ def redraw_counts(
     Pixels outside `region` count as "no data", like NaN pixels; `ignore_mask` must have `image`'s shape.
     `extra_regions` ({name: boolean map of `image`'s shape}) are counted *besides* the whole-frame curve, not instead of
     it: `region_counts[name]` holds the counts of the finite pixels inside that map (same bins, raw counts).
-    `roi_masks` the same, into `roi_counts` (the ROI curves; they were counted on the GUI thread until 2026-12-16, up to
+    `roi_masks` the same, into `roi_counts` (the ROI curves; never on the GUI thread: up to
     ~12 ms per curve on a 1.2 MP frame: `docs/histogram_perf_audit_2026-12-16.md`).
 
     Counts through `bin_codes` when it is exact for these inputs (always, for the Histogram's own edges and frames), else
@@ -243,7 +243,7 @@ def _redraw_counts_by_sorting(
     roi_masks: dict[str, np.ndarray | None] | None = None,
 ) -> RedrawCounts:
     """`redraw_counts` through `np.histogram` (which sorts the pixels): for edges or pixel types `bin_codes` cannot
-    count exactly, and the reference the fast path is tested against. Its numbers were the Histogram's until 2026-12-17."""
+    count exactly, and the reference the fast path is tested against. Its numbers were the Histogram's before the fast path."""
     if region is not None:
         image = np.where(region, image, np.float32(np.nan))
     finite = np.isfinite(image)
@@ -309,8 +309,8 @@ def peak_count(counts: np.ndarray) -> float:
 
 def as_normalized(counts: np.ndarray, reference_peak: float) -> np.ndarray:
     """`counts` divided by `reference_peak`, the tallest bin of the "All
-    pixels" curve (maintainer's spec, 2026-09-30: "normalization would be
-    towards highest value"; revised 2026-10-03: every curve is normalized
+    pixels" curve (maintainer's spec: "normalization would be
+    towards highest value"; revised: every curve is normalized
     towards the main plot - all pixels - not to its own peak). The All-pixels
     curve therefore peaks at exactly `1.0`, and every other population reads
     as a fraction of that, so relative population size stays visible (same
@@ -352,7 +352,7 @@ def estimate_roi_intensity_range(
     numpy/scipy with zero GUI coupling, so it needed no rework, only a new
     home. Assumes the same bimodal-histogram physics as
     `processing/reference_selection.spot_peak_separation` (the stable app's
-    `bimodal_dip_contrast`, which this replaced 2026-12-16), plus specifics confirmed to hold for LSPRi
+    `bimodal_dip_contrast`, which this replaced), plus specifics confirmed to hold for LSPRi
     reference images on a 16-bit sensor (0..65535):
 
     - Below roughly `debris_ceiling_fraction` of the full range (~15000 on a

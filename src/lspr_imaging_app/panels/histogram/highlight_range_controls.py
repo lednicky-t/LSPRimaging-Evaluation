@@ -12,7 +12,7 @@ moving make these fields live showing change, now they are stale") -
 a drag finishes, the same "live preview, commit on release" split
 `CropTool`/`MeasureLineTool` already use for their own floating fields.
 
-**Design, per the maintainer's own explicit spec** (2026-09-30 - see
+**Design, per the maintainer's own explicit spec** (see
 CLAUDE.md's "Common Pitfalls" entry for the sizing rule this arrived at,
 and why `.text()`/`.width()` checked in isolation don't prove a field isn't
 clipping):

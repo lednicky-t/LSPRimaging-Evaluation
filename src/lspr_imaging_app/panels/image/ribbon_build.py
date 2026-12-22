@@ -1,5 +1,5 @@
 """The canvas tools that the Image panel's ribbon tabs open, and the row of side rails (the tab pages themselves moved to
-`image_ribbon.py` `ImageRibbon` on 2026-12-22, maintainability audit F2).
+`image_ribbon.py` `ImageRibbon`, maintainability audit F2).
 
 `build_ribbon_tools` makes what the tabs' buttons drive on the canvas: the ROIs tab's Array, Find* and Stripes tools with the Reorder preview,
 Auto rotate / Auto crop (Image tools tab), the scale bar's actions (View controls) and the cursor readout (its icon sits in the View controls).

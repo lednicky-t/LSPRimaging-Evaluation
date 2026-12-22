@@ -83,7 +83,7 @@ class FeatureMapSettings:
     halo_factor: float = 2.0  # a disk's model reaches this many disk radii from its centre
     min_contrast_share: float = 0.25  # nanostructure is measured where c(wl) varies at least this share of a disk centre's
     # a dark dirt feature whose steepest step is below this (fraction of light per pixel) is faint dirt. The optics blur every edge
-    # over ~5 px, so this mostly says how deep it is: measured 2026-11-03, the broad soft shadows 0.6-1.6 %/px, faint specks ~1 %/px,
+    # over ~5 px, so this mostly says how deep it is: measured, the broad soft shadows 0.6-1.6 %/px, faint specks ~1 %/px,
     # particles 3.5-15 %/px, grey inside damaged disks 2-3.3 %/px
     faint_slope: float = 0.017
     # which kinds go into the combined mask: not faint dirt by default (a static grey dimming of a few % moves no peak and
@@ -372,7 +372,7 @@ def _lattice(centres: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray] |
 
     def oriented_median(vectors: np.ndarray) -> np.ndarray:
         # each step points along its group's mean direction before the median: a sign rule on x would split near-vertical steps
-        # into up and down (their median ~0; found 2026-11-03 on a synthetic array)
+        # into up and down (their median ~0; found on a synthetic array)
         ref = np.exp(1j * 0.5 * np.angle(np.mean(np.exp(2j * np.arctan2(vectors[:, 1], vectors[:, 0])))))
         sign = np.sign(vectors[:, 0] * ref.real + vectors[:, 1] * ref.imag)
         return np.median(vectors * np.where(sign == 0, 1.0, sign)[:, None], axis=0)

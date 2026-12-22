@@ -33,7 +33,7 @@ class MaskComputationalChange:
     frame: tuple[int, float] | None
     scope: str | None  # "individual" | "persistent"
     frames: tuple[tuple[int, float], ...] | None = None
-    """`"mask_batch"` only (2026-10-17, `MaskModule.set_mask_changes`: the Auto mask step writes hundreds of masks as one
+    """`"mask_batch"` only (`MaskModule.set_mask_changes`: the Auto mask step writes hundreds of masks as one
     step): the frames whose masks changed. `frame` and `scope` are then `None` ("every frame may have changed") for a subscriber
     that does not know `frames`; one that does may narrow its work to them.
 
@@ -76,7 +76,7 @@ def _decode_mask(packed: bytes, height: int, width: int) -> np.ndarray:
 
 
 class MaskChange:
-    """One committed ignore-mask edit, timeline-tagged (2026-09-21 mask/ROI
+    """One committed ignore-mask edit, timeline-tagged (the mask/ROI
     design conversation - see the rewrite build log's matching entry for
     the full reasoning `MaskModule` implements this against).
 
@@ -89,8 +89,8 @@ class MaskChange:
 
     `scope` is `"individual"` (applies to this exact `frame` only) or
     `"persistent"` (applies from `frame` on, in recording order, until the next
-    persistent change supersedes it; `frame_order.py`; 2026-12-04, before that
-    always from the start of `frame`'s cube). `whole_cube` marks a persistent
+    persistent change supersedes it; `frame_order.py`).
+    `whole_cube` marks a persistent
     change that applies from the start of its cube, while `frame` stays the
     frame it was drawn at, which is the geometry its pixels are in: every
     persistent change of an older session (before schema 1.21), and one the

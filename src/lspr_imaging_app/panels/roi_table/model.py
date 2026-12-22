@@ -447,8 +447,8 @@ class RoiTreeModel(QAbstractItemModel):
         self._numbers_version += 1
 
     def _repaint_steps(self) -> None:
-        """Say that the step cells' values changed: one range per level (the top rows, then each group's ROI rows), as values only. 2026-12-01: this sent one plain
-        ``dataChanged`` per row, and Qt's own handler of a plain one asks the delegate for the size of every cell of the range, 160 ROIs x 161 step columns:
+        """Say that the step cells' values changed: one range per level (the top rows, then each group's ROI rows), as values only. Not one plain
+        ``dataChanged`` per row: Qt's own handler of a plain one asks the delegate for the size of every cell of the range, 160 ROIs x 161 step columns:
         1.9-2.1 s per finished calculation (`tools/roi_table_timing.py`, "step numbers changed"; the same 0.6-1.7 s freezes in the logs). Nothing has to be laid
         out again when only the numbers change (no column sizes itself to its text, rows have a fixed height), the same reasoning as `_adopt`."""
         top = self._root.children

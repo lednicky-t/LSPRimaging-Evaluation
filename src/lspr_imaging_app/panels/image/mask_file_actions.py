@@ -1,5 +1,5 @@
-"""The Mask tab's "PNG" group: Load / Save one frame's mask as an image, Export all masks (Clear moved to the image's
-right-click menu on 2026-11-23, `mask_menu_actions.py`).
+"""The Mask tab's "PNG" group: Load / Save one frame's mask as an image, Export all masks (Clear is in the image's
+right-click menu, `mask_menu_actions.py`).
 
 Load and Save act on the frame on screen at the scope the Scope buttons show (`MaskScopeModule`). The pure read / write is
 `image_tools/mask/io.py` (0/255 black-and-white, raw pixels; ported from the old app's `MaskController`).

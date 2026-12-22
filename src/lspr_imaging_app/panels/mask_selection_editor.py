@@ -101,7 +101,7 @@ class MaskSelectionEditor:
 
     def from_mask(self, how: str | None = None, *, read_held_keys: bool = True) -> int:
         """Make the mask in effect at the frame the selection (or combine it into the selection: `how`, default the mode button's,
-        overridden by Shift / Alt / Shift+Alt held now). ``read_held_keys=False`` (the Ctrl+Alt+M key, 2026-12-21: its own Alt must not
+        overridden by Shift / Alt / Shift+Alt held now). ``read_held_keys=False`` (the Ctrl+Alt+M key: its own Alt must not
         read as "subtract") takes the mode button's alone. Returns the displayed pixels of the mask used (0 = nothing done)."""
         frame = self._last_frame
         raw_shape = self._dataset.raw_plane_shape()
@@ -220,7 +220,7 @@ class MaskSelectionEditor:
             self._status("Selection to mask: no image on screen.")
             return 0
         # The selection itself, not the region editing may reach: with only a lock nothing is selected, so nothing is added
-        # (maintainer, 2026-11-15: "a locked selection is not a selection any more").
+        # (maintainer: "a locked selection is not a selection any more").
         region = self._image_panel.selection_regions.selected_raw_mask(raw_shape)
         if region is None:
             locked = " (a lock alone selects nothing: select inside it)" if self._image_panel.area_selection().has_lock() else ""

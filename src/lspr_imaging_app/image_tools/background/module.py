@@ -3,8 +3,8 @@
 Owns ``BackgroundSettings``. Emits ``background_model_changed``
 (computational - a global-impact change per sketch §6, touches every cell).
 
-**Real command method built 2026-09-21**, replacing the scaffold stub -
-and correcting a wrong assumption the 2026-09-20 scaffold made in the
+**Real command method**, replacing the scaffold stub -
+and correcting a wrong assumption the scaffold made in the
 process. The original stub was:
 
 ```python
@@ -72,7 +72,7 @@ def _binning_option(binning: object) -> int:
 
 
 BACKGROUND_UNDO_LABEL = "Background removal settings"
-"""The undo step's label (was "Image processing", the old app's group name, until 2026-12-16)."""
+"""The undo step's label."""
 
 
 class BackgroundModule(QObject):

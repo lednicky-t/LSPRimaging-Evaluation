@@ -37,17 +37,9 @@ floating safety, the paintEvent-drawn floating border, the subtitle label):
   that was taken while it was collapsed) to a sliver. It is a floor, not a
   clamp - the panel is freely resizable above it.
 
-Both are used only by the Workflow panel today (``app_rewrite.
-build_main_window``); every other panel passes the defaults
-(``collapsible=False``, ``min_width=None``) and is unaffected.
+No panel of the app uses either today: every panel passes the defaults
+(``collapsible=False``, ``min_width=None``).
 
-**History:** Workflow used to be locked to
-an exact ``fixed_width`` (340 px), with the dock separator beside it made
-inert, on the reasoning that a tool panel should never be squeezed until its
-controls clip. The maintainer reversed that: Workflow is resizable like every
-other panel. What replaced the clamp is a horizontal scroll bar inside the
-Workflow panel (``panels/workflow/panel.py``) that appears whenever a row needs
-more room than the dock has, so narrowing it hides nothing.
 """
 
 from __future__ import annotations
@@ -189,7 +181,7 @@ class _VerticalLabel(QWidget):
     """Plain text rotated 90 degrees, read bottom-to-top - the collapsed
     strip (36px wide, see ``PanelContainer._collapsed_width``) has no
     horizontal room for its title, only vertical; this is what makes a
-    collapsed panel self-explanatory instead of just a bare arrow (2026-09-27,
+    collapsed panel self-explanatory instead of just a bare arrow (
     found via the maintainer collapsing/hiding Workflow and it no longer
     being obvious what that strip was)."""
 
@@ -532,7 +524,7 @@ class PanelContainer(QDockWidget):
             own_style(label, f"color: {theme.text_primary}; font-weight: 400; background: transparent;")
         layout.addWidget(label)
 
-        # Centered between the title and the button row (2026-09-30,
+        # Centered between the title and the button row (
         # maintainer request, Image panel's Cube/wavelength readout) - a
         # stretch of equal weight on both sides of the label puts it at the
         # midpoint of whatever space is left between them, rather than
@@ -871,7 +863,7 @@ class PanelContainer(QDockWidget):
         """The entire collapsed dock is one big clickable area - deliberately
         not just an icon glued to the top, so there's no dead area to miss
         a click on in a 36px-wide strip. The chevron alone used to be the
-        whole strip; a rotated title label underneath it (2026-09-27,
+        whole strip; a rotated title label underneath it (
         maintainer request) makes a collapsed panel self-explanatory instead
         of reading as a stray arrow with no indication of what it expands."""
         strip = _ClickableStrip()

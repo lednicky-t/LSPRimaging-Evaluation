@@ -1,7 +1,7 @@
 """What the Image panel's two navigation sliders mark besides their handle: the reference frame, the dark background, the ignored
 wavelengths and cubes, the ROI row (a mark wherever the ROI layout changes), the slider colours and the tick labels.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 3). The code is the code that was in `ImagePanel`; the state of
+Split out of `panel.py` (maintainability audit item D, batch 3). The code is the code that was in `ImagePanel`; the state of
 the ROI row (the "only selected ROIs" switch, the cached ROI states, the update timer) is owned here. The panel still creates the sliders,
 the row and the ribbon (they sit in its layout) and hands them in; what else it needs comes in as small functions.
 """
@@ -282,8 +282,8 @@ class SliderMarks:
         currently-displayed cube/wavelength is the
         reference - ported from the stable app's
         `_update_reference_navigation_styles` (the stable app also recolored
-        the spin boxes next to the sliders; this panel has none since
-        2026-10-18, and the slider handle color carries the information)."""
+        the spin boxes next to the sliders; this panel has none,
+        and the slider handle color carries the information)."""
         reference = self._resolve_reference_frame()
         if reference is None:
             self._cube_slider.set_reference_highlight(None)

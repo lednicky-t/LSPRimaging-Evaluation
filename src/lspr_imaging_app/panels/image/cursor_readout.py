@@ -1,6 +1,6 @@
 """The cursor readout of the Image panel: the "(col, row) = value" text on the canvas's top-left corner, and the pixel lookup behind it.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`; this class now
+Split out of `panel.py` (maintainability audit item D, batch 2); this class
 also owns the label. `CursorOverlay` (panels/cursor_overlay.py, shared with the Histogram plot) calls `value_at` and `set_text`.
 """
 
@@ -23,8 +23,8 @@ class CursorReadout:
         ``value_changed(value)``: the intensity under the cursor, or ``None`` once the readout is off or the pixel has no value."""
         self._image_item = image_item
         self._value_changed = value_changed
-        # Cursor readout text lives on the canvas, top-left (maintainer,
-        # 2026-10-03) - the toggle itself sits in the "General" group.
+        # Cursor readout text lives on the canvas, top-left (maintainer)
+        # - the toggle itself sits in the "General" group.
         self.label = QLabel(viewport)
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.label.move(6, 6)

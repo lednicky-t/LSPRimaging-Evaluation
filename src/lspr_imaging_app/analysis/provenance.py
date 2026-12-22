@@ -12,8 +12,8 @@ the caller's job, not this file's (today `scan_jobs.py` for the scan and
 `tools/reference_inputs.py` for the reference path; before cut-over phase 2e
 the former `AnalysisEngine` did it).
 
-**Six provenance inputs, not five** - widened from the sketch's original
-list 2026-09-22 (see the design doc): `GeometryModule`'s crop/rotate/flip
+**Six provenance inputs, not five** - wider than the sketch's original
+list (see the design doc): `GeometryModule`'s crop/rotate/flip
 settings are a real fingerprint input too, since they change the pixel grid
 every ROI's coordinates are already defined against.
 """
@@ -73,7 +73,7 @@ MASK_SCOPE_TAGS: dict[str, str] = {"persistent": "persi", "individual": "indiv"}
 fixed-width filename tag.
 
 Two vocabularies exist on purpose, and this is the single place they meet
-(added 2026-09-23, while wiring the former `AnalysisEngine`). `MaskModule` says
+`MaskModule` says
 `"persistent"`/`"individual"` because that is what the timeline actually
 means; filenames say `persi`/`indiv` because both are 5 characters, which
 keeps a directory listing aligned (see the provenance design doc). Doing
@@ -170,7 +170,7 @@ def resolve_mask_snapshot_ref(
     reading existing files but **writing nothing**. Returns the ref plus
     whether it is new (i.e. not yet on disk).
 
-    **Exists to fix a real bug, found 2026-09-23 by running a real analysis
+    **Exists to fix a real bug, found by running a real analysis
     with an ignore mask set.** Planning (the former `AnalysisEngine._gather_current_
     inputs`) may not write mask files - the design doc's "written lazily,
     only when actually analyzed" rule - so it used to substitute
@@ -299,7 +299,7 @@ def persist_chromatic_snapshot(
 
 REFERENCE_EXCLUSION_MODES: tuple[str, ...] = ("none", "exclude_all_sample_rois")
 """How a reference ring treats pixels belonging to sample apertures
-(2026-09-22 maintainer decision - see `sample_exclusion_digest` below and
+(maintainer decision - see `sample_exclusion_digest` below and
 `tasks.py`'s `compute_cell` for the mechanism):
 
 - ``"none"`` - no cross-ROI exclusion at all; a reference ring counts every
@@ -317,7 +317,7 @@ entirely: the exclusion is a deterministic function of ROI geometry alone.
 """
 
 DEFAULT_REFERENCE_EXCLUSION_MODE = "exclude_all_sample_rois"
-"""Maintainer's call (2026-09-23), changed from the initial `"none"`: a
+"""Maintainer's call, not `"none"`: a
 reference ring should never count sample pixels by default.
 
 `"none"` was only ever the *safe* default (it changes nothing relative to
@@ -350,7 +350,7 @@ def shape_fingerprint(shape) -> dict:
 def _background_exclusion_entry(roi: AreaRoi) -> dict:
     """What decides the background estimate's exclusion around one sample ROI (`background/estimate.roi_exclusion_mask`). A circle is
     recorded as it always was (centre + reach = radius), so cells of sessions with only circles keep their hash: their numbers did not
-    change. A rectangle or mask also records its shape (`shape_fingerprint`) since 2026-12-18, when the exclusion became the shape
+    change. A rectangle or mask also records its shape (`shape_fingerprint`), because the exclusion is the shape
     grown by a margin instead of a circle of its reach: a turned rectangle has the same reach but excludes other pixels. The new
     entries also make every cell computed with the old circle exclusion around such ROIs stale, as it should be."""
     entry = {
@@ -432,9 +432,9 @@ def background_exclusion_digest(
       independent of ROI numbering (ids left out, sorted by geometry).
       Only what `background/estimate.py`'s `roi_exclusion_mask` actually
       reads (`_background_exclusion_entry`): a circle's centre and radius,
-      a rectangle's or mask's shape too (since 2026-12-18), so recording
+      a rectangle's or mask's shape too, so recording
       more would invalidate cells on edits the estimate cannot see.
-    - ``"ignore_marked_pixels"`` was recorded here until 2026-12-16: the
+    - ``"ignore_marked_pixels"`` is no longer recorded here: the
       estimate no longer reads it (Background tab audit B1; "Exclude mask"
       in `BackgroundSettings` alone decides, and the mask's content is in
       the snapshot's `mask`). `detection_settings` is kept in the signature
@@ -468,7 +468,7 @@ class SettingsSnapshot:
 
     **Background is a plain settings dict here, not a `MaskSnapshotRef`-
     style image reference - and that is the final design, not a placeholder**
-    (maintainer's decision 2026-09-23; an earlier version of this docstring
+    (maintainer's decision; an earlier version of this docstring
     called it interim scope pending a `MaskModule`-style timeline on
     `BackgroundModule`, which will not be built). Only the *method* is
     recorded, and since `BackgroundSettings` is flat and dataset-wide it is
@@ -502,7 +502,7 @@ class SettingsSnapshot:
     coverage_thresholds: dict | None = None
     """`CoverageThresholds.as_dict()` - the minimum valid-pixel fractions
     below which a cell is NaN instead of a number made from part of its
-    aperture. A real input of the result (2026-10-03), so it is in the
+    aperture. A real input of the result, so it is in the
     fingerprint. Omitted from `as_json()` only when `None`."""
 
     def as_json(self) -> dict:
@@ -521,7 +521,7 @@ class SettingsSnapshot:
             "reference_exclusion_mode": self.reference_exclusion_mode,
             "sample_exclusion": self.sample_exclusion,
         }
-        # Added 2026-09-23, and added *conditionally* on purpose: this
+        # Added *conditionally* on purpose: this
         # payload is compared key-for-key against already-written snapshot
         # files to dedup them (`persist_settings_snapshot`), so an
         # unconditional `"background_exclusion": null` would differ from

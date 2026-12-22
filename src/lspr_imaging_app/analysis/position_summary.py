@@ -202,7 +202,7 @@ def _step_table(series: CubePosition, steps: Sequence[tuple[str, Sequence[int]]]
     if not rows:
         return None
     columns = ("Step", "Cubes", "Jitter x (px)", "Jitter y (px)", "Jitter r (px)", "Range x (px)", "Range y (px)", "Range r (px)", "Over limit")
-    return ReportTable("Position per experiment step", columns, tuple(rows))  # r: 2026-12-06; "Over limit" still judges x and y
+    return ReportTable("Position per experiment step", columns, tuple(rows))  # "Over limit" judges x and y, not r
 
 
 def build_report(result: PositionResult, steps: Sequence[tuple[str, Sequence[int]]] = ()) -> CheckReport:

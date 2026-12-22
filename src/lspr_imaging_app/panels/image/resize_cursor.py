@@ -4,11 +4,11 @@ Qt's standard resize cursors come in four directions only (horizontal, vertical 
 showed the arrow snapped to the nearest 45 degrees. A cursor can be any picture, so this module draws the arrow itself, pointing exactly along the direction a drag
 moves the edge (a circle: the radius, a rectangle: its own axis).
 
-**It is drawn to the measurements of Windows' own arrows** (read from the system cursor bitmaps at 100 % scale, 2026-11-19, after a first version with a thick border):
+**It is drawn to the measurements of Windows' own arrows** (read from the system cursor bitmaps at 100 % scale):
 23 pixels long, a 1 pixel white shaft with a 1 pixel dark border each side (3 pixels across), heads 9 pixels across at the base, the border about 74 % black. Those
 are "design pixels": **Windows makes its cursors bigger with the screen scale** (the cursor bitmap is 32 pixels at 100 % and 48 at 150 %, `GetSystemMetricsForDpi`
 (SM_CXCURSOR)), so the whole drawing, border included, is multiplied by the scale factor of the screen the pointer is on. (A second version drew a fixed 23 device
-pixels because the measurement was taken at 100 %; on a 150 % screen it came out a third smaller than the move cursor, maintainer 2026-11-19.)
+pixels because the measurement was taken at 100 %; on a 150 % screen it came out a third smaller than the move cursor, maintainer.)
 
 Only the *line* matters (the arrow has two heads), so an angle is taken modulo 180 degrees and rounded to ``STEP_DEG``: at most 1.5 degrees off, which is under a
 pixel at the arrow tip. The cursors are made when first needed (a cursor needs the running application) and then reused, one per step and screen scale: the hover

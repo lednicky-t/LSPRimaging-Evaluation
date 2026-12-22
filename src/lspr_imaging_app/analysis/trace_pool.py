@@ -1,7 +1,7 @@
 """A helper process for the Sensorgram's fits. No Qt, no h5py: the process starts from this file (Windows "spawn" start).
 
 **Why a process.** Python lets one thread run Python code at a time. A fit in a worker *thread* is a dozen tiny numpy calls, and every one needs
-that lock; the GUI thread needs it back after every Qt call, and waited ~3.6 ms each time on average (measured 2026-10-24, 5 ms switch interval),
+that lock; the GUI thread needs it back after every Qt call, and waited ~3.6 ms each time on average (measured, 5 ms switch interval),
 so a redraw of a thousand Qt calls froze for seconds while the Sensorgram was fitting. In another process the fits cannot take the lock from the
 window at all. (The batch fits in ``trace_fit`` make the fits 10-100x shorter; the process is what keeps a fit that is still long - the "classic" Gaussian
 solver, a very narrow fit window, any future heavy fit - from freezing the window.)
@@ -25,7 +25,7 @@ process) the numpy one, and the two agree to <= ~1e-7 nm (trace noise 0.13 nm). 
 the window may stutter), logs a WARNING (``sensorgram.pool_fallback``) and, after a second failure, stops trying for this session. An error
 *inside* a fit is not swallowed: it is raised to the caller, as it was in the thread.
 
-**Why it stopped, and where the time went.** A helper that died left only "terminated abruptly" in the log (a launch on 2026-10-24 fell
+**Why it stopped, and where the time went.** A helper that died left only "terminated abruptly" in the log (a launch once fell
 back to the thread and the Sensorgram took 39 s; the cause was never seen). Now: the process writes a fatal-error traceback (``faulthandler``) to
 ``logs/lspri-<session>.jsonl.pool<n>.log`` beside the session log, and when it dies the WARNING carries its *exit code* (Windows NTSTATUS, e.g.
 ``0xC0000005`` = access violation; ``1`` = it raised while starting, and its traceback went to the console that launched the app). Each ``run`` logs
@@ -303,7 +303,7 @@ class _GilProbe:
     a plot) it has to wait for that thread to let go, up to a whole switch interval (5 ms), and a long call that never lets go (a big ``json.dumps``) blocks it completely.
     The lateness of each wake-up is that wait.
 
-    **Only a stall means anything, not the mean (measured 2026-11-26).** On Windows a 5 ms wait comes back ~10 ms late *whatever else runs*: an idle machine with no workers read
+    **Only a stall means anything, not the mean (measured).** On Windows a 5 ms wait comes back ~10 ms late *whatever else runs*: an idle machine with no workers read
     mean 11.2 ms, p95 13.7 ms, and four busy worker processes with an idle parent read the same (10.3-10.6 ms); it follows the system timer's granularity, which other programs
     change (the first run of a session read 1.2 ms). A first version reported the mean and p95 and they were read as "a thread keeps running Python": they were this. What does stand
     out is a stall: the session autosave's write blocked the lock for 560-720 ms (the log of that run), against <= 43 ms when it did not run. Hence ``gil_lag_max_ms`` and the number

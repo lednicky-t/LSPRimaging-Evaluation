@@ -1,6 +1,6 @@
 """The Workflow panel's one line about the saved scan file, read off the GUI thread.
 
-**Why.** `scan_store.describe_file` opens `scan.h5` with h5py. The launch logs of 2026-11-28 (`gui.stall` records) showed the GUI thread
+**Why.** `scan_store.describe_file` opens `scan.h5` with h5py. Launch logs (`gui.stall` records) showed the GUI thread
 stuck in it for 2.7-4.3 s: the scan-results thread was reading the same file at that moment (`analysis.scan_loaded`, 4 s), and h5py has
 **one lock for the whole library**, so a second reader has to wait for the first, even for 3 MB. The rule is that file reads are not done
 on the GUI thread (`CLAUDE.md`, "Long work off the GUI thread"); this was the one that had been left.

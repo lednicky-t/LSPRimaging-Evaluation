@@ -332,7 +332,7 @@ class SignalMapModule(QObject):
         if cached is not None and cached[0] == key and len(cached[1]) == len(lines) and all(a is b for a, b in zip(cached[1], lines)):
             return cached[2]
         everything = np.concatenate([np.ravel(a) for a in lines]) if lines else np.empty(0)
-        # Auto = the lines' own min..max (maintainer 2026-11-11: a 0..7 nm response must read 0..7, not -7..7 because some noise dips below zero)
+        # Auto = the lines' own min..max (maintainer: a 0..7 nm response must read 0..7, not -7..7 because some noise dips below zero)
         span = full_range(everything) if self._range == RANGE_AUTO else value_range(everything, self._range, self._fixed)
         self._range_cache = (key, list(lines), span)
         return span

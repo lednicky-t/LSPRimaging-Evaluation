@@ -153,7 +153,7 @@ class ImageDataset:
     def _record_index(self) -> _RecordIndex:
         """One pass over the records, cached. These three queries used to scan every record on every call;
         with 8478 records the slideshow and the Image panel called them hundreds of times per second
-        (measured 2026-10-14: 2.2 ms per `wavelengths_for_cube` call, ~280 ms per Play step).
+        (measured: 2.2 ms per `wavelengths_for_cube` call, ~280 ms per Play step).
         Rebuilt when the record list is replaced or changes length (records are never edited in place)."""
         key = (id(self.records), len(self.records))
         index = self._index
@@ -346,7 +346,7 @@ def cube_interval_stats(compact: CompactImageTimings) -> CubeIntervalStats | Non
     earliest frame is the only definition, full stop.
 
     **Named "cube interval", not "sampling interval" or "period"**
-    (maintainer's call, 2026-09-30, revising this function's first-pass
+    (maintainer's call, revising this function's first-pass
     name): "interval" over "period" because a period implies strict
     periodicity (a signal that repeats every exactly-T seconds) - real
     acquisition timestamps have jitter (I/O, hardware settle time, USB/
@@ -357,7 +357,7 @@ def cube_interval_stats(compact: CompactImageTimings) -> CubeIntervalStats | Non
     more specific than the generic time-series term, at no cost to
     correctness.
 
-    **Mean, not median, of the gaps** (maintainer's call, 2026-09-30,
+    **Mean, not median, of the gaps** (maintainer's call,
     reversing this function's first-pass choice): a single atypically long
     gap (the operator paused the run, adjusted the stage) does pull the
     mean upward for an otherwise-regular acquisition - but that is now

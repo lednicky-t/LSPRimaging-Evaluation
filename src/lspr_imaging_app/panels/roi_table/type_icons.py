@@ -1,4 +1,4 @@
-"""The Type column's pictograms (plan 2026-11-19, "Rim pairs, linked pairs, the Type column"): a ROI's shape, with a ring round it while it measures against its own
+"""The Type column's pictograms ("Rim pairs, linked pairs, the Type column"): a ROI's shape, with a ring round it while it measures against its own
 rim, filled in the colour of its **kind of pair**.
 
 Kind colours (maintainer), for the Type icons only (not the dot of the first column, which is the ROI's own colour, and not the image or the plots):

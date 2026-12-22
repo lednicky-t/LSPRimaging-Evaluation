@@ -8,7 +8,7 @@ user can delete them (the OME-Zarr tab asks before every export into that folder
 
 **Whether a temporary folder is still being written** comes from its name: it holds the writing process's id. A folder is "interrupted" when
 that process no longer runs, or when a process with that id started *after* the folder was made (the id was reused). Folders of the earlier
-naming (``.exporting-<hex>``, before 2026-12-17) hold no id and count as interrupted.
+naming (``.exporting-<hex>``) hold no id and count as interrupted.
 
 **Replacing an export** renames the old one aside (``<name>.ome.zarr.replaced-tmp-<hex>``) before the new one takes its name, and deletes it
 after. If that deletion fails, or the app stops in between, the folder stays. With the new export in place it is an old copy the user chose

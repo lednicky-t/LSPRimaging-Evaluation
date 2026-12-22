@@ -1,6 +1,6 @@
 """Slider tick-label rules for the Image panel's cube and wavelength sliders.
 
-Pure functions (no panel state), split out of `panel.py` 2026-10-06; `ImagePanel`
+Pure functions (no panel state), split out of `panel.py`; `ImagePanel`
 keeps thin wrappers so its callers and tests are unchanged."""
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def wavelength_slider_major_ticks(values: tuple[float, ...], view: tuple[float, 
     labeled with the *real* wavelength value at that index - never a
     rounded "nice" boundary number.
 
-    **Real bug, fixed 2026-09-30** (maintainer report: clicked where the
+    **Real bug, fixed** (maintainer report: clicked where the
     slider said "400", landed on 470 nm). The first-pass port of the
     stable app's `MainWindow._wavelength_slider_major_ticks` labeled
     each tick with the nearest round 100 nm boundary (`"400"`,

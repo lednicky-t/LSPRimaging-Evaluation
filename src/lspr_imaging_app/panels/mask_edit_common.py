@@ -5,7 +5,7 @@ of `workflow/`/`image/`.
 
 **Base-mask resolution** (`resolve_mask_edit_base`): any mask-edit tool that
 needs "what mask is already in effect at the current frame" before
-computing a new candidate or replacement. Factored out 2026-10-02 while
+computing a new candidate or replacement. Factored out while
 wiring the Image panel's Morphology edit panel alongside the already-
 existing Histogram-selection editor (`mask_highlight_editor.py`'s
 `HistogramHighlightMaskEditor`, which had this exact logic private to
@@ -15,7 +15,7 @@ the same resolve-then-warp step `apply_candidate`'s own docstring already
 documents as the caller's job.
 
 **Add/Subtract icon colors** (`ADD_COLOR`/`SUBTRACT_COLOR`): unified
-2026-10-02 (maintainer request: "unify all +/- icons... make + one blue, -
+(maintainer request: "unify all +/- icons... make + one blue, -
 one orange-red (red is too alarming)") across every "+"/"-" mask-edit
 action button in every file above - previously each file hardcoded its own
 `_ADD_COLOR`/`_SUBTRACT_COLOR` literals (green/red, the stable app's own
@@ -24,7 +24,7 @@ together. One shared pair now, imported by all three.
 
 **`action_button`**: the one icon-button builder every mask-edit action
 button in this ribbon now goes through (Add/Subtract, Clear/Load/Save,
-Morphology's four operations) - factored out 2026-10-02 (maintainer
+Morphology's four operations) - factored out (maintainer
 request: "make sure some icons are shared or reused when appropriate")
 from three near-identical private copies that had accumulated across the
 files above. See its own docstring for why it also fixes a real visual bug
@@ -82,8 +82,8 @@ def action_button(
     contrast/Draw's own +/- buttons, before their backend exists) looked
     different from an enabled one using the *same* `color` argument -
     Histogram selection's own +/- was the only pair ever actually enabled,
-    so the only one that never hit this auto-desaturation (2026-10-02,
-    maintainer request: "all [+/-] should be... same as histogram... but
+    so the only one that never hit this auto-desaturation (maintainer
+    request: "all [+/-] should be... same as histogram... but
     also in future"). Registering the identical full-color pixmap under
     both `Normal` and `Disabled` modes overrides Qt's default - a disabled
     button is still non-interactive by its real state (`isEnabled()`), it

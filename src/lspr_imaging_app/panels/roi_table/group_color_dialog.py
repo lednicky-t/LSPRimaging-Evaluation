@@ -1,4 +1,4 @@
-"""The "Color groups…" window (ROI / Groups table, a group header's right-click menu; 2026-12-18).
+"""The "Color groups…" window (ROI / Groups table, a group header's right-click menu).
 
 Colours many groups at once, either from a palette (each group its own colour, members in shades of it) or along a
 gradient (a colour scheme run across the groups in the order they lie on the image, members in the group's colour).

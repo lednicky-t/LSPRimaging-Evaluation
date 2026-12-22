@@ -6,7 +6,7 @@ input widgets - CLAUDE.md's GUI-testability rule), not a pyqtgraph overlay
 item: those two need actual keyboard/click input, which painted graphics
 items don't take. `panel.py` owns positioning it in screen pixels (it must
 track the rectangle's bottom-right corner through pan/zoom - the apply
-button flush with the crop's right edge, the maintainer's spec, 2026-09-29
+button flush with the crop's right edge, the maintainer's spec
 - which is a `QGraphicsView` concern this widget has no part in) and
 parents it at construction time (CLAUDE.md's phantom-top-level-window
 pitfall).
@@ -51,7 +51,7 @@ class CropSizeControls(QWidget):
         # crop rectangle's edges (`_on_scene_moved`). Without this, that
         # stray resize cursor bleeds onto this whole floating widget and
         # never changes back, including over the apply button (maintainer
-        # noticed, 2026-09-29: hovering it gave no "this is clickable" cue
+        # noticed: hovering it gave no "this is clickable" cue
         # at all). An explicit cursor here blocks that inheritance for the
         # whole widget; the apply button below overrides it again with its
         # own, since it specifically wants a hand, not a plain arrow.
@@ -69,7 +69,7 @@ class CropSizeControls(QWidget):
 
         # Fixed, tight width for both fields - sized for "x: " + 4 digits,
         # not QSpinBox's own much wider default sizeHint (which is what
-        # produced the big gaps the maintainer flagged, 2026-09-29: with no
+        # produced the big gaps the maintainer flagged: with no
         # explicit width each field claims far more room than its content
         # needs, so the horizontal layout's spacing alone looks huge).
         metrics = QFontMetrics(self._width_spin.font())

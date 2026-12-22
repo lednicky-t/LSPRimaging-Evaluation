@@ -1,9 +1,6 @@
 """The ribbon's shared icon-button helpers.
 
-History: until 2026-10-23 an area-selection picker and the cursor-readout toggle sat in an always-visible "General"
-group beside the ribbon tabs; from then until 2026-11-14 the picker (`AreaSelectionPicker`) was the first group of the
-Mask and ROIs tabs. Since 2026-11-14 the selection tools live in the selection toolbar beside the image
-(`selection_toolbar.py`); the picker and its `select_group.py` were deleted 2026-11-15 (maintainer OK).
+The selection tools live in the selection toolbar beside the image (`selection_toolbar.py`).
 """
 
 from __future__ import annotations

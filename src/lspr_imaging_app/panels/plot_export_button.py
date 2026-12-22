@@ -4,7 +4,7 @@ An icon button on the plot's ribbon with a menu:
 
 * **Save figure...**: the plot as drawn, PNG (twice the screen resolution) or SVG (vector, in named Inkscape layers: ``svg_layers.py``).
 * **Copy figure**: the same picture to the clipboard (paste into a report or a slide).
-* **Image frame only** (the Image plot only, 2026-12-22; a switch, remembered): Save and Copy draw only the image's own rectangle, the whole image at
+* **Image frame only** (the Image plot only; a switch, remembered): Save and Copy draw only the image's own rectangle, the whole image at
   every zoom, with no axes and no empty space beside it (`frame_area`; `image_figure_export.ImageFigure.frame_area` says how).
 * **Save data...**: the numbers behind the plot (``analysis/export_tables.py``: export what is drawn) as CSV, with a JSON record beside it
   (``storage/plot_export.py``: format, app version, time, dataset, session, settings, notes such as out-of-date cubes).

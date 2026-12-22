@@ -107,7 +107,7 @@ def scan_transients(
 
     **Frame order** (what "the neighbouring frame" means for the expansion stage and for linking passages): cubes ascending, and in each
     cube its wavelengths ascending, or, with `in_given_order`, in the order `frame_index` lists them: the app passes recording order
-    (`frame_order.acquisition_order`, the order the masks use; 2026-12-16, `docs/mask_tab_audit_2026-12-16.md` B3). Every dataset so
+    (`frame_order.acquisition_order`, the order the masks use; `docs/mask_tab_audit_2026-12-16.md` B3). Every dataset so
     far was recorded in ascending wavelength, where both are the same."""
     params = params or ScanParams()
     det = params.detection

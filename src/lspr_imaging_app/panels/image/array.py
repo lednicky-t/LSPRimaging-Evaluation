@@ -1,15 +1,14 @@
 """Array: build a regular array from the selected ROI(s), with a live preview on the canvas.
 
 Screen purpose: the ROIs tab's "Array" section is one button. It opens a panel (`ArrayPanel`) that sits **inside the app window**, over the image, just under
-the button, like a context menu that stays open (it is a child widget of the Image panel, not a separate window, since 2026-11-25). While it is open the copies the
+the button, like a context menu that stays open (it is a child widget of the Image panel, not a separate window). While it is open the copies the
 settings would make are drawn as ghost outlines on the image, redrawn at every change; **Apply** makes them (`RoiToolbox.stamp_array`, one undo step) and **Cancel**
 or the Array button closes it and makes nothing. It does not block the image: pan, zoom, change the wavelength or the selection and the preview follows.
 
 This file wires the pieces; the maths is `roi/array_layout.py`, the ROI command is `RoiToolbox.stamp_array`, the drawing of the ghosts is `array_ghosts.py`.
 No ROI state lives here. Placing the nodes is a few array operations, so it runs on the GUI thread, once per ~30 ms at most (changes are coalesced).
 
-History: this was "Array*", built beside the old Array group (Auto / Semi / Manual detector, Refine, Reorder menu). The maintainer retired the old group on 2026-11-25 and this
-one took its name and its place. Finding an array in the image is Find's job (`array_find.py`), and so is Auto rotate's (`auto_transforms.py`).
+Finding an array in the image is Find's job (`array_find.py`), and so is Auto rotate's (`auto_transforms.py`).
 """
 
 from __future__ import annotations

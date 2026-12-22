@@ -14,7 +14,7 @@ Two parts:
   `ViewBox`, so it is drawn in screen pixels: line width and text stay the
   same size while zooming, only the bar length follows the zoom.
 
-Since 2026-12-21 it can be dragged (`movable_decoration.py`) and given a fixed
+It can be dragged (`movable_decoration.py`) and given a fixed
 length per unit (`set_fixed_length`): the label then stays, e.g. "20 µm", and the
 bar grows and shrinks with the zoom. Its menu and what is remembered:
 `scale_bar_actions.py`.

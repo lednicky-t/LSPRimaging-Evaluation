@@ -116,7 +116,7 @@ class RoiSet:
     """A digest of everything above that decides which pixels a ROI covers (also free-form masks). Two RoiSets with the
     same key cover the same pixels; used only to find a cached `PixelLayout`, never stored."""
     is_ref: np.ndarray | None = field(default=None, compare=False, repr=False)
-    """True for a *reference* ROI (`AreaRoi.role`, plan 2026-11-18): it reads only its own region (stored in the ``SAMPLE`` column), minus every
+    """True for a *reference* ROI (`AreaRoi.role`): it reads only its own region (stored in the ``SAMPLE`` column), minus every
     sample ROI's pixels, and has no ring (``ring_on`` is False). ``None`` at construction means "no reference ROI"; always an array afterwards."""
 
     def __post_init__(self) -> None:
@@ -171,7 +171,7 @@ def _update_with_free_shape(digest, roi: AreaRoi, default_border: Border) -> Non
         mask = shape.mask
         digest.update(repr((mask.x0, mask.y0, mask.mask.shape)).encode())
         digest.update(np.ascontiguousarray(mask.mask, dtype=bool).tobytes())
-        if border.enabled and blob_count(mask.mask) > 1:  # each blob has a rim of its own since 2026-11-19 (`rasterize._mask_band`): a many-blob map's rim covers other pixels than
+        if border.enabled and blob_count(mask.mask) > 1:  # each blob has a rim of its own (`rasterize._mask_band`): a many-blob map's rim covers other pixels than
             digest.update(b"|blob-rims")  # it did, so only such a ROI's hash changes (the `|reference` pattern); a one-blob map and every other ROI keep theirs
 
 
@@ -185,8 +185,8 @@ def ring_reach_matrix(rs: RoiSet, rows, margin_px: float = NEIGHBOUR_REACH_MARGI
     those pixels out of that ring). The test is on the distance of the centres, in the ROIs' own (source) space where the discs are defined,
     so it holds whatever the chromatic affine of the frame is (it maps both discs alike): a pixel in both ring j and disc k needs
     ``distance <= ring_out_j + sample_r_k``. For a rectangle or a mask those two radii are the *reach* of its border and of its shape (the disc
-    about the centre that holds it, `RoiSet`), so they take part like any other ROI: since 2026-11-18 (phase 2.2) a rectangle or a mask no longer
-    counts as reaching everything, and moving one makes stale only the ROIs it can touch. A ROI without a ring is reached by nobody; a ROI
+    about the centre that holds it, `RoiSet`), so they take part like any other ROI: a rectangle or a mask does not
+    count as reaching everything, and moving one makes stale only the ROIs it can touch. A ROI without a ring is reached by nobody; a ROI
     without a sample aperture reaches nobody. The diagonal (a ROI against itself) is not cleared here.
 
     Shared by `local_roi_keys` (which cells a moved ROI makes stale) and `build_subset_layout` (which other ROIs a subset's rings need), so
@@ -363,7 +363,7 @@ costs a few needless re-reads when a mask changes there, never a wrong number)."
 def roi_window_boxes(rs: RoiSet, affine: np.ndarray, shape: tuple[int, int], margin_px: float = WINDOW_MARGIN_PX) -> tuple[np.ndarray, ...]:
     """For every ROI of ``rs``, the pixel box ``(y0, y1, x0, x1)`` (half-open, clipped to the ``shape`` image) that holds **every pixel the ROI can
     read** in a frame with chromatic ``affine`` - its sample disc and its reference ring - plus ``margin_px``. Four int64 arrays, one entry per ROI,
-    and a bool array ``bounded``: True for every ROI since 2026-11-18 (phase 2.2: a rectangle or a mask has a reach too, `RoiSet`), kept so the
+    and a bool array ``bounded``: True for every ROI (phase 2.2: a rectangle or a mask has a reach too, `RoiSet`), kept so the
     result keeps its shape; a ROI that were not bounded would get the whole image as its box.
 
     Why the box is big enough: a pixel ``p`` belongs to a ROI if its source position ``q = affine^-1 p`` lies within the outer radius ``r`` of the
@@ -391,8 +391,8 @@ def _stored_means(n_valid: np.ndarray, s_mean: np.ndarray, r_mean: np.ndarray) -
     """The ``[n, 2]`` (SAMPLE, REFERENCE) means that are stored for the ``mean`` method, one rule for both reduce paths.
 
     A ROI's own value is stored whenever it has valid pixels: a reference ROI is one region, and **a sample with no ring** (a rim-less sample whose
-    reference is a linked ROI, `reference_pairing.py`, or a sample with no reference at all) is still the mean of its own region. Until 2026-12-18
-    such a sample's value was dropped together with its empty ring, so every rim-less sample had no spectrum (`SCAN_ALGORITHM_VERSION` 2). The
+    reference is a linked ROI, `reference_pairing.py`, or a sample with no reference at all) is still the mean of its own region
+    (`SCAN_ALGORITHM_VERSION` 2: before it, such a sample's value was dropped with its empty ring). The
     REFERENCE column holds the ring's mean and stays NaN without valid ring pixels (or without valid sample pixels, as always)."""
     out = np.full((len(s_mean), 2), np.nan)
     has_sample = n_valid[:, SAMPLE] > 0
@@ -538,7 +538,7 @@ def _reduce_mean_from_layout(
     whole_counts: bool = False, lookup: IgnoreLookup | None = None,
 ) -> FrameReduction:
     """:func:`reduce_frame` for the scan's case (``methods == ("mean",)``, a layout and the values at ``layout.needed_flat``), the **same numbers
-    bit for bit** as the general path with less memory traffic (measured 2026-11-28: 29.7 -> 16.2 ms per frame of 160 ROIs and 600 k pixels with
+    bit for bit** as the general path with less memory traffic (measured: 29.7 -> 16.2 ms per frame of 160 ROIs and 600 k pixels with
     four processes running, docs/scan_speed_2026-11-28.md). What differs from the general path is only how it gets there:
 
     * which pixels are not ignored or not finite is looked up once over the pixels any ROI reads (``needed_flat``), not once per aperture pixel;
@@ -661,7 +661,7 @@ def _assemble_layout(
     where = np.empty(mark.size, dtype=np.intp)
     where[needed] = np.arange(needed.size, dtype=np.intp)
     # Native index type throughout: int32 halved the memory but numpy converts it back on every gather and bincount,
-    # +4 ms per frame of 160 ROIs (measured 2026-10-19).
+    # +4 ms per frame of 160 ROIs (measured).
     return PixelLayout(
         shape, n_rois, exclusion_mode, s_roi, s_flat, r_roi, r_flat,
         np.bincount(s_roi, minlength=n_rois), np.bincount(r_roi, minlength=n_rois),
@@ -674,7 +674,7 @@ def _exclude_sample_discs(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """``exclude_all_sample_rois``: no reference ring and no reference ROI counts a pixel inside **a sample ROI's** aperture (before the ignore
     mask, as ``tasks._sample_exclusion_union``). The union is made of the sample ROIs' apertures only: a reference ROI's region is not an
-    aperture that takes pixels from anyone (plan 2026-11-18). Returns the four pixel lists with those pixels removed; a sample ROI's own
+    aperture that takes pixels from anyone. Returns the four pixel lists with those pixels removed; a sample ROI's own
     aperture is never cut. With no reference ROI this is exactly the earlier exclusion of the rings."""
     union = np.zeros(shape[0] * shape[1], dtype=bool)
     if rs.is_ref.any():

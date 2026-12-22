@@ -161,8 +161,17 @@ doc; trim such notes in a file you touch" (it said "leave history notes").
   stale claims (scale bar and mask painting "not built"); both rewritten in the present tense from what the code does.
 - Check: every changed file has the same code (AST with docstrings and bare string statements removed) and the same UI strings as before;
   the source-reading tests (size budgets, perf rules, shortcuts, menu icons, ui-state keys, QThreadPool ban) pass.
-- Left: the ~1,000 dates and history phrases inside sentences ("since 2026-12-06", "rebuilt ...", "was ..."), which need reading one by one;
-  the rule makes that happen file by file as files are touched.
+- Second pass (maintainer: "can you do this"): the dates inside sentences, read one by one in 270 files. Patterns first ("moved from ...",
+  "(since DATE)", "maintainer's decision, DATE", "audit DATE"), then every remaining date by hand: "Until DATE it was X; now Y" became "Y",
+  "Split out of `panel.py` DATE" kept the split without the date. Some notes were stale as well as dated and were rewritten from the code:
+  `panels/image/tool_ribbon.py` (one `TransformsSection`, built in `image_ribbon.py`, not a "second instance"), `dock_container.py`
+  (no panel uses `collapsible` / `min_width`), `chromatic_tab.py` (the position correction is built, not "measure only"),
+  `image_tools/mask/raster_tools.py` (mask ROIs exist and are warped in `roi/rasterize.py`), `image_tools/geometry/module.py`
+  ("storage/session.py (not started)"), `tool_ribbon._category_placeholder` (pointed at the deleted Workflow panel), the shapes TODO in
+  `panels/roi_table/rows.py` (rectangles have rims), and the port diaries in `analysis/reduction.py` and `wavelength_interpolation.py`. Dates in `src/`: 1,013 -> 358, of which 283 are changelog lines or doc file names.
+  The other 75 stay on purpose: when a measurement or a log was taken ("measured 2026-10-19 on a laptop"), named datasets ("the 2026-10-22
+  dataset"), build-log entries (the log is searched by date), the scan format's version list (`scan_fingerprint.py`), and one tooltip
+  (UI text, unchanged). Same check as the first pass: no code or UI string changed; ruff and the source-reading tests pass.
 
 **F6.** Every doc in `docs/` starts with `> **Status: reference | open | history.**` under its title. Only four docs are kept current
 (`spectra_analysis_methods.md`, `image_tools_coordinate_spaces.md`, `format_versioning.md`, `dark_frame_wavelength_zero_policy.md`): the

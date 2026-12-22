@@ -6,29 +6,14 @@ own reference points).
 Replaces the single-row bar `panel.py` used to embed directly: `image_ribbon.py`
 builds one `ImageToolRibbon` and embeds that instead. Its tabs today:
 "Image tools", "Mask", "ROIs", "Corrections", "Background", "Analysis",
-"OME-Zarr" (named "Export" until 2026-12-17). (It started with four - "Image tools", "Mask", "Histogram", "ROIs";
-"Histogram" was renamed "View" on 2026-10-06 and left the ribbon on
-2026-11-22 for the View rail beside the image, `side_rails.py`.) "Mask" holds
-`MaskOverlayControls` (show/hide + color + transparency for the mask-overlay
-tint) - it used to share "Image tools" with `TransformsSection`, separated
-by a vertical divider, until it got its own tab (maintainer
-request - keep the mask icons out of "Image tools"). (The "ROIs" category once held
-the Image panel's own Select / Add ROI bar, `CanvasToolsBar`; it was deleted
-2026-11-24, see `canvas_tools.py`.)
+"OME-Zarr". The View controls are not a tab: they are the View rail beside the image (`side_rails.py`). "Mask" has a
+tab of its own (maintainer request - keep the mask icons out of "Image tools").
 
-**"Image tools" holds a second `TransformsSection` instance** (2026-09-30,
-maintainer request - "duplicate transform tools and put them in image
-tools of image panel"): `panel.py` constructs it wired to the same
-`GeometryModule`/`ActiveToolModule` the Workflow panel's own instance
-uses, so the two rows stay in sync automatically - see
-`transforms_settings.py`'s module docstring for why this needed no new
-plumbing, just a second widget instance.
+**"Image tools" holds the `TransformsSection`** (`image_ribbon.py` builds it, wired to `GeometryModule` and
+`ActiveToolModule`; see `transforms_settings.py`'s module docstring).
 
-**History: the "Histogram" tab held `HistogramHighlightOverlayControls`**
-(show/hide + color + transparency for the histogram intensity-selection tint,
-2026-10-02). Those controls now live in the View rail's Masks menu (see
-`histogram_overlay_toggle.py`). `_category_placeholder` below remains
-for any future category that still has nothing to show - none do today, every
+`_category_placeholder` below is
+for any future category that has nothing to show yet - none do today, every
 tab has real content. Subcategories (a third row, or per-category
 sub-tabs within the bottom row) are not built - the maintainer's plan is to
 add them once a category actually has enough tools to need grouping within
@@ -86,7 +71,7 @@ from .canvas_tools import _BAR_MARGIN
 # `QLabel.sizeHint()`, not guessed). Both tabs land on the same height, so
 # one constant covers both: `ribbon_icon_size.CAPTIONED_GROUP_HEIGHT`, which
 # follows the icon size (it was a 42px literal while the icons were 28px).
-# The tallest of the real categories' own natural heights. Since 2026-10-19
+# The tallest of the real categories' own natural heights. Since the field-style change
 # every tab's content is a captioned group row (38 px with 24 px icons), the
 # "Image tools" tab's `TransformsSection` included: it used to add a 4 px margin
 # on every side (50 px then 46 px), which made it the tallest and left every
@@ -100,10 +85,9 @@ _TAB_FONT_SIZE_PX = 11
 
 
 def _category_placeholder(name: str) -> QWidget:
-    """Same "<name> - not built yet." wording `workflow/panel.py`'s
-    `_section_placeholder` uses for an unbuilt stage - fixed to this bar's
-    row height instead of that one's word-wrapped block, since this row
-    never grows/shrinks with its content (see module docstring)."""
+    """A muted "<name> - not built yet." label at this bar's fixed row
+    height, since this row never grows or shrinks with its content (see
+    module docstring)."""
     label = QLabel(f"{name} - not built yet.")
     label.setFixedHeight(_ROW_HEIGHT)
     label.setStyleSheet(f"color: {get_active_theme().text_muted}; padding-left: 4px; font-size: {_TAB_FONT_SIZE_PX}px;")
@@ -159,9 +143,8 @@ class ImageToolRibbon(QWidget):
 
     `category_changed` announces the newly shown tab's label, so
     a panel elsewhere can react to which ribbon section is in focus (the app
-    remembers the open tab across launches). Until 2026-11-22 the Histogram plot
-    listened too: it honoured the area selection only while its tab was shown;
-    it now follows the View rail instead (`ImagePanel.view_controls_open`)."""
+    remembers the open tab across launches). The Histogram plot does not listen:
+    it follows the View rail (`ImagePanel.view_controls_open`)."""
 
     category_changed = pyqtSignal(str)
 

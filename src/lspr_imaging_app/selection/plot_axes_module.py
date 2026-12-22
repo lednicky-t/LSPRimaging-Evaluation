@@ -1,4 +1,4 @@
-"""``PlotAxesModule``: the axis options the user set in the Sensorgram, LbL and S_bulk plots (tick spacing, display range, grid), 2026-11-27. A session value.
+"""``PlotAxesModule``: the axis options the user set in the Sensorgram, LbL and S_bulk plots (tick spacing, display range, grid). A session value.
 
 Owns, per plot and per **quantity an axis shows** (its label), one `AxisOptions` (`domain/plot_axes.py` has the rules), and per plot the grid strength. Display only: it changes which
 part of the data is in view and where ticks stand, never a number. Nothing is recomputed because of it.

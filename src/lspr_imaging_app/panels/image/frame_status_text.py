@@ -1,7 +1,7 @@
 """The Image panel's frame status: what the dock title bar's subtitle says about the frame on screen
 ("Cube 0, 550 nm | 1:23.45 | comment"), as one line and as fixed-place fields.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`; the state
+Split out of `panel.py` (maintainability audit item D, batch 2). The code is the code that was in `ImagePanel`; the state
 (`status`, the dock fields, the viewed frame, the widest texts) is owned here. What it needs from the panel comes in as small functions:
 the slider colour of a role, and the two sinks for the line and the fields (the panel's `frame_status_changed` / `frame_columns_changed`).
 """

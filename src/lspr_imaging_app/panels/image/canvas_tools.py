@@ -1,13 +1,11 @@
 """Shared look and size of the Image panel's top-bar icon buttons, and a flyout-group button.
 
-History: this module held the Image panel's own on-canvas tool bar, `CanvasToolsBar` (Select, Add ROI). The bar was taken off the
-screen on 2026-10-07 (commit fa61b11) and **deleted 2026-11-24** with the Shape picker that only fed it and `ImageTool.ADD_ROI`: nothing could
-turn the click-to-add tool on any more. A ROI is added from the right-click menu, Add ROI (`roi_creation.py`). Pan and zoom need no tool at all
+There is no on-canvas tool bar. A ROI is added from the right-click menu, Add ROI (`roi_creation.py`). Pan and zoom need no tool at all
 (`image_controls.py`: middle-drag pans, wheel zooms, always).
 
 What is left, still used elsewhere:
 
-- **`style_bar_icon_button()`**: the one place the top bar's icon size and hover look live (maintainer, 2026-09-30: every icon sharing the row must
+- **`style_bar_icon_button()`**: the one place the top bar's icon size and hover look live (maintainer: every icon sharing the row must
   match), used by `panel.py`'s cursor-readout and "i" icons, the Histogram plot and the ribbons. `_BUTTON_SIZE`, `_ICON_SIZE` and `_BAR_MARGIN` are
   the numbers other modules import.
 - **`_ToolGroupButton` / `ToolVariant`**: a reusable flyout-group button (Photoshop style: click-and-hold or the small arrow shows the group's

@@ -1,5 +1,5 @@
 """A colour scheme drawn as a small horizontal colour bar, for lists of schemes (the Signal map's Colours list, the
-"Color groups…" window). Moved out of `panels/image/signal_map_group.py` on 2026-12-18 so both draw it the same way."""
+"Color groups…" window). Shared, so both draw it the same way."""
 
 from __future__ import annotations
 

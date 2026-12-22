@@ -4,7 +4,7 @@ Owns current cube/wavelength and selected ROI ids. Does not itself trigger
 analysis recompute - selecting/deselecting ROIs never implicitly triggers
 computation (CLAUDE.md, analysis store rules).
 
-**Command methods built 2026-09-20**, replacing the scaffold stubs - the
+**Command methods** - the
 first real consumer of `RoiToolbox.roi_ids_renumbered` (see that module's
 docstring, "Cross-module consequence"). Deliberately **not** wired through
 `undo.undo_manager`: matching the old app (selecting/deselecting was never
@@ -29,7 +29,7 @@ in the ROI table, "Select whole group", "Select ROIs in selection", a new ROI) g
 and each refused change emits `roi_selection_refused` so the panels can say why nothing happened (a refusal is never silent). Three things
 deliberately pass the lock: `remap_roi_ids` (a ROI that is deleted or renumbered must leave or follow the selection, or the selection
 would point at the wrong ROI), `restore_roi_selection` (a session load brings a whole new state), and the lock itself.
-**The lock is part of the session** (maintainer, 2026-11-16: "should be saved in session, to load with a new one"): saved with the selection it
+**The lock is part of the session** (maintainer: "should be saved in session, to load with a new one"): saved with the selection it
 holds (`SessionState.selection_locked`, session schema 1.10, written only when locked), and a session load sets it (`app_wiring/session.apply_session`),
 so a blank or older session opens unlocked and each session has its own. It is not a UI setting that is remembered across restarts. Like the
 selection, it is not undoable.

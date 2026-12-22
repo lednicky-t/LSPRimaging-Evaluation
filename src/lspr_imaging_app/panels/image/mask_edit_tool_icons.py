@@ -1,5 +1,4 @@
-"""Pictograms for the tools of the selection toolbar beside the image that used to be Mask-tab tools (picked in the Mask tab's "Manual edit" picker,
-which was retired 2026-11-16; 2026-11-15: Histogram range, Threshold, Local contrast, Modify selection = the old
+"""Pictograms for the tools of the selection toolbar beside the image that used to be Mask-tab tools (Histogram range, Threshold, Local contrast, Modify selection = the old
 Morphology, and the brush = the old Draw; the maintainer asked for "the previous icons"; `panels/image/selection_toolbar.py` draws a frame
 into their "on" picture when the tool is armed, `combine_mode_icons.framed_icon`). `histogram_selection_icon` is also the highlight
 show / hide toggle (View rail's Masks menu; the "Histogram" ribbon tab that first held it is gone). Each is meant to show *what the tool does* at a glance, not just label it.
@@ -29,7 +28,7 @@ option is currently picked).
 
 **`histogram_selection_icon` is the one exception** - it doubles as the
 highlight tint's own show/hide toggle icon (first in the "Histogram" ribbon tab, now the View rail's Masks menu)
-(`histogram_highlight_overlay_controls.py`, 2026-10-02 maintainer request:
+(`histogram_highlight_overlay_controls.py`, maintainer request:
 "change to this icon the icon in histogram widget, on is colored, off is
 all white/gray"), so it takes an `active` flag: the picker's menu/button
 usage always passes the default (`True`, the colored "selected range"
@@ -85,7 +84,7 @@ def _per_theme_cache(func):
 
     return wrapper
 
-_SELECTED = "#38bdf8"  # GuiTheme.accent_blue, the app's standard blue (maintainer 2026-11-23: was green #22c55e): "the region a tool would add/affect"
+_SELECTED = "#38bdf8"  # GuiTheme.accent_blue, the app's standard blue (maintainer: was green #22c55e): "the region a tool would add/affect"
 _THRESHOLD_LINE = "#ef4444"  # GuiTheme.accent_red
 _LOCAL_CONTRAST_CENTER = "#38bdf8"  # GuiTheme.accent_blue
 _MORPHOLOGY_CLOSE = "#38bdf8"  # GuiTheme.accent_blue - maintainer's own spec: "performed closing by blue color"
@@ -224,7 +223,7 @@ def local_contrast_icon() -> QIcon:
 def morphology_icon() -> QIcon:
     """A crescent-moon-like shape (chunky/roundish, not a thin sliver) with
     a blue circle filling its concave bite, the two together reading as
-    "most of the way to a full circle" - 2026-10-02 redesign (maintainer
+    "most of the way to a full circle" (maintainer
     request: "more detailed... some arbitrary shape like crescent moon like
     (but more roundish) and after it would be circle"), replacing the
     original rounded-square-with-a-square-notch version. Keeps the original

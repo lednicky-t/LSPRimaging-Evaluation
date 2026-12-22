@@ -8,7 +8,7 @@ through here: the ported function never read any ``chromatic_*`` field, so
 there was nothing to split out for it - chromatic warping happens elsewhere
 (``ChromaticModule.affine_for``/``warp_mask``), not inside this pipeline.
 
-**Real placeholder mismatch caught during the 2026-09-20 port**: the
+**Real placeholder mismatch caught during the port**: the
 scaffold's guessed function here was ``preprocess_image(raw_image, *,
 geometry_settings, mask, chromatic_affine, background_model)`` - a name and
 shape nothing in the app actually calls. The real, widely-used function is
@@ -165,8 +165,8 @@ def area_selection_to_raw(
     is not the shape of the displayed image (the geometry changed between the
     last render and this call).
 
-    **The selection is copied as it is, with no morphology** (maintainer,
-    2026-11-21): without a rotation the result is exactly the region, pixel
+    **The selection is copied as it is, with no morphology** (maintainer):
+    without a rotation the result is exactly the region, pixel
     for pixel (flip and crop included), including the outermost row and
     columns. Closing a mask is something the user does with the Close tool.
 

@@ -14,7 +14,7 @@ the ROI / Groups table's step columns, must compute *exactly* the numbers the Se
 Everything is written to ``AnalysisSettingsModule`` (the one owner of the statistics settings); this object keeps only the cached x. ``axis_changed`` tells a view that the
 x values changed (the mode switch, after the window has been carried over), so it can redraw even when no setting changed.
 
-It lives in ``selection/`` (it started in ``analysis/``, moved 2026-11-06): it reads the dataset's timing and the app-wide Cube / Time choice, and the import-layer contract
+It lives in ``selection/``: it reads the dataset's timing and the app-wide Cube / Time choice, and the import-layer contract
 (``.importlinter``) lets ``analysis`` import neither. Not re-exported from the package, like ``ExperimentPlanModule``.
 """
 

@@ -3,7 +3,7 @@
 Measured on the real display of the dev laptop (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``, a standalone benchmark with an
 800 x 1275 picture swapped every frame): the frame cycle 17.4 -> 14.8 ms with 160 ROI circles, 11.3 -> 8.7 ms for the picture alone. Qt's
 own drawing (QPainter) runs on the graphics card instead of the processor; it is the same drawing, so nothing on screen changes in content.
-On by default from 2026-11-02 to 2026-11-11; **off by default since**: once Play repainted the window only once per frame, the window's
+**Off by default**: once Play repainted the window only once per frame, the window's
 hand-over to the screen was the cost left, and an OpenGL widget makes Qt hand over the whole window through OpenGL for every change.
 At 4K Play ran at 30 fps with the processor drawing, 24.6 with the graphics card (`docs/play_diagnosis_2026-11-11.md` 6c-6d). Switching
 it off while the app runs leaves the window an OpenGL window (Qt keeps it), so the full gain needs a restart.
@@ -38,8 +38,8 @@ def apply_gpu_drawing(view: QGraphicsView, on: bool) -> bool:
     """Give `view` an OpenGL viewport (`on`) or a plain one. Returns whether it now draws with the graphics card (False when asked but not
     possible). The view keeps its scene, items and update mode.
 
-    (A Preferences choice giving this viewport a window handle of its own, `WA_NativeWindow`, existed 2026-11-11 and was removed the same
-    day: no reliable gain in the app; `docs/play_diagnosis_2026-11-11.md` section 6b.)"""
+    (A Preferences choice giving this viewport a window handle of its own, `WA_NativeWindow`, was tried and removed:
+    no reliable gain in the app; `docs/play_diagnosis_2026-11-11.md` section 6b.)"""
     mode = view.viewportUpdateMode()
     if on and _offscreen():
         on = False  # no screen, no OpenGL: the tests (nothing to warn about)
@@ -66,7 +66,7 @@ def apply_gpu_drawing(view: QGraphicsView, on: bool) -> bool:
 def mark_opaque(viewport: QWidget) -> None:
     """The view paints every pixel of its viewport (its solid background brush first), so tell Qt. Without this Qt treats it as
     see-through and paints every widget underneath at each repaint, all hidden afterwards: the dock's card, the panel and the main
-    window, ~1.25 M logical px each per Play frame (`playback.paints`). Found for the OpenGL viewport 2026-11-11; the plain one
+    window, ~1.25 M logical px each per Play frame (`playback.paints`). Found for the OpenGL viewport; the plain one
     (processor drawing, the default since that evening) had the same problem, seen in the same census later that day."""
     viewport.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
 
@@ -74,7 +74,7 @@ def mark_opaque(viewport: QWidget) -> None:
 def replace_viewport(view: QGraphicsView, new_viewport: QWidget) -> None:
     """`view.setViewport(new_viewport)`, keeping the widgets that float on the old viewport (crop size fields, measure calibration,
     cursor readout). Qt deletes the old viewport together with its children, so they are moved to the new one first, with their
-    place and visibility (found 2026-11-11: with GPU drawing on, those three widgets were gone and every pan/zoom logged a
+    place and visibility (found: with GPU drawing on, those three widgets were gone and every pan/zoom logged a
     "wrapped C/C++ object ... has been deleted" error)."""
     old = view.viewport()
     kept = []

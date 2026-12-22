@@ -236,7 +236,7 @@ class MaskScanControls(QWidget):
             return
         if self._scan.is_running():
             return
-        # Each cube's wavelengths in recording order, the order the masks use (`frame_order.py`; 2026-12-16, audit B3): passages are linked
+        # Each cube's wavelengths in recording order, the order the masks use (`frame_order.py`; audit B3): passages are linked
         # and neighbours expanded along the frames as they were recorded, not by wavelength value.
         times = self._dataset.frame_times_unix_ms()
         frame_index = {int(c): acquisition_order(int(c), self._dataset.wavelengths_for_cube(c), times) for c in cubes}

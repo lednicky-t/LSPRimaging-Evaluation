@@ -71,7 +71,7 @@ class WandSettings:
 
     def prepare_key(self) -> tuple[float, float | None]:
         """What `prepare_image` depends on (the cache key part besides the image). The background is only made for the
-        Contrast method (its wide Gaussian is most of the cost: ~2 s of 2.2 s on a 1 MP plane, measured 2026-11-14)."""
+        Contrast method (its wide Gaussian is most of the cost: ~2 s of 2.2 s on a 1 MP plane, measured)."""
         background = round(float(self.background_sigma_px), 4) if self.method is WandMethod.CONTRAST else None
         return (round(float(self.smoothing_px), 4), background)
 
@@ -211,7 +211,7 @@ def _edges_region(prepared: PreparedImage, row: int, col: int, settings: WandSet
     markers[inside] = 1
     finite_gradient = np.where(np.isfinite(gradient), gradient, np.finfo(np.float32).max)
     # The flood only needs the pixels that are not deep inside the background (those can never decide a border): skipping
-    # them gives the very same labels, 86 ms instead of ~1 s on a 1.2 MP plane (measured 2026-11-15), so the wand looks at
+    # them gives the very same labels, 86 ms instead of ~1 s on a 1.2 MP plane (measured), so the wand looks at
     # the whole image with no search window.
     deep_background = ndimage.binary_erosion(background, structure=_EIGHT, border_value=1)
     labels = watershed(finite_gradient, markers, mask=~deep_background, connectivity=2)

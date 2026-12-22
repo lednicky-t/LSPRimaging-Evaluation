@@ -69,7 +69,7 @@ class StepPicker(QComboBox):
     def set_steps(self, steps: Sequence[EffectiveStep], colours: Sequence[str] | None = None, current: StepRef | None = None) -> None:
         """Show these steps (in the order given) with `colours` (one per step, else a neutral grey) and select the one `current` names. Emits nothing.
 
-        2026-12-01 (dataset open froze for 0.7-2.3 s in the Evaluation pop-up's pickers, `gui.stall`): the same entries as last time only select; new entries
+        Why (dataset open froze for 0.7-2.3 s in the Evaluation pop-up's pickers, `gui.stall`): the same entries as last time only select; new entries
         go in with one `appendRows` (an `addItem` per step made a picker that sizes itself to its entries measure them all again after each one)."""
         entries = []
         for index, step in enumerate(steps):

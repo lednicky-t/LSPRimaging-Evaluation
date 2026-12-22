@@ -76,7 +76,7 @@ class FrameTableCache:
     """The per-frame tables of :func:`snapshot_source`, kept from one snapshot to the next.
 
     **Why.** The snapshot reads five things for each of 71,685 frames on the GUI thread (record path, spectral or not, chromatic affine, ignore mask,
-    mask warp): 1.7-2 s on a quiet machine, 3-8 s while the app starts up (log of 2026-11-27; `docs/startup_and_close_2026-11-28.md`), and it runs at
+    mask warp): 1.7-2 s on a quiet machine, 3-8 s while the app starts up (`docs/startup_and_close_2026-11-28.md`), and it runs at
     every launch and after every edit that can change a stored number. Most edits change none of these tables (a ROI moved, the background changed),
     so they are kept and only read again after a change that can alter them.
 
@@ -588,8 +588,8 @@ def warm_frame_tables(source: ScanSource, budget_s: float) -> bool:
 
 @dataclass(frozen=True)
 class ScanSnapshot:
-    """What :func:`take_snapshot` read, as plain data: picklable, so the scan check can send it to its worker process (2026-12-01,
-    `scan_check_process.py`). Nothing here is a live module or a live ROI (the ROIs are copies), and the masks are `MaskRef` s over
+    """What :func:`take_snapshot` read, as plain data: picklable, so the scan check can send it to its worker process
+    (`scan_check_process.py`). Nothing here is a live module or a live ROI (the ROIs are copies), and the masks are `MaskRef` s over
     immutable ``MaskChange`` s. :meth:`source` gives the :class:`ScanSource` over these tables (what ``snapshot_source`` returns)."""
 
     chosen: tuple[int, ...]
@@ -635,7 +635,7 @@ def snapshot_source(source: ScanSource, cubes: Sequence[int] | None = None) -> S
     """Read everything a scan needs from ``source`` **now** and return a :class:`ScanSource` over plain tables.
 
     Call this on the thread that owns the modules (the GUI thread); it is a few lookups per *frame* (71,685 frames on a 2,655-cube
-    dataset: the check after every mask edit froze the window for 3 to 4 s before 2026-11-23). Afterwards
+    dataset: the check after every mask edit froze the window for 3 to 4 s). Afterwards
     :func:`build_scan_plan` can run on any thread: nothing it reads is a live module or a live ROI object (the ROIs are copied),
     so an edit made while the scan is being prepared or run cannot change it. The only deferred work is decoding the stored ignore
     masks (``MaskRef.load``), which is the expensive part and is safe off-thread because a ``MaskChange`` is immutable.
@@ -680,7 +680,7 @@ def take_snapshot(source: ScanSource, cubes: Sequence[int] | None = None) -> Sca
 
     def one_copy(roi: AreaRoi) -> AreaRoi:
         # Look first, copy only a ROI not seen yet. (`dict.setdefault(key, (roi, copy.copy(roi)))` builds the copy *before* it looks, so with 160 ROIs x
-        # 2,655 cubes it made 425,000 copies to keep 160: 2.8-4.2 s of frozen window after every ROI edit, 2026-12-01 log; 0.26 s now.)
+        # 2,655 cubes it made 425,000 copies to keep 160: 2.8-4.2 s of frozen window after every ROI edit; 0.26 s now.)
         kept = copies.get(id(roi))
         if kept is None:
             kept = copies[id(roi)] = (roi, copy.copy(roi))

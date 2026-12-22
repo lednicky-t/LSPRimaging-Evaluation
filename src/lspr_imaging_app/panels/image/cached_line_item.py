@@ -6,7 +6,7 @@ moves it 2 pixels a tick, so there are only **four pictures** of it. Once the vi
 ``QPixmap`` and every later paint (a crawl tick, or any repaint of the view: every frame of Play) just copies the picture, instead of stroking the path
 again. The result is **pixel-identical** to drawing the path (pinned by tests, also on a scaled screen, device pixel ratio 1.5).
 
-**When it pays** (measured 2026-11-16, 1275 x 800 image, offscreen raster, scale 1; `docs/selection_lock_and_tool_move_2026-11-15.md` section 20):
+**When it pays** (measured, 1275 x 800 image, offscreen raster, scale 1; `docs/selection_lock_and_tool_move_2026-11-15.md` section 20):
 stroking costs about 0.15 - 0.2 us per path element, copying a picture 0.2 - 0.5 ms per megapixel. So a picture wins only when its area is small
 compared with the path's element count: **at most `PIXELS_PER_ELEMENT` (150) pixels per element** (break-even is about 380; 150 keeps a safety
 margin). A selection of 300 particles (8,600 elements) in a 0.8 MP view: yes; 1,500 particles: yes (a tick went from 11.1 to 4.0 ms); a rectangle or

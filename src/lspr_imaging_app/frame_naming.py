@@ -4,7 +4,7 @@ The number formats (digits of the cube number, decimals of the wavelength) are d
 so the names sort correctly in a folder listing and one dataset never mixes two precisions. Used for the session's mask and
 chromatic snapshot files, the mask export and the analysis provenance.
 
-Moved here from `analysis/provenance.py` on 2026-11-02 (layering: the mask export, which sits below `analysis`, needed it). It
+Here, not in `analysis/provenance.py` (layering: the mask export, which sits below `analysis`, needed it). It
 imports nothing from the app.
 """
 
@@ -27,7 +27,7 @@ def wavelength_decimal_precision(wavelengths_nm: list[float], max_decimals: int 
     used for every wavelength-derived filename in it (mixing precisions
     within one dataset would break simple pattern-matching/sorting). `0`
     (whole nm, e.g. `wl500`) is expected to be sufficient for real
-    acquisition hardware - confirmed with the maintainer 2026-09-22 - but
+    acquisition hardware - confirmed with the maintainer - but
     this stays correct if two configured wavelengths ever round to the same
     whole nanometer."""
     if len({float(wl) for wl in wavelengths_nm}) != len(wavelengths_nm):

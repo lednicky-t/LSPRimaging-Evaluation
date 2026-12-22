@@ -2,7 +2,7 @@
 
 To bring it back when a method exists: build ``TuningTab(panel)`` in ``ImageRibbon.__init__`` (``image_ribbon.py``) after the ROIs tab, attach it with ``RoiTab.add_tuning``, and call its ``refresh_theme`` from ``ImageRibbon.refresh_theme``.
 
-What was here until 2026-11-30 (a lattice and a compass search over the baseline and signal steps, ranked by S/N, with crosses, Best and Accept) was removed: on the
+What was here (a lattice and a compass search over the baseline and signal steps, ranked by S/N, with crosses, Best and Accept) was removed: on the
 real LbL session the S/N picks were not reproducible (held-out change about 0 %, worst -17 %), the placed ROIs were already within about 0.2 px of their blobs, and the
 amplitude of the spectrum, which does follow the overlap, is given by the image without any scan. Record: ``docs/roi_tuning_objective_vs_blob_2026-11-30.md``;
 the code is in the git tag ``roi-tuning-final`` of this repository.

@@ -1,8 +1,8 @@
 """Continuous colour schemes (colour maps), as a few colour stops each. Pure: standard library only, a leaf module.
 
 One home for the stops, so the Signal map (`analysis/signal_map.py`, which shows a subset) and the group colouring
-(`roi/group_coloring.py`, a gradient over groups) draw the same scheme the same way. Moved here from `signal_map.py`
-on 2026-12-18; that module's keys and colours did not change.
+(`roi/group_coloring.py`, a gradient over groups) draw the same scheme the same way. The keys and
+colours are the ones `signal_map.py` has always used.
 
 The stops are coarse samples of the published maps (matplotlib's viridis / cividis / magma / inferno / plasma,
 Google's turbo, ColorBrewer's RdBu / PuOr), linearly interpolated in RGB between them: close enough for showing a

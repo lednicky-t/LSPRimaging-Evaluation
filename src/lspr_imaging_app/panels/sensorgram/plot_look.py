@@ -2,7 +2,7 @@
 
 Screen purpose: the Sensorgram's View tab, the LbL window and the S_bulk window all offer the same options of how points, lines and the legend are drawn. **The code and the look of
 the menus are shared; the values are not**: every plot makes its own `PlotLookControls`, with its own remembered keys and its own defaults, so the LbL plot can have big dots while the
-Sensorgram has small ones. (Maintainer, 2026-11-22: "different settings can be set in different plots; when I add a function to the view menu, e.g. another mark shape, it is added in
+Sensorgram has small ones. (Maintainer: "different settings can be set in different plots; when I add a function to the view menu, e.g. another mark shape, it is added in
 every plot menu".) So a new option is one field in `view_settings.SensorgramViewSettings`, one row here, and every plot's menu has it; each plot then draws it (the Sensorgram in `plot.py`,
 the windows through `plot_window_draw.py`).
 

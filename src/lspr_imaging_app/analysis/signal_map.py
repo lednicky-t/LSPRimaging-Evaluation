@@ -7,7 +7,7 @@ switch); ``selection/signal_map_module.py`` reads them and hands one value per R
 * **What is shown** (:data:`SHOWS`): the shift of the signal step from the baseline step of an evaluation pair, ``mean(S) - mean(B)`` (nm, default); that shift divided by
   the noise of the baseline step (S/N); or the mean of one step, which reads as a shift from the baseline when the Sensorgram's Subtract switch is on and as a position
   when it is off (the numbers are the lines as drawn, so the switch decides; nothing here re-derives it); or the value of each line at the cube shown (cube signal,
-  added later on 2026-11-10; its colour range is over all ROIs and all cubes of the dataset, so the colours do not rescale while the cube changes; its Auto range
+  added later; its colour range is over all ROIs and all cubes of the dataset, so the colours do not rescale while the cube changes; its Auto range
   is the lines' true minimum to maximum, :func:`full_range`, not symmetric around zero).
 * **Colour schemes** (:data:`SCHEMES`): two diverging ones (white in the middle: for signed values around zero) and four sequential ones (perceptually even). Each is
   a few RGB stops interpolated linearly, close enough to the published maps for a display (not used for any number).
@@ -199,7 +199,7 @@ class SignalMapView:
     notes: tuple[str, ...] = field(default_factory=tuple)
     no_value: Mapping[int, str] = field(default_factory=dict)
     """ROIs whose numbers are calculated but give no value, with why (an S/N whose baseline step has too few cubes, a cube outside the scan):
-    grey like a missing ROI, but Refresh cannot help them (audit 2026-12-17 S1)."""
+    grey like a missing ROI, but Refresh cannot help them (audit S1)."""
 
     def decimals(self) -> int:
         return 3 if self.unit else 2

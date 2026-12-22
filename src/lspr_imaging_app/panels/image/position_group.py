@@ -12,9 +12,9 @@ One captioned icon group, like the Chromatic groups beside it:
 - The wand (checkable) switches the position correction on and off, like the chromatic correction's wand: green while applied. Available once a
   check result that fits the images is there; its tooltip says what is applied (from the owner, ``set_apply_state``).
 
-- Click: run the check at the chosen **density**, one frame in every N in recording order (default 5; 1 = every frame; 2026-12-06). While it runs
+- Click: run the check at the chosen **density**, one frame in every N in recording order (default 5; 1 = every frame). While it runs
   the button is a red **Stop**. The play icon is the app's "start this computation", as the chromatic Run beside it.
-- Right-click: **Correction grid**, the step the correction's shifts are rounded to (0.02 / 0.05 / 0.1 px; 2026-12-07). Changing it while the
+- Right-click: **Correction grid**, the step the correction's shifts are rounded to (0.02 / 0.05 / 0.1 px). Changing it while the
   correction is on rebuilds the correction (the owner does). Measured on LbL (plan doc section 16): the grid does not change the noise; a finer
   grid follows the measured shift more closely but makes more distinct positions, so the scan and the out-of-date check after every edit are
   slower (against 0.05, 5 s check: 0.02 check ~14 s, scan 1.6x; 0.1 check ~3.6 s, scan 0.75x, single cubes up to ~0.36 nm off the exact

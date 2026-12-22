@@ -4,7 +4,7 @@ Split out of the old app's ``PreprocessingSettings`` grab-bag - see
 ``image_tools/geometry/model.py``'s docstring for why.
 
 The old app's ``local_reference_normalization_enabled`` toggle is deliberately
-not carried over (removed 2026-10-06): nothing ever read it, so it changed no
+not carried over (removed): nothing ever read it, so it changed no
 result. Sessions that still contain it load fine (unknown keys are ignored).
 """
 
@@ -51,4 +51,4 @@ class BackgroundSettings:
     """How the estimate is removed: always "divide" (image / background *
     baseline - illumination is a gain). Not a user choice; it is recorded in
     the analysis fingerprint so cells computed by the earlier subtraction
-    (before 2026-10-06, no such field) are recognised as stale."""
+    (without this field) are recognised as stale."""

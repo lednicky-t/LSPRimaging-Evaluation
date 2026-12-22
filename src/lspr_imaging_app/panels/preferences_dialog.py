@@ -49,7 +49,7 @@ class Preferences:
     """An RI measured more than this many days before the experiment is shown in amber (maintainer: 7)."""
     overlay_cache_mb: int = DEFAULT_BUDGET_MB
     gpu_drawing: bool = False
-    """Draw the Image panel's canvas with the graphics card (OpenGL viewport; `image/gpu_view.py`). Off by default since 2026-11-11:
+    """Draw the Image panel's canvas with the graphics card (OpenGL viewport; `image/gpu_view.py`). Off by default:
     with one repaint per frame, a processor-drawn window plays faster at 4K (30 vs 24.6 fps; `docs/play_diagnosis_2026-11-11.md` 6d)."""
     screen_resolution: str = RESOLUTION_FULL
     """"full" (sharp) or "standard" (Windows draws the window at 100 % and stretches it: fewer pixels to hand to the screen, so faster on a

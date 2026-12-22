@@ -2,7 +2,7 @@
 Cancel wrapper the rule in CLAUDE.md asks for ("Heavy work reports progress and can be cancelled"), with the same signals as the other
 tasks (`task_progress`, `task_finished` for the status bar's task indicator).
 
-**Why** (maintainer rule, 2026-10-17: file I/O has no business on the GUI thread): a session with hundreds of masks takes seconds to
+**Why** (maintainer rule: file I/O has no business on the GUI thread): a session with hundreds of masks takes seconds to
 read (411 PNGs: about 4 s after the decode got its thread pool), and the window was frozen for all of it each time a dataset opened.
 
 **When things happen** (`app_wiring/session.wire_session_coordinator`)

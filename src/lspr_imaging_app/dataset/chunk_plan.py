@@ -2,7 +2,7 @@
 
 Question answered: which chunk layouts suit this ROI layout, and what does each one cost in chunks read and disk size?
 
-Facts this rests on (measured 2026-10-20 on real data; `docs/zarr_chunk_planner_2026-10-19.md`, Benchmark)
+Facts this rests on (measured on real data; `docs/zarr_chunk_planner_2026-10-19.md`, Benchmark)
 - Reading a region from Zarr instead of a whole TIFF is 10-15x faster for one ROI. Chunk sizes 64-256 px and grid
   alignment change that by only ~20-30 %, because each read has a ~2 ms fixed cost. So this module **suggests** a few
   good layouts and reports exact chunk counts; it does not predict milliseconds (a fitted time model was 2-3x off).
@@ -126,7 +126,7 @@ class ExportFrame:
 
     def dataset_bytes(self, planes: int, compression_ratio: float | None = None) -> int:
         """Size on disk for ``planes`` planes. ``None``: uncompressed (whole chunks, fill included). Otherwise the
-        ratio applies to the real pixels only; fill compresses to almost nothing (checked 2026-10-19 against a real
+        ratio applies to the real pixels only; fill compresses to almost nothing (checked against a real
         export: within 2 % when the ratio is sampled over the wavelengths)."""
         if compression_ratio is None:
             return int(self.stored_bytes_per_plane) * int(planes)
@@ -250,7 +250,7 @@ def affine_reach(centers_xy: np.ndarray, affines: Sequence[np.ndarray] | None) -
     points = np.asarray(centers_xy, dtype=np.float64).reshape(-1, 2)
     if not len(mats) or not len(points):
         return 0.0, 1.0
-    points = hull_vertices(points)  # 2026-11-28: only these can hold the worst shift, see `hull_vertices`
+    points = hull_vertices(points)  # only these can hold the worst shift, see `hull_vertices`
     moved = np.einsum("kij,nj->kni", mats[:, :, :2], points) + mats[:, None, :, 2]
     shift = float(np.abs(moved - points[None, :, :]).max(initial=0.0))
     stretch = float(np.linalg.svd(mats[:, :, :2], compute_uv=False).max(initial=1.0))
@@ -508,7 +508,7 @@ def _best_offset(lo: np.ndarray, hi: np.ndarray, units: _Units, c: int, tie_unit
     """Offset (middle of the widest run of best offsets) and its tolerance (px of shift that stays as good).
 
     ``tie_units`` (normally the single ROIs) decide between offsets that are equally good for ``units``. Without
-    it a saturated group count chose blindly: on 2026-10-20 a column of ROIs (87 px wide with the chromatic shift)
+    it a saturated group count chose blindly: in one test a column of ROIs (87 px wide with the chromatic shift)
     could not fit one 80 px chunk at any offset, every offset tied at 2 chunks per column, and the widest run put
     a grid line through the middle of every column (2.00 chunks per ROI instead of 1.27)."""
     members = np.concatenate(units.members + (tie_units.members if tie_units is not None else ()))
@@ -662,7 +662,7 @@ def estimate_compression_ratio(
     the array as `io._zarr_export_worker.write_shard` uses it), averaged over ``planes`` (one 2-D plane or several).
     Up to ``max_tiles`` whole tiles spread over each plane are compressed.
 
-    Pass planes from several wavelengths: on the 2026-10-19 check one dark wavelength compressed much better than the
+    Pass planes from several wavelengths: in one check a dark wavelength compressed much better than the
     rest, so a single plane can be far off. A guide, not a guarantee."""
     if not cname:
         return 1.0
@@ -705,7 +705,7 @@ def suggest_layouts(
     With a lattice (pitch found from ``centers_xy``, or the box centres): columns (pitch wide, whole height), square of
     about two pitches, square 256, rows, one chunk per ROI. Without one: squares 256 and 128. Every grid is aligned to
     the ROIs. ``groups`` (e.g. the ROI-table groups) are scored as the ``group`` pattern; default: lattice columns.
-    The recommendation (columns, else square 256) comes from the 2026-10-20 benchmark: the best all-rounder for
+    The recommendation (columns, else square 256) comes from the benchmark in `docs/zarr_chunk_planner_2026-10-19.md`: the best all-rounder for
     one ROI, one column and whole-plane reads."""
     boxes = np.asarray(boxes, dtype=np.int64).reshape(-1, 4)
     valid = (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])

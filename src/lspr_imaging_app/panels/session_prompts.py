@@ -1,4 +1,4 @@
-"""What the user sees of the session's own state: the questions and messages of opening and saving a session (2026-12-17,
+"""What the user sees of the session's own state: the questions and messages of opening and saving a session (
 `docs/session_save_load_audit_2026-12-17.md`).
 
 - **A session another copy of the app holds** (S2, maintainer D3): asks - a new session (recommended), the session read-only, or (only

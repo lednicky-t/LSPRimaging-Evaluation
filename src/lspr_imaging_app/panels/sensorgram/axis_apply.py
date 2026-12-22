@@ -1,4 +1,4 @@
-"""``AxisStyler``: draws a pyqtgraph plot with the axis options of the Plot menu (tick spacing, grid, display range), 2026-11-27. Display only.
+"""``AxisStyler``: draws a pyqtgraph plot with the axis options of the Plot menu (tick spacing, grid, display range). Display only.
 
 One styler per plot (Sensorgram, LbL, S_bulk); the owner calls `set_axes` when the options or the quantity an axis shows change, and `pin_ranges` after it has ranged the plot itself
 (the Sensorgram after its autoscale and the room for the plan bar; a window after a redraw, with `release_unpinned` before it). Nothing here reads a module or changes a value.

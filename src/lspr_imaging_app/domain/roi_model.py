@@ -5,11 +5,11 @@ Ported near-verbatim from ``domain/models.py`` on ``develop``/``main`` -
 ``AreaRoiDetectionSettings`` (the ROI Toolbox's own owned state and
 detection settings, per CLAUDE.md's "Module boundaries"). No logic changed.
 
-Since 2026-11-18 (``docs/roi_shapes_and_linking_plan_2026-11-18.md``) a ROI has a **shape** (``Circle`` / ``Rectangle`` / ``MaskShape``) and a
+A ROI (``docs/roi_shapes_and_linking_plan_2026-11-18.md``) has a **shape** (``Circle`` / ``Rectangle`` / ``MaskShape``) and a
 **border** (gap + thickness from the shape's edge), both in ``roi_shapes.py``, and a ``role`` (sample / reference) with links; the loose
 ``sample_diameter_px`` / ``*_geometry_type`` / mask / ring-diameter fields of the first port are gone.
 
-Lives in `domain/` since 2026-11-02 (moved from `roi/model.py`, layering): `image_tools` and `storage` use these classes, and `roi/`
+Lives in `domain/` (moved from `roi/model.py`, layering): `image_tools` and `storage` use these classes, and `roi/`
 sits above `image_tools`. It imports nothing from the app.
 """
 
@@ -294,7 +294,7 @@ class AreaRoiDetectionSettings:
     # How each ROI pair's masked pixels become the per-wavelength
     # sample/reference value ("mean"/"median"/"trimmed_mean"/"plane_fit"), and
     # how those two values combine into the final value - the actual reduction
-    # math lives in analysis/reduction.py (moved out of roi/ 2026-09-21), this
+    # math lives in analysis/reduction.py (not in roi/), this
     # is just the selected method name. Shared across every ROI pair - no
     # per-ROI override yet. No trimmed_mean_fraction field: that's a fixed
     # constant (analysis/reduction.py's DEFAULT_TRIMMED_MEAN_FRACTION), not a

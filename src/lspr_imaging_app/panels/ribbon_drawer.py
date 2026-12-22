@@ -1,6 +1,5 @@
-"""``RibbonDrawer`` - a ribbon that rolls up to a small "..." handle (2026-10-13 for
-the slider ribbon; made general 2026-10-16 so the top tool ribbon uses the same one; moved up to
-`panels/` 2026-10-24 so the Spectra and Sensorgram panels use it too).
+"""``RibbonDrawer`` - a ribbon that rolls up to a small "..." handle (the slider ribbon, the top
+tool ribbon, and the Spectra and Sensorgram panels' ribbons).
 
 The ribbon is shown next to a handle. Rolled up, only the handle (three dots) is
 left, as a thin strip, and a click on it rolls the ribbon down again. The handle

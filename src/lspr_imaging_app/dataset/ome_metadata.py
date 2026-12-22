@@ -9,7 +9,7 @@ viewers show the data sensibly:
 - **axes with standard types** - `cube_index` (no type, no unit: an index),
   `wavelength` (`channel`), `y`/`x` (`space`, micrometre unit when the pixel
   size is known). **There is deliberately no `time` axis** (maintainer
-  decision 2026-10-03): the planes of a cube are acquired one wavelength after
+  decision): the planes of a cube are acquired one wavelength after
   another, so time belongs to each (cube, wavelength) plane, not to a cube; an
   NGFF time axis (`start + index * scale`) would give wrong times to every
   plane. The ground truth is `plane_times_s`, a (cube, wavelength) array of

@@ -6,8 +6,8 @@ non-negotiable invariants: never pool pixels across ROIs before computing
 sample/reference ratios; always average already-fitted per-ROI values,
 never average raw spectra and fit once.
 
-**"Largely as-is" did not survive contact with the real code (2026-09-22,
-same family as the `dataset/io.py` §10 correction)**: the old app's
+**"Largely as-is" did not survive contact with the real code
+(same family as the `dataset/io.py` §10 correction)**: the old app's
 closest equivalent, `gui/analysis_tasks.py`'s `_sensorgram_metric_task`
 (~400 lines), is deeply entangled with *bulk multi-ROI* concerns this
 file's job (per-cell compute) doesn't own - GC toggling, a
@@ -43,7 +43,7 @@ indexing" - `apply_preprocessing`/`rasterize_sample`/`rasterize_reference`
 do the real work; this file composes already-pure functions, no new pixel
 math.**
 
-**Assumption 1 (mask coordinate space) resolved 2026-09-23 - and it was
+**Assumption 1 (mask coordinate space) resolved - and it was
 half wrong; see `_mask_for_compute` below.** Traced the old app's real
 analysis path (`gui/mask_controller.py`'s `external_mask_for_record`, and
 `gui/analysis_tasks.py`/`gui/analysis_worker_mixin.py`'s callers):
@@ -68,7 +68,7 @@ the crop/rotation happens to be. `_mask_for_compute` now does it in the
 old app's order unconditionally, and the mask *persisted into provenance*
 stays the as-authored one (see `compute_cell`).
 
-**Background-exclusion port gap closed 2026-09-23.** This file used to call
+**Background-exclusion port gap closed.** This file used to call
 `apply_preprocessing` with neither `rois` nor `mask_settings`, which left
 *both* of `BackgroundSettings`' exclusion toggles inert on the analysis path
 - `flatten_background_exclude_area_rois` (which defaults **on**) and
@@ -89,8 +89,8 @@ the 2026-09-23 build log entry for the full numbers.
 **Assumption 2 (rasterization) unchanged and still deliberate**:
 `roi/rasterize.py`'s binary `rasterize_sample`/`rasterize_reference` are
 used here, not `rasterize_fractional` (§6a). `analysis/reduction.py`'s
-`weighted_*` functions that would consume fractional weights now exist
-(built 2026-09-22), so this is no longer blocked - but wiring them is a
+`weighted_*` functions that would consume fractional weights exist,
+but wiring them is a
 real change to computed values behind its own toggle, not something this
 file switches to on its own.
 """
@@ -185,8 +185,8 @@ class CoverageThresholds:
     fraction of the aperture. **Part of the `SettingsSnapshot` fingerprint**:
     changing a threshold recomputes the cells.
 
-    **Currently not used to decide which ROI is valid** (maintainer decision
-    2026-10-03): every default is 0.0, so a ROI that overlaps NaN pixels is
+    **Currently not used to decide which ROI is valid** (maintainer decision):
+    every default is 0.0, so a ROI that overlaps NaN pixels is
     still computed from its valid pixels, exactly like pixels under an ignore
     mask. A cell becomes NaN only when no valid pixel is left. The valid
     fractions are recorded for every cell regardless, so a threshold can be

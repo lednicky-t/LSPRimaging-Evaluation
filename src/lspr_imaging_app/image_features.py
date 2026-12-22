@@ -1,7 +1,7 @@
 """Image-feature helpers shared by Chromatic's automatic landmarks and the ROI array tools.
 
 Pure computation (numpy / scipy / cv2): no Qt, no dataset, no files. Extracted
-2026-10-08 from `image_tools/chromatic/auto_landmarks.py` (unchanged behaviour)
+from `image_tools/chromatic/auto_landmarks.py` (unchanged behaviour)
 so that `roi/` can use the same contrast map without importing from another
 module's package: `image_tools/chromatic` stays private except for its
 `affine_for()` / `warp_mask()`.

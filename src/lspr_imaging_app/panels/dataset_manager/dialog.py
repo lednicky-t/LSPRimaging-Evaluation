@@ -1,6 +1,6 @@
 """File -> Dataset Manager...: the dataset's details in one non-modal window.
 
-Replaces the Workflow panel (retired 2026-11-11, maintainer decision: a dataset is not looked at often enough to
+Instead of a Workflow panel (maintainer decision: a dataset is not looked at often enough to
 keep a dock open for it). The actions moved to the File menu (`panels/file_menu.py`); what is left to *look at* or
 *manage* is here, one tab per subject:
 

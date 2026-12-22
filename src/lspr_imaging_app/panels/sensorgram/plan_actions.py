@@ -190,7 +190,7 @@ class PlanBarActions(QObject):
 
     def _text_committed(self, _index: int, text: str) -> None:
         """The editor's text goes to the step it was opened for, found by reference: a step added, removed or moved in front of it meanwhile changes its position
-        (2026-12-17 audit, B3: the note went to whatever step was at the old position)."""
+        (audit B3: the note went to whatever step was at the old position)."""
         ref, self._editing_ref = self._editing_ref, None
         step = self._plan.step_by_ref(ref)
         if step is None:
@@ -258,11 +258,11 @@ class PlanBarActions(QObject):
             guide = give_icon(menu.addAction("Add guides from steps" if many else "Add guide from step"), "guide_from_step")
             guide.triggered.connect(lambda _checked=False: self._plot.request_guides_from_steps(targets))
         same = same_label_indices([s.label for s in steps], index)
-        if len(same) > 1:  # 2026-11-29: only while another step carries the clicked step's label (an empty label matches nothing)
+        if len(same) > 1:  # only while another step carries the clicked step's label (an empty label matches nothing)
             pick = give_icon(menu.addAction(f"Select same label ({len(same)})"), "select_steps")
             pick.setToolTip("Select every step whose label is the same as this step's (spaces at the ends ignored, capitals count). Hold Ctrl to add them to the current selection.")
             pick.triggered.connect(lambda _checked=False: self._select_same_label(same, index))
-        if self._context() is not None:  # 2026-11-29: the grid the step lands on comes from the plotted cubes, as for a dragged edge
+        if self._context() is not None:  # the grid the step lands on comes from the plotted cubes, as for a dragged edge
             if self._plot.plan_bar().is_move_armed():
                 cancel = give_icon(menu.addAction("Cancel move"), "step_move")
                 cancel.triggered.connect(lambda _checked=False: self.disarm_move())

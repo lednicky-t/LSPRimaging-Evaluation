@@ -1,9 +1,9 @@
-"""The Sensorgram's "Stats" menu (View tab): the controls of the table of mean +/- SD per experiment step (a menu since 2026-11-13).
+"""The Sensorgram's "Stats" menu (View tab): the controls of the table of mean +/- SD per experiment step (a menu).
 
 Screen purpose: show or hide, on the plot, the numbers of every line in every step and choose where they go. Display only: nothing here changes a number.
 
 Layout: one icon button (`menu`, a `GroupMenuButton`) in the View tab's "Stats" group, next to "Steps"; its panel holds the rows ``Show`` / ``Edge`` (top / bottom) / ``Text size`` /
-``Legend room``, like the Legend menu. (Until 2026-11-13 the first three were fields of the ribbon.) A **link** button (a chain) beside the text size links it to the Legend menu's
+``Legend room``, like the Legend menu. A **link** button (a chain) beside the text size links it to the Legend menu's
 text size (`text_link.TextSizeLink`: while linked, it is the legend's size and changing either changes the other; the Steps menu has a button of its own). **Legend room**: how much of the x axis before the first step is left for the
 legend the rows of the numbers line up with, in percent of what holds the legend (100 % = as always, 0 = "off": none is made); `SensorgramPlot._room` applies it.
 

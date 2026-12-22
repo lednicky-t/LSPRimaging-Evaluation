@@ -54,7 +54,7 @@ from ...analysis.signal_map import (
 )
 from ..decimals_stepper import DecimalsStepper
 from ..menu_icons import give_icon
-from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit 2026-12-17 B1)
+from ..sensorgram.evaluation_group import MAX_PAIRS  # the Sensorgram's limit: every pair it can set can be mapped (audit B1)
 from ..step_picker import StepPicker
 from ..gradient_swatch import SWATCH_SIZE, scheme_swatch
 from ..ribbon_group import labeled_icon_group
@@ -414,7 +414,7 @@ class SignalMapGroup(QWidget):
 
     def _add_combo_entries(self, menu: QMenu, combo: QComboBox) -> None:
         """One check-marked entry per drop-down entry. The menu is left out of its parent when the drop-down is disabled (for example Pair while one step's mean is
-        shown; 2026-11-19: an entry that cannot be used is left out, not greyed)."""
+        shown; an entry that cannot be used is left out, not greyed)."""
         menu.setToolTipsVisible(True)
         for i in range(combo.count()):
             action = menu.addAction(combo.itemIcon(i), combo.itemText(i))

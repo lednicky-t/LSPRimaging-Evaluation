@@ -23,7 +23,7 @@ Error messages (status bar): no image on screen; no range on the Histogram; the 
   (`raster_tools.create_relative_contrast_mask`), computed on the **raw** plane of the frame on screen. **Two modes, Brighter and Darker**
   (until then it took both signs at once, which the icon never said): Brighter = more than that share *above* the
   background, Darker = more than that share *below* it. The wheel over the button flips them (the coloured part of the icon is over or
-  under its line), the form has the same switch (two icon buttons, `side_buttons`; was a drop-down until 2026-11-16), the choice is remembered (`selection/threshold_side`, a UI state, not a
+  under its line), the form has the same switch (two icon buttons, `side_buttons`), the choice is remembered (`selection/threshold_side`, a UI state, not a
   session field). Both signs at once is Local contrast (`both` in the maths, not offered here) or two clicks in Add mode.
 - **Local contrast**: pixels more than `z` local standard deviations from their local mean
   (`raster_tools.create_local_contrast_mask`), also on the raw plane.
@@ -33,8 +33,8 @@ mask overlay does (exact without rotation, about one pixel at the edge under one
 
 **The lock** (maintainer's rule): the tool computes on the whole image and the result is cut to the lock afterwards
 (`AreaSelectionModule.combine_region`), so a result inside a lock equals the unlocked result AND the lock, and a cached candidate stays
-valid when the lock moves. **No preview, except for the Threshold** (the wand's decision of 2026-11-15: the selection is undoable, so the
-answer to a wrong result is Ctrl+Z, not a preview; the maintainer reversed it for the Threshold on 2026-11-16: "make selection by
+valid when the lock moves. **No preview, except for the Threshold** (the wand's decision: the selection is undoable, so the
+answer to a wrong result is Ctrl+Z, not a preview; the maintainer reversed it for the Threshold: "make selection by
 threshold live"). While the Threshold is armed the pixels a click would select are tinted on the image and follow its numbers, its side
 and the frame (`MaskEditPreview.set_value_tool`, `EditPreviewLayer`; the tint is cut to the lock only, and is the tool's own region, not
 how it would combine). The numbers are `MaskSettings` (saved with the session), the same fields the Mask tab's panels edited.

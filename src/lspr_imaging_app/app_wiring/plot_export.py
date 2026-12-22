@@ -1,4 +1,4 @@
-"""The context every plot's export button is given (out of `app_rewrite.build_main_window` 2026-12-22, maintainability audit F4):
+"""The context every plot's export button is given:
 where its dialog opens, what the export record names, and the remembered figure format."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """Debounced session autosave - the trigger layer `storage/session.py`
-deliberately doesn't own (built 2026-09-23).
+deliberately doesn't own.
 
 `save_session`/`load_session` were built the day before with nothing calling
 them: no autosave, no save-on-close, no load-on-open. This is that wiring,
@@ -251,7 +251,7 @@ class SessionAutosave(QObject):
         do.
 
         `reason` says why (shown for as long as this root is not saved, `not_saving_changed`); it is required with ``enabled=False``. The
-        other cases since 2026-12-17: a session open in another copy of the app (read-only), and a file of a newer build."""
+        other cases: a session open in another copy of the app (read-only), and a file of a newer build."""
         if root is not None and not enabled and not reason:
             raise ValueError("a root that is not saved needs a reason the user can read")
         self._timer.stop()

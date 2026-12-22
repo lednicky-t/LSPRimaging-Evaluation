@@ -1,6 +1,6 @@
 """Chromatic landmark overlay drawing for the Image panel (display only).
 
-Split out of `panel.py` 2026-10-06. `draw_landmarks` fills three pyqtgraph items
+`draw_landmarks` fills three pyqtgraph items
 from the chromatic module's landmarks; it reads module state and never writes it.
 """
 

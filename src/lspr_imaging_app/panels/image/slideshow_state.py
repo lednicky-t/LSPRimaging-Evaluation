@@ -1,6 +1,6 @@
 """The slideshow settings (speed, mode, repeat, end, skips, Play options) put back as last left, and saved when they change.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 3). The code is the code that was in
+Split out of `panel.py` (maintainability audit item D, batch 3). The code is the code that was in
 `ImagePanel._restore_slideshow_settings`; it needs only the settings store, the ribbon that shows the settings and the controller that
 uses them.
 """

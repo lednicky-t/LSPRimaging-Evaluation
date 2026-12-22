@@ -1,18 +1,18 @@
-"""``PositionCheckModule``: the position check of the Image panel's Analysis tab as a module (rebuilt 2026-12-05 on the position engine).
+"""``PositionCheckModule``: the position check of the Image panel's Analysis tab as a module, on the position engine.
 
 How far the image moves in each frame, against the **same wavelength of one reference cube** (`image_tools/position/engine.py`). A sample ROI and its
 reference ROI sit at fixed pixels, so a moving image adds noise or a trend to their numbers. It reads one frame in every N **in recording order**
-(the density, `run(every)`, default 5; 1 = every frame; 2026-12-06, maintainer: a skipped frame is skipped time, so the measured frames are spread
+(the density, `run(every)`, default 5; 1 = every frame; maintainer: a skipped frame is skipped time, so the measured frames are spread
 evenly in time across cube boundaries, and every cube keeps at least one). The correction uses one shift per cube (the median of its measured
-frames); a cube without one is interpolated in time (`correction_table`). The quick check of one wavelength per cube was retired on 2026-12-06; a quick result an older file holds is left in
+frames); a cube without one is interpolated in time (`correction_table`). There is no quick check of one wavelength per cube; a quick result an older file holds is left in
 the file and not shown.
 
 **Run on request**, off the GUI thread (`analysis/position_check.py`, worker processes). The result is saved in the session, ``analysis/position.h5``
 (`analysis/position_store.py`), and read back when the session is opened or the result is asked for. The result itself changes no number; the
 optional position correction is made from it (`correction_table`) and applied by `image_tools/corrections/` when the user switches it on.
 
-The reference cube comes from the app (no choice of its own since 2026-12-05): the cube of the reference frame (the frame the chromatic correction's Run
-uses too, one reference for both corrections since 2026-12-06), else the first cube. A result records the cube it used, and is out of date when the
+The reference cube comes from the app (no choice of its own): the cube of the reference frame (the frame the chromatic correction's Run
+uses too, one reference for both corrections), else the first cube. A result records the cube it used, and is out of date when the
 reference frame has moved to another cube since.
 """
 

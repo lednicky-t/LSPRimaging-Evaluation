@@ -6,7 +6,7 @@ The *state* lives in ``AreaSelectionModule`` (``selection/``); this class only t
 mode, and it decides what shows (the selection as it stands, the shape, and for Subtract / Intersect the result: `selection_palette.py`).
 
 A rectangle / lasso / brush stroke in progress is committed to the module only when the drag finishes. A drag may start and wander
-outside the image (maintainer, 2026-10-03: starting exactly on the image edge is too fiddly); the live preview follows the cursor unclamped, and
+outside the image (maintainer: starting exactly on the image edge is too fiddly); the live preview follows the cursor unclamped, and
 the finished shape is simply clipped to the image wherever it is used (`AreaSelectionModule.mask`), so only the part inside the image is selected.
 The wand and the select-by-value tools have no drag: `begin_gesture` declines while one of them is the picked mode.
 """
@@ -230,7 +230,7 @@ class AreaSelectionTool(QObject):
     def _commit_stroke(self, points: list[tuple[float, float]], how: str) -> None:
         """Combine the stroke through `points` with the selection as `how` says: ``REPLACE`` (the stroke becomes the selection), ``ADD`` (paint),
         ``SUBTRACT`` (erase) or ``INTERSECT`` (keep only what the stroke covers): one undo step. Like every selection tool, the brush does what the
-        picked mode says (until 2026-11-16 a Replace painted; the maintainer: "I select replace, and when I start drawing it switches to add").
+        picked mode says (the maintainer: "I select replace, and when I start drawing it switches to add").
         A stroke that reaches no pixel of the lock selects nothing and says so."""
         if self._image_shape is None or not points:
             return

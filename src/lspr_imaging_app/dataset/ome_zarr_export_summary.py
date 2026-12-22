@@ -218,7 +218,7 @@ def read_existing_ome_zarr_summary(destination: Path, *, loaded: bool = False) -
 
     ``loaded=True``: `destination` is the dataset the app has open; its group is the one the plane readers already opened
     (`plane_reader._ome_zarr_group_cached`) instead of a fresh open, which parses the whole ``zarr.json`` again (15.5 MB on
-    the 71,685-plane LbL dataset: a 3.5 s frozen window at every dataset open, `gui.stall` 2026-12-01).
+    the 71,685-plane LbL dataset: a 3.5 s frozen window at every dataset open, `gui.stall`).
     """
     if not destination.exists():
         return None

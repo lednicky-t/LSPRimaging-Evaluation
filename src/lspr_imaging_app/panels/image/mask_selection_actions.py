@@ -1,4 +1,4 @@
-"""The Mask tab's "Selection" group: Add selection / Subtract selection, enabled while something is selected. 2026-11-15:
+"""The Mask tab's "Selection" group: Add selection / Subtract selection, enabled while something is selected; also
 Replace (the mask := the selection) and Selection from mask (the mask at this frame becomes the selection), the two that let the
 selection tools work on an existing mask.
 

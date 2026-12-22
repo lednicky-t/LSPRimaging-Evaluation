@@ -42,8 +42,8 @@ def placement_origin(
     false; both halves its radius) or a box (a rectangle's or a mask's bounding box). The middle cell centres the label on the anchor. A
     side cell (top, bottom, left, right) leaves ``gap`` between the outline and the label and centres the label across the other axis.
     A corner cell puts the label's nearest corner just off the outline's corner: a circle's 45-degree point, a box's own corner, ``gap``
-    beyond it, so the label never overlaps the ROI. For a circle this is what it always was; a box was a circle of its half diagonal
-    until 2026-12-18 (far too wide beside a long, narrow rectangle)."""
+    beyond it, so the label never overlaps the ROI. A box is not taken as the circle of its half diagonal
+    (far too wide beside a long, narrow rectangle)."""
     try:
         column, row = _CELL[placement]
     except KeyError:

@@ -1,5 +1,5 @@
 """The main window's panel docks: the default arrangement, the ROI / Groups title switch, and the saved window layout put back at
-launch (moved from `app_rewrite.py` on 2026-12-17, `docs/app_rewrite_audit_2026-12-17.md`)."""
+launch."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def wire_roi_table_title(dock: PanelContainer, panel: RoiTablePanel) -> None:
 
     The title must **start from the panel's real state**. The panel restores its saved Groups-only view before the dock exists, so a
     title that started on "ROI" while the table was locked would ignore a click on "ROI" (already the current word) and a double
-    click on "Groups" would change nothing (the table is already in that view): the user was stuck (found 2026-11-05)."""
+    click on "Groups" would change nothing (the table is already in that view): the user was stuck."""
     dock.set_title_choices(
         (
             TitleChoice("ROI", "Show the ROIs of every group (leaves the Groups-only view)."),
@@ -101,7 +101,7 @@ def build_dock_layout(
     app already docks every panel. This default arrangement is just a
     starting point, not a preset: named, user-editable presets (design doc
     §5) are applied on top of it.
-    (The Workflow dock, the left column until 2026-11-11, was retired: its
+    (There is no Workflow dock any more: its
     actions are in the File menu, its displays in File -> Dataset Manager.)"""
     image_dock = PanelContainer("Image", image_panel, window, help_text=help_for("Image"))
     histogram_dock = PanelContainer("Histogram", histogram_panel, window, help_text=help_for("Histogram"))
@@ -118,8 +118,8 @@ def build_dock_layout(
     # The frame status ("Cube X", "550 nm", time, comment) shown in the Image
     # dock's own title bar rather than in a
     # row under the canvas - see `ImagePanel.frame_status_changed`'s docstring
-    # for why render errors are deliberately not routed here too. Since
-    # 2026-10-16 as left-aligned fields at fixed places (`frame_columns_changed`
+    # for why render errors are deliberately not routed here too. Shown
+    # as left-aligned fields at fixed places (`frame_columns_changed`
     # -> `set_subtitle_columns`), so a role word or a comment appearing never
     # shifts the others. Seeded once explicitly: `image_panel` already emitted
     # its initial "No dataset loaded." during its own construction, before
@@ -127,13 +127,13 @@ def build_dock_layout(
     image_panel.frame_columns_changed.connect(image_dock.set_subtitle_columns)
     image_dock.set_subtitle_columns(image_panel.frame_columns())
 
-    # Every panel lives in ONE nested split tree inside RightDockWidgetArea
-    #: inside the tree, a window resize is shared out among the
+    # Every panel lives in ONE nested split tree inside RightDockWidgetArea:
+    # inside the tree, a window resize is shared out among the
     # panels, `resizeDocks` is exact, and every separator drags. A panel that
     # owned an area of its own got 100% of any extra window width (measured
     # with the old Workflow dock: a 1900 px window gave it 798 px).
     window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, image_dock)
-    # Split order matters here, found 2026-09-27 debugging a "can't resize
+    # Split order matters here, found debugging a "can't resize
     # the docks' height" report: this establishes the top-row/Spectra
     # split *before* subdividing the top row into columns, not after.
     #
@@ -163,7 +163,7 @@ def build_dock_layout(
     window.splitDockWidget(image_dock, spectra_dock, Qt.Orientation.Vertical)
     window.splitDockWidget(image_dock, roi_table_dock, Qt.Orientation.Horizontal)
     window.splitDockWidget(image_dock, histogram_dock, Qt.Orientation.Vertical)
-    # Spectra and Sensorgram were tabified here until 2026-09-27: Qt's own
+    # Spectra and Sensorgram are not tabified here: Qt's own
     # tabify mechanism draws the tab strip as a separate native QTabBar row
     # sitting *above* each dock's own PanelContainer title bar, so a
     # tabified pair always showed two stacked header rows (the native tab
@@ -178,7 +178,7 @@ def build_dock_layout(
 
     # Order here fixes each panel's place in the View menu and its Ctrl+1..5
     # shortcut (ROI / Groups sits right under
-    # Histogram; 2026-11-11: Workflow, Ctrl+1 until then, was retired).
+    # Histogram).
     return {
         "Image": image_dock,
         "Histogram": histogram_dock,

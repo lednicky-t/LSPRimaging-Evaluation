@@ -1,4 +1,4 @@
-"""The acquisition-metadata sidecar. (Its atomic JSON writer moved to `atomic_files.py` on 2026-12-17, one writer for the whole app.)
+"""The acquisition-metadata sidecar. (Its atomic JSON writer is `atomic_files.py`, one writer for the whole app.)
 
 Until 2026-10-29 this file also held the former app's ROI-table, preprocessing and processing-profile files (`roi_table.json`,
 `processing_profile.json`, mask payloads). Nothing in the app read or wrote them (the session, `storage/session.py`, has its own

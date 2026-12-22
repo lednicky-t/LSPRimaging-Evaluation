@@ -1,4 +1,4 @@
-"""The Sensorgram's "Steps" and "Evaluation" menus (View tab): the controls of the plan bar (menus since 2026-11-13).
+"""The Sensorgram's "Steps" and "Evaluation" menus (View tab): the controls of the plan bar (menus).
 
 Screen purpose: show or hide the bar of experiment steps on the plot and choose how it looks. Display only: nothing here changes a number or an edit of a step.
 
@@ -81,7 +81,7 @@ HEIGHT_KEY = "sensorgram/plan_height"
 TEXT_PT_KEY = "sensorgram/plan_text_pt"
 LINK_KEY = "sensorgram/plan_text_size_linked"  # the chain beside the size: linked to the Legend's text size
 SHOW_RI_KEY = "sensorgram/plan_show_ri"
-TIMES_KEY = "sensorgram/plan_times_from_zero"  # 2026-12-17 (audit D3)
+TIMES_KEY = "sensorgram/plan_times_from_zero"  # audit D3
 
 MENU_TIP = (
     "Steps: show or hide the bar of experiment steps on the plot, its height, edge and transparency, and how the step labels are written "

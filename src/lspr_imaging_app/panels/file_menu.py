@@ -20,7 +20,7 @@ What there is to *look at* (overview, experiment plan, the sessions list) is in 
 export functions of `dataset_manager/experimental_plan.py`.
 
 **This is the one listener of `DatasetModule.dataset_choice_needed` and `dataset_load_failed`** (the Workflow panel's
-folder row was, until 2026-11-11). Without it a folder holding several datasets would never open and a failed load
+folder row was). Without it a folder holding several datasets would never open and a failed load
 would only reach the log, so it must be wired whenever the window is (`app_rewrite.build_main_window`).
 """
 

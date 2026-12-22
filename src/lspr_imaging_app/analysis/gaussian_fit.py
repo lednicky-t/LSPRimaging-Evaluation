@@ -19,7 +19,7 @@ every step is damped Levenberg-Marquardt style and accepted only if the cost goe
 
 **Why many spectra at once.** The spectra of one ROI over all cubes share their wavelengths, so every step is a handful of numpy operations on a
 ``[spectra, wavelengths]`` array instead of ~40 model evaluations inside scipy per spectrum, and a spectrum that has converged leaves the batch.
-Measured 2026-10-24 on the real scan: 30-40x faster than ``scipy.optimize.curve_fit`` per spectrum, and *closer* to the exact optimum
+Measured on the real scan: 30-40x faster than ``scipy.optimize.curve_fit`` per spectrum, and *closer* to the exact optimum
 (``curve_fit`` stops at MINPACK's loose default tolerance, up to 5e-4 nm from it; this stops within ~1e-6 nm). It is the first choice for
 every Gaussian fit in the rewrite (no switch back to scipy as a setting, scipy only for the spectra this cannot fit). A pass costs mostly numpy call
 overhead, so the cost per spectrum falls with the batch size up to ~2000 spectra (``trace_fit`` merges the ROIs it is given into such batches).
@@ -55,7 +55,7 @@ _CONVERGED_STEP = 1.0e-9  # step in centre / span and in sigma / sigma
 _DAMPING_LIMIT = 1.0e12  # damping this large and still no better point: not converging
 _MAX_SIGMA_SPANS = 100.0  # a width this many times the wavelength span is a parabola, not a bell: the Gaussian is not identifiable there
 _TINY = 1.0e-300
-_DAMPING_START = 1.0  # first damping of every spectrum (a full Newton step from the first guess usually overshoots; measured 2026-10-24)
+_DAMPING_START = 1.0  # first damping of every spectrum (a full Newton step from the first guess usually overshoots; measured)
 _SHRINK = 10.0  # damping is divided by this after an accepted step (and multiplied by 4 after a rejected one)
 _USE_NEWTON = True  # False: the Gauss-Newton matrix only (the earlier behaviour; tests and comparisons)
 

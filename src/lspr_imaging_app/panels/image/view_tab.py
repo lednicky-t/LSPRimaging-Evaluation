@@ -1,5 +1,5 @@
-"""The Image panel's View controls (split out of `panel.py` 2026-10-10 as the ribbon's "View" tab; since 2026-11-22 they are only the **View
-ribbon**, the column beside the image, `view_ribbon.py`: the tab of the top ribbon is retired).
+"""The Image panel's View controls (only in the **View
+ribbon**, the column beside the image, `view_ribbon.py`; the top ribbon has no View tab).
 
 Screen purpose: one place for every display option. Most of its controls are
 *copies* of controls that live on other tabs (Mask, Chromatic, Background,
@@ -7,7 +7,7 @@ ROIs), so a change on either copy shows on the other.
 
 **One column.** The controls are a column of icon buttons with thin horizontal lines between the sections and no captions: that is how
 they sit in the View ribbon beside the image (`view_ribbon.py`). They had a second look, a ribbon row of captioned groups, on the top ribbon's View tab
-and a Preferences choice between the two; both are gone (the maintainer, 2026-11-22: "can be removed"), and so is the row look in this code. The
+and a Preferences choice between the two; both are gone (the maintainer: "can be removed"), and so is the row look in this code. The
 sections, top to bottom: All, Image, Masks, ROIs with Groups, Chunks, divided by thin lines.
 
 **Order.** All is the first section (the top of the side ribbon); the scale bar's icon sits next to the cursor icon in
@@ -16,7 +16,7 @@ and "BG"); the chunk icon is always there (greyed out for a TIFF stack) and its 
 `chunk_grid_controls.py`).
 
 **An overlay's icon is its switch.** Each of the overlays above (histogram highlight, mask, landmarks, sample ROIs,
-reference rims, ROI labels, group labels, and since 2026-11-22 the scale bar) is one icon: a left click shows or hides it, and a right-click opens
+reference rims, ROI labels, group labels, and the scale bar) is one icon: a left click shows or hides it, and a right-click opens
 a small menu with the rest of its controls (colour and transparency; the label places and size; the landmarks' "all wavelengths"; the group-label
 strip; the scale bar's pixels / micrometers and colour). Before, the Masks and ROIs
 icons only opened a menu whose rows held the switches. The menus are `right_click_menu.py`'s; they open beside the icon, over the image (`set_side`:
@@ -158,7 +158,7 @@ class ViewTab(QWidget):
         self._display_range_controls = DisplayRangeControls(self)
         self._display_range_controls.changed.connect(self.display_range_changed)
         rows.append(self._display_range_controls)
-        # The AR / MR switch opens the numbers on a right-click (the "..." button that did it on a left click was removed 2026-11-23).
+        # The AR / MR switch opens the numbers on a right-click.
         self._attach(self._display_range_controls.toggle_button, self._display_range_controls.range_menu)
         display_range_group = self._section(self._display_range_controls)  # Image
         return display_range_group

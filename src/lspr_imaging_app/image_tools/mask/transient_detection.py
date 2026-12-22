@@ -266,7 +266,7 @@ def depth_window(
     alone (doing the whole frame took 15 of the 26 ms per hit frame, and only a few windows are ever looked at). The
     window is read `_blur_reach` pixels wider than asked, so the blur sees the same neighbours as it would in the whole frame and
     the same numbers come out, to within one float32 rounding step (about 1e-7 on a depth of order 1: OpenCV's vector code adds
-    the terms in a slightly different order at a different position in the row; measured 2026-10-17, 0.6 % of the pixels of a
+    the terms in a slightly different order at a different position in the row; measured, 0.6 % of the pixels of a
     window differ by that step, the thresholds are 0.05 and above, and the events of 40 random frames came out identical);
     at the image border the window stops where the image does, as the whole-frame blur does."""
     height, width = frame.shape

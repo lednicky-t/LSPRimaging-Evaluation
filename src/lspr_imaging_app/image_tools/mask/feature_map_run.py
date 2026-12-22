@@ -3,7 +3,7 @@
 `feature_map.py` is the method; its slow part (`prepare`) runs two kinds of independent jobs through a mapper: one radial fit per disk
 (twice: on the raw picture, then without its shading; ~27 s for 160 disks on one core) and one model per wavelength (1.45 s each, ~38 s
 for 26). Here they run on **worker processes**, not threads: each job is many numpy calls that need the interpreter lock, and a thread
-doing that for seconds starves the window of it (the Sensorgram lesson of 2026-10-24, `analysis/trace_pool.py`). The number of workers
+doing that for seconds starves the window of it (the Sensorgram lesson, `analysis/trace_pool.py`). The number of workers
 comes from ``lspr_core.perf`` like every fan-out of this app (one run per stage, so each stage is tuned on its own throughput).
 
 **Tuning changes scheduling, never results.** Every job is computed by exactly one worker from its own plain data, and the results are
@@ -34,7 +34,7 @@ TASK_KEYS = {  # one perf key per kind of job (their units cost very different t
     "refining the disk centres": "mask.feature_map.fits",
     "modelling the wavelengths": "mask.feature_map.wavelengths",
 }
-# Share of `prepare`'s progress (0..1) each stage spans: measured on one core, 2026-11-04 (19 + 8 s of fits, 38 s of wavelengths)
+# Share of `prepare`'s progress (0..1) each stage spans: measured on one core (19 + 8 s of fits, 38 s of wavelengths)
 STAGE_RANGES = {
     "fitting the disks": (0.0, 0.2),
     "refining the disk centres": (0.2, 0.3),

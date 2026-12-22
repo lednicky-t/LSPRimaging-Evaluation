@@ -1,6 +1,6 @@
 """ROI mask rasterization - the one dispatcher for every geometry type
 (circle/annulus/mask), plus `rasterize_fractional` (§6a fractional pixel
-weighting, built 2026-09-22) - a coverage-weighted variant of the same
+weighting) - a coverage-weighted variant of the same
 dispatch via one shared supersample-and-downsample engine, not a per-shape
 rewrite.
 
@@ -11,7 +11,7 @@ small bounding box, never full-image-plane size (full-size caching measured
 full-image-sized array still does its own internal reach-box shrinking
 before filling it in, exactly like the code it was ported/unified from.
 
-**Unified here 2026-09-20** (maintainer's explicit choice - see
+**Unified here** (maintainer's explicit choice - see
 ``docs/rewrite_build_log_2026-09.md``): sketch §10 originally split this
 module from circle/annulus rasterization, which the current app keeps in
 ``processing/chromatic.py`` alongside the chromatic-correction math (ported
@@ -30,7 +30,7 @@ calls into Chromatic itself, keeping the boundary one-directional.
 
 ``rasterize_sample``/``rasterize_reference`` (and their ``_for_patch``
 variants) are the real per-ROI, per-side dispatchers, ported from the inline
-``if the sample is a mask ... else transformed_disk_mask(...)`` (since 2026-11-18 routed by ``AreaRoi.shape``)
+``if the sample is a mask ... else transformed_disk_mask(...)`` (routed by ``AreaRoi.shape``)
 logic in ``gui/analysis_tasks.py``'s ``_selected_roi_masks_for_spectrum`` -
 consolidated into one reusable place instead of re-implemented at each call
 site. That function's own multi-ROI OR-accumulation loop (iterate every
@@ -617,7 +617,7 @@ def region_source_bounds(roi: AreaRoi, region: str, border: Border) -> tuple[flo
     if isinstance(shape, MaskShape):
         height, width = shape.mask.mask.shape[:2]
         x0, y0 = float(shape.mask.x0) - 0.5, float(shape.mask.y0) - 0.5
-        if region == "border":  # its distance map is read at whole pixels: a border pixel can lie up to MASK_BORDER_SLACK_PX beyond (found 2026-11-18)
+        if region == "border":  # its distance map is read at whole pixels: a border pixel can lie up to MASK_BORDER_SLACK_PX beyond
             extra += MASK_BORDER_SLACK_PX
         return x0 - extra, y0 - extra, x0 + width + extra, y0 + height + extra
     radius = max(float(shape.diameter_px), 0.0) / 2.0 + extra
@@ -768,7 +768,7 @@ def rasterize_sample(
 
     A mask is re-warped by `affine_matrix` like every other shape: ``shape.mask`` is authored in the reference frame's
     processed-image space and forward-transformed, so it follows the current wavelength's geometry instead of sitting at a fixed pixel
-    location regardless of wavelength. Since 2026-11-18 (phase 2.2) the warp is made inside the mask's own box (the patch variant always was),
+    location regardless of wavelength. The warp is made inside the mask's own box (the patch variant always was),
     not on a full-image canvas: the same pixels for any ordinary affine (pinned by ``tests/unit/test_lspri_scan_circle_golden.py``), except
     that a mask touching the image edge keeps the pixels scipy's full-canvas call used to drop at the border, and that an affine whose
     shift is an exact half pixel breaks the resulting rounding ties the other way (neither is a measured case)."""
@@ -860,7 +860,7 @@ def union_roi_masks(
     Gives exactly what OR-ing `rasterize_sample` / `rasterize_reference` over `rois` gives, but a circle or ring is rasterized only inside
     its own reach box and ORed into the shared plane. The one-at-a-time form allocates and ORs two full planes per ROI (4 MB each at
     2048 x 2048), which measured 4.2 s for 1000 ROIs on the GUI thread (Histogram panel). Rectangles and masks are ORed inside their own
-    box too since 2026-11-18 (the same pixels as their planes: `_region_hits` is what `rasterize_*` use).
+    box too (the same pixels as their planes: `_region_hits` is what `rasterize_*` use).
 
     `cancelled` is checked once per ROI; when it returns true this raises `progress.Cancelled` (CLAUDE.md: heavy work can be cancelled)."""
     image_height, image_width = image_shape[:2]
@@ -895,7 +895,7 @@ def union_roi_masks(
     return sample, reference
 
 
-# -- §6a fractional pixel weighting (built 2026-09-22) ----------------------
+# -- §6a fractional pixel weighting ----------------------
 # One shared engine (_reach_box_coverage) for every geometry type, per
 # CLAUDE.md's "don't reach for shape-specific exact-intersection formulas" -
 # only the `point_test` callable plugged into it differs per geometry.

@@ -29,7 +29,7 @@ commands below; they keep no step state of their own.
   metadata import; the table is a copy, so later edits of the file change nothing until it is imported again). `check_ri_file`, called by the session
   wiring once autosave is on for the session, starts the look, and its answer (`_apply_ri_file_look`) imports ``RIs.txt`` from the dataset folder when the session has no table, and only *reports* a file that
   changed since its import (`ri_file_changed`): new values are never taken in silently. `ri_changed` / `ri_notice(text)` tell the views and the status bar.
-  The look (list the dataset folder, read the file) runs off the GUI thread (`ri_look`, `ri_file_look_task.py`, 2026-12-18: a stat per file of a 79,000-file
+  The look (list the dataset folder, read the file) runs off the GUI thread (`ri_look`, `ri_file_look_task.py`: a stat per file of a 79,000-file
   folder froze the window for ~30 minutes); only a user's import reads the ~1 KB file on the GUI thread.
 - **Editing the refractive indices**: the imported table is never changed; the user's edits are a *working table* on top of it (`RiTable.rows`, same session
   block, schema 1.9). `ri_edit` (one cell), `ri_set_steps` (assign a row to steps by hand, or back to "by its name"), `ri_add_row` / `ri_add_row_for`, `ri_remove_row`,

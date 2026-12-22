@@ -11,7 +11,7 @@ step. The numbers are computed by ``analysis/step_stats.py`` (`LineStepValues`, 
 - **What the numbers are**: for every line, ROI or average alike, the mean and SD of the line **as drawn** over the cubes of the step (maintainer's choice), so
   they follow smoothing, baseline and spike removal like the curve. (The spread *between* the ROIs of a group, which smoothing cannot change, is available in
   `step_stats.group_statistics` and `LineStepValues.between_rois`; the table does not use it now.)
-- **Matched by step, not by position** (2026-12-17 audit, B2): a line's numbers are looked up by the step they were computed for (`EffectiveStep.extent_key`). After an edit and
+- **Matched by step, not by position** (audit B2): a line's numbers are looked up by the step they were computed for (`EffectiveStep.extent_key`). After an edit and
   before the new numbers come, a step that was moved keeps its old numbers **dimmed** (maintainer's choice, D1), a new step has none, and no step ever shows another step's numbers.
 - **Narrow steps**: the text is shortened (`fit_variant`: fewer decimals, then the mean alone, then nothing); the font size is always the one in the size box, so it is the same for every selection (`StepStatsItem`).
 """

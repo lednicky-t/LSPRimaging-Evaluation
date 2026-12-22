@@ -31,7 +31,7 @@ stays exactly as resizable/movable as it was, so `CropToolTest` can (and
 does) drive a second resize-and-apply pass directly. Whether a *session*
 ends there is deliberately not this class's call: `panel.py`'s
 `CropMeasureControls.on_crop_apply_requested` is the one that decides "apply also exits Crop
-mode" (maintainer's spec, 2026-09-29 - added after the first cut left
+mode" (maintainer's spec - added after the first cut left
 Crop's own preview-uncropped rule, below, showing no visible change on
 apply) by switching `ActiveToolModule` off afterward, which reaches this
 class only indirectly, through `set_active(False)`. The right-click menu's
@@ -43,8 +43,8 @@ Esc/right-click-menu split, and for the same reason: a quick "undo my
 last drag" while staying in the tool is a different gesture from "I'm
 done, get me out".
 
-**Pre-fills from the existing crop** (maintainer's explicit choice,
-2026-09-29): activating the tool with a crop already applied starts the
+**Pre-fills from the existing crop** (maintainer's explicit choice):
+activating the tool with a crop already applied starts the
 rectangle right there, ready to nudge, rather than forcing a fresh drag
 every time. Dragging in the darkened area outside it starts a brand new
 rectangle instead, discarding the old one (`begin_gesture`'s `"new"` mode).
@@ -180,7 +180,7 @@ class CropTool(QObject):
         """An external crop change (the Transforms panel's Reset-crop
         button, or an undo/redo) while this tool is active and nothing is
         mid-drag: adopt it, dropping any not-yet-applied edit, rather than
-        silently showing a stale rectangle. Any reason, not only "crop": since 2026-12-16 a flip or rotation moves the crop with the
+        silently showing a stale rectangle. Any reason, not only "crop": a flip or rotation moves the crop with the
         sample (`GeometryModule._crop_after`)."""
         del change
         if not self._active or self._drag_mode is not None:
@@ -362,7 +362,7 @@ class CropTool(QObject):
             bottom = min(float(frame_h), max(qy, top + _MIN_SIZE))
 
         # Round the edges, then take the size from them: rounding the left edge and the width separately could move the edge
-        # that is not dragged by 1 px (2026-12-16 audit, B6).
+        # that is not dragged by 1 px (audit B6).
         left_px, top_px, right_px, bottom_px = (int(round(v)) for v in (left, top, right, bottom))
         return left_px, top_px, right_px - left_px, bottom_px - top_px
 

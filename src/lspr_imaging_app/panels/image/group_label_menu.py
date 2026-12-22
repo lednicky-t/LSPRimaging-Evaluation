@@ -70,7 +70,7 @@ _POSITION_CHOICES = (
 
 def label_menu_icon(color: str) -> QIcon:
     """The ROI-label icon over three dots in a row. Its visible part fills the same 30 x 30 of the 36 x 36
-    canvas that a Tabler icon does (measured 2026-10-19: it was 24 wide, the dots spanning only 0.26-0.74 of
+    canvas that a Tabler icon does (measured: it was 24 wide, the dots spanning only 0.26-0.74 of
     the canvas and the label drawn at 62 %, so it read smaller than the icons beside it)."""
     pixmap = QPixmap(_RENDER_SIZE, _RENDER_SIZE)
     pixmap.fill(Qt.GlobalColor.transparent)

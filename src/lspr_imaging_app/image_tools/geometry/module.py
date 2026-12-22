@@ -6,7 +6,7 @@ change - CLAUDE.md non-negotiable invariant: rotation/flip/crop are not
 display-only, they resample the actual pixel grid every downstream
 calculation reads).
 
-**Real command methods built 2026-09-20**, replacing the scaffold stubs -
+**Real command methods**, replacing the scaffold stubs -
 ported from `gui/image_tools_controller.py` on `develop` (crop/rotate/flip/
 image-tools-link *state mutation* only; that file's tool-activation,
 overlay-drawing, and pyqtgraph-widget-sync code stays in the not-yet-built
@@ -25,7 +25,7 @@ calls in `undo_manager.begin_batch()`/`end_batch()` itself, same as
 `RoiToolbox`'s callers would for `move_roi` - no command method here
 batches internally.
 
-**Calibration/scale-bar commands added 2026-09-21**, ported from
+**Calibration/scale-bar commands**, ported from
 `gui/measurement_calibration_mixin.py` and the relevant bits of
 `gui/main_window.py`/`gui/overlay_manager.py` on `develop` (again, state
 mutation only - the ruler overlay drawing, scale-bar rendering, and
@@ -51,14 +51,14 @@ fields) - the px<->um label-formatting helpers themselves (`develop`'s
 `gui/ui_helpers.py`: `length_px_to_display` et al.) are trivial one-liners
 left for whichever panel needs them, not duplicated here.
 
-**Still not built**: `_normalize_display_units`'s defensive "silently
+**Not ported**: `_normalize_display_units`'s defensive "silently
 fall back to px if calibration was lost" repair isn't ported - there is no
 command here that can *revoke* calibration once applied (matching the old
 app: no "uncalibrate" action exists), so the invariant it protects
 (`display_units == "um"` implies calibrated) can't currently be broken
-through this module's own command surface. Revisit if `storage/session.py`
-(not started) ever needs to load a session file with a corrupted/stale
-combination - flagged here rather than guessed at.
+through this module's own command surface. A session file holding a
+corrupted or stale combination is not repaired here either - flagged rather
+than guessed at.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ class GeometryModule(QObject):
 
     def _command(self, label: str, apply: Callable[[], None], revert: Callable[[], None]) -> None:
         """Apply and record one edit as **one** undo step together with what listeners push in answer (`RoiGeometrySync` moves the
-        ROIs). Before 2026-12-16 only the rotate and crop tools batched; Reset rotation / crop, Flip, Auto rotate and Auto crop left two
+        ROIs). Every tool batches; Reset rotation / crop, Flip, Auto rotate and Auto crop left two
         steps (`docs/image_tools_tab_audit_2026-12-16.md` B2). Joins a gesture's batch when one is open."""
         with undo_manager.step(label):
             apply()
@@ -130,7 +130,7 @@ class GeometryModule(QObject):
     @instrumented("GeometryModule.restore_settings")
     def restore_settings(self, settings: GeometrySettings) -> None:
         """Replace this module's whole state, as a *session load* rather
-        than a user edit (added 2026-09-23 for `storage/session.py`).
+        than a user edit (for `storage/session.py`).
 
         Deliberately **not** undo-tracked, unlike every command method
         here. Loading a session is not an edit to undo *past* - Ctrl+Z

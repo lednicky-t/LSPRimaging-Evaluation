@@ -20,15 +20,15 @@ from ...roi.palette import DEFAULT_ROI_COLOR_HEX
 from .number_format import ColumnDisplay, format_value
 
 COLUMN_ID, COLUMN_NAME, COLUMN_X, COLUMN_Y, COLUMN_SAMPLE, COLUMN_RIM_OFFSET, COLUMN_RIM_THICKNESS = range(7)
-"""Columns 5 and 6 are the rim: its **offset** from the shape's edge and its **thickness**, the same two numbers for a circle, a rectangle and a pixel map (2026-11-19; they were the circle's inner and outer ring diameters d_r / D_r: the numbers every saved column key and frozen column holds still name the same columns)."""
+"""Columns 5 and 6 are the rim: its **offset** from the shape's edge and its **thickness**, the same two numbers for a circle, a rectangle and a pixel map (not the circle's inner and outer ring diameters d_r / D_r: the numbers every saved column key and frozen column holds still name the same columns)."""
 COLUMN_SHAPE = 7
 COLUMN_WIDTH, COLUMN_HEIGHT, COLUMN_ANGLE = 8, 9, 10
-"""A rectangle's width, height and angle (2026-11-19). Appended after the first eight, so the number every saved column key and frozen column holds still names the same column."""
+"""A rectangle's width, height and angle. Appended after the first eight, so the number every saved column key and frozen column holds still names the same column."""
 COLUMN_AREA = 11
-"""The area of the sample region (2026-11-19): pixels or µm², as the unit says. Appended for the same reason; the view puts it on screen right after Shape (`RoiTreeView.set_view_mode`)."""
+"""The area of the sample region: pixels or µm², as the unit says. Appended for the same reason; the view puts it on screen right after Shape (`RoiTreeView.set_view_mode`)."""
 COLUMN_COUNT = 12
 """The fixed columns. The step columns (one per experiment step, ``step_columns.py``) follow them in the model: column ``COLUMN_COUNT + i`` is the i-th step."""
-COLUMN_TITLES = ("#/ROIs", "Label", "x", "y", "D_s", "d", "w", "Type", "W", "H", "θ", "Area")  # (column 7 was "Shape" until 2026-11-19: it shows the shape and the kind of pair)
+COLUMN_TITLES = ("#/ROIs", "Label", "x", "y", "D_s", "d", "w", "Type", "W", "H", "θ", "Area")  # (column 7 shows the shape and the kind of pair)
 """Header titles; ``X_y`` is drawn as X with a subscript y (`view.SubscriptHeader`). ``d`` = the rim's offset from the shape's edge, ``w`` = its thickness (width), short on purpose (maintainer, 2026-11-19);
 the header's tool tip spells them out."""
 EDITABLE_COLUMNS = (COLUMN_X, COLUMN_Y, COLUMN_SAMPLE, COLUMN_RIM_OFFSET, COLUMN_RIM_THICKNESS, COLUMN_WIDTH, COLUMN_HEIGHT, COLUMN_ANGLE)
@@ -49,7 +49,7 @@ VIEW_MODE_COLUMNS = {
     VIEW_SIMPLE: (COLUMN_ID, COLUMN_NAME),
     VIEW_GEOMETRY: (COLUMN_ID, COLUMN_NAME, COLUMN_X, COLUMN_Y, COLUMN_SHAPE, COLUMN_AREA, COLUMN_SAMPLE, *RIM_COLUMNS, *RECTANGLE_COLUMNS),
 }
-"""Which columns each view mode shows, left to right on screen is the model order; the rest are hidden. (2026-11-26, maintainer: Geometry shows Label too, so the group names have their header.)"""
+"""Which columns each view mode shows, left to right on screen is the model order; the rest are hidden. (Maintainer: Geometry shows Label too, so the group names have their header.)"""
 
 FIELD_NAMES = {
     COLUMN_X: "x", COLUMN_Y: "y", COLUMN_SAMPLE: "D_s", COLUMN_RIM_OFFSET: "offset", COLUMN_RIM_THICKNESS: "thickness",
@@ -71,12 +71,12 @@ SHAPE_FIELDS = {
 Offsets of the ring centre from the sample centre (``Δx, Δy``) are not stored yet (always 0);
 when they are, they get columns of their own, shown only when some ROI has a non-zero one.
 
-TODO(shapes): rectangle with frame, polygon and freehand are not implemented in the
-app. `shape_of` calls any other sample/reference pairing "other"; give each new shape its
+TODO(shapes): polygon and freehand ROIs are not implemented in the app (a drawn region
+becomes a pixel map, `MaskShape`). `shape_of` calls any other sample/reference pairing "other"; give each new shape its
 own key, label, columns and pictogram (`delegate._paint_shape`) here when it arrives."""
 
 
-# -- type: the shape, the rim, and the kind of pair (plan 2026-11-19, "Rim pairs, linked pairs, the Type column") ---------------------------------
+# -- type: the shape, the rim, and the kind of pair ("Rim pairs, linked pairs, the Type column") ---------------------------------
 
 ICON_CIRCLE, ICON_CIRCLE_RIM, ICON_RECTANGLE, ICON_RECTANGLE_RIM, ICON_MAP, ICON_MAP_RIM, ICON_OTHER = (
     "circle", "circle_rim", "rectangle", "rectangle_rim", "map", "map_rim", "other",

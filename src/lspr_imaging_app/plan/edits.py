@@ -90,7 +90,7 @@ class EffectiveStep:
     def extent_key(self) -> tuple:
         """``(ref, start, end)``: this step where it lies now. Numbers computed for the cubes of a step (the Sensorgram's step table, the S_bulk and LbL plots) carry the
         extent keys they were computed for, and are looked up by it (`step_stats.LineStepValues.at`), never by the step's position in the list: a step added,
-        removed or moved in front of it would otherwise hand it another step's numbers (2026-12-17 audit, B2). Same ref, other start or end: the old numbers of this step."""
+        removed or moved in front of it would otherwise hand it another step's numbers (audit B2). Same ref, other start or end: the old numbers of this step."""
         return (self.ref, int(self.start_unix_ms), int(self.end_unix_ms))
 
     @property

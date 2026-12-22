@@ -281,7 +281,7 @@ def build_series(request: SensorgramRequest, traces: Mapping[int, np.ndarray], d
     """Statistics per ROI, then the display mode. ``traces`` must hold every ROI of the request.
 
     With a ``step_membership`` every line also carries its mean +/- SD in each experiment step (`Series.step_values`): of the line **as drawn** (the ROI's processed curve,
-    or the centre line of an average), so the numbers follow the smoothing, the baseline and the spike removal exactly as the curve does (maintainer's choice, 2026-10-26;
+    or the centre line of an average), so the numbers follow the smoothing, the baseline and the spike removal exactly as the curve does (maintainer's choice;
     the spread *between* the ROIs of a group, which smoothing cannot change, is `step_stats.group_statistics`)."""
     series = _build_lines(request, traces, display_mode, center, band)
     if request.step_membership is not None and series:

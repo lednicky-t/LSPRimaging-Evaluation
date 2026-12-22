@@ -8,8 +8,8 @@ example run: absorbance recomputed from the raw files matches the CSV's with the
 
 What is left out, and said in `ImageDataset.load_notes` and the log:
 
-- a cube that does not have all n frames (a spectrum cannot be built from part of a sweep; the maintainer's call,
-  2026-12-03). It keeps its number, so cube numbers still match the CSV's `BlockIndex`;
+- a cube that does not have all n frames (a spectrum cannot be built from part of a sweep; the maintainer's call).
+  It keeps its number, so cube numbers still match the CSV's `BlockIndex`;
 - a file whose size differs from the run's frame size (a cut-off write), which makes its cube incomplete.
 
 **Dropped frames.** The order above holds only while no frame is missing from the numbering. Each header carries the

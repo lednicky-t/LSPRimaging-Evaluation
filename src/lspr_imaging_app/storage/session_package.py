@@ -14,7 +14,7 @@ Design: `docs/packages_2026-12-15.md`.
 exactly the session that was packed, results included (priority 2, reproducibility).
 
 **Import** (`install_session_package`) makes a *new* session in the open dataset and fills it from the package; it never replaces
-an existing one. The maintainer approved it on 2026-12-15 as the second exception to "new sessions start blank" (the first is the
+an existing one. The maintainer approved it as the second exception to "new sessions start blank" (the first is the
 export's session carry). The package is checked first (every file's checksum); a package of *another* dataset is allowed after a
 warning (the maintainer's choice), and then the results (`analysis/`, `exports/`) can be left out: they were calculated from other
 images. The new session is created **without** becoming active and the caller switches to it only after everything is in; a failure

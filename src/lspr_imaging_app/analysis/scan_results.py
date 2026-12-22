@@ -253,7 +253,7 @@ class ScanResultsModule(QObject):
         """``should_wait()`` is asked just before a check starts (GUI thread); True postpones it by ``GATE_RETRY_MS`` and asks again. The app passes the
         "image first" rule (`panels/image_first.py`, which caps the wait): the check's snapshot of the app's inputs runs on the GUI thread (1.9-8.2 s on
         the 71,685-frame dataset) and its threads compete with the Image panel's reads of the planes next to the shown one (1.2-2 s each instead of 50 ms
-        in the launch log of 2026-11-27, `docs/startup_and_close_2026-11-28.md`). None: never wait (tests)."""
+        in a launch log, `docs/startup_and_close_2026-11-28.md`). None: never wait (tests)."""
         self._start_gate = should_wait
 
     def set_frame_warmer(self, warmer: FrameCacheWarmer | None) -> None:
@@ -447,7 +447,7 @@ class ScanResultsModule(QObject):
             if self._warmer is not None and source.frame_cache is not None and not self._warmer.is_filled_for(source):
                 self._warmer.warm(self._start_check)  # the tables are read in short steps; this check starts again when they are there
                 return
-            snapshot = take_snapshot(source)  # GUI thread: reads the modules; ~0.1 s on the 71,685-frame dataset (4.1 s before 2026-11-23, 1.1-3.5 s before 2026-12-01)
+            snapshot = take_snapshot(source)  # GUI thread: reads the modules; ~0.1 s on the 71,685-frame dataset (4.1 s, then 1.1-3.5 s, before two fixes)
         except (ValueError, RuntimeError) as exc:  # no dataset, no ROIs...: nothing to compare
             self._stale, self._reason = None, ""
             self._message = str(exc)

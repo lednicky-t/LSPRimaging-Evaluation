@@ -10,7 +10,7 @@ with `os.replace` (atomic on Windows and POSIX).
 
 **Why the fsync:** `os.replace` alone protects against the *app* stopping mid-write. After a power cut or an operating-system
 crash, the file system may have recorded the rename but not yet the data, leaving a target of the right size full of zeros
-(NTFS journals names, not file contents). The fsync makes the data reach the disk before the name does. Measured 2026-12-17 on the
+(NTFS journals names, not file contents). The fsync makes the data reach the disk before the name does. Measured on the
 maintainer's SSD: a 44 MB session JSON took 52-93 ms without and 59-65 ms with it; all callers run on a worker thread or at quit.
 
 Pure (no Qt), bottom import layer.

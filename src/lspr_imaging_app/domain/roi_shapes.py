@@ -242,7 +242,7 @@ def axis_extent(shape: Shape, *, along_x: bool) -> float:
 
 def rectangle_signed_distance(sx: np.ndarray, sy: np.ndarray, cx: float, cy: float, rect: Rectangle) -> np.ndarray:
     """Distance of the points from the rectangle's edge, outwards positive (0 on the edge, negative inside). Exact: the outside part is the
-    Euclidean distance to the rectangle, so its outer corners are rounded. (Moved from `roi/rasterize.py` on 2026-12-18 so the background
+    Euclidean distance to the rectangle, so its outer corners are rounded. (Here, not in `roi/rasterize.py`, so the background
     estimate's exclusion, which may not import `roi`, uses the very same shape.)"""
     angle = np.deg2rad(float(rect.angle_deg))
     cos, sin = np.cos(angle), np.sin(angle)
@@ -257,7 +257,7 @@ def rectangle_signed_distance(sx: np.ndarray, sy: np.ndarray, cx: float, cy: flo
 def label_outline(shape: Shape, center_x: float, center_y: float) -> tuple[float, float, bool]:
     """What a label is placed around (`panels/image/label_placement.py`): ``(half_width, half_height, is_box)`` about the centre. A circle
     is itself (radius, radius, not a box); a rectangle its bounding box (a turned one's too); a mask the box about its centre that holds
-    its bounding box (the centre is its label point, not always the middle). Until 2026-12-18 labels went around the circle of the
+    its bounding box (the centre is its label point, not always the middle). Labels used to go around the circle of the
     reach, so beside a tall, narrow stripe rectangle a label sat half the rectangle's height away, several columns over."""
     if isinstance(shape, Circle):
         radius = float(shape.diameter_px) / 2.0

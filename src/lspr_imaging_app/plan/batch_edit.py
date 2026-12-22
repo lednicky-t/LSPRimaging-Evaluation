@@ -1,4 +1,4 @@
-"""Batch edits of the plan steps' edges: shrink many steps, or move many steps in time (pure, no Qt, no files; 2026-11-26).
+"""Batch edits of the plan steps' edges: shrink many steps, or move many steps in time (pure, no Qt, no files).
 
 The Sensorgram's ribbon group "Batch edit" asks for two things, and this module works out what each would do:
 

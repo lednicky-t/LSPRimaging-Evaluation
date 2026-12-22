@@ -62,8 +62,8 @@ class ReferenceFrameModule(QObject):
     # -- "Find reference" (Auto) --------------------------------------------
     # Auto = the best-contrast wavelength *of the cube being viewed*, found by
     # `ReferenceAutoFind` (selection/reference_auto_task.py) and cached here
-    # per cube. It does not follow the wavelength slider (2026-10-11,
-    # maintainer request; replaces the earlier "mirror the view" Auto).
+    # per cube. It does not follow the wavelength slider
+    # (maintainer request).
 
     def request_find(self) -> None:
         """The user clicked "Find reference": score the viewed cube once and store

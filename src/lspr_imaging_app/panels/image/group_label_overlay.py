@@ -8,7 +8,7 @@ percent of the distance to the nearest other group's label **along the direction
 neighbouring labels just do not meet), counting only labels close enough sideways to touch it (`along_text_spacings`).
 Where no other group's label is in the way (e.g. row labels of an
 array, written along the rows), the distance between neighbouring ROIs of the label's own group is used, as it always
-was. Until 2026-12-18 that in-group distance was the only rule: for columns of tall stripe rectangles it is the pitch
+was. That in-group distance alone was not enough: for columns of tall stripe rectangles it is the pitch
 down the column, while the next column's label is a few pixels to the side, so labels ran over several columns. A name that does not fit on one line is first shrunk, down to the smallest
 size the user finds readable (`min_point_size`), and only then broken into several lines (at spaces, or inside a long word), each no longer than the box;
 only past `_MAX_LINES` lines is the end cut with "…".
@@ -149,7 +149,7 @@ def along_text_spacings(anchors_px: np.ndarray, angle_deg: float, clearance_px: 
     height plus halo); then the label may be no longer than the distance between them **along** the text. A
     neighbour farther away sideways never meets it, however long the labels are.
 
-    Until 2026-12-18 the test was "within 45 degrees of the text direction". At 45-degree text a row of column
+    The test is not "within 45 degrees of the text direction": At 45-degree text a row of column
     labels lies exactly on that edge, so sub-pixel wobble in the anchors decided label by label whether a neighbour
     counted, and the labels came out a random mix of tiny and long ones."""
     points = np.asarray(anchors_px, dtype=np.float64).reshape(-1, 2)

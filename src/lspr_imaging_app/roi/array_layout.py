@@ -12,7 +12,7 @@ Definitions (maintainer)
   count the middle is the lower-index node of the two.
 - *Pitch* is the centre-to-centre distance of neighbours. *Pitch increment* is a **factor** (x and y
   separately, 1 = constant pitch) applied at every further step **away from the seed**: the gap between the
-  k-th and (k+1)-th node counted from the seed is ``pitch * factor ** k``. (Changed 2026-11-25 from an
+  k-th and (k+1)-th node counted from the seed is ``pitch * factor ** k``. (Not an
   additive length: a factor has a neutral default, 1, and needs no unit.)
 - *Row offset* shifts every second row (counted from the seed's row) along x by ``row_offset * pitch_x``,
   away from the seed's side. Triangular defaults to 0.5. Positive growth direction: the shift points the

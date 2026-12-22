@@ -27,7 +27,7 @@ from ...domain.roi_shapes import scaled_shape
 
 if TYPE_CHECKING:
     # Type-only: AreaRoi is never used as a runtime value in this file (`from __future__ import annotations` means the hint
-    # on transform_rois_affine's `rois` parameter is never evaluated). (Until 2026-11-02 this also avoided a circular import
+    # on transform_rois_affine's `rois` parameter is never evaluated). (This once also avoided a circular import
     # through the roi package; the class now lives in `domain/`, which imports nothing of the app.)
     from ...domain.roi_model import AreaRoi
 

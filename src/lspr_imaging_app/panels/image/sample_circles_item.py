@@ -4,7 +4,7 @@ Why: the overlay used to keep one `PlotDataItem` (outline) and one `QGraphicsPat
 (fill) *per distinct ROI colour*. With ROIs that each have their own colour (a group
 tints its members) that is hundreds of graphics items, and every wavelength step during
 Play updated all of them: 60-80 ms of GUI thread per frame at 160 colours (measured on
-the maintainer's data, 2026-10-14; `PlotDataItem.setData` ~0.4 ms each, a fill path
+the maintainer's data; `PlotDataItem.setData` ~0.4 ms each, a fill path
 ~0.1 ms each). Their data is the same circles every time, so this item stores the
 circle vertices as two arrays and a colour per circle, and paints them itself:
 

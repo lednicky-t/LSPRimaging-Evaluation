@@ -1,4 +1,4 @@
-"""``StepColumnControls``: everything the ROI / Groups table does with its step columns, apart from drawing them (split out of ``panel.py`` 2026-11-05).
+"""``StepColumnControls``: everything the ROI / Groups table does with its step columns, apart from drawing them (split out of ``panel.py``).
 
 The table panel shows rows and edits ROIs; the step columns are a second job (mean and SD of every ROI and group in each experiment step, ``selection/step_table_module.py``).
 This object owns that job's controls and decisions, so the panel only has to give it a place in the toolbar:

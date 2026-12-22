@@ -1,6 +1,6 @@
 """A length in pixels shown as px or um (the app-wide unit): the field of the Array pop-out's pitches.
 
-Moved here 2026-11-25 from the retired Array group's `array_controls.py`. It always keeps the value in **pixels** (resolution 0.1 px); the small text button behind the
+It always keeps the value in **pixels** (resolution 0.1 px); the small text button behind the
 field switches the shown unit for the whole app (the same switch as the scale bar's), and is disabled without a calibration.
 """
 
@@ -59,7 +59,7 @@ class LengthField(QWidget):
         return float(self._geometry.microns_per_pixel_scalar()) if self._in_um() else 1.0
 
     def _refresh(self, *_args: object) -> None:
-        um = self._in_um()  # not `factor != 1`: a calibration of exactly 1 µm/px is still micrometers (2026-12-16 audit, B5)
+        um = self._in_um()  # not `factor != 1`: a calibration of exactly 1 µm/px is still micrometers (audit B5)
         self._updating = True
         try:
             self._spin.setDecimals(2 if um else 1)

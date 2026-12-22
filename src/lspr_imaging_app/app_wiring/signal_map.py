@@ -1,5 +1,5 @@
 """The Analysis tab's Signal map group wired to the `SignalMapModule` and the Image panel's drawing of it
-(out of `app_rewrite.py` 2026-12-22, maintainability audit F4)."""
+."""
 
 from __future__ import annotations
 

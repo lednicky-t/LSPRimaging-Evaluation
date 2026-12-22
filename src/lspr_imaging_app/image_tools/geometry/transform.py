@@ -40,7 +40,7 @@ def apply_spatial_preprocessing(
 
     **Rotation runs through OpenCV**: one `cv2.warpAffine` straight
     at the final size instead of scipy's full-canvas `ndimage.rotate` plus a
-    slice. Same shape, same NaN pixels. Since 2026-10-20 the warp is Lanczos4
+    slice. Same shape, same NaN pixels. The warp is Lanczos4
     (~19 ms per 900x1300 frame), not bilinear: see `_cv2_affine` for why and
     the measurement.
     Without rotation, flip and crop are exact array views and need no resampling.
@@ -49,7 +49,7 @@ def apply_spatial_preprocessing(
     instead of Lanczos4, ~4 ms instead of ~10-25 ms per 1300x900 frame (audit in
     docs/rotated_zarr_export_interpolation_2026-10-20.md). Only for frames shown while the
     slideshow plays; the panel re-renders the frame exactly when Play stops. Same NaN pixels to within a stray edge pixel
-    (measured 2026-12-16 on 1300 x 900: 1 extra of 33,070 at 0.7 deg, none at 1.4 / -7.3 / 33 deg)."""
+    (measured on 1300 x 900: 1 extra of 33,070 at 0.7 deg, none at 1.4 / -7.3 / 33 deg)."""
     if _cv2_geometry_usable(image, settings):
         return _warp_geometry_cv2(image, settings, skip_crop=skip_crop, fast=fast)
     if _rotation_active(settings) and not np.issubdtype(image.dtype, np.floating):
@@ -473,9 +473,9 @@ def apply_spatial_preprocessing_export(
     if out_shape[0] <= 0 or out_shape[1] <= 0:
         return np.zeros(out_shape, dtype=image.dtype)
 
-    # OpenCV's warpAffine (Lanczos4 since 2026-10-20, see `_cv2_affine`) marks
+    # OpenCV's warpAffine (Lanczos4, see `_cv2_affine`) marks
     # exactly the same pixels as outside the source as scipy does (re-verified
-    # 2026-10-20 at 1.4/-7.3/33 deg: identical NaN sets). The scipy fallback
+    # at 1.4/-7.3/33 deg: identical NaN sets). The scipy fallback
     # below is bilinear and only runs without OpenCV.
     cv2_result = _cv2_affine(image, matrix, offset, out_shape)
     if cv2_result is not None:
@@ -528,7 +528,7 @@ def apply_spatial_preprocessing_export_stored(
     **The same numbers as the general route, bit for bit** (pinned by a test over angles, flips, crops and steps, and by identical
     shard files on the maintainer's data): the plane is Lanczos4-resampled in float32 exactly as `_cv2_affine` does, pixels with no
     source pixel become 0, values are rounded (half to even) onto the camera's value ``step`` and clipped to the dtype. What differs
-    is only how much work it takes (measured 2026-10-22, 1300 x 900 uint16, one thread):
+    is only how much work it takes (measured, 1300 x 900 uint16, one thread):
 
     - the values are divided by ``step`` *before* the warp, not after. A power of two scales every float32 product and sum exactly,
       so the warp sees the same numbers, only smaller, and the rounding to the step becomes a plain rint: no ``np.where`` /
@@ -600,7 +600,7 @@ def _cv2_affine(
     in practice: masks never write into the image) is kept to the footprint bilinear
     gives, never grown to the kernel's.
 
-    `fast`: the bilinear warp used before 2026-10-20 (NaN border, same NaN pixels), for the
+    `fast`: the bilinear warp (NaN border, same NaN pixels), for the
     slideshow preview only."""
     if nearest and image.dtype == np.uint8:
         src = image

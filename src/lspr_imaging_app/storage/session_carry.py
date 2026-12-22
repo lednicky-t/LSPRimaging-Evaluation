@@ -14,7 +14,7 @@ it lives in (`docs/image_tools_coordinate_spaces.md`):
   conjugated by the same translation: ``A'(q) = A(q + o) - o``. Nothing is refitted.
 - *The position correction lives in processed space too* (`image_tools/corrections/position_table.py`): each cube is turned about the
   centre of the table's ``shape``, so the table is moved with `PositionTable.following_geometry` (shift by the frame origin, new shape = the
-  stored grid; exact, not snapped again). Copying it unchanged (until 2026-12-17) kept the old centre: up to 0.08 px off at 2 mrad
+  stored grid; exact, not snapped again). Copying it unchanged would keep the old centre: up to 0.08 px off at 2 mrad
   (`docs/ome_zarr_tab_audit_2026-12-17.md` B3).
 - *Masks (and mask pointers' contours) live in raw space.* They are resampled once, with the same nearest-neighbour warp the
   app already applies at every use (`apply_spatial_mask`), so the masked pixels are the ones the source session masked.

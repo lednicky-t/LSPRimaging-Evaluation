@@ -1,11 +1,11 @@
-"""Worker processes that stay ready between scans (the only mode of the app since 2026-12-04).
+"""Worker processes that stay ready between scans (the only mode of the app).
 
 **Why.** A scan runs in worker processes, and starting them is most of the time of a short one: each worker imports ~1,000 modules (zarr, scipy,
 cv2, PIL, ...) in 2.1-2.5 s on an idle machine, and six or seven start at once on four cores, so the first result of a one-ROI refresh of all
 314 cubes arrives after 5.5-6 s and the other cubes within about a second (docs/roi_nudge_partial_scan_proposal_2026-10-26.md section 10). A
 pool that is already running removes that wait: move a ROI, press Update, the workers start reading at once.
 
-**The two modes** (internal since 2026-12-04: the Analysis tab's Mode pick-up was retired and the app always runs ``performance``):
+**The two modes** (internal: the Analysis tab's Mode pick-up was retired and the app always runs ``performance``):
 
 * ``performance`` (the app; ``app_rewrite.main`` sets it): the workers are started once the application has finished starting up and stay
   alive until the application quits, or until no scan has run for ``scan_task.IDLE_CLOSE_SECONDS`` (closed with :meth:`WarmPool.release`;
@@ -156,7 +156,7 @@ class WarmPool:
 
         ``kill=True`` (the application is quitting) ends the worker processes at once instead of asking them to leave. A worker holds nothing that
         must be saved (results are written by this process), so waiting only costs time: 0.2 s for an idle pool on a quiet machine, and 4-12 s in 4 of
-        20 real closes (logs of 2026-11-26/27, `docs/startup_and_close_2026-11-28.md`)."""
+        20 real closes (`docs/startup_and_close_2026-11-28.md`)."""
         with self._lock:
             self._closed = True
             executor, self._executor, self._size = self._executor, None, 0

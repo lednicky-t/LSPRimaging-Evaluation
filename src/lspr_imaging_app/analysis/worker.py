@@ -8,7 +8,7 @@ to a native ``STATUS_HEAP_CORRUPTION`` crash. Use plain ``threading.Thread``
 safe exception is a single-thread ``QThreadPool`` for HDF5-only writes that
 need strict ordering (sketch §4).
 
-**Built 2026-09-22, deliberately minimal** - not a full port of the old
+**Deliberately minimal** - not a full port of the old
 app's ``FunctionWorker`` (``gui/worker.py`` in the old app, git tag ``legacy-final``), which is a much larger
 QRunnable with progress/partial-result Qt signal plumbing built in. This
 class is just the threading primitive: run one callable on a fresh

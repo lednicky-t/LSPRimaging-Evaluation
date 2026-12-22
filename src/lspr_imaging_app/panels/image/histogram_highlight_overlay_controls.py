@@ -1,6 +1,6 @@
 """Histogram highlight display controls (built for the Image panel's
-"Histogram" ribbon tab, which became "View" on 2026-10-06 and left the ribbon on
-2026-11-22: the controls now sit in the View rail's Masks menu, and the Histogram
+"Histogram" ribbon tab, which became "View" and left the ribbon:
+the controls now sit in the View rail's Masks menu, and the Histogram
 range tool's pop-up carries a copy of the switch, `histogram_overlay_toggle.py`): a
 show/hide toggle, a color swatch, and a transparency slider for the
 intensity-range ("Highlight") selection drawn over the image, ported from
@@ -27,7 +27,7 @@ which only recolors (green when visible, dim when not) rather than drawing a
 different glyph; the stable app reserves the on/off icon-swap for "mask" and
 "reference_points" specifically, not every toggle.
 
-**Icon updated 2026-10-02** (maintainer request: "change to this icon the
+**Icon** (maintainer request: "change to this icon the
 icon in histogram widget, on is colored, off is all white/gray") to use the
 same bespoke pictogram the Mask tab's "Edit" picker uses for its own
 "Histogram selection" tool

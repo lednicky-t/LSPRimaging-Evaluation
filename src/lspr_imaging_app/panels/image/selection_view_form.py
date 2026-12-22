@@ -32,7 +32,7 @@ from .selection_style import MAX_FILL_STEP, SelectionStyle
 _BORDER_BUTTON = 18
 _BORDER_ICON = 14
 _SWATCH_SIZE = 14
-_WEDGE_WIDTH = 18  # the same narrow wedge as the ROI overlay controls (`roi_overlay_controls._SLIDER_WIDTH`), 2026-11-16, maintainer
+_WEDGE_WIDTH = 18  # the same narrow wedge as the ROI overlay controls (`roi_overlay_controls._SLIDER_WIDTH`), maintainer
 _BORDER_DASHES = 8  # the segments of the dashed circle
 
 

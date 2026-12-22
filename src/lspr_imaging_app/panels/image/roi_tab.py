@@ -1,4 +1,4 @@
-"""The Image panel's "ROIs" ribbon tab (split out of `panel.py` 2026-10-10).
+"""The Image panel's "ROIs" ribbon tab.
 
 Screen purpose: choose how ROIs look on the image, where ROI edits land, create / arrange ROIs in arrays
 and groups, and lock the ROI selection.
@@ -8,9 +8,9 @@ Layout (one ribbon row, captioned groups, thin separators between them):
     [scope toggle] | [lock, link, unlink] | [group controls] | [Array, Find*, Reorder]
          Scope            Selection              Group              Array
 
-(ROI position tuning, once a last "Tuning" section, was retired on 2026-11-30: `add_tuning` is kept for its return, see `tuning_tab.py`.)
+(`add_tuning` is kept for a future centring method, see `tuning_tab.py`.)
 
-(The Shape picker of this row was deleted 2026-11-24: it only steered the click-to-add ROI tool, which no
+(This row has no Shape picker: it only steered the click-to-add ROI tool, which no
 screen could turn on any more. A ROI of a given shape is added from the right-click menu, Add ROI.)
 
 **Selection**: one lock button. While it is on, clicks on the image and in the ROI table no longer change
@@ -22,7 +22,7 @@ Display only (CLAUDE.md "panels/"): the colours and visibility are reported
 through `overlay_changed` / `labels_toggled`, where the labels sit through
 `label_placement_changed`, and the panel applies them to the overlay; ROI edits
 go through `GroupActions` and the Array controllers, which call the `RoiToolbox` command
-API. (The old Array group - Auto / Semi / Manual, Refine, Reorder menu - was retired 2026-11-25; Auto rotate and Auto crop of the Image tools tab live in
+API. (Auto rotate and Auto crop of the Image tools tab live in
 `auto_transforms.py`.) The View tab carries copies of the Display controls and of the Groups
 label menu (`view_tab.py`); it reads them from the public properties here.
 """

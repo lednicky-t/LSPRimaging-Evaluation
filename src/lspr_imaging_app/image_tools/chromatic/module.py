@@ -15,9 +15,9 @@ rotate / flip / crop re-expresses fits, landmarks and the stored search area), a
 ``refit`` fits one model per *wavelength*, from landmarks on the reference cube, and applies it to every cube: one static correction
 for the whole run (the Corrections tab's "why" note; `stability.py` checks it).
 
-History: built 2026-09-21 from the original app's ``gui/chromatic_controller.py`` (`docs/rewrite_build_log_2026-09.md`). The manual
+Built from the original app's ``gui/chromatic_controller.py`` (`docs/rewrite_build_log_2026-09.md`). The manual
 landmark editing and the search-rectangle commands of the original app (``add_landmark``, ``remove_landmark``, ``clear_landmarks``,
-``set_grid_bounds``, ``clear_grid_bounds``) were removed 2026-12-16: nothing called them since automatic Run replaced manual marking
+``set_grid_bounds``, ``clear_grid_bounds``) were removed: nothing called them since automatic Run replaced manual marking
 (`docs/corrections_tab_audit_2026-12-16.md` C2). ``chromatic_grid_bounds`` stays in the settings: session files hold it.
 """
 
@@ -67,7 +67,7 @@ class ChromaticModule(QObject):
 
     def models(self) -> tuple[ChromaticTransformModel, ...]:
         """Every fitted per-image model, ordered by `(cube, wavelength)` -
-        for session persistence (added 2026-09-23). Deterministic ordering
+        for session persistence. Deterministic ordering
         so saving an unchanged session twice produces an identical file.
 
         `affine_for()` stays the way *other modules* get at a transform;
@@ -123,7 +123,7 @@ class ChromaticModule(QObject):
         no model has been fitted for it yet - e.g. the reference wavelength,
         which by definition needs no correction - **or if the correction is
         switched off** (``settings().chromatic_correction_enabled`` False).
-        Gated since 2026-10-04, when the Chromatic Corrections tab added the
+        Gated by the Chromatic Corrections tab's
         "Apply correction" toggle: the open question in the module docstring
         is resolved in favour of the gated behaviour, so the toggle really
         turns the correction off for every consumer (ROI display, analysis,
@@ -396,7 +396,7 @@ class ChromaticModule(QObject):
     @instrumented("ChromaticModule.clear_correction")
     def clear_correction(self) -> None:
         """The Corrections tab's Clear: drop every landmark **and** every fitted model, and switch the correction off, as one undo step
-        ("Clear chromatic correction"). `clear_landmarks` alone left the models in place when there were no landmarks (audit 2026-12-16 B7),
+        ("Clear chromatic correction"). `clear_landmarks` alone left the models in place when there were no landmarks (audit B7),
         and the wand could switch the "cleared" correction back on. A no-op when there is nothing to clear and the correction is off."""
         if not self._landmarks and not self._fits and not self._settings.chromatic_correction_enabled:
             return

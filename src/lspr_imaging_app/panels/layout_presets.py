@@ -2,8 +2,7 @@
 (``docs/rewrite_gui_shell_design_2026-09.md`` §5).
 
 Four built-in presets, each naming which of the five display docks it
-shows. (The Workflow dock, which stayed visible across every preset and
-whose stage changes could apply a preset, was retired 2026-11-11.) Ported *as an idea*,
+shows. Ported *as an idea*,
 not as code, from singleLSPR Acquisition's ``gui/main_window_state.py``
 (named slots, each save-current-layout-editable, reset-to-default) - that
 app's actual snapshot format (a hand-rolled per-field dict: splitter sizes,

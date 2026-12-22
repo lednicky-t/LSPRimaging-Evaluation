@@ -89,7 +89,7 @@ def _decode(payload: dict) -> AppSettings:
         kwargs.pop("layout_presets", None)
     if not isinstance(kwargs.get("ui_state"), dict):
         kwargs.pop("ui_state", None)
-    # Settings written before 2026-10-07 keep per-panel values as top-level fields.
+    # Older settings files keep per-panel values as top-level fields.
     ui_state = dict(kwargs.get("ui_state", {}))
     if migrate_legacy_fields(payload, ui_state):
         kwargs["ui_state"] = ui_state

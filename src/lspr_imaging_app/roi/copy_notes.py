@@ -1,4 +1,4 @@
-"""Extra sentences for the status line after ROIs were copied: Copy / Paste, Array and Find* (ROIs tab audit 2026-12-16, D1 and D2).
+"""Extra sentences for the status line after ROIs were copied: Copy / Paste, Array and Find* (ROIs tab audit, D1 and D2).
 
 - **D1** (maintainer's choice (a)): a copy takes the geometry its original has on the cube on screen and keeps it on every cube, without the original's
   changes between cubes. When an original has such changes, the line says so.

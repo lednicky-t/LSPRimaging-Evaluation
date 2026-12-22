@@ -1,7 +1,7 @@
 """One display-only tint overlay on the Image panel (mask or histogram highlight).
 
 Holds the cosmetic state (shown/hidden, colour, opacity) and the row-major
-`pg.ImageItem` it paints into. Split out of `panel.py` 2026-10-06, where the two
+`pg.ImageItem` it paints into. Split out of `panel.py`, where the two
 tints each kept these as four separate fields. The panel still decides *what* to
 tint (which pixels) and *when*; this only turns a boolean mask into a coloured
 RGBA layer."""
@@ -53,7 +53,7 @@ class OverlayTint:
 
 
 # Above this share of tinted pixels a whole-array `np.where` beats writing only the selected pixels through a
-# boolean index (measured 2026-10-14 on 1.2 MP frames: 13.5 -> 7.5 ms at 40-60 % selected, 15.3 -> 7.2 ms at
+# boolean index (measured on 1.2 MP frames: 13.5 -> 7.5 ms at 40-60 % selected, 15.3 -> 7.2 ms at
 # 60-95 %; below ~10 % the indexed write wins, 3.8 vs 8.5 ms). Both give the same bytes.
 _DENSE_SHARE = 0.10
 

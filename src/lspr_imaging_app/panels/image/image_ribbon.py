@@ -137,7 +137,7 @@ class ImageRibbon(QWidget):
             initial_all_wavelengths=initial_chromatic_view[1],
             is_spectral=None if frame_roles is None else frame_roles.is_spectral,
         )
-        self.chromatic_tab.status_message.connect(status)  # a Run that cannot start says why (audit 2026-12-16 B1)
+        self.chromatic_tab.status_message.connect(status)  # a Run that cannot start says why (audit B1)
         self.background_tab = BackgroundTab(background, show_background=show_background, parent=self)
         self.position_group = PositionGroup(self)  # the position check's button, in the Corrections tab beside the chromatic groups
         self.position_group.status_message.connect(status)

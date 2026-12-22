@@ -75,7 +75,7 @@ class RenderRequest:
     """Every ROI, for the background estimate's ROI exclusion - not the
     selected ones, and nothing to do with the overlay (the panel draws that
     itself, on the GUI thread). Carried here for the same reason analysis
-    passes it (2026-09-23): with `flatten_background_exclude_area_rois` on,
+    passes it: with `flatten_background_exclude_area_rois` on,
     which is the default, an ROI's own bright spot pulling on the local
     background average is exactly what the toggle exists to prevent - and
     if the displayed image left it in while the analysed one took it out,
@@ -105,9 +105,9 @@ class RenderRequest:
     """The plane this request needs was being read ahead (by a reader thread) when the request arrived, so the
     render waits for that read (diagnostics only: the Play stats' "behind a read-ahead")."""
     fast_rotation: bool = False
-    """Fast preview (2026-10-20, "fast while moving, exact at rest"): set while the slideshow plays; the panel asks
+    """Fast preview ("fast while moving, exact at rest"): set while the slideshow plays; the panel asks
     for the frame again, exact, when Play stops. Two things are done the cheap way: the rotation is bilinear instead
-    of Lanczos4, and (2026-10-21) the grey picture is built in one rounding pass (`prepare_frame_display(fast=True)`,
+    of Lanczos4, and the grey picture is built in one rounding pass (`prepare_frame_display(fast=True)`,
     at most one grey level off). The Histogram, Mask tools and the cursor readout read the frame at rest, so they
     always work on the exact image. (Name kept from when rotation was the only thing it switched.)"""
     display_levels: tuple[float, float] | None = None
@@ -154,7 +154,7 @@ def request_uses_ignore_mask(request: RenderRequest) -> bool:
     """Whether rendering `request` reads the resolved ignore mask at all. `apply_preprocessing` /
     `estimate_background_image` only pass it on to the background estimate, and only with the Background
     tab's "exclude mask" toggle on (and, for the processed image, flattening on). Resolving it otherwise
-    cost the render thread ~10 ms of every frame while a mask was merely *shown* (testing8, 2026-10-14:
+    cost the render thread ~10 ms of every frame while a mask was merely *shown* (testing8:
     `prep_ms` 2 -> 13) for a value nothing used."""
     background = request.background
     return bool(
@@ -276,7 +276,7 @@ class ImageRenderer(QObject):
         keep the process alive on its own. The panel calls this on
         destruction so a closed window stops rendering into nothing.
 
-        **The bounded join was added 2026-10-02, after a real crash** -
+        **The bounded join exists because of a real crash** -
         this used to just set the two flags and return immediately,
         without waiting for the thread to actually exit `_loop`. A caller
         (a test's `tearDown`, or the real app's `aboutToQuit`) could then

@@ -12,7 +12,7 @@ multiples of ``q_px``, the angle to multiples of ``q_px / r`` (``r`` the half di
 the measured position. Snapping lets many cubes share one ROI pixel layout (the scan builds one per distinct matrix).
 
 **Masks** move by the shift rounded to whole pixels only (`mask_offset`); rotation is left out for them (on LbL < 0.05 px at the corner).
-Maintainer decision 2026-12-06: per-frame mask warps took 12 GB on 444 cubes.
+Maintainer decision: per-frame mask warps took 12 GB on 444 cubes.
 
 **Cubes without a measurement** (the check measures one frame in N) are interpolated linearly in time between measured neighbours (in cube order
 when the dataset has no frame times), and held at the nearest measured value beyond the first / last. If the chromatic correction was fitted on
@@ -30,7 +30,7 @@ import numpy as np
 from ..position.rigid import rigid_matrix
 
 DEFAULT_Q_PX = 0.05
-"""Grid of the applied shift (maintainer, 2026-12-06: 0.05 px is good enough; ~4 pm of peak position at the LbL sensitivity)."""
+"""Grid of the applied shift (maintainer: 0.05 px is good enough; ~4 pm of peak position at the LbL sensitivity)."""
 
 
 @dataclass(frozen=True)

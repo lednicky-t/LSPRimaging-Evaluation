@@ -1,5 +1,5 @@
 """The main window's status bar: the app-wide task indicator every long task reports to (progress, finish, Cancel) and the
-transient messages of the modules and panels (out of `app_rewrite.py` 2026-12-22, maintainability audit F4).
+transient messages of the modules and panels.
 
 A new long task joins here with three connects: its `task_progress` -> report, its `task_finished` -> finish, and a row in `cancel_by_task`.
 """
@@ -148,7 +148,7 @@ def build_status_bar(
     # and it is shown again on every failed retry).
     m.session_autosave.save_failed.connect(lambda message: status_bar.showMessage(message, 30000))
     # A canvas tool's live status (e.g. the rotate tool's angle readout
-    # while placing point 2) - 2026-09-29, replacing an always-in-layout
+    # while placing point 2), not an always-in-layout
     # text row under the Image panel with a permanent info icon there for
     # the *static* controls; the *live* per-gesture text belongs here, on
     # the same bar every other panel's transient status already uses.

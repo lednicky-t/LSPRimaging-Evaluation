@@ -6,15 +6,15 @@ future diff against the source stays obvious) and
 ``ChromaticLandmarkObservation`` ported verbatim from ``domain/models.py`` on
 ``develop``/``main``. No logic changed.
 
-``ChromaticSettings``/``GridBoundsDefinition`` added 2026-09-20: split out of
+``ChromaticSettings``/``GridBoundsDefinition``: split out of
 the old app's ``PreprocessingSettings`` grab-bag (its ``chromatic_*``/
 ``reference_*`` fields) - see ``image_tools/geometry/model.py``'s docstring
 for the full reasoning. Chromatic's own pure math (``affine.py``/``warp.py`` -
-originally one ``fitting.py``, split 2026-09-21; the landmark finder is
+originally one ``fitting.py``, split; the landmark finder is
 ``auto_landmarks.py``) never actually reads these - registration parameters are consumed by
 ``ChromaticModule.refit``.
 
-``ChromaticModelChange`` added 2026-09-21, alongside ``ChromaticModule``'s
+``ChromaticModelChange``, alongside ``ChromaticModule``'s
 landmark commands (now ``replace_landmarks``, ``clear_correction``) - every landmark
 edit invalidates every fitted model (matching the old app's
 ``finalize_landmark_edit``: a landmark's position changing means the whole

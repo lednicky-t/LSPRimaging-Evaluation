@@ -1,6 +1,6 @@
 """``MaskModule`` - the ignore mask (sketch §7 "Image Tools", §10).
 
-Owns ``MaskSettings`` (``model.py``) and the ignore mask, stored as a **timeline of `MaskChange` records** (2026-09-21 mask/ROI design;
+Owns ``MaskSettings`` (``model.py``) and the ignore mask, stored as a **timeline of `MaskChange` records** (the mask/ROI design;
 the rewrite build log has the reasoning), not one array. A mask is stored exactly as drawn, in raw pixels, at the frame
 (`(cube_index, wavelength_nm)`) it was edited at; whoever reads it at another frame warps it there (`CorrectionsModule.warp_mask_between`
 / `affine_between`: chromatic plus the position correction). This module never calls another module (CLAUDE.md module boundary), so
@@ -11,7 +11,7 @@ commands take already-resolved values: the caller resolves the mask in effect (`
 frame; a *persistent* mask applies from its frame on, in recording order (`frame_order.py`, given by `set_wavelength_order`; without it
 ascending wavelength), until the next persistent one; a cube may hold several. A persistent change of an older session keeps the old
 meaning, from the start of its cube (`MaskChange.whole_cube`); the user can extend a mask to the start of its cube the same way
-(`extend_mask_to_cube_start`, 2026-12-22: an ignore mask drawn at the reference wavelength covers the wavelengths recorded before it). A persistent *edit* of a frame that has an individual mask removes that
+(`extend_mask_to_cube_start`: an ignore mask drawn at the reference wavelength covers the wavelengths recorded before it). A persistent *edit* of a frame that has an individual mask removes that
 mask in the same undo step, so the edit is what the frame then reads. An individual mask is a full copy, not a layer: a later persistent
 edit does not reach it (`individual_masks_after` counts them, so the Mask tab can say so; Auto mask makes hundreds).
 
@@ -26,7 +26,7 @@ why: a newer edit is never overwritten by an old undo.
 they are saved with the session. `MaskSettings.histogram_*` / `figure_*` fields are unused leftovers of the old app, kept because sessions
 store them.
 
-Removed 2026-12-16 (`docs/mask_tab_audit_2026-12-16.md`): ``apply_morphology``, ``paint_brush`` and ``set_histogram_highlight_range``,
+Not here (`docs/mask_tab_audit_2026-12-16.md`): ``apply_morphology``, ``paint_brush`` and ``set_histogram_highlight_range``,
 which nothing called since the selection tools took over (Modify selection, the selection brush, Select by value).
 """
 
@@ -159,7 +159,7 @@ class MaskModule(QObject):
         at `frame` exactly).
 
         The scope is returned rather than left for the caller to
-        re-derive (added 2026-09-23, while wiring the former `AnalysisEngine`): the
+        re-derive: the
         analysis store records *which* timeline a mask came from in its
         provenance filename, and the only other way to learn that would be
         for the caller to inspect this module's private
@@ -210,8 +210,7 @@ class MaskModule(QObject):
 
     def mask_changes(self) -> tuple[MaskChange, ...]:
         """The whole timeline, persistent changes first then individual
-        ones, each group ordered by frame - for session persistence
-        (added 2026-09-23).
+        ones, each group ordered by frame - for session persistence.
 
         Deterministic ordering so that saving an unchanged session twice
         produces an identical file, which is what lets an autosave's
@@ -627,8 +626,8 @@ class MaskModule(QObject):
     @instrumented("MaskModule.clear_all_masks")
     def clear_all_masks(self) -> None:
         """Wipe the *entire* mask timeline (every persistent and individual
-        change, every cube/frame) - "start a new mask" (2026-10-02,
-        maintainer request: an eraser/clear action for the Image panel's new
+        change, every cube/frame) - "start a new mask" (maintainer
+        request: an eraser/clear action for the Image panel's new
         "Automatic edit" group), not a per-frame `set_mask_change(frame,
         scope, None)` removal. No-op-skipped if the timeline is already
         empty, matching every other command here."""
@@ -651,7 +650,7 @@ class MaskModule(QObject):
     def individual_masks_after(self, frame: tuple[int, float]) -> int:
         """How many frames after `frame` (recording order) have an individual mask of their own while the persistent mask in effect at
         `frame` would otherwise hold there: the frames a persistent edit at `frame` does **not** reach (an individual mask is a full copy,
-        not a layer; Auto mask makes hundreds). 2026-12-16 (`docs/mask_tab_audit_2026-12-16.md` D1): the Mask tab says so after a persistent
+        not a layer; Auto mask makes hundreds). The Mask tab (`docs/mask_tab_audit_2026-12-16.md` D1) says so after a persistent
         edit. O(individual masks); called once per edit."""
         frame = (int(frame[0]), float(frame[1]))
         holding = self._persistent_in_effect(frame)

@@ -1,6 +1,6 @@
 """``AnalysisSettingsModule`` - the owner of the query layer's settings.
 
-Built 2026-09-23, when the Formula/Fit/Metric layer was built. Before it,
+Built with the Formula/Fit/Metric layer. Before it,
 the fit method, polynomial order, wavelength window and metric key had no
 owner anywhere in the app: in the stable build they live in GUI combo
 boxes, read back out through `window._analysis_metric_key()` and friends,
@@ -9,7 +9,7 @@ which is exactly the main-window coupling this rewrite exists to remove.
 "nothing persists them" still-open list.
 
 **Why its own module rather than a field on something existing**
-(maintainer's decision, 2026-09-23, chosen over extending
+(maintainer's decision, chosen over extending
 `AreaRoiDetectionSettings` or letting each panel own its own):
 
 - `AreaRoiDetectionSettings` would have worked and would have been less

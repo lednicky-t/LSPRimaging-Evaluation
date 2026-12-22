@@ -1,4 +1,4 @@
-"""The Sensorgram ribbon's "Evaluation" group (one icon since 2026-10-30): which steps are the baseline and the signal of each evaluation pair.
+"""The Sensorgram ribbon's "Evaluation" group (one icon): which steps are the baseline and the signal of each evaluation pair.
 
 Screen purpose: say once, in the plan, which stretch of the experiment is the baseline (``B1``) and which is the signal (``S1``) of evaluation pair 1, and the same for further pairs
 (``B2`` / ``S2`` ...). Everything that compares a signal with a baseline (the map of which ROI or group gives the best signal) reads these steps from the plan

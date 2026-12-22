@@ -1,6 +1,6 @@
 """Which widgets repaint while the slideshow plays, and how much (diagnostic).
 
-After the Play fixes of 2026-11-11 the GUI thread still spent ~65 ms per frame inside Qt itself (py-spy: no Python frame),
+After the Play fixes the GUI thread still spent ~65 ms per frame inside Qt itself (py-spy: no Python frame),
 outside the Image view. That is widgets repainting: Qt paints a widget's whole dirty region, with its style sheet, and a label
 whose text changes can make a layout repaint a whole dock. Python profilers can't see which widgets, so this counts them.
 
@@ -105,7 +105,7 @@ class PaintCensus(QObject):
             name = self._name(watched)
             self._pass.add(name.split(" < ")[0])
             # The region's own rectangles, not its bounding box: a title bar at the top and a slider bar at the bottom repainted together
-            # have a bounding box as big as the whole dock (first census readings, 2026-11-11, were inflated that way).
+            # have a bounding box as big as the whole dock (the first census readings were inflated that way).
             self._paints[name] += 1
             self._pixels[name] += _region_area(event.region())
         elif kind == _LAYOUT and isinstance(watched, QWidget):

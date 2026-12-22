@@ -497,7 +497,7 @@ class RoiTablePanel(QWidget):
     def _on_cube_changed(self, *_args: object) -> None:
         # Only a ROI with a per-cube timeline looks different on another cube. Without one the rows are the
         # same for every cube, and rebuilding all of them on each cube change cost ~12 % of the GUI thread
-        # while the slideshow stepped through cubes (measured 2026-10-14, 160 ROIs).
+        # while the slideshow stepped through cubes (measured, 160 ROIs).
         if self._toolbox.has_timeline():
             self._schedule_refresh(follow=True)
 
@@ -1200,7 +1200,7 @@ class RoiTablePanel(QWidget):
             return
         title = "Choose group color" if len(group_ids) == 1 else "Choose color for the groups"
         color = self._choose_color(first.sample_color_hex, title)
-        if color is not None:  # one undo step for all of them (each was its own step until 2026-12-18)
+        if color is not None:  # one undo step for all of them
             self._guarded("Recolor group", lambda: self._toolbox.recolor_groups({gid: color for gid in group_ids}))
 
     def _on_chip_double_clicked(self, index: QModelIndex) -> None:

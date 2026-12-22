@@ -17,7 +17,7 @@ to them a second time here would just be redundant bookkeeping for the same
 event `ImagePanel` already turns into a signal this panel already listens to.
 
 **Highlight range is shared state, not Histogram-owned** (maintainer's
-explicit direction, 2026-09-29 - see `HighlightRangeModule`'s own
+explicit direction - see `HighlightRangeModule`'s own
 docstring): dragging the region calls `HighlightRangeModule.set_range`, and
 this panel reacts to `range_changed` the same way a fresh drag would,
 exactly like `ImagePanel`'s ROI-drag -> `RoiToolbox.request_move` ->
@@ -120,14 +120,14 @@ class HistogramPanel(QWidget):
     """Plots a histogram of the currently displayed image and drives the
     shared Highlight-range selection."""
 
-    # Carries the whole settings-dialog state (y_mode, log_y, bin_width_px;
-    # line_width_px until 2026-12-16) after any one of them changes - one signal rather than
+    # Carries the whole settings-dialog state (y_mode, log_y, bin_width_px)
+    # after any one of them changes - one signal rather than
     # three, since `app_rewrite.py`'s only use for it is writing them all
     # back to `AppSettings` together (same "app-level setting is
     # one field plus one wiring line" mechanism `AppSettings`'s own
     # docstring describes for `theme`/etc). `y_mode`
     # is one of `settings_dialog.Y_MODES` ("percent"/"counts"/"normalized"),
-    # not a bool - widened 2026-09-30 to add the "Normalized (peak = 1)"
+    # not a bool - widened to add the "Normalized (peak = 1)"
     # mode (maintainer's spec: "normalization would be towards highest
     # value"), which needs a third state a percent/counts bool cannot hold.
     display_settings_changed = pyqtSignal(str, bool, int)
@@ -188,7 +188,7 @@ class HistogramPanel(QWidget):
         # refit can't just happen immediately in the settings handler.
         self._pending_y_refit = False
         # False: the plot narrows to the area selection (while the View ribbon is rolled down). True: the whole frame stays and the
-        # selection / lock are extra curves (the icon-row toggle, 2026-11-23; remembered, `restore_ui_state`).
+        # selection / lock are extra curves (the icon-row toggle; remembered, `restore_ui_state`).
         self._show_everything = False
 
         self._build_ui()
@@ -276,7 +276,7 @@ class HistogramPanel(QWidget):
         self._image_panel.image_cleared.connect(self._on_image_cleared)
         self._highlight_range.range_changed.connect(self._on_highlight_range_changed)
         # Area selection: the plot narrows to it, but only while the View controls are in front of the person (maintainer's spec: the
-        # ribbon's "View" tab was the open one; since 2026-11-22 the View ribbon beside the image is rolled down).
+        # View ribbon beside the image is rolled down).
         self._image_panel.area_selection().selection_changed.connect(self._schedule_redraw)
         self._image_panel.view_controls_open_changed.connect(lambda _open: self._schedule_redraw())
         self._image_panel.cursor_value_changed.connect(self._plot.set_value_tick)
@@ -334,7 +334,7 @@ class HistogramPanel(QWidget):
 
     def _redraw_now(self) -> None:
         """Start a redraw. The GUI thread only captures what it needs (cheap) and hands the heavy numbers to the
-        worker thread (`compute.redraw_counts`); `_on_counts_ready` draws them. Measured 2026-10-14 on a 1.2 MP
+        worker thread (`compute.redraw_counts`); `_on_counts_ready` draws them. Measured on a 1.2 MP
         frame: ~26 ms per redraw, of which ~24 ms was this numeric work and ~2-4 ms the plot drawing.
 
         One job at a time: while one is in flight this only notes the change (`_on_counts_ready` counts the newest state
@@ -485,8 +485,8 @@ class HistogramPanel(QWidget):
             # only keeps tracking automatically if nothing has ever disabled
             # it (e.g. the user previously zoomed/panned), so a manual bin
             # change after that point could otherwise leave Y sitting at
-            # its old fit against the new curve shape (maintainer's report,
-            # 2026-09-30: "when I do autoscale it will [not] fit the plot to
+            # its old fit against the new curve shape (maintainer's report:
+            # "when I do autoscale it will [not] fit the plot to
             # area, it is stale"). Doing this here, after the real redraw
             # above, rather than immediately in `_on_settings_bin_width_
             # changed`, is what makes it fit the *new* data - that handler
@@ -508,8 +508,8 @@ class HistogramPanel(QWidget):
 
     def _selection_region(self, image_shape: tuple[int, ...]) -> np.ndarray | None:
         """The canvas at `image_shape` (the lock if there is one, else the area selection: `AreaSelectionModule.canvas_mask`), or
-        `None` when there is none or the View controls are not in front of the person (the View ribbon beside the image is rolled up, 2026-11-22;
-        it was "the ribbon's View tab is not the open one"). A lock keeps the histogram on its area while
+        `None` when there is none or the View controls are not in front of the person (the View ribbon beside the image is rolled
+        up). A lock keeps the histogram on its area while
         selections are made inside it."""
         if not self._image_panel.view_controls_open():
             return None
@@ -694,7 +694,7 @@ class HistogramPanel(QWidget):
     def _cycle_y_mode(self) -> None:
         """Double-clicking the Y axis (`plot.py`'s `y_axis_double_clicked`)
         steps to the next entry in `Y_MODES`, wrapping around - maintainer's
-        spec, 2026-09-30: "can y axis be switchable also by double clicking
+        spec: "can y axis be switchable also by double clicking
         on it." Goes through the same `_apply_y_mode` the settings dialog's
         combo uses, and keeps that combo's own selection in sync if it
         happens to be open at the time, so the two controls can never show

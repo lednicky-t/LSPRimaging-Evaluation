@@ -1,4 +1,4 @@
-"""Colours of the evaluation chips on the plan bar (``B1`` / ``S1`` / ... / ``Sb``), 2026-11-13. Pure: no Qt, no numbers of the analysis.
+"""Colours of the evaluation chips on the plan bar (``B1`` / ``S1`` / ... / ``Sb``). Pure: no Qt, no numbers of the analysis.
 
 Why: every chip used to be the same two colours (the baseline neutral, the signal in the accent colour), so with two or three evaluation pairs it was not clear which baseline
 goes with which signal. Now **a pair is one colour**: its signal chip (``S1``) in the pair's colour, its baseline chip (``B1``) in the same colour darker and a little

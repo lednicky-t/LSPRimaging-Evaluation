@@ -12,9 +12,9 @@ different to each of them (`MODE_AREAS`, one table, checked against `AreaSelecti
 | Subtract  | selected | **taken away** | - | the left disc grey, the overlap empty |
 | Intersect | dropped  | selected | dropped | the overlap grey |
 
-**Colours** (`selection_palette.py`, 2026-11-16, the maintainer's design). The circle outlines keep the two colours the image uses for them: the left
+**Colours** (`selection_palette.py`, the maintainer's design). The circle outlines keep the two colours the image uses for them: the left
 circle (the selection now) is pink, the right circle (the new region) green. The fill is the **result**, in **grey** (`ICON_SELECTED_FILL`): what ends
-up selected. **Everything else is the plain background**: not selected, and also what is taken away (it had an orange fill until 2026-11-16, which had
+up selected. **Everything else is the plain background**: not selected, and also what is taken away (an orange fill had
 almost no contrast with the pink and green lines: 1.1 and 1.6 : 1; the maintainer: "remove the red infill representing subtraction with normal
 background representing nothing"), so the Subtract icon is the left disc grey with an empty lens. (The fill was blue first, 1.2 : 1 against the lines.)
 The grey is a mid one, picked by measuring: 2.1 : 1 against the pink line, 3.2 : 1 against the green, 3.3 : 1 against the near-black toolbar, 5.5 : 1

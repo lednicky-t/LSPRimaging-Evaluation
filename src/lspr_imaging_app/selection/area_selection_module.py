@@ -6,7 +6,7 @@ plot to a region of the image.
 mask edits (Histogram-selection Add/Subtract, Morphology, Draw), ROI
 creation/moves, and the Histogram's plotted pixels may act. It never changes
 analysis: spectra, sensorgrams and every stored result are computed exactly
-as before (maintainer, 2026-10-03: "selection is just for image area
+as before (maintainer: "selection is just for image area
 editing"). So it is *not* a ``ComputationalChange`` and never triggers
 ``run_analysis``.
 
@@ -20,7 +20,7 @@ A selection therefore stays where it was drawn when the wavelength changes
 **Shared, transient state** - same category as ``HighlightRangeModule`` and
 ``ActiveToolModule``: not persisted in a session, no ``MaskChange``.
 
-**Undoable since 2026-11-15 (maintainer: "implement undo for selection")**, unlike the ROI / cube selection of
+**Undoable (maintainer: "implement undo for selection")**, unlike the ROI / cube selection of
 ``SelectionModule``, which stays non-undoable. Why this one: the selection is now made by work that is lost by one
 wrong click (a wand click that ran into the background, a Shift+click that added junk to a selection built click by
 click), and the wand's "Max size" guard that used to refuse such a click was removed because Ctrl+Z replaces it. Every
@@ -85,9 +85,9 @@ class AreaSelectionMode(enum.Enum):
     ALL = "all"
     RECTANGLE = "rectangle"
     LASSO = "lasso"
-    WAND = "wand"  # 2026-11-14: a click selects the feature under it (image_tools/selection_wand.py)
-    BRUSH = "brush"  # 2026-11-15: drag to paint into the selection (Alt = erase), `image_tools/brush_stroke.py`
-    # 2026-11-15, "Select by value" split into three tools (`panels/image/selection_by_value.py`): armed like the wand; a click on the image
+    WAND = "wand"  # a click selects the feature under it (image_tools/selection_wand.py)
+    BRUSH = "brush"  # drag to paint into the selection (Alt = erase), `image_tools/brush_stroke.py`
+    # "Select by value" is three tools (`panels/image/selection_by_value.py`): armed like the wand; a click on the image
     # selects the pixels the method finds (the point clicked does not matter: they are image-wide methods).
     HISTOGRAM = "histogram"
     THRESHOLD = "threshold"
@@ -102,7 +102,7 @@ CLICK_MODES = frozenset({AreaSelectionMode.WAND, *VALUE_MODES})
 REPLACE = "replace"
 ADD = "add"
 SUBTRACT = "subtract"
-INTERSECT = "intersect"  # 2026-11-15: keep only what the old selection and the new region share
+INTERSECT = "intersect"  # keep only what the old selection and the new region share
 COMBINE_MODES = (REPLACE, ADD, SUBTRACT, INTERSECT)
 
 _KEEP = object()  # `_apply`: leave the lock as it is

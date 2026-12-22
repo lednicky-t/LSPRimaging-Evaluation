@@ -2,7 +2,7 @@
 group (the ROI table's group rows). Child windows of the main window, so they close with the app; updated only while shown.
 
 Moved from `app_rewrite.py` on 2026-12-17 (`docs/app_rewrite_audit_2026-12-17.md`), where the two were near copies: what they share
-(the group lines, Calculate, opening and closing) is written once here. S_bulk: 2026-11-12, `bulk_plot.py`; LbL: 2026-11-22, `lbl_plot.py`.
+(the group lines, Calculate, opening and closing) is written once here. S_bulk: `bulk_plot.py`; LbL: `lbl_plot.py`.
 """
 
 from __future__ import annotations

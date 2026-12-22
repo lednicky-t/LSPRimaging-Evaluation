@@ -9,7 +9,7 @@ under a cosmetic outline of constant screen width. There are few mask ROIs next 
 outline is traced along those cell edges (`image_tools`' selection outline tracer, `region_outline`). A mask made from a selection is therefore drawn exactly
 where the selection was. Under a chromatic affine the traced outline is carried the way the measurement carries the mask: through the frame's affine, whatever
 the ROI's centre is (`placed`), so the drawn outline follows the measured pixels. Circles and rectangles reach the same result by another route: they are drawn
-around their stored centre plus the same half cell (`overlay_geometry.CELL_OFFSET`, since 2026-11-18), so all three shapes outline the pixels they measure.
+around their stored centre plus the same half cell (`overlay_geometry.CELL_OFFSET`), so all three shapes outline the pixels they measure.
 """
 
 from __future__ import annotations

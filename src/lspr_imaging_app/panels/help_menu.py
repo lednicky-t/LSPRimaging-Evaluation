@@ -1,6 +1,6 @@
 """The first two entries of the Help menu: Getting started, Keyboard shortcuts.
 
-Moved here from `app_rewrite.py` (Keyboard shortcuts, written 2026-10-30; the file was at its size budget) so the Help entries that open a
+Here, not in `app_rewrite.py`, so the Help entries that open a
 window have one home. The rest of the Help menu is wired where it was: Log Console / Open Log Folder (`app_rewrite._wire_log_console`) and About
 (`app_rewrite._wire_about`, the last entry). The Help menu is handed in (`app_rewrite.MenuBar`), never looked up by its title.
 """
@@ -44,7 +44,7 @@ def _wire_getting_started(help_menu: QMenu, window: QMainWindow) -> QAction:
 
 
 def _wire_shortcuts_dialog(help_menu: QMenu, window: QMainWindow, ui_state: UiStateStore) -> QAction:
-    """Help -> Keyboard shortcuts (F1; 2026-10-30, `docs/keyboard_shortcut_registry_design_2026-10-30.md`). One non-modal dialog, kept
+    """Help -> Keyboard shortcuts (F1; `docs/keyboard_shortcut_registry_design_2026-10-30.md`). One non-modal dialog, kept
     and reused: F1 (or the menu entry) while it is open closes it, otherwise it opens with an empty search."""
     holder: dict[str, ShortcutsDialog] = {}
     action = give_persistent_icon(help_menu.addAction("Keyboard shortcuts"), "shortcuts")

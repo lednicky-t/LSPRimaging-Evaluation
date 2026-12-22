@@ -1,4 +1,4 @@
-"""``StepOverlays``: everything the Sensorgram panel does with the experiment steps (split out of ``panel.py`` 2026-10-26, behaviour unchanged).
+"""``StepOverlays``: everything the Sensorgram panel does with the experiment steps (split out of ``panel.py``).
 
 The steps come from ``ExperimentPlanModule`` (the dataset's measured steps with the user's edits). This object owns what hangs on them:
 
@@ -106,7 +106,7 @@ class StepOverlays(QObject):
         self._on_steps_available = on_steps_available
         self._current_cube = current_cube
         self._x_zero = x_zero
-        self._stats_note = ""  # why the step table is not drawn now ("" = it is, or it is off): Save data says so (2026-12-17 audit, S1)
+        self._stats_note = ""  # why the step table is not drawn now ("" = it is, or it is off): Save data says so (audit S1)
         self._request_used_steps = False  # the last request was made with pieces or numbers from the steps (`step_inputs`)
         self._edit_has_axis = False  # what the last full update of the Edit group found: traces drawn, so the plan has an axis
         self._edit_cursor_flags = (False, False)  # (the cursor is on the plot, it is inside a step) as the Edit group last showed them
@@ -534,7 +534,7 @@ class StepOverlays(QObject):
         self.lbl.set_available(bool(self._plan.steps()))
 
     def stats_table_note(self) -> str:
-        """Why the step table is on but not drawn now ("" = it is drawn, or it is off): Save data writes it into its record (2026-12-17 audit, S1)."""
+        """Why the step table is on but not drawn now ("" = it is drawn, or it is off): Save data writes it into its record (audit S1)."""
         return self._stats_note
 
     def show_stats_table(self, bars: Sequence[PlanBarStep], series: list[Series], has_steps: bool) -> None:
@@ -542,7 +542,7 @@ class StepOverlays(QObject):
         not computed yet (a redraw is on its way), or too many lines for a legend (the rows are the legend's rows). Cheap: it only reshapes numbers already there.
 
         The numbers are matched to the bars by step (`LineStepValues.at` with `PlanBarStep.key`), never by position: after an edit and before the redraw comes, a moved step
-        keeps its old numbers, dimmed, and a new step has none (2026-12-17 audit, B2 / D1)."""
+        keeps its old numbers, dimmed, and a new step has none (audit B2 / D1)."""
         stages = StageTimer()
         settings = self.stats_controls.settings()
         table, note = None, ""

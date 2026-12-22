@@ -1,4 +1,4 @@
-"""``PositionPresenter``: connects the position module, the Corrections tab's "Position" button and the position window (rebuilt 2026-12-05).
+"""``PositionPresenter``: connects the position module, the Corrections tab's "Position" button and the position window.
 
 The module (`selection/position_check_module.py`) measures; the group (`position_group.py`) has the button and its right-click menu; the window
 (`panels/position_window.py`) shows a result and goes to its frames. This object carries what one tells the others and owns the `PanelTask` that puts
@@ -175,7 +175,7 @@ class PositionPresenter(QObject):
     def _apply_toggled(self, on: bool) -> None:
         if self._corrections is None:
             return
-        with undo_manager.step("Position correction on/off"):  # the table and the switch: one undo step (audit 2026-12-16 B8)
+        with undo_manager.step("Position correction on/off"):  # the table and the switch: one undo step (audit B8)
             if on and not self._apply_table(announce_failure=True):
                 self._refresh_apply()  # the wand goes back off
                 return

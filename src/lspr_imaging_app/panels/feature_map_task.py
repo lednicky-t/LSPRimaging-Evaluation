@@ -3,7 +3,7 @@
 The method is `image_tools/mask/feature_map.py` (dirt, faint dirt, missing / extra nanostructure, found from the pictures alone, no
 ROIs); its heavy loops run on worker processes through `image_tools/mask/feature_map_run.py`. This QObject is the thread / progress /
 Cancel wrapper and the keeper of the **result**, with the signals of the other Mask-tab tasks (`task_progress`, `task_finished` for
-the status bar's task indicator). It replaced the ROI-based "ROI features" task (`roi_feature_task.py`, removed 2026-11-04;
+the status bar's task indicator). It replaced the ROI-based "ROI features" task (`roi_feature_task.py`, removed;
 maintainer: "map all dirt, so that changing ROIs never needs the mask again; the ROI search can be ditched").
 
 **What a run does** (``start()`` only reads the modules, in microseconds, and hands plain values to the thread):
@@ -24,7 +24,7 @@ keep is tied to the frame, the cubes, the geometry, the chromatic matrices and t
 **The margin is not a search setting**: it only grows the masks of the features already found, as the last step
 (`feature_map.grow_mask`). So the result keeps each kind's *ungrown* mask (``kind_cores``, in the processed picture) next to the
 grown raw pixels (``kind_pixels``), and `set_margin` grows them again, **off the GUI thread** (5 kinds: ~0.15 s of dilation and ~0.17 s
-of mapping to raw pixels, measured 2026-11-05 on 773 x 1287 px with a 1.4 deg rotation): a plain thread, the newest margin wins, the
+of mapping to raw pixels, measured on 773 x 1287 px with a 1.4 deg rotation): a plain thread, the newest margin wins, the
 old pixels stay on screen until the new ones are ready (`is_regrowing()` is true meanwhile: Apply must wait). No new run, no re-score.
 The pixels are exactly those of a run made with that margin (`grow_mask` is also what `score` uses).
 

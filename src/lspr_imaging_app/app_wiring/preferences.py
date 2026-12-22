@@ -1,4 +1,4 @@
-"""Edit -> Preferences... (moved from `app_rewrite.py` on 2026-12-17, `docs/app_rewrite_audit_2026-12-17.md`)."""
+"""Edit -> Preferences...."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def wire_preferences(
     apply_ri_settings: Callable[[float, int], None] = lambda _wavelength_nm, _age_days: None,
 ) -> QAction:
     """Edit -> Preferences... (Ctrl+, anywhere in the app): the app-wide settings that belong to no panel
-    (`panels/preferences_dialog.py`; replaced the Options menu on 2026-10-19).
+    (`panels/preferences_dialog.py`).
 
     - The dialog is shown with `open()` (window-modal, does not block the event loop) and applies nothing until OK. OK
       applies only what changed, through the setters the Options menu used: `AppSettings` via the writer (reopen last

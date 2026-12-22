@@ -1,4 +1,4 @@
-"""View -> Theme: Dark / Bright (moved from `app_rewrite.py` on 2026-12-17, `docs/app_rewrite_audit_2026-12-17.md`)."""
+"""View -> Theme: Dark / Bright."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def wire_theme_menu(
 ) -> None:
     """View -> Theme: Dark / Bright, exclusive-checkable (design doc §6).
 
-    **Persisted since 2026-09-26** via `storage/app_settings.py`: the caller applies `initial_theme` (a plain "dark"/"bright" string,
+    **Persisted** via `storage/app_settings.py`: the caller applies `initial_theme` (a plain "dark"/"bright" string,
     matching `AppSettings.theme`) *before* this function runs (`build_main_window` calls `set_active_theme`/`apply_app_theme` at the
     very top, before any panel reads `get_active_theme()`); this function only makes the menu's checked action match that, and reports
     every later change through `on_theme_changed` so the caller can write it out. A live switch touches, in this order:

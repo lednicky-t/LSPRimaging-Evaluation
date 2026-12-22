@@ -13,8 +13,8 @@ changed. So:
   wavelength, or any cosmetic redraw is then free. The ROI generation is
   bumped by `invalidate()`, which the panel calls on every
   `RoiToolbox.geometry_changed`.
-- **Several results are kept** (most recently used first, up to `CACHE_BYTES`;
-  2026-12-16). With the chromatic correction on every wavelength has its own
+- **Several results are kept** (most recently used first, up to `CACHE_BYTES`).
+  With the chromatic correction on every wavelength has its own
   affine, so a one-entry cache rebuilt the union at every wavelength step
   (`docs/histogram_perf_audit_2026-12-16.md`); now only the first visit does.
 - Up to `SYNC_ROI_LIMIT` ROIs are computed inline (a few milliseconds,

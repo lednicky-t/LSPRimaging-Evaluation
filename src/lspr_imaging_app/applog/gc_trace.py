@@ -6,7 +6,7 @@ garbage collector*. It runs on **whichever thread happens to allocate memory whe
 on the GUI thread, and while it runs every other thread is stopped. Two consequences matter here:
 
 - If it frees a Qt object on a worker thread (render, histogram, log writer) while the GUI thread is
-  painting, Qt can crash. The 2026-10-14 crash (`QRasterPaintEngine::penChanged`, GUI thread, inside a
+  painting, Qt can crash. A crash (`QRasterPaintEngine::penChanged`, GUI thread, inside a
   paint) has exactly that shape, but nothing proved the collector ran on a worker thread. This does.
 - A full collection of a big heap can freeze the GUI for tens of milliseconds, which shows up as a frame
   that is late for no visible reason.

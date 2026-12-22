@@ -10,7 +10,7 @@ flat background the Gaussian fit has, fitted together with the peak (not subtrac
 (d lambda / d E grows as lambda^2). A symmetric shape fitted in nm forces that skew into the fit. Absorbance is dimensionless, so no Jacobian factor
 is needed when the axis changes. The curve is still drawn and read in nm: the value at a wavelength is the model at that wavelength's energy, so
 the maximum sits at ``1239.84198 / centre`` exactly, and the centroid is taken over the curve in nm, as for the other fits. (On the maintainer's
-scan, 2026-11-02, this maximum sits ~5.5 nm bluer than the Gaussian-in-nm one: the axis skew, not a different peak.)
+scan, this maximum sits ~5.5 nm bluer than the Gaussian-in-nm one: the axis skew, not a different peak.)
 
 **How it is solved.** As in ``gaussian_fit.py``: for given (centre, sigma, gamma) the best amplitude and offset have a closed form (a straight-line
 fit of the data against the profile), so only those three are iterated ("variable projection"). Damped Gauss-Newton (Levenberg-Marquardt) steps
@@ -73,7 +73,7 @@ def profile(energy: np.ndarray, centre: np.ndarray, sigma: np.ndarray, gamma: np
     offset = energy[None, :] - centre[:, None]
     lorentzian = gamma != 0.0  # a Lorentzian part: the Faddeeva function. Without one Re w(x) = exp(-x^2) exactly, ~10x cheaper (99.6 % of the cubes of the maintainer's scan end there)
     if lorentzian.all():
-        shape = wofz((offset + 1j * gamma[:, None]) / scale).real  # the original expression: the same bits as before 2026-11-26
+        shape = wofz((offset + 1j * gamma[:, None]) / scale).real  # the original expression: the same bits as the reference formula
     else:
         x = offset / scale
         shape = np.exp(-(x * x))  # every row (cheap), then the few with a Lorentzian part are replaced: no copies of the big array
@@ -195,7 +195,7 @@ def first_guess(energy: np.ndarray, y: np.ndarray, sigma_floor: float) -> tuple[
     centre = e_sorted[np.argmax(y[:, order], axis=1)].astype(np.float64)
     sigma = np.full(y.shape[0], span / 6.0)
     if energy.size >= 4:
-        params, ok = solve_gaussian(e_sorted, y[:, order])  # full tolerance: a looser one (down to 1e-4 / 1e-3) saved < 10 % of the Voigt time on the real scan, 2026-12-01 (fit_methods_cost_split doc)
+        params, ok = solve_gaussian(e_sorted, y[:, order])  # full tolerance: a looser one (down to 1e-4 / 1e-3) saved < 10 % of the Voigt time on the real scan (fit_methods_cost_split doc)
         use = ok & np.isfinite(params[:, 1]) & np.isfinite(params[:, 2]) & (params[:, 2] > 0) & (params[:, 2] < 10.0 * span)
         centre[use] = params[use, 1]
         sigma[use] = params[use, 2]

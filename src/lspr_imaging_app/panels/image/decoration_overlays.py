@@ -1,7 +1,7 @@
 """The display-only decorations over the Image panel that need no new render: the scale bar, the chromatic landmarks, the crop outline
 and the two chunk grids.
 
-Moved out of `panel.py` 2026-11-02 (maintainability audit item D, batch 1). The drawing code is the code that was in `ImagePanel`.
+Split out of `panel.py` (maintainability audit item D, batch 1). The drawing code is the code that was in `ImagePanel`.
 The panel still creates the canvas items (their order in the plot decides what paints over what); this class draws into them and owns
 the landmark overlay's own state (shown, every wavelength, what was last drawn). What it needs from the panel comes in as small functions.
 """

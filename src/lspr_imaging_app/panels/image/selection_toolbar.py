@@ -1,4 +1,4 @@
-"""The always-visible selection toolbar at the left edge of the image (reorganised into sections 2026-11-15).
+"""The always-visible selection toolbar at the left edge of the image.
 
 **The idea (the maintainer's Photoshop metaphor).** Selection tools work on the *image* and make a selection (a pixel
 map); the mask and the ROIs are layers over the image. The selection does nothing by itself except limit where the
@@ -9,8 +9,8 @@ Right-click with a tool armed: "Select ROIs in selection" (the ROIs inside or pa
 Deselect (there is no Deselect button: it is in this menu).
 
 Screen purpose: make and refine a selection on the image from any ribbon tab.
-Layout: a narrow column of icon buttons left of the image canvas, below the ribbon, in **sections divided by horizontal lines** (maintainer,
-2026-11-15; reordered 2026-11-16: View first, Lock last); the part under View scrolls (arrows at its ends) when the panel is too short for all
+Layout: a narrow column of icon buttons left of the image canvas, below the ribbon, in **sections divided by horizontal lines** (maintainer:
+View first, Lock last); the part under View scrolls (arrows at its ends) when the panel is too short for all
 of it (`panels/scrolling_column.py`). Top to bottom:
   1. **View**: an eye button **pinned at the top** of the toolbar (above the scrolling column, so it never scrolls away). Its pop-up
      (`selection_view_form.py`, like View -> Masks of the main ribbon) sets the colour of the selection's three outlines and an infill for each
@@ -96,7 +96,7 @@ UNLOCK_ACTION = "unlock"
 _RENDER_SIZE = ICON_SIZE * 2
 _STROKE_WIDTH = 2.1
 _ACTIVE_COLOR = "#38bdf8"  # the ribbon's tool blue (as the old picker)
-# As narrow as the icons (maintainer, 2026-11-15: "as narrow as possible", then "not symmetric"): no frame margin,
+# As narrow as the icons (maintainer: "as narrow as possible", then "not symmetric"): no frame margin,
 # buttons exactly as wide as the icon; the buttons keep the ribbon's height. The image's pyqtgraph layout has no left
 # margin (`panel.py`), so the gap right of the icons is as small as the one left of them (the dock card's gap).
 _BAR_WIDTH = ICON_SIZE + 4  # then "a little padding, 1 or 2 px": 2 px each side of the icon
@@ -129,7 +129,7 @@ _TOOLS: dict[AreaSelectionMode, _Tool] = {
         "On the image, drag with the right button: right = bigger region (threshold), up = Grow.",
     ),
     AreaSelectionMode.BRUSH: _Tool(
-        "pencil",  # a Tabler icon: blue while armed, like Rectangle / Lasso / Wand (it had a fixed grey pencil with a frame until 2026-11-16)
+        "pencil",  # a Tabler icon: blue while armed, like Rectangle / Lasso / Wand
         "Draw (selection brush): drag on the image to paint into the selection; Alt+drag erases from it, Shift+Alt+drag keeps only what the "
         "stroke covers (a click is one stamp). With no key the mode picker's mode applies: Replace makes each stroke the new selection, so pick "
         "Add (or hold Shift) to build a selection from several strokes. "

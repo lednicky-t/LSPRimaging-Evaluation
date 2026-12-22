@@ -1,11 +1,10 @@
-"""The Image panel's "Corrections" ribbon tab (tooltip "Image corrections"; 2026-10-04 as "Chromatic", renamed 2026-12-06 when the position
-check joined it). Two corrections of the image share it: the **chromatic** one (by wavelength: this file's groups) and the **position** one (by time,
-cube: `position_group.py`, added at the end of the row by `add_group`; measure only, nothing is corrected yet).
+"""The Image panel's "Corrections" ribbon tab (tooltip "Image corrections"). Two corrections of the image share it: the **chromatic** one (by wavelength: this file's groups) and the **position** one (by time,
+cube: `position_group.py`, added at the end of the row by `add_group`; it measures, and its wand applies the optional position correction).
 
 Screen purpose: find the chromatic-aberration correction automatically, see
 whether it worked, and switch it on or off.
 
-Layout (one ribbon row; one captioned icon group since 2026-12-15):
+Layout (one ribbon row; one captioned icon group):
 
     [flag-point] [stack] [play] [trash] [wand]
                   Chromatic
@@ -13,8 +12,8 @@ Layout (one ribbon row; one captioned icon group since 2026-12-15):
 - **Run** (play) finds landmarks on the reference frame and follows them through
   the reference cube's wavelengths (`ChromaticAutoDetect`, off the GUI
   thread). While running it turns into **Cancel**.
-- **Right-click on Run** opens the settings popover (a gear button until 2026-12-15;
-  now as the Position group's right-click menu): a Default / Detailed switch on top
+- **Right-click on Run** opens the settings popover (as the Position
+  group's right-click menu): a Default / Detailed switch on top
   (Default = 15 landmarks, every 3rd wavelength; Detailed = 32 landmarks,
   every wavelength), then the landmark count, the wavelength spread, the
   **Check stability across dataset** tick (Run then also repeats the
@@ -37,8 +36,8 @@ Layout (one ribbon row; one captioned icon group since 2026-12-15):
   (`ImageToolRibbon.set_tab_applied`).
 - **Messages:** a run's progress and result are in the status bar's task
   indicator. A refusal before a run starts (no reference frame, ...) goes
-  to the status bar as a message (`status_message`; until 2026-12-16 it went
-  to a hidden label and was never seen, `docs/corrections_tab_audit_2026-12-16.md`
+  to the status bar as a message (`status_message`;
+  never a hidden label, `docs/corrections_tab_audit_2026-12-16.md`
   B1). `status_text()` keeps the tab's last state in words, for tests.
 - **The run stops itself** (`ChromaticAutoDetect.abandon`) when another
   dataset or session is opened or the image is rotated, flipped or cropped
@@ -570,7 +569,7 @@ class ChromaticCorrectionTab(QWidget):
         if not self._is_spectral(cube, wavelength):
             self._refuse("The reference frame is the dark background or an ignored frame. Choose a normal wavelength as reference.")
             return
-        # Every non-dark frame gets a model, ignored ones too (audit 2026-12-16 B6: a frame ignored at Run time had no correction when
+        # Every non-dark frame gets a model, ignored ones too (audit B6: a frame ignored at Run time had no correction when
         # un-ignored later); only the landmarks are followed on the reference cube's spectral frames alone.
         model_keys = [
             (int(c), float(w))
@@ -589,7 +588,7 @@ class ChromaticCorrectionTab(QWidget):
         self._values_in_flight = self._popover.values()
         # The stability check (ticked in the popover): the cubes spread over the run, other than the reference cube. Probed only among
         # the cubes that have every wavelength the reference cube has, so the last probe is the last complete cube (a stopped acquisition
-        # leaves the last one short; audit 2026-12-16 B2).
+        # leaves the last one short; audit B2).
         spectral = [int(c) for c in self._dataset.spectral_cubes() if self._is_spectral(int(c), wavelength)]
         needed = {w for c, w in image_keys if c == cube}
         complete = [c for c in spectral if needed <= set(self._dataset.wavelengths_for_cube(c))] if self._popover.check_stability() else []
@@ -681,7 +680,7 @@ class ChromaticCorrectionTab(QWidget):
         self.view_buttons_refreshed.emit()
 
     def _on_clear(self) -> None:
-        self._chromatic.clear_correction()  # landmarks, models and the switch, one undo step (audit 2026-12-16 B7)
+        self._chromatic.clear_correction()  # landmarks, models and the switch, one undo step (audit B7)
         self._last_summary = None
         self._error_text = None
         self._refresh()
@@ -729,7 +728,7 @@ class ChromaticCorrectionTab(QWidget):
         self._fail(message)
         self.status_message.emit(f"Chromatic correction: {message}")
 
-    # -- the images change under a run: its result would be wrong (audit 2026-12-16 B4, B5) ---------
+    # -- the images change under a run: its result would be wrong (audit B4, B5) ---------
 
     def _on_dataset_loaded(self, *_args: object) -> None:
         self._auto.abandon("Another dataset was opened during the run. Run again.")

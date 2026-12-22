@@ -54,7 +54,7 @@ _ASCII_CHARACTERS = {
 
 
 def ascii_text(text: str) -> str:
-    """``text`` in plain ASCII, for exported CSV files (maintainer 2026-12-17: the app shows "S1 − B1" and "σ", an export says "S1 - B1" and
+    """``text`` in plain ASCII, for exported CSV files (maintainer: the app shows "S1 − B1" and "σ", an export says "S1 - B1" and
     "sigma", so Excel and Origin read it whatever encoding they guess). Symbols get a spelled-out form; accented letters lose the accent
     (ü -> u, Å -> A); anything else that is left becomes "?". Already-ASCII text comes back unchanged."""
     if text.isascii():

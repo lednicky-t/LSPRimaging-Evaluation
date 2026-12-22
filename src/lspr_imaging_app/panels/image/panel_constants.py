@@ -25,14 +25,14 @@ def _slider_axis_title_style(color: str) -> str:
 
 
 MASK_TAB = "Mask"  # ribbon tab label; the edit preview (the pixels the picked tool would change) is drawn only while it is open
-CORRECTIONS_TAB = "Corrections"  # ribbon tab label (tooltip "Image corrections"): the chromatic correction (by wavelength) and the position check (by time); was "Chromatic" until 2026-12-06
+CORRECTIONS_TAB = "Corrections"  # ribbon tab label (tooltip "Image corrections"): the chromatic correction (by wavelength) and the position check (by time)
 BACKGROUND_TAB = "Background"  # ribbon tab label; green while background removal is applied
-ANALYSIS_TAB = "Analysis"  # the scan (moved here from the Workflow panel 2026-10-24); its "i" text is live (`info_html`)
-EXPORT_TAB = "OME-Zarr"  # OME-Zarr export (moved here from the Workflow panel 2026-10-20; named "Export" until 2026-12-17, renamed so it is not confused with File > Export); its "i" text is live (`info_html`)
+ANALYSIS_TAB = "Analysis"  # the scan; its "i" text is live (`info_html`)
+EXPORT_TAB = "OME-Zarr"  # OME-Zarr export (not "Export", so it is not confused with File > Export); its "i" text is live (`info_html`)
 _PREVIEW_TOOLS = frozenset({ImageTool.ROTATE, ImageTool.CROP})
 """Tools that work on the *uncropped* image: while one is active the image is
 rendered without its crop, the crop is drawn as an outline, and the ROI
 overlay (cropped-space coordinates) is hidden. See the module docstring.
-Crop joined 2026-09-29: the whole point of the tool is choosing a new crop
+Crop is one: the whole point of the tool is choosing a new crop
 from the full available frame, not just the region an old crop already
 kept."""

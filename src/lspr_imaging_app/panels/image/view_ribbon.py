@@ -1,6 +1,6 @@
 """The Image panel's **View ribbon**: the View controls as a column of icon buttons beside the image ("move the View tab
-out of the image ribbon into a ribbon of its own, like the left one"). Since 2026-11-22 it is the only place the View controls are: the View tab of the top
-ribbon and the Preferences choice between the two are gone.
+out of the image ribbon into a ribbon of its own, like the left one"). It is the only place the View
+controls are.
 
 Screen purpose: reach every display option (show / hide and colour of the overlays, the display range, the scale bar, ...) from any ribbon tab.
 Main user actions: the buttons are the `ViewTab`'s widgets: **an overlay's icon is its show / hide switch (a left click),

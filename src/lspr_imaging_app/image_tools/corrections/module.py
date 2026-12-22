@@ -7,7 +7,7 @@ chromatic module keeps its landmarks, fits and its own switch). Same method name
   cube's position matrix (position reference cube -> cube c). Both are "reference pixel -> frame pixel", processed image space. ``P`` is the
   identity while the position correction is off or the cube has no entry.
 - ``affine_between(a, b)``, ``affine_between_memo()``, ``warp_mask(...)``, ``warp_mask_between(...)``: **masks**. They follow the chromatic
-  correction exactly and the position only by its whole-pixel part (`PositionTable.mask_offset`; maintainer decision 2026-12-06: per-frame mask
+  correction exactly and the position only by its whole-pixel part (`PositionTable.mask_offset`; maintainer decision: per-frame mask
   warps took 12 GB on 444 cubes). Every caller of ``affine_between`` warps a mask; nothing else uses it.
 
 ``transform_changed`` is emitted after the chromatic models or switch changed (re-emitted from ``chromatic_model_changed``) and after the
@@ -173,7 +173,7 @@ class CorrectionsModule(QObject):
 
     @instrumented("CorrectionsModule.follow_geometry")
     def follow_geometry(self, change_xy: np.ndarray, processed_shape: tuple[int, int]) -> bool:
-        """Re-express the position table for a rotation, flip or crop that just happened (`PositionTable.following_geometry`; 2026-12-16,
+        """Re-express the position table for a rotation, flip or crop that just happened (`PositionTable.following_geometry`;
         as the chromatic fits do). The switch stays as it was. One undo entry ("Move position correction"), meant for the geometry edit's
         own step (`RoiGeometrySync` calls this). Returns whether there was a table to move."""
         old = self._table

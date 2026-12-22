@@ -309,7 +309,7 @@ def filter_traces(matrix: np.ndarray, settings: StatisticsSettings, segments: np
     """Spike rejection and smoothing (the first two steps of `apply_statistics_with_fit`) of every row of ``matrix`` (``float64 [roi, cube]``), the baseline left out.
 
     The numbers are those of calling `apply_statistics_with_fit` row by row; the speed is not. With "smooth inside steps" a row is cut into one run per plan step, and a
-    Savitzky-Golay call per run per ROI cost ~130 ms per ROI on a 240-step plan (2026-11-25 log: 21 s for 160 ROIs). Here the Savitzky-Golay smoothing makes one call per
+    Savitzky-Golay call per run per ROI cost ~130 ms per ROI on a 240-step plan (21 s for 160 ROIs). Here the Savitzky-Golay smoothing makes one call per
     run for all ROIs together. The moving average is cheap and stays row by row."""
     matrix = np.asarray(matrix, dtype=np.float64)
     if len(matrix) == 0:

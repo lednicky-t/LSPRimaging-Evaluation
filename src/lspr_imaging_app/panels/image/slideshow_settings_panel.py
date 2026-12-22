@@ -2,14 +2,14 @@
 pop-out: icons and one slider instead of a
 text menu.
 
-Speed and the mode (what the show steps through) used to be here; since 2026-10-18 they sit next to Play on the ribbon
+Speed and the mode (what the show steps through) sit next to Play on the ribbon
 (`slideshow_ribbon_controls.py`). The Prev / Next buttons were removed the same day.
 
 - **End**: two exclusive icons, a cube (the show stays in its cube) and a stack
   (the whole dataset). Only the Wavelengths mode has a choice: greyed out in the other modes, which
   always end at the last cube (or the last mark).
-- **Skip**: two toggles, ignored frames (eye-off) and the dark background frame (moon). They rule the show, Previous / Next and, since
-  2026-11-21, scrolling the Cube and wavelength sliders by hand (`slider_skip.py`).
+- **Skip**: two toggles, ignored frames (eye-off) and the dark background frame (moon). They rule the show, Previous / Next and
+  scrolling the Cube and wavelength sliders by hand (`slider_skip.py`).
 - **Repeat**: a repeat-arrows toggle.
 
 An active icon takes the accent colour; the two Skip icons take the slider colour of
