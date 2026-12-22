@@ -309,7 +309,7 @@ class RoiToolbox(QObject):
 
         **Ownership decided 2026-09-23, while wiring the former `AnalysisEngine`**:
         nothing owned `AreaRoiDetectionSettings` anywhere in the rewrite -
-        every module took it as a function *parameter* (`roi/detection.py`,
+        every module took it as a function *parameter* (`roi/detection.py`, removed 2026-12-22,
         `image_tools/background/estimate.py`, `image_tools/preprocess.py`,
         `image_tools/chromatic/landmark_autotrack.py`, removed 2026-10-29), so there was no
         module to read it from when the engine needed

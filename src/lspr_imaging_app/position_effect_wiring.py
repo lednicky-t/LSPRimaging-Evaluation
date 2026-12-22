@@ -4,7 +4,7 @@
 * `position_effect_request`: what the estimate compares, built on the GUI thread (the scan sources are snapshots taken now), or why it cannot run.
 * `build_position_effect`: the `PositionEffectModule`, its fits in the Sensorgram's helper process, cleared with the dataset and the session.
 
-``m`` is `app_rewrite._Modules` (not imported: it lives a layer above).
+``m`` is `app_wiring.modules.AppModules` (not imported: it lives a layer above).
 """
 
 from __future__ import annotations

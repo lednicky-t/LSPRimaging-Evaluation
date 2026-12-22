@@ -73,7 +73,7 @@ from lspr_ui import get_active_theme, load_tabler_icon
 from ...dataset import DatasetModule
 from ...dataset import export_destination as ed
 from ...dataset import chunk_plan as cp
-from ...dataset.io import build_ome_zarr_export_folder_name, probe_ome_zarr_export_shape, sanitize_ome_zarr_export_name
+from ...dataset.ome_zarr_export_summary import build_ome_zarr_export_folder_name, probe_ome_zarr_export_shape, sanitize_ome_zarr_export_name
 from ...dataset.model import ImageDataset, is_dark_frame_wavelength
 from ...image_tools import GeometryModule
 from ...image_tools.geometry.transform import spatial_output_shape

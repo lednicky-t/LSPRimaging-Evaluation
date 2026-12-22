@@ -1,3 +1,7 @@
+"""How well the spots stand out from the background in one frame: the score "Find reference" uses to pick the reference
+wavelength (`spot_peak_separation`; the choice itself is in `selection/reference_scoring.py`). Pure numpy / scipy.
+"""
+
 from __future__ import annotations
 
 import numpy as np

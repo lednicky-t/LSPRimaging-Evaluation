@@ -85,13 +85,13 @@ from .io import (
     DatasetLoadChoice,
     acquisition_metadata_sidecar_path,
     dataset_get_record,
-    export_ome_zarr_dataset,
     load_dataset,
     load_image_array,
     load_image_shape,
     dataset_file_stats,
     ome_zarr_chunk_shape,
 )
+from .ome_zarr_export import export_ome_zarr_dataset
 from .model import (
     CubeIntervalStats,
     ImageDataset,
@@ -688,7 +688,7 @@ class DatasetModule(QObject):
     @instrumented("DatasetModule.export_to_ome_zarr")
     def export_to_ome_zarr(self, destination: Path, **kwargs: object) -> None:
         """Export the currently loaded dataset to `destination` as OME-Zarr
-        (`dataset.io.export_ome_zarr_dataset` - accepts the same keyword
+        (`dataset.ome_zarr_export.export_ome_zarr_dataset` - accepts the same keyword
         options: `chunk_size_px`, `compression_enabled`, `shard_mode`, ...)
         on a background thread. Emits `export_progress` repeatedly, then
         exactly one of `export_finished` (the actual destination path,

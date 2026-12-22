@@ -1,0 +1,127 @@
+# LSPRi Evaluation: maintainability audit, second pass (2026-12-22)
+
+Maintainer asked for "a deeper code audit, to make it more maintainable and easier to inspect for AI". Read-only: nothing in the code was changed. Measured with two
+AST/token scripts (static only; no coverage, mypy or radon run). Follows `maintainability_audit_2026-11-01.md` (items A-E there).
+
+## 1. Seven weeks of growth
+
+| | 2026-11-01 | 2026-12-22 |
+|---|---|---|
+| source | 351 modules, 81.7k lines | 616 modules, 123.7k lines (+51 %) |
+| LSPRi tests | 196 files, 54k lines | 398 files, 91k lines |
+| docs | 102 files, 2.2 MB | 213 files, 3.2 MB (173 with a date in the name) |
+| `RoiToolbox` (`roi/toolbox.py`) | 1,496 lines, 69 methods | 2,057 lines, 114 methods |
+| `RoiTablePanel` | 992 lines, 75 methods | 1,386 lines, 100 methods |
+| `ImagePanel` | 3,492 lines, 178 methods | 1,858 lines, 117 methods (split done 11-02 / 11-15) |
+
+The two classes the first audit named as "next after ImagePanel" grew by 40-60 %. `SensorgramPlot` (107 methods) and `ExperimentPlanModule` (88) are new to the top.
+
+## 2. What is healthy (do not "fix")
+
+- Layering is enforced (`lint-imports`), size budgets exist, only 39 function-level imports of the app's own modules (`panels/menu_icons.py` 12 of them).
+- **Broad `except Exception` (140)**: the ~40 that neither log nor re-raise are nearly all labelled fallbacks (`# noqa: BLE001 - <reason>`), e.g. decoder fallbacks in
+  `plane_reader.py`, shutdown paths in `analysis/scan_pool.py`, `applog/setup.py`; the `error = exc` ones hand the exception to the GUI thread. Not a finding.
+- Docstrings: 24k of 124k lines; function median 7 lines, 90th percentile 25.
+
+## 3. Findings, most costly first
+
+**F1. Tests are tied to private names.** About 2,520 accesses like `panel._x` in the LSPRi tests (largest files: `test_lspri_rewrite_roi_table_panel.py` 129 KB,
+`test_lspri_rewrite_image_panel.py` 113 KB, `test_lspri_sensorgram_view_tab.py` 108 KB). Every split of a big class breaks dozens of tests that test nothing wrong,
+which makes splits expensive and tempts "move code but keep names". Proposal: new tests use public methods / signals only; when a class is split, its tests move to
+the new object's public face in the same piece of work.
+
+**F2. `ImagePanel` is split in files, not in ownership.** `panels/image/ribbon_build.py`, `canvas_build.py`, `navigation_build.py`, `layers_build.py` reach
+into the panel ~560 times and assign 60 of its private fields (`panel._mask_tab = MaskTab(...)`). The file docstrings say so honestly ("a first step"). For a reader
+(human or AI), `panel.py` no longer shows where its fields come from. Next step already designed: seam 3 of `image_panel_split_investigation_2026-11-15.md`
+(a navigation-bar object that owns the sliders, strips and slider ribbon). Do it together with F1 for `test_lspri_rewrite_image_panel.py`.
+
+**F3. Background tasks with their own thread machinery.** `threaded_task.py` exists so that cancel, "exactly one `task_finished`" and "drop a result from an old
+dataset/session" live in one place. 11 tasks use it; 6 do not: `image_tools/chromatic_auto_task.py`, `panels/image/wand_task.py`, `roi/array_find_task.py`,
+`roi/stripe_find_task.py`, `selection/reference_auto_task.py`, `storage/session_carry_task.py`. Array/Stripe find are two-phase (search, then build), so
+`ThreadedTask` may need a small extension first. Serves priority 1: a stale-result bug fixed in `ThreadedTask` is not fixed in these six.
+
+**F4. Long functions (38 of 120+ lines).** Three kinds, different risk:
+- *Plumbing* (best first): `dataset/io.py` `_export_ome_zarr_dataset_to_path` **373** (export writer; split into named stages, prove bit-identical output),
+  `app_rewrite.py` `build_main_window` 225 / `_build_modules` 154 / `_wire_analysis_scan` 140, `app_wiring/session.py` `wire_session_coordinator` 159,
+  `analysis/scan_jobs.py` `build_scan_plan` 155.
+- *Widget constructors* (low risk, cosmetic): `SensorgramPanel.__init__` 277, `SpectraPanel.__init__` 248, `HistogramPlot.__init__` 190, `PreferencesDialog.__init__`
+  186, `ViewTab`/`ExportTab.__init__` 164, `LogPanel.__init__` 154. Split into `_build_<section>()` methods in the same class.
+- *Science* (only with the golden check, `tools/scan_golden_check.py`): `analysis/tasks.py` `compute_cell` 263 (the reference; long on purpose, leave it),
+  `image_tools/mask/transient_scan.py` `scan_transients` 232, `analysis/scan_task.py` `ScanTask._compute` 183, `analysis/frame_reduce.py` `reduce_frame` 132,
+  `analysis/scan.py` `scan_cubes` 130.
+
+**F5. History inside the code.** 2,348 dates and ~1,660 history phrases ("was", "moved from", "retired", "ported") in source comments and docstrings. Most in
+`storage/session.py` (46 dates), `app_rewrite.py` (45), `panels/sensorgram/panel.py` (38), `panels/image/panel.py` (37), `roi/toolbox.py`, `panels/sensorgram/plot.py`.
+An AI reads all of it on every visit, and outdated statements hide in it (the first audit found 123 such). Proposal: a comment says what the code does now and
+why; the story goes to the commit and the dated doc. Trim file by file in comment-only commits (no behaviour change, easy to review).
+
+**F6. Docs: current truth and history are mixed.** 213 files, 173 dated, 53 audits/investigations/plans; `docs/README.md` is 37 KB. The README already warns
+"they are not a current status". Cheapest fix that helps most: one status line at the top of each doc (`Status: current reference` / `done, history` / `open`),
+and the README split into "Current reference" (≈15 docs: architecture, formats, methods, coordinate spaces, glossary) and "History". Moving files into folders
+would break links in rules and memory; not proposed.
+
+**F7. Code only tests keep alive.** `roi/detection.py` (483 lines, `detect_rois` 135) and `domain/ignored_pixels.py` (46) are imported by no app module,
+only by `test_lspri_roi_detection.py`, `test_lspri_rewrite_nan_handling.py`, `test_lspri_roi_metrics_refresh.py`. Decision needed: delete (with their tests) or
+keep as library. `analysis/tasks.py` also shows as "nothing imports it" in `tools/import_reachability.py`, but it is the golden reference used by tools and tests;
+the tool could list it as "reference" so it does not look dead. `panels/image/tuning_tab.py` is kept on purpose (see its docstring).
+
+**F8. Small, cheap.**
+- 5 modules over 30 lines lack a module docstring, including `dataset/io.py` (1,619 lines): also `domain/exclusions.py`, `gui/app_theme.py`,
+  `processing/reference_selection.py`, `roi/detection.py`.
+- 2,018 of 5,049 public functions lack a docstring (many are one-line Qt accessors; low value).
+- "rewrite" still in 74 test file names and `app_rewrite.py` (the rewrite ended 2026-10-29). It makes a reader look for a non-rewrite version. Renaming is churn;
+  `APP_SETTINGS_SCHEMA_NAME` must not change without migration. Optional.
+
+## Done 2026-12-22: F7 (maintainer's go)
+
+Checked first: no app module, tool, other app, shared package or entry point imports either file (only three umbrella tests). Deleted `roi/detection.py`,
+`domain/ignored_pixels.py`, `tests/unit/test_lspri_roi_detection.py`, `tests/unit/test_lspri_roi_metrics_refresh.py`; removed the class
+`TestDetectionIgnoresInvalidPixels` from `test_lspri_rewrite_nan_handling.py` (its other 12 tests pass); removed `roi.detection` from the umbrella
+`.importlinter` (5 contracts kept); fixed the comments naming `ignored_pixel_mask` (`analysis/tasks.py`, `image_tools/background/estimate.py`) and the
+stale `RoiToolbox.detect_rois` / `roi/detection` mentions in `.claude/rules/lspri-scan.md`. The NaN rule itself is still covered where it is used: the
+background estimate excludes non-finite pixels (`estimate.py`) and `TestIgnoreMaskDoesNotTouchTheImage` pins it.
+
+## Done 2026-12-22: F8, F3, F4 plumbing ("do all items")
+
+**F8.** Module docstrings added to `gui/app_theme.py`, `domain/exclusions.py`, `processing/reference_selection.py`, `dataset/io.py`.
+
+**F3.** Five of the six tasks now run on `ThreadedTask`: `ChromaticAutoDetect`, `ArrayFindTask`, `StripeFindTask`, `ReferenceAutoFind`, `SessionCarry`
+(public API unchanged). What `ThreadedTask` needed for them:
+- each run has a serial, and a result from an earlier run is dropped;
+- `expected_errors`: errors a task expects (e.g. `FinderError`) fail the run with their own text and no crash log;
+- `_supersede_run()`: a new request ends the running one at once;
+- `abandon(reason)`, which shares the stale-run path with `invalidate()`;
+- a result can be held until it may be installed (`_may_install_now` / `_retry_held`); chromatic waits for an open undo batch or replay.
+
+The quick second phase of Array / Stripe find (building the ROIs) uses the new `newest_request.py` `NewestRequestRunner`: only the newest request's
+answer is delivered. Note for later code: `ThreadedTask._release` runs **before** `_on_result` (now in its docstring): SessionCarry lost its export stats
+when its stats were cleared in `_release`. 14 new tests: `tests/integration/test_lspri_threaded_task.py`.
+`panels/image/wand_task.py` stays as it is, on purpose. It answers a canvas click within milliseconds and is not a status-bar task: no progress,
+no Cancel, no `task_finished`. Moving it would add an indicator row for every click.
+
+**F4 plumbing.**
+- The OME-Zarr export moved out of `dataset/io.py` (1,619 → ~830 lines). The writer is now `dataset/ome_zarr_export.py`, split into named stages
+  (`_plan_export` → `_create_array` → `_write_shards` → `_write_metadata` → `_export_experimental_data`, plus the `_ExportPlan` record). The
+  summary/naming helpers are now `dataset/ome_zarr_export_summary.py`.
+  - Check: every file of the exported tree was hashed for 5 configurations (integer / float, frame, compression, several cubes): **identical** to
+    the old code, before and after the split.
+- `app_rewrite.py` went from 1,640 to 1,188 lines. Moved to `app_wiring/`:
+  - `modules.py`: `AppModules`, formerly `_Modules`, plus `analysis_scan_source`;
+  - `analysis_scan.py`: `wire_analysis_scan`;
+  - `signal_map.py`: `wire_signal_map`;
+  - `status_bar.py`: `build_status_bar`, where a new task's three connects now go;
+  - `plot_export.py`: `plot_export_context`.
+
+  `build_main_window` (225 → 145 lines) calls the new `_build_display_panels` and `_wire_view_menu_and_layout`. Callers and tests use the new names
+  (no re-exports). The size budget was lowered to 1,240 lines / 29 functions.
+- Not done yet: `wire_session_coordinator`, `build_scan_plan`, the widget constructors, and the science functions (those only with the golden check).
+
+## 4. Suggested order (maintainer's choice)
+
+1. F8 module docstrings + F7 decision (minutes).
+2. F3 tasks onto `ThreadedTask` (correctness; one task per commit, its tests first).
+3. F4 plumbing: the export writer first (bit-identical check), then `app_rewrite.py` wiring into `app_wiring/`.
+4. F2 + F1 together: ImagePanel seam 3 and its tests on public names; then `RoiToolbox`, `RoiTablePanel` the same way.
+5. F5 / F6 gradually: comment trims and doc status lines, one area at a time.
+
+Scripts used: kept out of the repo (session scratchpad); they are short AST walks over `src/lspr_imaging_app`.

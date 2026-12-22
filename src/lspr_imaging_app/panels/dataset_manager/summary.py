@@ -18,7 +18,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFormLayout, QLabel, QVBoxLayout, QWidget
 
 from ...dataset import DatasetModule
-from ...dataset.io import dataset_is_ome_zarr, load_image_shape, read_existing_ome_zarr_summary
+from ...dataset.io import dataset_is_ome_zarr, load_image_shape
+from ...dataset.ome_zarr_export_summary import read_existing_ome_zarr_summary
 from ...dataset.model import ImageDataset
 
 logger = logging.getLogger(__name__)

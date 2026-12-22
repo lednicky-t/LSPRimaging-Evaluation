@@ -7,7 +7,7 @@ One variant per run (a fresh process, so the peak memory is this variant's alone
 * ``--variant on --q Q``: the PC from an A0 result switched on in the app's `CorrectionsModule`, built as the wand builds it
   (`build_table`: per-cube median of the measured frames, re-based on the chromatic correction's cube, snapped to ``Q`` px; ``Q`` = 0: unsnapped).
 
-The scan source is `app_rewrite.analysis_scan_source` (masks with the whole-pixel offset, partial reads as in the app). Read-only and in
+The scan source is `app_wiring.modules.analysis_scan_source` (masks with the whole-pixel offset, partial reads as in the app). Read-only and in
 memory: autosave is suspended (`analysis_stage_timing.build_modules`), nothing is written into the session. Measured:
 
 * the transforms: distinct position matrices, distinct mask offsets, distinct frame affines (= ROI layouts the scan builds);
@@ -37,7 +37,7 @@ import numpy as np  # noqa: E402
 import psutil  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from lspr_imaging_app import app_rewrite  # noqa: E402
+from lspr_imaging_app.app_wiring.modules import analysis_scan_source  # noqa: E402
 from lspr_imaging_app.analysis.position_effect import _inputs  # noqa: E402
 from lspr_imaging_app.analysis.scan import scan_cubes  # noqa: E402
 from lspr_imaging_app.analysis.scan_check_process import StoredHashes, check_staleness  # noqa: E402
@@ -130,7 +130,7 @@ def main() -> None:
     label = "off" if args.variant == "off" else f"on q={args.q}"
 
     # B4: the out-of-date check over the whole dataset, as the app runs it after a change
-    source = app_rewrite.analysis_scan_source(m)
+    source = analysis_scan_source(m)
     t0 = time.perf_counter()
     snapshot = take_snapshot(source)
     snapshot_s = time.perf_counter() - t0

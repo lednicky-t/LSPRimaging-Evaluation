@@ -1,6 +1,5 @@
-"""Carries the session along with an OME-Zarr export (2026-10-22). The pure part is `session_carry.py`; this QObject is the
-thread / progress / Cancel wrapper the rule in CLAUDE.md asks for ("Heavy work reports progress and can be cancelled"), with
-the same signals as the other tasks (`task_progress`, `task_finished` for the status bar's task indicator).
+"""Carries the session along with an OME-Zarr export. The pure part is `session_carry.py`; this is its `ThreadedTask` (thread,
+progress, Cancel, one `task_finished` per run for the status bar's task indicator), plus ``carried`` with the result.
 
 **When things happen**
 
@@ -8,9 +7,9 @@ the same signals as the other tasks (`task_progress`, `task_finished` for the st
    copies the mutable parts (`snapshot_state`), so the session that is carried is the one the export was started with, however
    much the user edits while the images are written. It does nothing else.
 2. The export runs (`DatasetModule.export_to_ome_zarr`). If it fails or is cancelled, the prepared session is dropped.
-3. When the export finishes, one plain ``threading.Thread`` (never a ``QThreadPool``: it is next to the zarr layer) moves the
-   session into the new coordinates (`carry_session`), creates a session in the exported dataset's own ``sessions/`` folder,
-   writes it and `derived_from.json`, and emits ``carried``. The window never stalls: saving is not the GUI thread's business.
+3. When the export finishes, the task's thread moves the session into the new coordinates (`carry_session`), creates a session
+   in the exported dataset's own ``sessions/`` folder, writes it and `derived_from.json`, and emits ``carried``. If it fails or is
+   cancelled, the half-written session is taken away again on that thread (`_roll_back`). The window never stalls.
 4. The app asks the user whether to open the exported dataset; opening it makes the carried session the active one, exactly as
    if it had been chosen by hand (`SessionCoordinator.bind_dataset` finds the index and uses its active session).
 
@@ -22,7 +21,6 @@ from __future__ import annotations
 
 import logging
 import shutil
-import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -33,6 +31,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from ..frame_naming import FrameNamingScheme
 from ..export_stats import ExportStats
 from ..progress import Cancelled, throttled
+from ..threaded_task import ThreadedTask
 from . import session_carry as carry
 from . import session_index
 from .session import SessionState, SessionWriter, prepare_session
@@ -66,12 +65,13 @@ class _Pending:
     source_name: str
 
 
-class SessionCarry(QObject):
-    task_progress = pyqtSignal(str, str, float, str)  # task_id, label, fraction 0..1, message
-    task_finished = pyqtSignal(str, str, str)  # task_id, outcome ("completed" | "failed" | "cancelled"), message
-    carried = pyqtSignal(object)  # CarriedResult
-    failed = pyqtSignal(str)  # readable message
-    running_changed = pyqtSignal(bool)
+class SessionCarry(ThreadedTask):
+    carried = pyqtSignal(object)  # CarriedResult (also sent as `completed`)
+
+    task_id = TASK_ID
+    task_label = TASK_LABEL
+    thread_name = "session-carry"
+    crash_log = "Carrying the session into the exported dataset failed"
 
     def __init__(
         self,
@@ -89,13 +89,10 @@ class SessionCarry(QObject):
         self._source = source
         self._pending: _Pending | None = None
         self._export_stats: ExportStats | None = None  # arrives just before `start`, from the same export
-        self._thread: threading.Thread | None = None
-        self._cancel = threading.Event()
+        self._run_export_stats: ExportStats | None = None  # the stats of the run going on
+        self._destination: Path | None = None
 
     # -- commands (GUI thread) ----------------------------------------------------------------------------------------
-
-    def is_running(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
 
     def prepare(self, transform: carry.ExportTransform) -> None:
         """Remember the session as it is now, to be carried when the export that is about to start finishes. A second call
@@ -126,28 +123,26 @@ class SessionCarry(QObject):
     def has_pending(self) -> bool:
         return self._pending is not None
 
-    def cancel(self) -> None:
-        self._cancel.set()
-
     def start(self, destination: Path) -> None:
         """Begin carrying the prepared session into the exported dataset at `destination`. Does nothing if none was prepared."""
         pending, self._pending = self._pending, None
         if pending is None:
             return
-        self._cancel.clear()
-        self.running_changed.emit(True)
-        export_stats, self._export_stats = self._export_stats, None
-        self._thread = threading.Thread(
-            target=self._run, args=(pending, Path(destination), export_stats), name="session-carry", daemon=True
-        )
-        self._thread.start()
+        destination = Path(destination)
+        self._destination = destination
+        self._run_export_stats, self._export_stats = self._export_stats, None
+        self._begin_run()
+        cancelled = self._cancel_event.is_set
+        self._start_thread(lambda: self._run(pending, destination, cancelled))
 
     # -- the worker thread --------------------------------------------------------------------------------------------
 
-    def _run(self, pending: _Pending, destination: Path, export_stats: ExportStats | None = None) -> None:
+    def _run(self, pending: _Pending, destination: Path, cancelled: Callable[[], bool]) -> tuple[str, carry.CarriedSession, float]:
+        """Returns (session id, the carry's result, seconds). On any error or cancel the half-written session is taken away, then
+        the error goes on to `ThreadedTask`, which reports it."""
         started = time.perf_counter()
-        report_progress = throttled(lambda fraction, message: self.task_progress.emit(TASK_ID, TASK_LABEL, fraction, message))
-        self.task_progress.emit(TASK_ID, TASK_LABEL, 0.0, "Moving the session into the exported dataset...")
+        report_progress = throttled(self._emit_progress)
+        self._emit_progress(0.0, "Moving the session into the exported dataset...")
         session_dir: Path | None = None
         index_before: session_index.SessionIndex | None = None
         try:
@@ -155,14 +150,14 @@ class SessionCarry(QObject):
                 pending.state,
                 pending.transform,
                 lambda fraction, message: report_progress(fraction * (1.0 - _WRITE_SHARE), message),
-                self._cancel.is_set,
+                cancelled,
             )
             report_progress(1.0 - _WRITE_SHARE, "Writing the session...")
             index_before = session_index.load_session_index(destination)
             label = f"Carried from {pending.source_name}"
             record = session_index.create_session(destination, label=label)
             session_dir = session_index.session_dir_for(destination, record.session_id)
-            if self._cancel.is_set():
+            if cancelled():
                 raise Cancelled()
             SessionWriter().write(session_dir, prepare_session(result.state, pending.naming))
             carry.write_origin(
@@ -173,23 +168,27 @@ class SessionCarry(QObject):
                 report=result.report,
                 zarr_attributes=carry.read_zarr_attributes(destination),
             )
-        except Cancelled:
+        except BaseException:
             self._roll_back(destination, session_dir, index_before)
-            self._finish("cancelled", "")
-            return
-        except Exception as exc:  # reported through the signals, not re-raised on a worker thread
-            logger.error("Carrying the session into %s failed", destination, exc_info=exc)
-            self._roll_back(destination, session_dir, index_before)
-            self._finish("failed", str(exc))
-            self.failed.emit(str(exc))
-            return
-        seconds = time.perf_counter() - started
+            raise
+        return record.session_id, result, time.perf_counter() - started
+
+    # -- back on the GUI thread ---------------------------------------------------------------------------------------
+
+    def _on_result(self, result: object) -> tuple[str, object]:
+        session_id, carried, seconds = result  # type: ignore[misc]
+        destination = self._destination
+        assert destination is not None
         logger.info(
             "session.carry destination=%s session=%s seconds=%.1f %s",
-            destination.name, record.session_id, seconds, result.report.summary(),
+            destination.name, session_id, seconds, carried.report.summary(),
         )
-        self._finish("completed", result.report.summary())
-        self.carried.emit(CarriedResult(destination, record.session_id, result.report, seconds, export_stats))
+        outcome = CarriedResult(destination, session_id, carried.report, seconds, self._run_export_stats)
+        self.carried.emit(outcome)
+        return carried.report.summary(), outcome
+
+    def _failure_message(self, error: BaseException) -> str:
+        return str(error)
 
     def _roll_back(
         self, destination: Path, session_dir: Path | None, index_before: session_index.SessionIndex | None
@@ -202,7 +201,3 @@ class SessionCarry(QObject):
                 session_index.save_session_index(destination, index_before)
         except Exception:  # noqa: BLE001 - nothing more can be done; the log has the rest
             logger.warning("Could not undo a half-written carried session in %s", destination, exc_info=True)
-
-    def _finish(self, outcome: str, message: str) -> None:
-        self.task_finished.emit(TASK_ID, outcome, message)
-        self.running_changed.emit(False)

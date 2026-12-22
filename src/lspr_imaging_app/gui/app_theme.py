@@ -1,3 +1,10 @@
+"""The app-wide theme: LSPRi's dark and bright variants of the shared `lspr_ui` themes, the application palette, and the
+application-level style sheets (dock separators, popup menus, combo boxes, menu bar, tab bars).
+
+`apply_app_theme(theme)` is the one entry point: it runs at launch and again on every theme switch (Preferences, Theme menu),
+so every widget type picks up the new colours without a restart.
+"""
+
 from __future__ import annotations
 
 import dataclasses

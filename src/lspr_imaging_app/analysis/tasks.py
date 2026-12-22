@@ -393,7 +393,7 @@ def compute_cell(
     ignore mask from the background estimate (see the module docstring's
     port-gap note). Only its `ignore_marked_pixels` field reaches that far
     today, but the whole object is passed rather than that one flag, so this
-    stays correct if `ignored_pixel_mask` ever reads another field. `None`
+    stays correct if the background estimate ever reads another field. `None`
     restores the old, silently-inert behaviour - kept only so a test can
     call this function without one.
 

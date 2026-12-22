@@ -17,7 +17,7 @@ Layout (one captioned group, six icons):
 * **Export**: the shared plot export (``plot_export_button.py``): the Image plot with the coloured ROIs and the legend as PNG / SVG, or the values as CSV.
 
 Every control is remembered except the step (a step belongs to one dataset). The group touches no module: it emits what the user chose, the owner
-(``app_rewrite._wire_signal_map``) answers with `set_state`.
+(``app_wiring.signal_map.wire_signal_map``) answers with `set_state`.
 """
 
 from __future__ import annotations

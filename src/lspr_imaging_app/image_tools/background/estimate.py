@@ -416,6 +416,6 @@ def _combined_exclusion_mask(
     frame_part = ~np.isfinite(image)
     if external_mask is not None:
         candidate = np.asarray(external_mask, dtype=bool)
-        if candidate.shape == shape:  # a mask of another size is no mask of this frame (as `ignored_pixel_mask` always did)
+        if candidate.shape == shape:  # a mask of another size is no mask of this frame
             frame_part = frame_part | candidate
     return roi_part | grow_exclusion(frame_part, dilation)

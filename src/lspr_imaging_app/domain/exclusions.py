@@ -1,3 +1,9 @@
+"""Image exclusion rules: which (cube, wavelength) images are left out of processing.
+
+A rule names one image, one wavelength in every cube, or one whole cube (`ImageExclusionRule`, `None` = any). The functions
+here answer "is this image excluded" and add / replace / remove rules by their scope; they are pure (no Qt, no I/O).
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

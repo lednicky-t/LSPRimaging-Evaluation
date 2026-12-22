@@ -3,7 +3,7 @@
 
 The panel calls ``begin`` when it hands a computation to its worker thread, ``update`` when the worker reports progress and ``end`` when the
 result is in (or the run was dropped). The two signals have the shape ``TaskIndicator.report`` / ``finish`` take, so the owner connects them in
-``app_rewrite._build_status_bar`` like any other task (CLAUDE.md, "Heavy work reports progress and can be cancelled").
+``app_wiring.status_bar.build_status_bar`` like any other task (CLAUDE.md, "Heavy work reports progress and can be cancelled").
 
 **Only a run that lasts is shown.** A panel recomputes on every cube step of the slideshow, most in a few milliseconds; an entry for each would
 flash the status bar and fill the history. So nothing is emitted until the run has lasted ``show_after_ms``; a run that ends sooner leaves no

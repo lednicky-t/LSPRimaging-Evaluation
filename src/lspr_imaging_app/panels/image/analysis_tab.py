@@ -35,7 +35,7 @@ Layout (one ribbon row, captioned groups):
   Update button's tooltip; a message that must be seen (a refusal, an outcome) also goes to the status bar. Progress and Cancel are the
   task indicator's.
 
-A display and a few buttons, nothing more: the buttons only emit requests, and the owner (``app_rewrite._wire_analysis_scan``) starts
+A display and a few buttons, nothing more: the buttons only emit requests, and the owner (``app_wiring.analysis_scan.wire_analysis_scan``) starts
 ``analysis/scan_task.ScanTask`` and tells this tab what is running (``set_running``), how many cubes are out of date (``set_out_of_date``), what
 to say (``set_status``) and whether the file exists (``set_scan_file_available``). It touches no module and no file.
 """
@@ -126,7 +126,7 @@ class AnalysisTab(QWidget):
 
         live_group, _ = labeled_icon_group(self, self.live_toggle, "Live")
         run_group, self._run_caption = labeled_icon_group(self, self.run_button, "Update")
-        self.signal_map = SignalMapGroup(self)  # ROIs coloured by their response (2026-11-10, `signal_map_group.py`); wired by `app_rewrite._wire_signal_map`
+        self.signal_map = SignalMapGroup(self)  # ROIs coloured by their response (2026-11-10, `signal_map_group.py`); wired by `app_wiring.signal_map.wire_signal_map`
         self._folder_group, _ = labeled_icon_group(self, self.folder_button, "Scan file")
         self._folder_group.setVisible(False)  # until the owner says the file exists
 

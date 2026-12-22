@@ -144,7 +144,7 @@ def value_step(values: np.ndarray, limit: int = 4096) -> int:
 @dataclass
 class ShardWriteResult:
     """Timing breakdown for one write_shard() call, used by the coordinator's
-    adaptive worker-count tuning (see export_ome_zarr_dataset in dataset.py).
+    adaptive worker-count tuning (see export_ome_zarr_dataset in dataset/ome_zarr_export.py).
 
     read_s is an I/O proxy, not a precise measurement: _load_image() blends real
     disk I/O with TIFF-decode CPU time, and there's no clean way to split those
@@ -221,7 +221,7 @@ def write_shard(spec: ShardWriteSpec) -> ShardWriteResult:
     Returns a ShardWriteResult carrying spec.n_inner (so the coordinator can
     advance the progress counter by the right amount even when some records
     are missing) plus a per-phase timing breakdown used for adaptive worker
-    tuning (see export_ome_zarr_dataset in dataset.py).
+    tuning (see export_ome_zarr_dataset in dataset/ome_zarr_export.py).
     """
     from numcodecs import Blosc
 
