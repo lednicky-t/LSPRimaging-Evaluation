@@ -105,6 +105,22 @@ files. Seam 4 (the render pipeline) was left alone on purpose.
   path (seam 4, still left alone).
 - `panel.py` went from 2,016 to 1,988 lines, budget 2,050.
 
+**Done 2026-12-22 (audit F2 + F1, second part): the ribbon owns its tabs.** The tab builders of `ribbon_build.py` were replaced by `image_ribbon.py`
+`ImageRibbon(QWidget)`, which *is* the bar above the canvas (`objectName` `imageTopBar`).
+- Public attributes: the pages `transforms_section`, `mask_tab`, `roi_tab`, `chromatic_tab` (with `position_group`), `background_tab`, `analysis_tab`, `export_tab`;
+  the View controls `view_tab` and `view_ribbon` (placed beside the image by `build_side_rails`); `tool_ribbon`, `drawer`, `tool_info`.
+- Methods: `current_category`, `show_tab`, `refresh_tool_info`, `refresh_theme`. A double-click on the bar's empty space rolls it up (`mouseDoubleClickEvent`, was the panel's event filter).
+- It takes every module it needs as a named argument and never calls into the panel; `image_panel` is passed only because `MaskTab` reads its rendered frames.
+  Inside it: the tabs' status lines go to `status`, the Corrections / Background tabs turn green themselves, the "i" text (`_TAB_INFO`, moved from the panel) follows the open tab.
+- The panel builds it in `_build_ribbon`, which connects the panel's handlers (tints, ROI overlay, landmarks, display range, `ribbon_category_changed`) in one table.
+- `ribbon_build.py` now holds only `build_ribbon_tools` (Array, Find*, Stripes, Reorder preview, Auto rotate / crop, scale bar actions, cursor overlay: canvas tools
+  that draw on the panel's plot, so still panel fields built by reaching in) and `build_side_rails`.
+- Callers moved, no re-exports: `image_panel.ribbon.position_group` / `.analysis_tab` (app wiring), `ribbon.show_tab(EXPORT_TAB)` (was `open_export_tab`),
+  `ribbon.current_category()` (was `active_ribbon_category`). 29 test files moved to `panel.ribbon.<part>`.
+- `panel.py` 1,990 → 1,893 lines, 117 → 107 methods; budget 1,950 / 110.
+- Checked: LSPRi run 7,010 tests in 397 files passed (1 skipped), `lint-imports` 5 kept, ruff clean.
+- Order changes (checked by the tests): the panel's handlers on the ROIs / Mask tabs are now connected after the View tab is built, and the tab-colour listeners at build time instead of in `_connect_modules`.
+
 **Comment trim.** 15 long narrative comment blocks (6-19 lines each) in the panel and the three builders were condensed to 2-6 lines each (about 130 lines in all): every
 decision, reason and constraint was kept (dates of decisions too), what went is the story of how a line got there. One comment named a timer that does not exist
 (`_view_range_debounce_timer`; the real one is `_view_range_persist_timer`): corrected.

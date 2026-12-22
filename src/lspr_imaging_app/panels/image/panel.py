@@ -94,7 +94,7 @@ from PyQt6.QtWidgets import (
     QWidgetAction,
 )
 
-from lspr_ui import get_active_theme, load_tabler_icon
+from lspr_ui import get_active_theme
 
 from ...dataset import DatasetModule
 from ...image_tools import (
@@ -136,9 +136,7 @@ from ...roi.stripe_find_task import TASK_ID as STRIPE_TASK_ID
 from ...roi.stripe_find_task import StripeFindTask
 from ...roi.display_style import RoiDisplayStyle
 from ...roi.scope import RoiEditTarget, RoiScopeModule
-from .background_tab import BACKGROUND_INFO_HTML
 from .chromatic_tab import ChromaticUiValues
-from .canvas_tools import _ICON_SIZE
 from .data_axis_slider import DataAxisSlider
 from .frame_tools import FrameToolsState, FrameToolsWidget
 from .selection_regions import SelectionRegions
@@ -150,17 +148,9 @@ from .paint_census import PaintCensus
 from .play_repaint import PlayRepaint
 from .playback_stats import PlaybackStats
 from .range_controls import RangeLink, add_range_actions
-from .ribbon_build import (
-    build_chromatic_and_background_tabs,
-    build_image_tools_tab,
-    build_mask_tab,
-    build_roi_tab,
-    build_side_rails,
-    build_top_bar,
-    build_view_tab,
-)
+from .image_ribbon import ImageRibbon
+from .ribbon_build import build_ribbon_tools, build_side_rails
 from .gpu_view import apply_gpu_drawing
-from .image_controls import controls_text
 from .image_figure_export import ImageFigure
 from .movable_decoration import owns_click
 from .interaction import CanvasInteraction
@@ -181,8 +171,6 @@ from .scope_binding import bind_scope_toggles
 from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST, add_curve
 from .auto_transforms import AutoCropReadiness, AutoTransforms
 from .display_range_controls import FULL_16BIT_RANGE
-from .analysis_tab import AnalysisTab
-from .position_group import PositionGroup
 from ...storage.ui_state_keys import (
     IMAGE_CURSOR_READOUT,
     IMAGE_GPU_DRAWING,
@@ -202,10 +190,6 @@ from ...applog.events import log_event, timed
 from .tool_escape import ToolEscape
 from .tool_ribbon import ROI_TAB
 from .panel_constants import (
-    ANALYSIS_TAB,
-    BACKGROUND_TAB,
-    CORRECTIONS_TAB,
-    EXPORT_TAB,
     MASK_TAB,
     _PREVIEW_TOOLS,
     _REDRAW_COALESCE_MS,
@@ -221,28 +205,12 @@ _PLAY_READ_AHEAD = 3  # frames read ahead while Play runs
 # every intermediate frame of a drag/zoom the way a 100ms redraw would.
 _VIEW_RANGE_PERSIST_DEBOUNCE_MS = 600
 
-# The "i" icon's text per ribbon tab ("Image tools" and "ROIs" show the active tool's canvas controls instead).
-_TAB_INFO: dict[str, str] = {
-    "Mask": (
-        "Mask: pixels to ignore (kept out of the background estimate and ROI sampling). "
-        "State: edit scope (persistent / individual). "
-        "Selection: add / subtract / replace the mask by the selection, or make the mask the selection (the selection tools are beside the image). "
-        "Feature map: find the small features of the image and select them (Selection > Add puts them in the mask). Scan, Auto mask: mark and mask frames where something crossed the field. PNG: load/save the mask."
-    ),
-    CORRECTIONS_TAB: (
-        "Chromatic correction: Run finds landmarks on the reference frame and follows them through the "
-        "wavelengths (gear: settings). Eye/stack: show landmarks for one or all wavelengths. "
-        "Wand: switch the correction on/off. Trash: clear landmarks and correction. "
-        "Position: where each frame sits against the reference cube (click: quick check, right-click: full check and results); it only measures."
-    ),
-    BACKGROUND_TAB: BACKGROUND_INFO_HTML,
-}
 class ImagePanel(QWidget):
     """Renders the current processed image with ROI overlays. Owns no
     computation and no ROI/group state (CLAUDE.md)."""
 
     # A tool's *live* status while a gesture runs (angle readout, ...), relayed to the app's status bar (`app_rewrite.py`) like every other panel's transient status.
-    # The tool's *static* "what do the buttons do" text is not a signal: it is the tooltip of the permanent info icon (`_refresh_tool_info`).
+    # The tool's *static* "what do the buttons do" text is not a signal: it is the tooltip of the ribbon's "i" icon (`ImageRibbon.refresh_tool_info`).
     tool_status_changed = pyqtSignal(str)
 
     # The plane exactly as shown (after crop / rotate / mask / chromatic correction / background, before the overlays) with the (cube, wavelength) it belongs to:
@@ -536,16 +504,17 @@ class ImagePanel(QWidget):
         self._restore_slider_colors(store)
         self._nav.ribbon_drawer.set_expanded(read(store, SLIDER_RIBBON_OPEN) is not False, animate=False)
         self._nav.ribbon_drawer.expanded_changed.connect(lambda open_: store.set(SLIDER_RIBBON_OPEN.key, bool(open_)))
-        self._top_drawer.set_expanded(read(store, TOP_RIBBON_OPEN) is not False, animate=False)
-        self._top_drawer.expanded_changed.connect(lambda open_: store.set(TOP_RIBBON_OPEN.key, bool(open_)))
+        self._ribbon.drawer.set_expanded(read(store, TOP_RIBBON_OPEN) is not False, animate=False)
+        self._ribbon.drawer.expanded_changed.connect(lambda open_: store.set(TOP_RIBBON_OPEN.key, bool(open_)))
         self._apply_roi_overlay_style()
         self._sync_roi_overlay_controls()
-        self._roi_tab.bind_ui_state(store)
-        self._export_tab.bind_ui_state(store)
-        store.bind("view/source_chunk_grid", self._view_tab.chunk_grid_controls)
-        self._mask_tab.scan_controls.bind_ui_state(store)
-        self._mask_tab.auto_controls.bind_ui_state(store)
-        self._mask_tab.features_panel.bind_ui_state(store)
+        ribbon = self._ribbon
+        ribbon.roi_tab.bind_ui_state(store)
+        ribbon.export_tab.bind_ui_state(store)
+        store.bind("view/source_chunk_grid", ribbon.view_tab.chunk_grid_controls)
+        ribbon.mask_tab.scan_controls.bind_ui_state(store)
+        ribbon.mask_tab.auto_controls.bind_ui_state(store)
+        ribbon.mask_tab.features_panel.bind_ui_state(store)
         self._selection_tools.toolbar.bind_ui_state(store)
         self._on_group_labels_changed()
         saved_scope = store.get(ROI_SCOPE.key)
@@ -563,16 +532,6 @@ class ImagePanel(QWidget):
     def edit_target(self) -> RoiEditTarget:
         """Where a ROI geometry edit lands (shared with the ROI table)."""
         return self._edit_target
-
-    @property
-    def position_group(self) -> PositionGroup:
-        """The position check's button group (in the Corrections tab); `app_rewrite._wire_position_check` wires it."""
-        return self._position_group
-
-    @property
-    def analysis_tab(self) -> AnalysisTab:
-        """The Analysis ribbon tab: Update (right-click: Complete scan) / Scan file (the app shell wires it to the scan task)."""
-        return self._analysis_tab
 
     @property
     def mask_export(self) -> MaskExportTask:
@@ -609,7 +568,7 @@ class ImagePanel(QWidget):
         """Put the Display range back (dataset load / session restore). Does not emit `display_range_changed`,
         so restoring never saves anything."""
         self._display_range = (bool(fixed), float(low), float(high))
-        self._view_tab.display_range_controls.set_state(*self._display_range)
+        self._ribbon.view_tab.display_range_controls.set_state(*self._display_range)
         self._schedule_redraw()
 
     def _fixed_levels(self) -> tuple[float, float] | None:
@@ -640,7 +599,7 @@ class ImagePanel(QWidget):
             resolve_reference_frame=self._resolve_reference_frame,
             roi_revision=lambda: self._roi_revision,
             status=self._on_tool_status,
-            auto_mask=lambda records: self._mask_tab.auto_controls.start(records),
+            auto_mask=lambda records: self._ribbon.mask_tab.auto_controls.start(records),
             parent=self,
         )
         nav.cube_slider.valueChanged.connect(self._on_cube_slider_changed)
@@ -670,17 +629,59 @@ class ImagePanel(QWidget):
         """The bar under the canvas: Cube / wavelength sliders, ROI and Mask rows, slider ribbon, slideshow (`navigation_bar.py`)."""
         return self._nav
 
+    def _build_ribbon(self) -> None:
+        """The ribbon above the canvas (`image_ribbon.py`: a horizontal bar of tabs, because frames are usually landscapes), the panel's
+        listeners on its tabs, then the canvas tools its buttons open (`ribbon_build.build_ribbon_tools`)."""
+        ribbon = self._ribbon = ImageRibbon(
+            self, dataset=self._dataset, selection=self._selection, geometry=self._geometry, active_tool=self._active_tool,
+            corrections=self._transforms, roi_toolbox=self._roi_toolbox, roi_overlay=self._roi_overlay, roi_scope=self._roi_scope,
+            mask=self._mask, mask_scope=self._mask_scope, mask_tint=self._mask_tint, mask_pointers=self._mask_pointers,
+            transient_scan=self._transient_scan, mask_auto=self._mask_auto, mask_export=self._mask_export, feature_map=self._feature_map,
+            chromatic=self._chromatic, chromatic_auto=self._chromatic_auto, background=self._background, frame_roles=self._frame_roles,
+            session_carry=self._session_carry, highlight_tint=self._highlight_tint, scale_bar_color=self._scale_bar_item.color(),
+            resolve_reference_frame=self._resolve_reference_frame, image_aspect=self._image_aspect,
+            visible_cube_range=self._visible_cube_range, status=self._on_tool_status,
+            initial_chromatic_values=self._initial_chromatic_values, initial_chromatic_view=self._initial_chromatic_view,
+            show_background=self._show_background, initial_category=self._initial_ribbon_category,
+        )
+        tints, mask_tab, roi_tab, view_tab = self._tints, ribbon.mask_tab, ribbon.roi_tab, ribbon.view_tab
+        for tab_signal, handler in (
+            (mask_tab.overlay_visibility_changed, tints.on_mask_visibility_changed),
+            (mask_tab.overlay_color_changed, tints.on_mask_color_changed),
+            (mask_tab.overlay_alpha_changed, tints.on_mask_alpha_changed),
+            (view_tab.highlight_visibility_changed, tints.on_highlight_visibility_changed),
+            (view_tab.highlight_color_changed, tints.on_highlight_color_changed),
+            (view_tab.highlight_alpha_changed, tints.on_highlight_alpha_changed),
+            (view_tab.mask_visibility_changed, tints.on_mask_visibility_changed),
+            (view_tab.mask_color_changed, tints.on_mask_color_changed),
+            (view_tab.mask_alpha_changed, tints.on_mask_alpha_changed),
+            (view_tab.roi_overlay_changed, self._on_roi_overlay_changed),
+            (view_tab.display_range_changed, self._on_display_range_edited),
+            (roi_tab.overlay_changed, self._on_roi_overlay_changed),
+            (roi_tab.labels_toggled, self._on_roi_labels_toggled),
+            (roi_tab.links_visible_toggled, self._on_roi_links_toggled),
+            (roi_tab.label_placement_changed, self._on_roi_label_placement_changed),
+            (roi_tab.label_size_changed, self._roi_overlay.set_label_point_size),
+            (roi_tab.group_labels_changed, self._on_group_labels_changed),
+            (ribbon.chromatic_tab.show_landmarks_changed, self._decorations.on_show_landmarks_changed),
+            (ribbon.chromatic_tab.landmark_scope_changed, self._decorations.on_landmark_scope_changed),
+            (ribbon.chromatic_tab.settings_applied, self.chromatic_settings_applied),
+            (ribbon.background_tab.show_background_changed, self._on_show_background_changed),
+            (ribbon.tool_ribbon.category_changed, self.ribbon_category_changed),
+        ):
+            tab_signal.connect(handler)
+        self._roi_overlay.links_visible = roi_tab.links_button.isChecked()
+        self._edit_preview_layer.set_preview(mask_tab.edit_preview)
+        build_ribbon_tools(self)
+
+    @property
+    def ribbon(self) -> ImageRibbon:
+        """The bar above the canvas: the tool tabs (Image tools, Mask, ROIs, Corrections, Background, Analysis, OME-Zarr), the View controls,
+        the "i" icon (`image_ribbon.py`)."""
+        return self._ribbon
+
     def _build_toolbar_and_layout(self) -> None:
-        # The top bar holds the category ribbon (`ImageToolRibbon`: the "Image tools" / "Mask" / ... tabs over a fixed-height row; a horizontal bar since 2026-09-30
-        # because frames are usually landscapes, so a left rail wastes more width than a top bar wastes height) and, on the right, the cursor-readout and "i" info
-        # icons, ordinary `QHBoxLayout` items (they were once `.move()`d overlays on the canvas). Each tab page is built by its own function in `ribbon_build.py`, in the
-        # order the tabs depend on each other: the View tab mirrors buttons of the Mask, Chromatic and Background tabs, so those come first (split by tab 2026-10-07).
-        image_tools_content = build_image_tools_tab(self)
-        mask_content = build_mask_tab(self)
-        build_chromatic_and_background_tabs(self)
-        roi_content = build_roi_tab(self)  # before the View tab, which carries copies of its controls
-        build_view_tab(self)  # not a tab since 2026-11-22: the View ribbon beside the image
-        build_top_bar(self, image_tools_content, mask_content, roi_content)
+        self._build_ribbon()
         self._build_navigation()
 
         # The selection toolbar beside the image, its tools and their right-drag gestures (`selection_tools.py`).
@@ -688,10 +689,10 @@ class ImagePanel(QWidget):
         display = self._roi_display
         display.changed.connect(lambda _kind: self._apply_roi_overlay_style())  # a change from any control (ribbon, Color groups… window) redraws once
         self._selection_tools = SelectionTools(
-            self, mask=self._mask, geometry=self._geometry, highlight_range=self._highlight_range, preview=self._mask_tab.edit_preview,
+            self, mask=self._mask, geometry=self._geometry, highlight_range=self._highlight_range, preview=self._ribbon.mask_tab.edit_preview,
             area_selection=self._area_selection, active_tool=self._active_tool, area_tool=self._area_tool, plot=self._plot, view=self._view,
             regions=self.selection_regions, image_shape=lambda: self._last_image_shape, status=self._on_tool_status,
-            highlight_controls=self._view_tab.highlight_controls, layers=self.layers, displayed_mask=self._tints.displayed_mask,
+            highlight_controls=self._ribbon.view_tab.highlight_controls, layers=self.layers, displayed_mask=self._tints.displayed_mask,
             roi_region=lambda x, y, shape: self._roi_queries.region_at(
                 x, y, shape, sample=display.sample.visible, reference=display.reference.visible
             ),
@@ -703,7 +704,7 @@ class ImagePanel(QWidget):
         canvas_column = QVBoxLayout()
         canvas_column.setContentsMargins(0, 0, 0, 0)
         canvas_column.setSpacing(0)
-        canvas_column.addWidget(self._top_bar)
+        canvas_column.addWidget(self._ribbon)
         canvas_column.addWidget(self.side_rails, 1)
 
         # The navigation bar sits below the canvas (2026-09-30, maintainer): `NavigationBar.refresh_theme` styles its edge (no border today).
@@ -741,11 +742,11 @@ class ImagePanel(QWidget):
             self._roi_toolbox, self._selection, self._area_selection, image_shape=lambda: self._last_image_shape,
             current_affine=self._roi_queries.current_affine, to_reference=self._roi_queries.display_to_reference, action_parent=self,
             pointer_xy=lambda: self._interaction.pointer_xy(),  # (made just below; read only when Ctrl+V is pressed)
-            roi_tab_active=lambda: self._tool_ribbon.current_category() == ROI_TAB, edit_target=self._edit_target,
+            roi_tab_active=lambda: self._ribbon.current_category() == ROI_TAB, edit_target=self._edit_target,
         )
         self._roi_creation.status.connect(self._on_tool_status)
-        self._roi_tab.link_requested.connect(self._roi_creation.link)
-        self._roi_tab.unlink_requested.connect(self._roi_creation.unlink)
+        self._ribbon.roi_tab.link_requested.connect(self._roi_creation.link)
+        self._ribbon.roi_tab.unlink_requested.connect(self._roi_creation.unlink)
         # The Image plot's figure export (right-click > Export image with overlays...): never shown; the app gives it the export context like the plots' buttons.
         # `image_figure` also makes the signal map's Export button (`app_rewrite`): one way to draw this plot as a figure.
         self.image_figure = ImageFigure(self._plot, self._image_item, self._roi_overlay, (self._scale_bar_item, self.signal_map.legend))
@@ -765,7 +766,7 @@ class ImagePanel(QWidget):
             area_tool=self._area_tool,
             image_shape=lambda: self._last_image_shape, roi_at=self._roi_queries.roi_at, apply_crop=self._crop_measure.on_crop_apply_requested,
             roi_gestures=roi_gestures,
-            roi_tab_active=lambda: self._tool_ribbon.current_category() == ROI_TAB,
+            roi_tab_active=lambda: self._ribbon.current_category() == ROI_TAB,
             to_reference=self._roi_queries.display_to_reference,
             notify=self._on_tool_status,
             wand_click=self._selection_tools.layer_wand.click, rois_touching=self._roi_queries.rois_touching,
@@ -775,8 +776,8 @@ class ImagePanel(QWidget):
             roi_creation=self._roi_creation, export_image=self.image_export.ask_save_figure, roi_keys=roi_keys,
             export_frame_only=(self.image_figure.frame_only, self.image_figure.set_frame_only),
             mask_menu=MaskMenuActions(
-                self._mask_tab.selection_editor, self._mask, self._tints.displayed_mask, self._on_tool_status, self,
-                tab_open=lambda: self._tool_ribbon.current_category() == MASK_TAB,
+                self._ribbon.mask_tab.selection_editor, self._mask, self._tints.displayed_mask, self._on_tool_status, self,
+                tab_open=lambda: self._ribbon.current_category() == MASK_TAB,
             ),
         )
         scene.sigMouseClicked.connect(self._on_scene_clicked)
@@ -787,23 +788,11 @@ class ImagePanel(QWidget):
         self._view.installEventFilter(self)
         self._tool_escape = ToolEscape(self._active_tool, self._interaction.handle_key, action_parent=self)  # Esc leaves the tool that is on (2026-11-19)
 
-    def open_export_tab(self) -> None:
-        """Show the OME-Zarr tab (File > Export > Dataset as OME-Zarr... leads here, 2026-12-17)."""
-        self._tool_ribbon.set_category(EXPORT_TAB)
-
-    def _on_transforms_navigate(self, key: str) -> None:
-        """A row of Auto crop's pick-up menu that lives in another ribbon tab: show that tab."""
-        self._tool_ribbon.set_category(ROI_TAB if key == "rois" else CORRECTIONS_TAB)
-
     def _on_auto_crop_readiness(self, readiness: AutoCropReadiness) -> None:
-        self._transforms_section.set_auto_crop_state(
+        self._ribbon.transforms_section.set_auto_crop_state(
             levelled=readiness.levelled, rois=readiness.rois, chromatic=readiness.chromatic,
             level_note=readiness.level_note,
         )
-
-    def _show_current_tab(self) -> None:
-        """Scroll the tool ribbon (it scrolls when the panel is narrower than its row) so the chosen tab is fully visible."""
-        self._top_drawer.ensure_visible(self._tool_ribbon.tab_button(self._tool_ribbon.current_category()))
 
     def _add_curve(self, color_hex: str, *, width: float, dashed: bool = False) -> pg.PlotDataItem:
         return add_curve(self._plot, color_hex, width=width, dashed=dashed)
@@ -835,10 +824,6 @@ class ImagePanel(QWidget):
         self._background.background_model_changed.connect(self._schedule_redraw)
         self._chromatic.chromatic_model_changed.connect(self._decorations.invalidate_landmarks)
         self._transforms.transform_changed.connect(self._schedule_redraw)  # chromatic or position: the ROIs and masks sit elsewhere
-        self._chromatic.chromatic_model_changed.connect(self._update_chromatic_tab_state)
-        self._update_chromatic_tab_state()
-        self._background.background_model_changed.connect(self._update_background_tab_state)
-        self._update_background_tab_state()
         # The Feature map describes the picture as it was (not the ROIs: moving ROIs keeps it): a new rotation / crop or chromatic
         # model drops it (O(1)). Background flattening does not touch it (the map takes the shading out itself).
         self._geometry.geometry_changed.connect(self._feature_map.forget_result)
@@ -894,46 +879,26 @@ class ImagePanel(QWidget):
         colors are deliberately theme-invariant (see ``lspr_ui``'s
         ``GuiTheme`` docstring) so only the background changes here.
 
-        Also re-renders the tool info icon, whose color is baked into a
-        themed pixmap - but only once that widget exists: this method's
-        first call happens mid-``_build_ui``, before it does."""
+        Also re-styles the ribbon, the toolbars and the navigation bar - but
+        only once they exist: this method's first call happens mid-``_build_ui``,
+        before they do."""
         self._view.setBackground(get_active_theme().toolbar_bg)
-        if hasattr(self, "_tool_info"):
-            self._refresh_tool_info(self._active_tool.active())
+        if hasattr(self, "_ribbon"):
+            self._ribbon.refresh_theme()  # every tab, the View controls, the "i" icon
         if hasattr(self, "_crop_controls"):
             self._crop_controls.refresh_theme(get_active_theme())
         if hasattr(self, "_measure_controls"):
             self._measure_controls.refresh_theme(get_active_theme())
         if hasattr(self, "_cursor_overlay"):
             self._cursor_overlay.refresh_theme(get_active_theme())
-        for tab in ("_mask_tab", "_roi_tab", "_view_tab", "_view_ribbon"):
-            if hasattr(self, tab):
-                getattr(self, tab).refresh_theme()
-        if hasattr(self, "_tool_ribbon"):
-            self._tool_ribbon.refresh_theme(get_active_theme())
-        if hasattr(self, "_transforms_section"):
-            self._transforms_section.refresh_theme()
-        if hasattr(self, "_chromatic_tab"):
-            self._chromatic_tab.refresh_theme(get_active_theme())
-        if hasattr(self, "_top_drawer"):
-            self._top_drawer.refresh_theme()
         if hasattr(self, "_selection_tools"):
             self._selection_tools.toolbar.refresh_theme(get_active_theme())
-        if hasattr(self, "_background_tab"):
-            self._background_tab.refresh_theme(get_active_theme())
-        if hasattr(self, "_analysis_tab"):
-            self._analysis_tab.refresh_theme()
-            self._position_group.refresh_theme()
-        if hasattr(self, "_export_tab"):
-            self._export_tab.refresh_theme()
         if hasattr(self, "_cursor_readout"):
             self._cursor_readout.restyle()
         if hasattr(self, "_nav"):
             self._nav.refresh_theme()  # the bar and its ribbon drawer
             self._refresh_frame_tools()  # the icons' role colours default to the theme's
             self._nav.slider_marks.update_all()  # a default colour follows the theme
-        if hasattr(self, "_top_bar"):
-            self._refresh_top_bar_theme()
 
     def area_selection(self) -> AreaSelectionModule:
         """The shared area selection - editors read it from here so each
@@ -944,22 +909,10 @@ class ImagePanel(QWidget):
         """The selection outlines' colours and fills (`SelectionStyle`); the Histogram's Selection curve wears the same colour."""
         return self._area_tool.style
 
-    def active_ribbon_category(self) -> str:
-        return self._tool_ribbon.current_category()
-
     def view_controls_open(self) -> bool:
         """The View controls are in front of the person: the View ribbon is rolled down (on either side of the image; 2026-11-22: it was "the View
         tab is the open one" while the controls were a tab of the top ribbon)."""
         return self.side_rails.rail("view").is_expanded()
-
-    def _refresh_top_bar_theme(self) -> None:
-        """No border. A single-pixel seam along the bottom edge, where this bar
-        meets the canvas below it, was added 2026-09-30 (maintainer request -
-        "make there a bo[r]der on the bottom to separate it from the image
-        area") and taken away again 2026-10-18 (maintainer request: remove the
-        edge line under the top ribbon). Kept as the live-theme-switch hook
-        (see `NavigationBar.refresh_theme`, which is in the same position)."""
-        self._top_bar.setStyleSheet("#imageTopBar { border: none; }")
 
     # -- dataset lifecycle --------------------------------------------------
 
@@ -1309,7 +1262,7 @@ class ImagePanel(QWidget):
 
     def _on_playback_changed(self, playing: bool) -> None:
         self._apply_play_outline()
-        self._mask_tab.edit_preview.set_playing(playing)  # no preview is computed for frames that fly past
+        self._ribbon.mask_tab.edit_preview.set_playing(playing)  # no preview is computed for frames that fly past
         self.playback_changed.emit(playing)
         stats = self._playback_stats
         self._redraw_timer.setInterval(_REDRAW_COALESCE_PLAYING_MS if playing else _REDRAW_COALESCE_MS)
@@ -1416,7 +1369,7 @@ class ImagePanel(QWidget):
                 frame_levels = (float(self._image_item.levels[0]), float(self._image_item.levels[1]))
             else:
                 frame_levels = None
-            self._view_tab.display_range_controls.show_frame_levels(frame_levels, playing=result.request.fast_rotation)
+            self._ribbon.view_tab.display_range_controls.show_frame_levels(frame_levels, playing=result.request.fast_rotation)
             self._playback_stats.note_detail("setImage", time.perf_counter() - stage)
             stage = time.perf_counter()
             if display is not None:
@@ -1657,7 +1610,7 @@ class ImagePanel(QWidget):
 
     def _on_group_labels_changed(self) -> None:
         """The group-label menu changed: show its settings on the overlay and redraw (no image render)."""
-        self._roi_overlay.group_labels = self._roi_tab.group_label_settings()
+        self._roi_overlay.group_labels = self._ribbon.roi_tab.group_label_settings()
         if self._roi_overlay.group_label_item is not None:
             self._roi_overlay.group_label_item.set_settings(self._roi_overlay.group_labels)
         if self._last_image_shape is not None:
@@ -1716,6 +1669,12 @@ class ImagePanel(QWidget):
         if self._roi_overlay_store is not None:
             self._roi_overlay_store.set(IMAGE_ROI_LABELS.key, bool(shown))
 
+    def _on_roi_links_toggled(self, shown: bool) -> None:
+        """The ROIs tab's Links switch: the overlay draws (or stops drawing) its link lines, so the ROIs are drawn again."""
+        self._roi_overlay.set_links_visible(bool(shown))
+        if self._last_image_shape is not None:
+            self._draw_roi_overlay()
+
     def _on_roi_label_placement_changed(self, placement: str) -> None:
         """The ROI-label place grid changed: only the label item repaints (nothing is redrawn or recomputed).
         The grid saves its own pick (`RoiTab.bind_ui_state`)."""
@@ -1728,20 +1687,9 @@ class ImagePanel(QWidget):
     def _sync_roi_overlay_controls(self) -> None:
         """Show the panel's ROI display options on the ribbon controls (after
         a restore) without those controls reporting them back."""
-        self._roi_tab.show_style(self._roi_overlay)
-        self._view_tab.sync_roi_copies()
+        self._ribbon.roi_tab.show_style(self._roi_overlay)
+        self._ribbon.view_tab.sync_roi_copies()
         self._apply_roi_overlay_style()
-
-    def _update_chromatic_tab_state(self, *_args: object) -> None:
-        """Green "Corrections" tab while a fitted correction is switched on, so
-        it is visible even when another tab is open."""
-        settings = self._chromatic.settings()
-        applied = bool(settings.chromatic_correction_enabled) and self._chromatic.has_fitted_models
-        self._tool_ribbon.set_tab_applied(CORRECTIONS_TAB, applied)
-
-    def _update_background_tab_state(self, *_args: object) -> None:
-        """Green "Background" tab while background removal is applied."""
-        self._tool_ribbon.set_tab_applied(BACKGROUND_TAB, self._background.settings().flatten_background_enabled)
 
     def _on_show_background_changed(self, shown: bool) -> None:
         self._show_background = bool(shown)
@@ -1771,7 +1719,7 @@ class ImagePanel(QWidget):
             self._area_tool.cancel_gesture()
         self._tool_status = ""
         self.tool_status_changed.emit("")  # drop a stale status from the tool just switched away from
-        self._refresh_tool_info(tool)
+        self._ribbon.refresh_tool_info(tool)
         if tool is not None:
             # So Esc (and Rotate's arrow keys) reach the tool without an extra click: the tools are armed from buttons that do not take the keyboard.
             self._view.setFocus()
@@ -1891,56 +1839,11 @@ class ImagePanel(QWidget):
         menu.exec(slider.mapToGlobal(pos))
         menu.deleteLater()  # with the frame icons in it and their connections (one menu per right-click otherwise stayed)
 
-    def _info_text(self, tool: ImageTool | None) -> str:
-        """The info icon's tooltip for the open ribbon tab (2026-10-06): the
-        canvas controls of the active tool on the tool tabs ("Image tools",
-        "ROIs"), a short explanation of the tab on the others."""
-        category = self._tool_ribbon.current_category() if hasattr(self, "_tool_ribbon") else None
-        if category == EXPORT_TAB:
-            return self._export_tab.info_html()
-        if category == ANALYSIS_TAB:
-            return self._analysis_tab.info_html()
-        return _TAB_INFO.get(category) or controls_text(tool)
-
-    def _on_analysis_info_changed(self) -> None:
-        """The Analysis tab's "i" text carries what the last scan did: re-read it while that tab is open."""
-        if hasattr(self, "_tool_ribbon") and self._tool_ribbon.current_category() == ANALYSIS_TAB:
-            self._refresh_tool_info(self._active_tool.active())
-
-    def _on_export_info_changed(self) -> None:
-        """The OME-Zarr tab's "i" text carries live chunk counts: re-read it while that tab is open."""
-        if hasattr(self, "_tool_ribbon") and self._tool_ribbon.current_category() == EXPORT_TAB:
-            self._refresh_tool_info(self._active_tool.active())
-
-    def _refresh_tool_info(self, tool: ImageTool | None) -> None:
-        """Point the info icon's tooltip at the open tab's help (see
-        `_info_text`; on the tool tabs, *tool*'s controls). Always shows
-        something - every real tool has its own row in `image_controls.py`'s
-        `_TOOL_CONTROLS` now; only no tool at all falls back to its
-        plain-image row (left-click selects, plus the always-available
-        drag/zoom).
-
-        Rendered at `_ICON_SIZE * 2` and displayed at `_ICON_SIZE`
-        (`style_bar_icon_button`'s `setIconSize`) - the same 2x-render-for-
-        crispness convention `_ToolGroupButton.refresh` uses, not a fresh
-        choice."""
-        theme = get_active_theme()
-        render_size = _ICON_SIZE * 2
-        self._tool_info.setIcon(load_tabler_icon("info-circle", color=theme.text_muted, size=render_size))
-        self._tool_info.setToolTip(self._info_text(tool))
-
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self._view and event.type() == QEvent.Type.KeyPress:
             if self._interaction.handle_key(event.key(), event.modifiers()):
                 event.accept()
                 return True
-        if watched is self._top_bar:  # sees every event of the bar, also while the panel is still being built
-            if event.type() == QEvent.Type.MouseButtonDblClick and event.button() == Qt.MouseButton.LeftButton:
-                # Buttons and fields take their own double-clicks; one that reaches the bar (or the
-                # ribbon, a group caption) landed on empty space.
-                self._top_drawer.set_expanded(False)
-                return True
-            return super().eventFilter(watched, event)
         return super().eventFilter(watched, event)
 
     # -- canvas interaction: routed by `CanvasInteraction` (interaction.py) ---------------

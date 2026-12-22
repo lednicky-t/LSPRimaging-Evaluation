@@ -3,7 +3,7 @@ canvas - a top row of category tabs and a bottom row that swaps to show
 the active category's tools, Office/Inkscape/Photoshop-style (maintainer's
 own reference points, 2026-09-30).
 
-Replaces the single-row bar `panel.py` used to embed directly: `ribbon_build.py`
+Replaces the single-row bar `panel.py` used to embed directly: `image_ribbon.py`
 builds one `ImageToolRibbon` and embeds that instead. Its tabs today (2026-12-16):
 "Image tools", "Mask", "ROIs", "Corrections", "Background", "Analysis",
 "OME-Zarr" (named "Export" until 2026-12-17). (It started with four - "Image tools", "Mask", "Histogram", "ROIs";

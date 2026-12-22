@@ -1,6 +1,6 @@
 """**Not attached to the app (hidden for the first stable release, 2026-12-01).** The "Position tuning" section of the ROIs tab: an empty home for the next methods that place a ROI better.
 
-To bring it back when a method exists: build ``TuningTab(panel)`` in ``ribbon_build.build_chromatic_and_background_tabs``, attach it with ``RoiTab.add_tuning`` in ``ImagePanel._build_toolbar_and_layout`` (after ``build_roi_tab``), and call its ``refresh_theme`` from the panel's theme refresh.
+To bring it back when a method exists: build ``TuningTab(panel)`` in ``ImageRibbon.__init__`` (``image_ribbon.py``) after the ROIs tab, attach it with ``RoiTab.add_tuning``, and call its ``refresh_theme`` from ``ImageRibbon.refresh_theme``.
 
 What was here until 2026-11-30 (a lattice and a compass search over the baseline and signal steps, ranked by S/N, with crosses, Best and Accept) was removed: on the
 real LbL session the S/N picks were not reproducible (held-out change about 0 %, worst -17 %), the placed ROIs were already within about 0.2 px of their blobs, and the

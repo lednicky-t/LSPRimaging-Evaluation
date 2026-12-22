@@ -90,6 +90,7 @@ from .panels.histogram import HistogramPanel
 from .panels.log import LogPanel
 from .panels.image import ImagePanel
 from .panels.image.overlay_style import OverlayStyle
+from .panels.image.panel_constants import EXPORT_TAB
 from .panels.layout_presets import wire_view_menu
 from .panels.menu_icons import give_persistent_icon
 from .panels.panel_visibility import ensure_floating_panels_on_screen, wire_panel_visibility_menu
@@ -1077,11 +1078,11 @@ def build_main_window(
     _wire_startup_calculation(startup, roi_table_panel, m.analysis_scan.start_pool)
     wire_file_stats_after_startup(m.dataset, startup, ui_state)
     data_checks = _wire_data_checks(window, m, sensorgram_panel, ui_state)
-    position = _wire_position_check(window, m, image_panel.position_group, ui_state, sensorgram_panel)
+    position = _wire_position_check(window, m, image_panel.ribbon.position_group, ui_state, sensorgram_panel)
     check_presenters = (data_checks, position, position.effect)  # Estimate effect is a task of its own (status bar, Stop)
     build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
     m.session_prompts.attach(window, window.statusBar(), (menus.edit, file_actions.import_menu, file_actions.export_menu))  # menus that change a session
-    wire_analysis_scan(m, image_panel.analysis_tab, ui_state)
+    wire_analysis_scan(m, image_panel.ribbon.analysis_tab, ui_state)
     _wire_session_carry_prompt(window, m)
     _wire_edit_menu(menus.edit, window)
     stages.done("menus and status bar")
@@ -1091,7 +1092,7 @@ def build_main_window(
     def _open_zarr_export() -> None:  # File > Export > Dataset as OME-Zarr...: bring the Image panel forward on its OME-Zarr tab
         panel_docks["Image"].show()
         panel_docks["Image"].raise_()
-        image_panel.open_export_tab()
+        image_panel.ribbon.show_tab(EXPORT_TAB)
 
     file_actions.export_zarr_action.triggered.connect(_open_zarr_export)
     wire_help_menu(menus.help, window, ui_state)  # Getting started, Keyboard shortcuts: the first Help entries

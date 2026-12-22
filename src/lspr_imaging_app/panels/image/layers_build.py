@@ -14,8 +14,8 @@ if TYPE_CHECKING:
 def build_layers(panel: ImagePanel) -> tuple[ImageLayers, ImageCover]:
     """The layers object (its mask and ROI eyes are the Mask tab's and the ROIs tab's toggles), the cover that hides the frame, and the
     stacking (the mask tint above the ROI circles). Needs the ribbon tabs and the canvas items to exist."""
-    mask_controls = panel._mask_tab.overlay_controls
-    roi_tab = panel._roi_tab
+    mask_controls = panel.ribbon.mask_tab.overlay_controls
+    roi_tab = panel.ribbon.roi_tab
     display = panel._roi_display
 
     def set_roi_visible(shown: bool) -> None:  # the ROI eye switches the sample circles and the reference rings together
@@ -30,8 +30,8 @@ def build_layers(panel: ImagePanel) -> tuple[ImageLayers, ImageCover]:
         parent=panel,
     )
     # A toggle switched on a ribbon tab: the Layers button and pop-up follow (connected after the tint's own handlers, so they read the new state).
-    panel._mask_tab.overlay_visibility_changed.connect(lambda _shown: layers.note_visibility(MASK))
-    panel._view_tab.mask_visibility_changed.connect(lambda _shown: layers.note_visibility(MASK))
+    panel.ribbon.mask_tab.overlay_visibility_changed.connect(lambda _shown: layers.note_visibility(MASK))
+    panel.ribbon.view_tab.mask_visibility_changed.connect(lambda _shown: layers.note_visibility(MASK))
     display.changed.connect(lambda _kind: layers.note_visibility(ROI))
 
     cover = ImageCover(panel._plot, panel._image_item, panel._no_data_item)

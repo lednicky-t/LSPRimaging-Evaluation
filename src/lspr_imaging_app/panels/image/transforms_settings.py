@@ -65,7 +65,7 @@ All of them are drawn smaller than the stable app's (28x28 button / 22px icon
 vs. 36x36 / 28px) so the row costs less of the Workflow panel's fixed
 width budget.
 
-**One instance** (since the Workflow panel's copy went): `ribbon_build.build_image_tools_tab` puts it in the Image panel's "Image tools"
+**One instance** (since the Workflow panel's copy went): `image_ribbon.ImageRibbon` puts it in the Image panel's "Image tools"
 ribbon tab. It owns no state: every button calls `GeometryModule` / `ActiveToolModule`, and the row re-syncs from their signals
 (`_sync_tool_buttons`, `_refresh_from_settings`), so undo, redo and a session load show up here too. Every geometry command is one undo
 step together with the ROI move it causes (`GeometryModule._command`, 2026-12-16).

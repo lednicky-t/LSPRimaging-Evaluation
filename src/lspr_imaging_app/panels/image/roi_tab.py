@@ -252,7 +252,7 @@ class RoiTab(QWidget):
 
     @property
     def reorder_button(self) -> ArrayReorderButton:
-        """The Array section's Reorder icon (`ribbon_build` wires its live preview to it)."""
+        """The Array section's Reorder icon (`ribbon_build.build_ribbon_tools` wires its live preview to it)."""
         return self._reorder_button
 
     @property

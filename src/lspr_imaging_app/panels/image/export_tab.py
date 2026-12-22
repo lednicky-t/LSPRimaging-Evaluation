@@ -183,7 +183,7 @@ class ExportTab(QWidget):
     ) -> None:
         super().__init__(parent)
         # The chunk estimates (counts, warnings, grid alignment) cost 0.3-0.8 s of the GUI thread for a big session (`affine_reach` over every
-        # fitted chromatic model, `gui.stall` 2026-11-28) and only show while this tab is open. With `lazy_estimates` (the app: `ribbon_build`)
+        # fitted chromatic model, `gui.stall` 2026-11-28) and only show while this tab is open. With `lazy_estimates` (the app: `image_ribbon.py`)
         # they are worked out when the tab is shown, not on every launch and ROI edit while it is hidden: a hidden panel does no work.
         self._lazy_estimates = lazy_estimates
         self._estimates_stale = False  # an estimate was skipped while hidden; `showEvent` fills it in
