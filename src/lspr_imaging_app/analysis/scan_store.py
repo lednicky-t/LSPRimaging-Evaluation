@@ -64,7 +64,7 @@ from ..domain.roi_shapes import Circle, Rectangle
 from ..version import APP_NAME, APP_VERSION
 from .frame_reduce import RoiSet
 from .scan_carry import Carry, candidate_rows, find_carry
-from .scan_arrays import ScanArrays
+from .scan_arrays import CubeNumbers
 from .scan_fingerprint import recipe_digest, recipe_json, recipe_of, stamped_by_previous_formula
 from .scan_jobs import WAVELENGTH_KEY_DECIMALS, ScanPlan
 from .spectral_passband import CorrectionAxis
@@ -654,26 +654,29 @@ class ScanStore:
             f.flush()
         return int(cells.sum())
 
-    def write_cube(self, plan: ScanPlan, arrays: ScanArrays, cube_pos: int, cell_hash_row: np.ndarray) -> None:
-        """Write one finished cube (position ``cube_pos`` in ``plan`` and ``arrays``) in the crash-safe order of the module docstring."""
-        self.write_batch(plan, arrays, [(cube_pos, None, cell_hash_row)])
+    def write_cube(self, plan: ScanPlan, numbers: CubeNumbers, cell_hash_row: np.ndarray) -> None:
+        """Write one finished cube (``numbers.cube_pos`` in ``plan``) in the crash-safe order of the module docstring."""
+        self.write_batch(plan, [(numbers, None, cell_hash_row)])
 
-    def write_cells(self, plan: ScanPlan, arrays: ScanArrays, cube_pos: int, roi_rows, cell_hash_row: np.ndarray) -> None:
+    def write_cells(self, plan: ScanPlan, numbers: CubeNumbers, roi_rows, cell_hash_row: np.ndarray) -> None:
         """Write only the ROI rows ``roi_rows`` (positions on the ROI axis) of one finished cube, in the crash-safe order of the module docstring.
-        ``arrays`` holds those rows at ``[cube_pos, roi_rows]`` (``scan_arrays.place``); ``cell_hash_row`` is the whole row of hashes of the cube,
+        ``numbers`` holds those rows (``scan_arrays.cube_numbers``); ``cell_hash_row`` is the whole row of hashes of the cube,
         of which only ``roi_rows`` are written. Every other ROI row of the cube stays exactly as it is in the file."""
-        self.write_batch(plan, arrays, [(cube_pos, roi_rows, cell_hash_row)])
+        self.write_batch(plan, [(numbers, roi_rows, cell_hash_row)])
 
-    def write_batch(self, plan: ScanPlan, arrays: ScanArrays, items) -> None:
-        """Write several finished cubes with one opening of the file. ``items``: ``(cube_pos, roi_rows, cell_hash_row)`` per cube, ``roi_rows``
-        None for a whole cube (see :meth:`write_cube`) or the ROI rows to refresh (see :meth:`write_cells`). The crash-safe order holds for
+    def write_batch(self, plan: ScanPlan, items) -> None:
+        """Write several finished cubes with one opening of the file. ``items``: ``(numbers, roi_rows, cell_hash_row)`` per cube (``numbers`` a
+        :class:`~.scan_arrays.CubeNumbers`), ``roi_rows`` None for a whole cube (see :meth:`write_cube`) or the ROI rows to refresh (see :meth:`write_cells`). The crash-safe order holds for
         the whole batch: first the hashes of everything about to be replaced are set to 0 for **all** its cubes, then the values of all of
         them are written, then the real hashes; a crash leaves every cube of the batch complete or marked "never computed" (a cube is never
         half of each). Opening the file is 45 % of the cost of writing one cube (7.8 of 17 ms measured), so batches are cheaper."""
         batch = []
-        for cube_pos, roi_rows, cell_hash_row in items:
+        numbers_of: dict[int, CubeNumbers] = {}  # cube position -> its numbers
+        for numbers, roi_rows, cell_hash_row in items:
+            cube_pos = int(numbers.cube_pos)
             idx = None if roi_rows is None else np.asarray(tuple(roi_rows), dtype=np.intp)
-            batch.append((int(cube_pos), self._cube_row[int(plan.cube_indices[cube_pos])], idx, np.asarray(cell_hash_row, dtype=np.uint64)))
+            batch.append((cube_pos, self._cube_row[int(plan.cube_indices[cube_pos])], idx, np.asarray(cell_hash_row, dtype=np.uint64)))
+            numbers_of[cube_pos] = numbers
         if not batch:
             return
         if len({row for _, row, _, _ in batch}) != len(batch):
@@ -717,12 +720,12 @@ class ScanStore:
                     hashes[row] = block[row - lo].copy()
                 state["cell_hash"][lo:hi] = block  # first: the old hash must not sit on values that are being replaced
             f.flush()
-            for method, values in arrays.values.items():
-                patch(scan["value"][method], lambda cube_pos, values=values: values[cube_pos])
-            patch(scan["std"], lambda cube_pos: arrays.std[cube_pos])
-            patch(scan["n_valid"], lambda cube_pos: arrays.n_valid[cube_pos])
-            patch(scan["n_nominal"], lambda cube_pos: arrays.n_nominal[cube_pos])
-            patch(scan["n_masked"], lambda cube_pos: arrays.n_masked[cube_pos])
+            for method in plan.settings.methods:
+                patch(scan["value"][method], lambda cube_pos, method=method: numbers_of[cube_pos].values[method])
+            patch(scan["std"], lambda cube_pos: numbers_of[cube_pos].std)
+            patch(scan["n_valid"], lambda cube_pos: numbers_of[cube_pos].n_valid)
+            patch(scan["n_nominal"], lambda cube_pos: numbers_of[cube_pos].n_nominal)
+            patch(scan["n_masked"], lambda cube_pos: numbers_of[cube_pos].n_masked)
             if plan.acquired_at_unix_ms is not None:
                 for a, b in runs:
                     lo, hi = batch[a][1], batch[b - 1][1] + 1
@@ -753,16 +756,24 @@ class ScanWriter:
     one-ROI refresh of the test export the writes were 3.2 s of 12.5 s. Now the collector only ``submit``s (a queue put) and carries on; the
     writer takes whatever is waiting, up to ``MAX_BATCH`` cubes, and writes it with one opening of the file (:meth:`ScanStore.write_batch`).
 
-    Rules: the cubes of ``arrays`` handed to ``submit`` must be complete (``place`` done) and are not touched again; ``finish`` waits until
+    **Memory.** Each cube comes with its own numbers (:class:`~.scan_arrays.CubeNumbers`), which the writer drops once they are on disk, so a
+    run holds only the cubes on their way to the file, not the whole run. At most ``MAX_QUEUED`` cubes wait: when the disk falls that far behind,
+    ``submit`` waits for room, so the memory stays bounded whatever the number of cubes and ROIs (one cube of 3,754 ROIs x 26 wavelengths is
+    ~5.5 MB, so ~180 MB at most).
+
+    Rules: the numbers handed to ``submit`` must be complete and are not touched again; ``finish`` waits until
     everything submitted is on disk, also after a Cancel (finished cubes stay saved); an error of the writer (a disk that is full) is raised by
     the next ``submit`` or by ``finish``, in the collector's thread, and stops the writer. One writer per file at a time.
     """
 
     MAX_BATCH = 16
+    MAX_QUEUED = 32
+    """Cubes that may wait for the writer. A memory bound only: the writer keeps up in normal runs (~0.1 s per cube against ~0.5 s per cube
+    arriving), so the collector waits here only when the disk stalls."""
 
-    def __init__(self, store: ScanStore, plan: ScanPlan, arrays: ScanArrays) -> None:
-        self._store, self._plan, self._arrays = store, plan, arrays
-        self._queue: queue.Queue = queue.Queue()
+    def __init__(self, store: ScanStore, plan: ScanPlan) -> None:
+        self._store, self._plan = store, plan
+        self._queue: queue.Queue = queue.Queue(maxsize=self.MAX_QUEUED)
         self._error: BaseException | None = None
         self.busy_seconds = 0.0  # time spent inside the file, summed over the batches
         self.batches = 0
@@ -774,18 +785,30 @@ class ScanWriter:
     def error(self) -> BaseException | None:
         return self._error
 
-    def submit(self, cube_pos: int, roi_rows, cell_hash_row: np.ndarray) -> None:
-        """Queue a finished cube (``roi_rows`` None = the whole cube). Returns at once; raises the writer's error if it has failed."""
-        if self._error is not None:
-            raise self._error
-        self._queue.put((int(cube_pos), None if roi_rows is None else tuple(roi_rows), cell_hash_row))
+    def submit(self, numbers: CubeNumbers, roi_rows, cell_hash_row: np.ndarray) -> None:
+        """Queue a finished cube (``roi_rows`` None = the whole cube). Returns at once unless ``MAX_QUEUED`` cubes are already waiting, then
+        when there is room; raises the writer's error if it has failed."""
+        self._put((numbers, None if roi_rows is None else tuple(roi_rows), cell_hash_row))
 
     def finish(self) -> None:
         """Wait until everything submitted is written and the thread has ended; raise the writer's error, if it had one."""
-        self._queue.put(None)
-        self._thread.join()
+        try:
+            self._put(None)
+        finally:
+            self._thread.join()
         if self._error is not None:
             raise self._error
+
+    def _put(self, item) -> None:
+        """Put ``item`` in the queue, waiting for room; a writer that failed takes nothing more, so its error is raised instead of waiting forever."""
+        while True:
+            if self._error is not None:
+                raise self._error
+            try:
+                self._queue.put(item, timeout=0.2)
+                return
+            except queue.Full:
+                continue
 
     def _run(self) -> None:
         stop = False
@@ -805,7 +828,7 @@ class ScanWriter:
                 batch.append(more)
             started = time.perf_counter()
             try:
-                self._store.write_batch(self._plan, self._arrays, batch)
+                self._store.write_batch(self._plan, batch)
             except BaseException as exc:  # noqa: BLE001 - handed to the collector's thread, which decides what to do
                 self._error = exc
                 return

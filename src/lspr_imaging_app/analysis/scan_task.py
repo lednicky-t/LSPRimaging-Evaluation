@@ -1,7 +1,7 @@
 """Runs analysis step 1 (the scan) off the GUI thread, saves it to ``scan.h5`` and reports it to the status bar.
 
 The pure parts are ``scan_jobs`` (inputs -> plan), ``scan`` (plan -> numbers, worker processes), ``scan_fingerprint`` (which stored cells are
-still current), ``scan_store`` (the file) and ``scan_arrays`` (the arrays of one run); this is only the thread / signal / Cancel wrapper the rule
+still current), ``scan_store`` (the file) and ``scan_arrays`` (the numbers of one cube, or of a run kept in memory); this is only the thread / signal / Cancel wrapper the rule
 in CLAUDE.md asks for. The thread, signals, Cancel and the stale-result rule are in :class:`~..threaded_task.ThreadedTask`.
 
 **Split between the two threads** (design record: ``docs/analysis_redesign_plan_2026-10-19.md`` sections 15-18):
@@ -31,7 +31,10 @@ cube (busy seconds per stage), and ``analysis.scan_done`` / ``analysis.scan_curr
 second, the worker count and mode from ``lspr_core.perf``, the busy time per stage and the time spent writing. The worker processes have no
 logging of their own: their timings come back in ``CubeResult.seconds``.
 
-The arrays of the run are also handed to ``on_result`` on the GUI thread (tests; later panels). A cancelled or stale run installs nothing.
+**Memory.** A run that saves to ``scan.h5`` holds no whole-run arrays: each finished cube's numbers (``scan_arrays.cube_numbers``) go to the
+writer and are dropped once on disk, so memory does not grow with the cubes x ROIs of the run (the whole run was ~10-16 GB with 3,754 ROIs).
+Only a run without a file (tests, tools) collects a :class:`~.scan_arrays.ScanArrays`; ``on_result`` gets it on the GUI thread, or ``None``
+for a run that saved to a file (read the file). A cancelled or stale run installs nothing.
 """
 
 from __future__ import annotations
@@ -53,7 +56,7 @@ from ..threaded_task import TaskRefused, ThreadedTask
 from .provenance import DEFAULT_REFERENCE_EXCLUSION_MODE
 from .reduction import DEFAULT_TRIMMED_MEAN_FRACTION
 from .scan import _SCAN_WORKER_BYTES, scan_cubes
-from .scan_arrays import ScanArrays, new_arrays, place
+from .scan_arrays import ScanArrays, cube_numbers, new_arrays
 from .scan_fingerprint import cell_hashes, stamped_by_previous_formula
 from .scan_pool import MODE_NORMAL, MODES, WarmPool, uses_warm_pool
 from .scan_jobs import ScanPlan, ScanSource, build_scan_plan, snapshot_source, subset_plan
@@ -115,7 +118,7 @@ class ScanSummary:
 @dataclass
 class _Outcome:
     plan: ScanPlan
-    arrays: ScanArrays
+    arrays: ScanArrays | None  # None: the run saved to a file and kept no whole-run arrays
     summary: ScanSummary
 
 
@@ -133,7 +136,7 @@ class ScanTask(ThreadedTask):
 
     pool_state_changed = pyqtSignal(str, int)  # "off" | "starting" | "ready" | "failed" | "idle", workers (performance mode's pool; any thread may emit)
 
-    def __init__(self, on_result: Callable[[ScanPlan, ScanArrays, ScanSummary], None] | None = None, parent: QObject | None = None) -> None:
+    def __init__(self, on_result: Callable[[ScanPlan, ScanArrays | None, ScanSummary], None] | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._on_result_callback = on_result
         self._mode = MODE_NORMAL
@@ -378,7 +381,7 @@ class ScanTask(ThreadedTask):
                 frames_per_second=0.0, workers=0, mode="none", warnings=plan.warnings, cubes_current=current, store_path=store_path,
                 file_mb=_file_mb(store_path), **file_facts,
             )
-            return _Outcome(run_plan, new_arrays(run_plan), summary)
+            return _Outcome(run_plan, new_arrays(run_plan) if store is None else None, summary)
 
         run_hashes = hashes[positions]  # the same hashes the resolved plan would give: its frames carry the same ignore keys
         rois_scanned = _rois_scanned(run_plan) if write_rows is None else len({i for rows in write_rows for i in rows})
@@ -389,7 +392,8 @@ class ScanTask(ThreadedTask):
             processes=processes if processes is not None else "auto", warnings=len(run_plan.warnings), store=store is not None,
         )
 
-        arrays = new_arrays(run_plan)
+        arrays = new_arrays(run_plan) if store is None else None  # with a file, each cube goes to the writer and is not kept
+        cubes_done = 0
         busy = {"layout": 0.0, "read": 0.0, "prepare": 0.0, "reduce": 0.0}
         partial_frames = 0
         index_seconds = crc_seconds = 0.0
@@ -407,7 +411,7 @@ class ScanTask(ThreadedTask):
         self._emit_progress(PREPARE_SHARE, "Starting the worker processes")  # a few seconds before the first cube is back
         scan_started = time.perf_counter()
         # Finished cubes are written by a thread of their own: this thread only hands them over, so the pool is topped up without waiting for the disk.
-        writer = ScanWriter(store, run_plan, arrays) if store is not None else None
+        writer = ScanWriter(store, run_plan) if store is not None else None
         first_cube_seconds = 0.0
         try:
             for result in scan_cubes(
@@ -416,7 +420,10 @@ class ScanTask(ThreadedTask):
             ):
                 if not first_cube_seconds:
                     first_cube_seconds = time.perf_counter() - scan_started
-                place(arrays, run_plan, result)
+                numbers = cube_numbers(run_plan, result)
+                if arrays is not None:
+                    arrays.put(numbers)
+                cubes_done += 1
                 partial_frames += result.partial_frames
                 index_seconds += result.index_seconds
                 crc_seconds += result.crc_seconds
@@ -424,7 +431,7 @@ class ScanTask(ThreadedTask):
                     busy[stage] = busy.get(stage, 0.0) + seconds
                 if writer is not None:
                     rows = result.roi_subset if write_rows is None else write_rows[result.cube_pos]
-                    writer.submit(result.cube_pos, rows, run_hashes[result.cube_pos])
+                    writer.submit(numbers, rows, run_hashes[result.cube_pos])
                 log_event(
                     logger, "analysis.scan_cube", logging.DEBUG, cube=run_plan.cube_indices[result.cube_pos], frames=len(run_plan.jobs[result.cube_pos].frames),
                     layout_s=round(result.seconds.get("layout", 0.0), 3), read_s=round(result.seconds.get("read", 0.0), 3),
@@ -448,7 +455,7 @@ class ScanTask(ThreadedTask):
                     logger.warning("could not write every finished cube to the scan file", exc_info=True)
             if isinstance(exc, Cancelled):
                 log_event(
-                    logger, "analysis.scan_cancelled", logging.INFO, cubes_done=arrays.n_done, cubes=len(run_plan.jobs),
+                    logger, "analysis.scan_cancelled", logging.INFO, cubes_done=cubes_done, cubes=len(run_plan.jobs),
                     seconds=round(time.perf_counter() - started, 1), saved=store is not None,
                 )
             raise

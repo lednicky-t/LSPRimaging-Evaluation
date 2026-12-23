@@ -87,7 +87,7 @@ def main() -> int:
                 h5py.Group.create_dataset = original_create
             t = time.perf_counter()
             for s in range(0, n, 16):
-                store.write_batch(plan, arrays, [(p, None, hashes[p]) for p in range(s, min(s + 16, n))])
+                store.write_batch(plan, [(arrays.cube(p), None, hashes[p]) for p in range(s, min(s + 16, n))])
             first = time.perf_counter() - t
             line = [f"first full write {first:5.1f} s, {path.stat().st_size / 1e6:6.1f} MB"]
             rng = np.random.default_rng(3)
@@ -96,7 +96,7 @@ def main() -> int:
                 arrays.std[:, roi] *= 1.0 + 1e-6 * rng.standard_normal(arrays.std[:, roi].shape)
                 t = time.perf_counter()
                 for s in range(0, n, 16):
-                    store.write_batch(plan, arrays, [(p, (roi,), hashes[p]) for p in range(s, min(s + 16, n))])
+                    store.write_batch(plan, [(arrays.cube(p), (roi,), hashes[p]) for p in range(s, min(s + 16, n))])
                 line.append(f"{time.perf_counter() - t:4.1f} s -> {path.stat().st_size / 1e6:6.1f} MB")
             print(f"{label:<26} " + " | ".join(line[:1]) + "\n" + " " * 27 + "1-ROI refresh x" + str(args.trials) + ": " + " | ".join(line[1:]))
     finally:

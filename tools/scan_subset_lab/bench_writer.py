@@ -35,7 +35,7 @@ idx = (5,)
 def run_all(batch=16):
     t = time.perf_counter()
     for s in range(0, n, batch):
-        store.write_batch(plan, arrays, [(p, idx, hashes[p]) for p in range(s, min(s + batch, n))])
+        store.write_batch(plan, [(arrays.cube(p), idx, hashes[p]) for p in range(s, min(s + batch, n))])
     return time.perf_counter() - t
 for rep in range(2):
     t = run_all()

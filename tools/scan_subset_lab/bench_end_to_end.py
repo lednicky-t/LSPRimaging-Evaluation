@@ -75,7 +75,7 @@ def _uncompressed_copy(source, exclusion_mode, trimmed, real_copy: Path, out: Pa
         h5py.Group.create_dataset = original
     n = len(plan.jobs)
     for s in range(0, n, 16):
-        store.write_batch(plan, arrays, [(p, None, stored.cell_hash[p]) for p in range(s, min(s + 16, n))])
+        store.write_batch(plan, [(arrays.cube(p), None, stored.cell_hash[p]) for p in range(s, min(s + 16, n))])
     return out
 
 

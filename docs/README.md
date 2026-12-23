@@ -19,6 +19,7 @@ The rules are in [`../CLAUDE.md`](../CLAUDE.md). For the current state of the co
 
 - [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md): **the work list**, every open item with its status.
 - [`maintainability_audit_2026-12-22.md`](maintainability_audit_2026-12-22.md): second maintainability pass; what is left is at its end.
+- [`scan_results_memory_design_2026-12-23.md`](scan_results_memory_design_2026-12-23.md): scan results without the whole scan in memory (step 1 built: the scan keeps no whole-run arrays); option A recommended, awaiting Q1-Q4.
 - [`roi_table_panel_split_design_2026-12-23.md`](roi_table_panel_split_design_2026-12-23.md): RoiTablePanel split into four parts with public test names (audit F1); awaiting approval.
 - [`roi_table_arrangement_and_roi_labels_design_2026-12-20.md`](roi_table_arrangement_and_roi_labels_design_2026-12-20.md): ROIs-only arrangement of the ROI table, ROI labels, Group column; four decisions open.
 - [`feature_map_sample_models_design_2026-12-18.md`](feature_map_sample_models_design_2026-12-18.md): work list item 13, awaiting Q1-Q3.
