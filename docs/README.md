@@ -249,6 +249,7 @@ Saving, loading and exporting data; the zarr crash investigation.
 
 Measurements of where time or memory went.
 
+- [`scan_time_lbl_zarr_and_background_flatten_2026-12-23.md`](scan_time_lbl_zarr_and_background_flatten_2026-12-23.md): why the 2,921-cube LbL zarr scan took 23.5 min (background flatten + 1,944 ROIs, not rotation) and a bit-identical 15 % faster flatten (2026-12-23)
 - [`image_refresh_performance_analysis_2026-10-11.md`](image_refresh_performance_analysis_2026-10-11.md): Image panel refresh performance analysis (2026-10-11)
 - [`play_fast_picture_2026-10-21.md`](play_fast_picture_2026-10-21.md): Play: fast grey picture (2026-10-21)
 - [`play_prep_cost_2026-10-21.md`](play_prep_cost_2026-10-21.md): Play at 12-15 frames/s instead of 20-25 (2026-10-21)

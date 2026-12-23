@@ -39,7 +39,7 @@ import numpy as np
 from ...domain.roi_links import is_reference
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings
 from ...domain.roi_shapes import Circle, MaskShape, Rectangle, axis_extent, rectangle_signed_distance
-from .apply import apply_background, apply_background_at
+from .apply import apply_background, apply_background_values
 
 
 def flatten_background(
@@ -81,7 +81,7 @@ def flatten_background(
     """
     image_f32 = image.astype(np.float32, copy=False)
     valid_mask = ~_combined_exclusion_mask(
-        image_f32, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
+        image, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
         dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion,
     )
     background, baseline = _background_and_baseline(image_f32, valid_mask, sigma_px, binning, weights_cache=weights_cache)
@@ -106,14 +106,28 @@ def flatten_background_at(
 ) -> np.ndarray:
     """`flatten_background(...)` at the pixels ``flat_index`` only (row-major indices): the estimate is still made from
     the whole frame (it needs it), only the final divide is skipped elsewhere. Bit-identical to
-    ``flatten_background(...).reshape(-1)[flat_index]`` (pinned by a test)."""
-    image_f32 = image.astype(np.float32, copy=False)
-    valid_mask = ~_combined_exclusion_mask(
-        image_f32, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
+    ``flatten_background(...).reshape(-1)[flat_index]`` (pinned by a test).
+
+    This runs once per frame of an analysis scan, so it saves passes over the whole frame: when the image is not float32
+    (a camera frame), its float32 copy belongs to this call alone, so the pixels at ``flat_index`` are picked out of it
+    first and then the excluded pixels are set to 0 in that same copy, which is then the estimate's masked image (instead
+    of a second whole-frame copy). A float32 image is the caller's array and is never written to."""
+    owned = image.dtype != np.float32  # then astype makes a new array that only this call holds
+    image_f32 = image.astype(np.float32, order="C") if owned else image
+    exclusion = _combined_exclusion_mask(
+        image, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
         dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion,
     )
-    background, baseline = _background_and_baseline(image_f32, valid_mask, sigma_px, binning, weights_cache=weights_cache)
-    return apply_background_at(image_f32, background, baseline, flat_index)
+    valid_mask = ~exclusion
+    image_at = image_f32.reshape(-1)[flat_index]
+    masked = None
+    # With no valid pixel at all the estimate falls back to the median of the image's own values (`_fallback_level`),
+    # so the image must then stay unzeroed: the ordinary masked copy is made instead.
+    if owned and valid_mask.any():
+        np.copyto(image_f32, np.float32(0.0), where=exclusion)
+        masked = image_f32
+    background, baseline = _background_and_baseline(image_f32, valid_mask, sigma_px, binning, weights_cache=weights_cache, masked=masked)
+    return apply_background_values(image_at, background.reshape(-1)[flat_index], baseline)
 
 
 def estimate_background_profile(
@@ -135,7 +149,7 @@ def estimate_background_profile(
     """
     image_f32 = image.astype(np.float32, copy=False)
     valid_mask = ~_combined_exclusion_mask(
-        image_f32, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
+        image, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
         dilation_px=max(int(exclusion_dilation_px), 0),
     )
     background = _profile_from_mask(image_f32, valid_mask, sigma_px, binning)
@@ -213,6 +227,7 @@ def _background_and_baseline(
     binning: int,
     want_baseline: bool = True,
     weights_cache: BackgroundWeightsCache | None = None,
+    masked: np.ndarray | None = None,
 ) -> tuple[np.ndarray, float]:
     """The full-resolution background estimate and the scalar baseline (the
     median background level over the valid pixels - the "typical white" that
@@ -235,12 +250,16 @@ def _background_and_baseline(
 
     The weights half (`_weights_part`) depends only on the valid mask and may come from `weights_cache`;
     the operations are the same either way, so the result is identical.
+
+    `masked`, if given, is the float32 image with every pixel outside `valid_mask` already 0 (what this function would make
+    with ``np.where``); `image_f32` must then still hold the original values at the valid pixels (the median fallback reads them).
     """
     sigma = max(float(sigma_px), 1.0)
     factor = max(int(binning), 1)
     height, width = image_f32.shape[:2]
     part = weights_cache.part(valid_mask, sigma, factor) if weights_cache is not None else _weights_part(valid_mask, (height, width), sigma, factor)
-    masked = np.where(valid_mask, image_f32, 0.0).astype(np.float32, copy=False)
+    if masked is None:
+        masked = np.where(valid_mask, image_f32, 0.0).astype(np.float32, copy=False)
     if factor > 1:
         small_shape = (-(-width // factor), -(-height // factor))  # cv2 wants (w, h); ceil division
         binned_weighted = cv2.resize(masked, small_shape, interpolation=cv2.INTER_AREA)
@@ -393,7 +412,10 @@ def _combined_exclusion_mask(
 ) -> np.ndarray:
     """Every pixel the estimate must not use, grown by `dilation_px`: the sample ROIs, the ignore mask (`external_mask`, whenever given;
     `mask_settings` is not read, see the module docstring) and the pixels with no value. The ROI part and the per-frame part are grown
-    separately (same result: growing distributes over a union), so the ROI part can come grown from the caller."""
+    separately (same result: growing distributes over a union), so the ROI part can come grown from the caller.
+
+    An integer image has no NaN, so its "no value" check is skipped. With nothing per frame to add, the ROI part itself is
+    returned, which may be the caller's shared (read-only) array: callers only read the result, never write into it."""
     dilation = max(int(dilation_px), 0)
     shape = image.shape[:2]
     if isinstance(roi_exclusion, RoiExclusion):
@@ -413,9 +435,11 @@ def _combined_exclusion_mask(
     # Pixels with no measurement (NaN - e.g. created by rotation) are always
     # excluded, independent of the toggles: they carry no value, so they can
     # neither pull on the local average nor be averaged into it.
-    frame_part = ~np.isfinite(image)
+    frame_part = None if np.issubdtype(image.dtype, np.integer) else ~np.isfinite(image)
     if external_mask is not None:
         candidate = np.asarray(external_mask, dtype=bool)
         if candidate.shape == shape:  # a mask of another size is no mask of this frame
-            frame_part = frame_part | candidate
+            frame_part = candidate if frame_part is None else frame_part | candidate
+    if frame_part is None:
+        return roi_part
     return roi_part | grow_exclusion(frame_part, dilation)
