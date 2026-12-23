@@ -488,6 +488,36 @@ class RoiOverlay:
             part_rois, part_centers = [roi for roi, k in zip(rois, keep, strict=True) if k], centers[keep]
         else:
             part_rois, part_centers = [], centers[:0]
+        self._draw_samples(part_rois, circles_only, selected_ids, groups, color_override, part_centers, affine_matrix)
+
+        self._draw_references(circles_only, default_border, rois, centers, affine_matrix)
+        self._draw_links(rois, centers)
+        labels: list[RoiLabel] = []
+        if self.labels_visible:
+            labels = [
+                RoiLabel(
+                    float(cx), float(cy), *label_outline(roi.shape, roi.center_x, roi.center_y),
+                    label_text(roi.area_roi_id, roi.label, reference=is_reference(roi)),
+                )
+                for roi, (cx, cy) in zip(rois, centers, strict=True)
+            ]
+
+        if self.label_item is not None:
+            self.label_item.set_labels(labels)
+        if self.group_label_item is not None:
+            self.group_label_item.set_entries(
+                group_label_entries(
+                    groups, rois, centers, position=self.group_labels.position, default_color=self.sample.color
+                )
+                if self.group_labels.visible
+                else []
+            )
+
+    def _draw_samples(
+        self, part_rois: Sequence[AreaRoi], circles_only: bool, selected_ids: Collection[int], groups: Sequence[AreaRoiGroup],
+        color_override: Mapping[int, str] | None, part_centers: np.ndarray, affine_matrix: np.ndarray,
+    ) -> None:
+        """The sample outlines (circles, or the shapes' paths), their selection marks and handles."""
         if part_rois:
             sample_diameters = (
                 np.fromiter((roi.shape.diameter_px for roi in part_rois), dtype=np.float64, count=len(part_rois)) if circles_only else np.empty(0)
@@ -533,6 +563,10 @@ class RoiOverlay:
             self.rect_handles.clear()
             self._sample_drawn = False
 
+    def _draw_references(
+        self, circles_only: bool, default_border: Border, rois: Sequence[AreaRoi], centers: np.ndarray, affine_matrix: np.ndarray,
+    ) -> None:
+        """The reference rings (or the reference shapes)."""
         if self.reference.visible:
             if circles_only:
                 ring_sizes = np.asarray(
@@ -556,24 +590,3 @@ class RoiOverlay:
             self.mask_borders.clear()
             set_fill_outlines(self.reference_fill, np.empty(0), np.empty(0), 0)
             self._reference_drawn = False
-        self._draw_links(rois, centers)
-        labels: list[RoiLabel] = []
-        if self.labels_visible:
-            labels = [
-                RoiLabel(
-                    float(cx), float(cy), *label_outline(roi.shape, roi.center_x, roi.center_y),
-                    label_text(roi.area_roi_id, roi.label, reference=is_reference(roi)),
-                )
-                for roi, (cx, cy) in zip(rois, centers, strict=True)
-            ]
-
-        if self.label_item is not None:
-            self.label_item.set_labels(labels)
-        if self.group_label_item is not None:
-            self.group_label_item.set_entries(
-                group_label_entries(
-                    groups, rois, centers, position=self.group_labels.position, default_color=self.sample.color
-                )
-                if self.group_labels.visible
-                else []
-            )

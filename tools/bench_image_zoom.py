@@ -91,7 +91,7 @@ def run(n_rois: int, size: tuple[int, int]) -> None:
     panel.show()
     dataset.load_dataset(make_dataset(Path(tmp.name)))
     pump(0.8)
-    vb = panel._plot.vb
+    vb = panel.canvas.plot.vb
     vb.setRange(xRange=(0.0, float(W)), yRange=(0.0, float(H)), padding=0.0)
     cols = int(np.ceil(np.sqrt(n_rois * W / H)))
     pitch = W / (cols + 1)
@@ -101,7 +101,7 @@ def run(n_rois: int, size: tuple[int, int]) -> None:
     undo_manager.clear()
     # a few repaints at rest, so the overlay pictures exist (as after Play or any redraw)
     for _ in range(3):
-        panel._view.viewport().repaint()
+        panel.canvas.view.viewport().repaint()
         APP.processEvents()
     timings: dict[str, list[float]] = {"scale": [], "repaint": [], "events": [], "total": []}
     per_step_renders = []
@@ -112,7 +112,7 @@ def run(n_rois: int, size: tuple[int, int]) -> None:
         t0 = time.perf_counter()
         vb.scaleBy((factor, factor), center=vb.mapSceneToView(centre))
         t1 = time.perf_counter()
-        panel._view.viewport().repaint()
+        panel.canvas.view.viewport().repaint()
         t2 = time.perf_counter()
         APP.processEvents()
         t3 = time.perf_counter()

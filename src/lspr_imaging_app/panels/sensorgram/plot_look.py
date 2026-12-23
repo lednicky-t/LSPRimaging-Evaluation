@@ -338,6 +338,15 @@ class PlotLookControls(QObject):
         self._has_position = legend_position
         d = self._defaults
 
+        self._build_lines_menu(dot_limit, parent, d, object_prefix, joined)
+
+        self._build_legend_menu(parent, object_prefix, d, legend_position)
+
+        self._connect_fields()
+        self.refresh_theme()
+
+    def _build_lines_menu(self, dot_limit: bool, parent: QWidget, d: SensorgramViewSettings, object_prefix: str, joined: bool) -> None:
+        """Points, lines and draw order, grouped behind one ribbon button (`lines_menu`)."""
         # -- Points & lines ----------------------------------------------------------------------------------------------------
         if dot_limit:
             self.show_points: IconToggle = PointsToggle(points_toggle_icon, POINTS_TIP, parent)
@@ -389,6 +398,8 @@ class PlotLookControls(QObject):
             style_holder.hide()  # kept (the buttons still hold the value) but in no panel
         self.lines_menu = GroupMenuButton(points_lines_icon, LINES_TIP, rows, parent, footer=self._lines_reset)
 
+    def _build_legend_menu(self, parent: QWidget, object_prefix: str, d: SensorgramViewSettings, legend_position: bool) -> None:
+        """The legend's look, order and corner, grouped behind one ribbon button (`legend_menu`)."""
         # -- Legend -------------------------------------------------------------------------------------------------------------
         modes_holder, self._mode_group, self._mode_buttons = segmented_buttons(parent, LEGEND_MODES, LEGEND_MODE_LABELS, LEGEND_MODE_TIPS, f"{object_prefix}_legend")
         self.set_legend_mode(d.legend_mode)
@@ -441,6 +452,8 @@ class PlotLookControls(QObject):
         self.set_order_note("")
         self.set_corner_note("")
 
+    def _connect_fields(self) -> None:
+        """The number fields' look, and every field's change to `changed`."""
         style_ribbon_number_field(self.point_size, f"{POINT_SIZE_RANGE[1]} px")
         if self.dots_limit is not None:
             style_ribbon_number_field(self.dots_limit, f"{DOTS_MAX_LINES_RANGE[1]} lines")
@@ -460,7 +473,6 @@ class PlotLookControls(QObject):
         self._sort_group.buttonClicked.connect(lambda _button: self._sync_order_rows())
         self._draw_group.buttonClicked.connect(lambda _button: self._sync_draw_edit())
         self._sync_draw_edit()
-        self.refresh_theme()
 
     # -- values ---------------------------------------------------------------------------------------------------------------
 

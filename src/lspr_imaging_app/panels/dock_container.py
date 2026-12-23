@@ -524,6 +524,21 @@ class PanelContainer(QDockWidget):
             own_style(label, f"color: {theme.text_primary}; font-weight: 400; background: transparent;")
         layout.addWidget(label)
 
+        self._build_subtitle(row, theme, layout)
+
+        self._build_help_and_collapse(row, theme, title, layout)
+
+        self._build_window_buttons(row, layout, theme)
+
+        # No divider line under the title -
+        # the title row is now visually part of the same card as the
+        # content below it, matching VS Code's own panels, rather than a
+        # separately-boxed header.
+
+        return bar
+
+    def _build_subtitle(self, row: QWidget, theme, layout: QHBoxLayout) -> None:
+        """The subtitle: one centred line, or fixed-place columns (`set_subtitle_columns`)."""
         # Centered between the title and the button row (
         # maintainer request, Image panel's Cube/wavelength readout) - a
         # stretch of equal weight on both sides of the label puts it at the
@@ -560,6 +575,8 @@ class PanelContainer(QDockWidget):
         self._muted_color = theme.text_muted
         self._apply_subtitle_columns()
 
+    def _build_help_and_collapse(self, row: QWidget, theme, title: str, layout: QHBoxLayout) -> None:
+        """The help icon (with help text) and the collapse button (for a collapsible panel)."""
         if self._help_text:
             help_text = self._help_text
             help_button = QToolButton(row)
@@ -589,6 +606,8 @@ class PanelContainer(QDockWidget):
             collapse_button.clicked.connect(lambda: self._set_collapsed(True))
             layout.addWidget(collapse_button)
 
+    def _build_window_buttons(self, row: QWidget, layout: QHBoxLayout, theme) -> None:
+        """Float, Maximize (shown while floating) and Close."""
         float_button = QToolButton(row)
         float_button.setIcon(self._make_float_icon())
         float_button.setIconSize(QSize(18, 18))
@@ -633,13 +652,6 @@ class PanelContainer(QDockWidget):
         )
         close_button.clicked.connect(self.close)
         layout.addWidget(close_button)
-
-        # No divider line under the title -
-        # the title row is now visually part of the same card as the
-        # content below it, matching VS Code's own panels, rather than a
-        # separately-boxed header.
-
-        return bar
 
     def _build_title_label(self, title: str, parent: QWidget, theme) -> QWidget:
         """The plain title text, or - with ``set_title_choices`` - the words of the switch title."""

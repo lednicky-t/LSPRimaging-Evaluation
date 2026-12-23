@@ -1,6 +1,6 @@
 # LSPRi Evaluation: maintainability audit, second pass (2026-12-22)
 
-> **Status: open.** Left: the canvas items of the Image panel (need Play timings), `RoiToolbox` / `RoiTablePanel` tests on public names, the long functions listed at the end. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
+> **Status: open.** Left: `RoiToolbox` / `RoiTablePanel` tests on public names (design awaiting approval: `roi_table_panel_split_design_2026-12-23.md`). Canvas items, the other long methods and the science-function check (golden MATCH, left long on purpose) done 2026-12-23. All open work: [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md).
 
 Maintainer asked for "a deeper code audit, to make it more maintainable and easier to inspect for AI". Read-only: nothing in the code was changed. Measured with two
 AST/token scripts (static only; no coverage, mypy or radon run). Follows `maintainability_audit_2026-11-01.md` (items A-E there).
@@ -148,6 +148,61 @@ No behaviour change: every statement kept, in the same order; only cut into name
   `SensorgramPlot.show_series` 149 (render path), `SelectionToolbar.__init__` 146, `PlotLookControls.__init__` 144, `NavigationBar.__init__` 144,
   `ImageRibbon.__init__` 136, `ArrayPanel.__init__` 133, `SensorgramPlot.__init__` 130, `ImagePanel._on_rendered` / `RoiOverlay.draw` 127 (render path).
   Science (golden check only): `ScanTask._compute` 183 and the others in F4.
+
+## Done 2026-12-23: F2 + F1, the canvas items and the tabs' canvas tools (maintainer: "do 1. canvas items")
+
+The last part of F2. Decision (maintainer): an owner object for the items; the render code (`_on_rendered`, `_redraw`, `_draw_*`) stays on the panel.
+- `panels/image/image_canvas.py` `ImageCanvas` replaces `canvas_build.py`. It owns the view, plot, image and no-data items, every tint and overlay
+  item **created in the same order** (the order is the paint order), `roi_overlay`, `signal_map`, `decorations`, and the Rotate / Crop / Measure /
+  area-selection tools with their floating controls and the cursor readout. It is a plain object: every Qt item keeps the panel as its parent, as
+  before, so nothing lives longer or shorter. It never calls into the panel; it takes functions (frame on screen, status line, drag handlers, redraws).
+  The panel reads it as `self._canvas.<item>`, tests and other modules as `panel.canvas.<item>` (`panel.signal_map` is now `panel.canvas.signal_map`).
+- `panels/image/tab_canvas_tools.py` `TabCanvasTools` replaces `ribbon_build.build_ribbon_tools`: Array, Find*, Stripes, Reorder preview,
+  Auto rotate / crop, the scale bar's actions, the cursor crosshair (`panel.tab_tools.<tool>`; `panel.auto_transforms` is now
+  `panel.tab_tools.auto_transforms`). `ribbon_build.build_side_rails` moved to `side_rails.build_image_rails`, with its inputs as arguments;
+  `ribbon_build.py` is gone.
+- Tests: about 400 uses in 38 files moved to the public names. `tests/_qt_cleanup.destroy_panel` (formerly the private `_destroy` of
+  `test_lspri_rewrite_image_panel.py`) now also ends `test_lspri_rewrite_area_selection.py`'s panels. That file left them to the garbage collector,
+  which with the new layout cleared the navigation bar's Python side before Qt destroyed its widgets (harmless tracebacks
+  "'NavigationBar' object has no attribute 'cube_title'"). It is a test-only effect: in the app the panel has a parent window, and Qt owns it.
+- Eva tools: `play_bench.py`, `session_bench.py`, `bench_image_zoom.py`, `bench_roi_resize_drag.py` use the new names. Two of them still read
+  `panel._slideshow` / `panel._tool_ribbon` from before the navigation-bar and ribbon splits, which would fail; they now read
+  `panel.navigation.slideshow` / `panel.ribbon.tool_ribbon`.
+- **Timing, headless** (maintainer's choice; offscreen Qt, 1024 x 1024 frames, 150 ROIs, the median of 250-400 calls, before -> after):
+  `_on_rendered` 493 -> 478 us, `_draw_overlays` 90 -> 95 us, forced ROI overlay draw 2,029 -> 2,105 us, `_redraw` 244 -> 241 us. All within the run-to-run
+  spread (p10-p90 is wider than every difference). Expected: the move adds one attribute lookup (~30 ns) per item read, a few dozen per frame.
+  Real-display Play fps was not measured (`tools/play_bench.py` needs a dataset copy and the real window).
+- `panel.py` 1,856 lines / 108 methods; budget lowered to 1,900 / 110 (1,864 / 110 after the render-path split below).
+
+## Done 2026-12-23: the other long methods (rest of F4)
+
+Same rule as before: every statement kept, in the same order, cut into named steps of the same class. A script moved each line range
+verbatim and checked that no statement was cut. It worked out from the code which locals a step needs (they became parameters) and which it hands
+back (return values). Steps where 8 or more values would cross were not cut.
+- Split: `StripePanel.__init__` (160 lines -> 6 steps), `ArrayPanel.__init__` (133 -> 5), `ArrayFindPanel.__init__` (120 -> 5),
+  `SelectionToolbar.__init__` (146 -> 5), `PlotLookControls.__init__` (144 -> 3), `SensorgramPlot.__init__` (130 -> 3),
+  `PanelContainer._build_title_bar` (153 -> 3), `SessionPartsDialog.__init__` (128 -> 4).
+- Render path: `ImagePanel._on_rendered` (127) -> `_put_frame_on_screen` + `_note_frame_stats`; `RoiOverlay.draw` (127) -> `_draw_samples` +
+  `_draw_references`. Headless timing, the old code (HEAD) and the new code run one after the other, twice: `_on_rendered` median
+  1,040 / 1,240 us old against 1,099 / 966 us new, the forced ROI draw 5,043 / 6,331 us against 5,576 / 4,697 us. The difference is smaller than the noise.
+- **Left long on purpose:**
+  - `SensorgramPlot.show_series` (149): its line loop reads 14 locals of the method, so a step would need 14 parameters.
+  - `ImageCanvas.__init__` (166), `NavigationBar.__init__` (144), `ImageRibbon.__init__` (136): each is the list of the parts it owns,
+    built in paint or layout order from 15-25 modules handed in. A cut would pass 10-20 of them along.
+- Science functions: checked, then left long on purpose (below).
+
+## Done 2026-12-23: the science functions (F4), golden check on real data
+
+- Dataset: `04_Bulk_sensitivity_pumpplan_0-70percent_to_LbL_with_water_v1_LED_V2` (314 cubes, 8,164 frames, 26 wavelengths), read only.
+  Its sessions hold no usable ROIs, so `tools/scan_golden_check.py` gained `--synthetic-rois N` (a 6 x 6 grid of 10 px circles, in memory,
+  never saved) and `--save-scan FILE.npz` (per-cube pixel counts and values, to compare two code versions).
+- Result for the current code (this includes the earlier `build_scan_plan` split): with synthetic ROIs and position correction,
+  936 of 936 values have identical pixel counts, largest relative difference 8.0e-08: **MATCH**. Adding a synthetic ROI timeline
+  (3 ROI layouts, 5 cubes): 1,560 of 1,560 identical, 8.7e-08: **MATCH**. The expected float32-vs-float64 limit is about 2e-7.
+- **Left long on purpose:** `ScanTask._compute` (a cut would pass 9 values in and 8 back), `reduce_frame`, `scan_transients`, `scan_cubes`.
+  Each is one loop whose state is shared by the whole body; a cut would hide that state in long argument lists. Splitting them well means a
+  redesign (e.g. a per-cube state object), which is a scientific-code change of its own and not part of this audit.
+- F1 for `RoiTablePanel` / `RoiToolbox`: split design in [`roi_table_panel_split_design_2026-12-23.md`](roi_table_panel_split_design_2026-12-23.md), awaiting approval.
 
 ## Done 2026-12-22: F5 and F6 (maintainer: "you can do both")
 

@@ -70,11 +70,23 @@ def main() -> int:
                         help="in memory only (never saved): switch on a position correction that moves each cube by up to 1.2 px and "
                              "turns it by up to 2 mrad, so the position-correction path (CorrectionsModule) is checked even when the "
                              "session has none")
+    parser.add_argument("--synthetic-rois", type=int, default=0, metavar="N",
+                        help="in memory only (never saved): add N circle ROIs (10 px) on a grid over the frame, for a session with no ROIs")
+    parser.add_argument("--save-scan", type=Path, default=None, metavar="FILE.npz",
+                        help="also write the scanned numbers of the compared cubes (every ROI, wavelength and side) to FILE.npz: two runs "
+                             "(e.g. before and after a code change) can then be compared bit for bit")
     args = parser.parse_args()
 
     _QT_APP = QApplication.instance() or QApplication([])
     dataset = st.load_one(args.tiff)
     modules, _state = st.build_modules(dataset, args.session)
+    if args.synthetic_rois > 0:
+        height, width = modules.dataset.raw_plane_shape()[:2]
+        side = int(np.ceil(np.sqrt(args.synthetic_rois)))
+        xs, ys = np.linspace(0.1 * width, 0.9 * width, side), np.linspace(0.1 * height, 0.9 * height, side)
+        for k in range(args.synthetic_rois):
+            modules.roi_toolbox.add_roi(float(xs[k % side]), float(ys[k // side]), sample_diameter_px=10.0)
+        print(f"NOTE: {args.synthetic_rois} synthetic ROIs added in memory (not saved), on a {side} x {side} grid over {width} x {height} px")
     if args.synthetic_timeline:
         toolbox = modules.roi_toolbox
         for roi in list(toolbox.rois()):
@@ -122,6 +134,15 @@ def main() -> int:
         print(f"  cube {cube:3d}: ROI layout #{layout_numbers[job.rois.key]}, frames with an ignore mask: "
               f"{sum(f.ignore is not None for f in job.frames)} of {len(job.frames)}")
     results = {r.cube_pos: r for r in scan_cubes(plan.jobs, plan.settings, processes=1)}
+    if args.save_scan is not None:
+        arrays = {}
+        for cube_pos, result in results.items():
+            arrays[f"cube{cube_pos}_n_nominal"] = result.n_nominal
+            arrays[f"cube{cube_pos}_n_valid"] = result.n_valid
+            for name, values in result.values.items():
+                arrays[f"cube{cube_pos}_{name}"] = values
+        np.savez(args.save_scan, **arrays)
+        print(f"  scanned numbers written to {args.save_scan} ({len(arrays)} arrays)")
 
     det = modules.roi_toolbox.detection_settings()
     border = engine.default_border()

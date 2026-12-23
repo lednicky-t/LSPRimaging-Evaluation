@@ -76,8 +76,8 @@ def build_status_bar(
     image_panel.mask_auto.task_finished.connect(task_indicator.finish)
     image_panel.feature_map.task_progress.connect(task_indicator.report)
     image_panel.feature_map.task_finished.connect(task_indicator.finish)
-    image_panel.auto_transforms.task_progress.connect(task_indicator.report)
-    image_panel.auto_transforms.task_finished.connect(task_indicator.finish)
+    image_panel.tab_tools.auto_transforms.task_progress.connect(task_indicator.report)
+    image_panel.tab_tools.auto_transforms.task_finished.connect(task_indicator.finish)
     for roi_tool_task in image_panel.roi_tool_tasks().values():  # the ROIs tab's Find* and Stripes
         roi_tool_task.task_progress.connect(task_indicator.report)
         roi_tool_task.task_finished.connect(task_indicator.finish)
@@ -136,7 +136,7 @@ def build_status_bar(
         AUTO_MASK_TASK_ID: image_panel.mask_auto.cancel,
         MASK_EXPORT_TASK_ID: image_panel.mask_export.cancel,
         FEATURE_MAP_TASK_ID: image_panel.feature_map.cancel,
-        AUTO_ROTATE_TASK_ID: image_panel.auto_transforms.cancel,
+        AUTO_ROTATE_TASK_ID: image_panel.tab_tools.auto_transforms.cancel,
         **{task_id: task.cancel for task_id, task in image_panel.roi_tool_tasks().items()},
         REFERENCE_TASK_ID: m.reference_auto.cancel,
         **{presenter.task.task_id: presenter.cancel for presenter in check_presenters},

@@ -135,16 +135,16 @@ def main() -> None:
 
     def begin() -> None:
         state["t0"] = time.monotonic()
-        panel._slideshow.step_made.connect(lambda _seconds: steps.__setitem__("n", steps["n"] + 1))
-        panel._slideshow.play()
+        panel.navigation.slideshow.step_made.connect(lambda _seconds: steps.__setitem__("n", steps["n"] + 1))
+        panel.navigation.slideshow.play()
         keep.start(500)
 
     def tick() -> None:
-        if not panel._slideshow.is_playing():
-            panel._slideshow.play()  # reached the end: start over
+        if not panel.navigation.slideshow.is_playing():
+            panel.navigation.slideshow.play()  # reached the end: start over
         if time.monotonic() - state["t0"] >= play_s:
             keep.stop()
-            panel._slideshow.stop()
+            panel.navigation.slideshow.stop()
             QTimer.singleShot(600, finish)
 
     def finish() -> None:
@@ -159,7 +159,7 @@ def main() -> None:
         visible = [n for n, d in docks.items() if d.isVisible() and not d.visibleRegion().isEmpty()]
         print(
             f"== {label}: screen {screen.name()} {screen.geometry().width()}x{screen.geometry().height()} dpr={screen.devicePixelRatio()} "
-            f"window {window.width()}x{window.height()} image view {panel._view.width()}x{panel._view.height()} gpu={panel.gpu_drawing} docks={visible}"
+            f"window {window.width()}x{window.height()} image view {panel.canvas.view.width()}x{panel.canvas.view.height()} gpu={panel.gpu_drawing} docks={visible}"
         )
         if windows:
             med = lambda key: st.median(w.get(key, 0) for w in windows)  # noqa: E731

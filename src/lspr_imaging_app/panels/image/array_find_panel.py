@@ -85,6 +85,39 @@ class ArrayFindPanel(QWidget):
         self._result: FinderResult | None = None
         self.setFixedWidth(PANEL_WIDTH)
 
+        top = self._build_top_row()
+
+        slider_row, switches = self._build_slider_and_switches()
+
+        numbering_row = self._build_numbering_row()
+
+        self._build_advanced()
+
+        bottom = self._build_stats_and_buttons()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(MARGIN, 8, MARGIN, 8)
+        layout.setSpacing(6)
+        layout.addLayout(top)
+        layout.addLayout(slider_row)
+        layout.addLayout(switches)
+        layout.addLayout(numbering_row)
+        layout.addWidget(self._advanced_toggle)
+        layout.addWidget(self._advanced)
+        layout.addWidget(self._stats)
+        layout.addWidget(self._steps)
+        layout.addWidget(self._message)
+        layout.addLayout(bottom)
+        if geometry is not None:  # a switch between px and um (anywhere in the app) rewrites the lengths shown
+            geometry.display_changed.connect(self._render_stats)
+            geometry.geometry_changed.connect(self._render_stats)
+        self._render_stats()
+
+        self._ready = True
+        self.refresh_theme()
+
+    def _build_top_row(self) -> QHBoxLayout:
+        """The guide line and the preview-opacity wedge."""
         self.guide = QLabel("", self)  # one short line; what it means is in its tooltip
         self.opacity_slider = CompactWedgeSlider(parent=self)
         self.opacity_slider.setFixedWidth(OPACITY_WIDTH)
@@ -95,7 +128,10 @@ class ArrayFindPanel(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.guide, 1)
         top.addWidget(self.opacity_slider)
+        return top
 
+    def _build_slider_and_switches(self) -> tuple[QHBoxLayout, QHBoxLayout]:
+        """The Strict / Tolerant slider and the three switches under it."""
         self.strictness = QSlider(Qt.Orientation.Horizontal, self)
         self.strictness.setRange(0, SLIDER_STEPS)
         self.strictness.setValue(SLIDER_STEPS // 2)
@@ -116,7 +152,10 @@ class ArrayFindPanel(QWidget):
         for box in (self.fix_type, self.fix_size, self.place_missing):
             switches.addWidget(box)
         switches.addStretch(1)
+        return slider_row, switches
 
+    def _build_numbering_row(self) -> QHBoxLayout:
+        """The Numbering picker with its caption."""
         self.numbering = NumberingPicker(self)
         self.numbering.changed.connect(self._on_edited)
         numbering_caption = QLabel("Numbering", self)
@@ -126,7 +165,10 @@ class ArrayFindPanel(QWidget):
         numbering_row.addWidget(numbering_caption)
         numbering_row.addWidget(self.numbering)
         numbering_row.addStretch(1)
+        return numbering_row
 
+    def _build_advanced(self) -> None:
+        """The Advanced toggle and the numbers behind the slider it shows (hidden until toggled)."""
         # -- advanced ------------------------------------------------------------------------------------------------
         self._advanced_toggle = QToolButton(self)
         self._advanced_toggle.setText("Advanced")
@@ -161,6 +203,8 @@ class ArrayFindPanel(QWidget):
         self._advanced.setVisible(False)
         self._advanced_toggle.toggled.connect(self._on_advanced_toggled)
 
+    def _build_stats_and_buttons(self) -> QHBoxLayout:
+        """What the last search found, its steps, the message line, the ROI count and Cancel / Apply."""
         # -- status and buttons --------------------------------------------------------------------------------------
         self._stats, self._stat_captions, self._stat_values = self._build_stats()
         self._steps = QLabel("", self)
@@ -176,27 +220,7 @@ class ArrayFindPanel(QWidget):
         bottom.addWidget(self._count, 1)
         bottom.addWidget(self.cancel_button)
         bottom.addWidget(self.apply_button)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(MARGIN, 8, MARGIN, 8)
-        layout.setSpacing(6)
-        layout.addLayout(top)
-        layout.addLayout(slider_row)
-        layout.addLayout(switches)
-        layout.addLayout(numbering_row)
-        layout.addWidget(self._advanced_toggle)
-        layout.addWidget(self._advanced)
-        layout.addWidget(self._stats)
-        layout.addWidget(self._steps)
-        layout.addWidget(self._message)
-        layout.addLayout(bottom)
-        if geometry is not None:  # a switch between px and um (anywhere in the app) rewrites the lengths shown
-            geometry.display_changed.connect(self._render_stats)
-            geometry.geometry_changed.connect(self._render_stats)
-        self._render_stats()
-
-        self._ready = True
-        self.refresh_theme()
+        return bottom
 
     # -- construction helpers -------------------------------------------------------------------------------------
 

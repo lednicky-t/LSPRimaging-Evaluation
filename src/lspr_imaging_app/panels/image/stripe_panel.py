@@ -109,6 +109,36 @@ class StripePanel(QWidget):
         self.setFixedWidth(PANEL_WIDTH)
         defaults = StripeSettings()
 
+        top = self._build_top_row()
+
+        self._build_fields(defaults)
+
+        grid = self._build_grid()
+
+        numbering_row = self._build_numbering_row()
+
+        self._build_advanced(defaults)
+
+        bottom = self._build_stats_and_buttons()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(MARGIN, 8, MARGIN, 8)
+        layout.setSpacing(6)
+        layout.addLayout(top)
+        layout.addLayout(grid)
+        layout.addLayout(numbering_row)
+        layout.addWidget(self._advanced_toggle)
+        layout.addWidget(self._advanced)
+        layout.addWidget(self._stats)
+        layout.addWidget(self._message)
+        layout.addLayout(bottom)
+        self.set_result(None)
+        self._refresh_enabled()
+        self._ready = True
+        self.refresh_theme()
+
+    def _build_top_row(self) -> QHBoxLayout:
+        """The info line and the preview-opacity wedge."""
         self.info = QLabel("", self)
         self.opacity_slider = CompactWedgeSlider(parent=self)
         self.opacity_slider.setFixedWidth(OPACITY_WIDTH)
@@ -119,7 +149,10 @@ class StripePanel(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.info, 1)
         top.addWidget(self.opacity_slider)
+        return top
 
+    def _build_fields(self, defaults: StripeSettings) -> None:
+        """The input fields, at the settings' defaults; every edit goes to `_on_edited`."""
         self.orientation = self._combo(ORIENTATION_ITEMS, "orientation")
         self.samples = self._combo(SAMPLE_ITEMS, "samples")
         self.column_width = self._integer("width", 1, defaults.column_width_px)
@@ -166,6 +199,8 @@ class StripePanel(QWidget):
         self.use_cut.setToolTip(_TIPS["use_cut"])
         self.use_cut.toggled.connect(self._on_edited)
 
+    def _build_grid(self) -> QGridLayout:
+        """The fields in their grid, with their captions."""
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(4)
@@ -184,7 +219,10 @@ class StripePanel(QWidget):
         grid.addWidget(self.use_cut, 6, 2, 1, 3)
         grid.addWidget(self.align, 7, 0, 1, 2)
         grid.setColumnStretch(4, 1)
+        return grid
 
+    def _build_numbering_row(self) -> QHBoxLayout:
+        """The Numbering picker with its caption."""
         self.numbering = NumberingPicker(self)
         self.numbering.changed.connect(self._on_edited)
         numbering_caption = QLabel("Numbering", self)
@@ -194,7 +232,10 @@ class StripePanel(QWidget):
         numbering_row.addWidget(numbering_caption)
         numbering_row.addWidget(self.numbering)
         numbering_row.addStretch(1)
+        return numbering_row
 
+    def _build_advanced(self, defaults: StripeSettings) -> None:
+        """The Advanced toggle and the tolerances it shows (hidden until toggled)."""
         # -- advanced ------------------------------------------------------------------------------------------------
         self._advanced_toggle = QToolButton(self)
         self._advanced_toggle.setText("Advanced")
@@ -218,6 +259,8 @@ class StripePanel(QWidget):
         self._advanced.setVisible(False)
         self._advanced_toggle.toggled.connect(self._on_advanced_toggled)
 
+    def _build_stats_and_buttons(self) -> QHBoxLayout:
+        """What the last search found, the message line, the ROI count and Cancel / Apply."""
         # -- what was found, status and buttons ----------------------------------------------------------------------
         self._result: StripeResult | None = None
         self._stats = QFrame(self)
@@ -246,22 +289,7 @@ class StripePanel(QWidget):
         bottom.addWidget(self._count, 1)
         bottom.addWidget(self.cancel_button)
         bottom.addWidget(self.apply_button)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(MARGIN, 8, MARGIN, 8)
-        layout.setSpacing(6)
-        layout.addLayout(top)
-        layout.addLayout(grid)
-        layout.addLayout(numbering_row)
-        layout.addWidget(self._advanced_toggle)
-        layout.addWidget(self._advanced)
-        layout.addWidget(self._stats)
-        layout.addWidget(self._message)
-        layout.addLayout(bottom)
-        self.set_result(None)
-        self._refresh_enabled()
-        self._ready = True
-        self.refresh_theme()
+        return bottom
 
     # -- construction helpers -------------------------------------------------------------------------------------
 

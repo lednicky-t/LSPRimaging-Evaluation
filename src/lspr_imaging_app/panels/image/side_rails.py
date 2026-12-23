@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QAbstractAnimation, QEasingCurve, QPoint, QPropertyAnimation, QRect, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter
@@ -48,6 +49,11 @@ from lspr_ui import get_active_theme
 from ...storage.ui_state_keys import RAIL_KEYS, read
 from ..menu_icons import give_icon
 from ..ui_state import UiStateStore
+
+if TYPE_CHECKING:
+    import pyqtgraph as pg
+
+    from .selection_toolbar import SelectionToolbar
 
 LEFT = "left"
 RIGHT = "right"
@@ -420,3 +426,30 @@ class SideRails(QWidget):
             rail.set_expanded(read(store, open_key) is not False, animate=False)
             rail.side_changed.connect(lambda side, k=side_key.key: store.set(k, side))
             rail.expanded_changed.connect(lambda open_, k=open_key.key: store.set(k, bool(open_)))
+
+
+def build_image_rails(
+    view: pg.GraphicsLayoutWidget,
+    selection_toolbar: SelectionToolbar,
+    view_ribbon: QWidget,
+    set_view_side: Callable[[str], None],
+    view_open_changed: Callable[[bool], None],
+    parent: QWidget,
+) -> SideRails:
+    """The Image panel's row under the top ribbon: the pyqtgraph `view` with the selection toolbar (left until moved) and the View ribbon
+    (right until moved) beside it. `selection_toolbar` needs `set_side`; `set_view_side` tells the View controls which way their pop-ups
+    open; `view_open_changed` hears the View ribbon roll down (True) or up."""
+    rails = SideRails(view, parent)
+    rails.add_rail(SideRail("selection", "Selection toolbar", selection_toolbar, rails, side=LEFT, on_side=selection_toolbar.set_side))
+    view_rail = SideRail("view", "View ribbon", view_ribbon, rails, side=RIGHT, on_side=set_view_side)
+    rails.add_rail(view_rail)
+    view_rail.expanded_changed.connect(view_open_changed)
+
+    def margins() -> None:
+        # No pyqtgraph margin between the selection toolbar and the image, on whichever side it stands; 9 px at the other edge.
+        selection_left = rails.side_of("selection") == LEFT
+        view.ci.setContentsMargins(0 if selection_left else 9, 9, 9 if selection_left else 0, 9)
+
+    rails.arranged.connect(margins)
+    margins()
+    return rails

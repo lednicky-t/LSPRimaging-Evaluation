@@ -1,8 +1,8 @@
 """``ImagePanel`` (sketch §7 "Display panels" > Image, §10).
 
 Reads Dataset, the image tools (to render the processed image), the ROI Toolbox (``display_position``, for overlays) and Selection. The ribbon
-above the canvas is `image_ribbon.ImageRibbon`, the bar under it `navigation_bar.NavigationBar`; the canvas tools are built in
-`canvas_build.py` / `ribbon_build.py`.
+above the canvas is `image_ribbon.ImageRibbon`, the bar under it `navigation_bar.NavigationBar`, the view and what is drawn
+on it `image_canvas.ImageCanvas`; the tools the tabs open on the canvas `tab_canvas_tools.TabCanvasTools`.
 
 **It owns no state that another module owns.** No ROI list, no selection set, no settings copy: every draw re-reads from the modules, whose
 queries are in-memory reads.
@@ -34,7 +34,6 @@ import logging
 from dataclasses import replace
 
 import numpy as np
-import pyqtgraph as pg
 from PyQt6.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
@@ -93,14 +92,15 @@ from .frame_tools import FrameToolsState, FrameToolsWidget
 from .selection_regions import SelectionRegions
 from .layers_build import build_layers
 from .selection_tools import SelectionTools
-from .canvas_build import build_canvas
+from .image_canvas import ImageCanvas
 from .navigation_bar import NavigationBar
 from .paint_census import PaintCensus
 from .play_repaint import PlayRepaint
 from .playback_stats import PlaybackStats
 from .range_controls import RangeLink, add_range_actions
 from .image_ribbon import ImageRibbon
-from .ribbon_build import build_ribbon_tools, build_side_rails
+from .side_rails import build_image_rails
+from .tab_canvas_tools import TabCanvasTools
 from .gpu_view import apply_gpu_drawing
 from .image_figure_export import ImageFigure
 from .movable_decoration import owns_click
@@ -119,8 +119,8 @@ from .render import ImageRenderer, RenderRequest, RenderResult
 from .roi_keys import RoiKeys
 from .roi_gestures import RoiGestures
 from .scope_binding import bind_scope_toggles
-from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST, add_curve
-from .auto_transforms import AutoCropReadiness, AutoTransforms
+from .roi_overlay import SAMPLE_WIDTH, SAMPLE_WIDTH_FAST
+from .auto_transforms import AutoCropReadiness
 from .display_range_controls import FULL_16BIT_RANGE
 from ...storage.ui_state_keys import (
     IMAGE_CURSOR_READOUT,
@@ -413,20 +413,20 @@ class ImagePanel(QWidget):
         self._view_range_persist_timer.setSingleShot(True)
         self._view_range_persist_timer.setInterval(_VIEW_RANGE_PERSIST_DEBOUNCE_MS)
         self._view_range_persist_timer.timeout.connect(self._emit_view_range_changed)
-        self._plot.vb.sigRangeChanged.connect(self._on_view_range_changed)
+        self._canvas.plot.vb.sigRangeChanged.connect(self._on_view_range_changed)
 
     def restore_ui_state(self, store: UiStateStore) -> None:
         """Put the cursor readout toggle back as
         last left, and keep saving them (see `panels/ui_state.py`). Called
         once by the app shell after construction."""
-        self._cursor_overlay.set_enabled(read(store, IMAGE_CURSOR_READOUT) is True)
+        self._tab_tools.cursor_overlay.set_enabled(read(store, IMAGE_CURSOR_READOUT) is True)
         self.image_figure.bind_ui_state(store)  # export menus: "Image frame only"
-        self._cursor_overlay.toggled.connect(lambda on: store.set(IMAGE_CURSOR_READOUT.key, bool(on)))
-        self._scale_bar_actions.restore(store)  # its colour, place and length
+        self._tab_tools.cursor_overlay.toggled.connect(lambda on: store.set(IMAGE_CURSOR_READOUT.key, bool(on)))
+        self._tab_tools.scale_bar_actions.restore(store)  # its colour, place and length
         for kind in ("sample", "reference"):
             keys = ROI_OVERLAY_KEYS[kind]
             visible = store.get(keys["visible"].key)
-            style = self._roi_overlay.style(kind)
+            style = self._canvas.roi_overlay.style(kind)
             if isinstance(visible, bool):
                 style.visible = visible
             color = QColor(str(store.get(keys["color"].key) or ""))
@@ -437,13 +437,13 @@ class ImagePanel(QWidget):
                 style.alpha = float(alpha)
         labels = store.get(IMAGE_ROI_LABELS.key)
         if isinstance(labels, bool):
-            self._roi_overlay.labels_visible = labels
+            self._canvas.roi_overlay.labels_visible = labels
         env_mb = environment_budget_mb()  # LSPR_OVERLAY_CACHE_MB, if set, wins over the saved choice for this run
         cache_mb = env_mb if env_mb is not None else int(read(store, IMAGE_OVERLAY_CACHE_MB))
-        self._roi_overlay.layers.set_budget_bytes(int(max(cache_mb, 0) * 1024 * 1024))
+        self._canvas.roi_overlay.layers.set_budget_bytes(int(max(cache_mb, 0) * 1024 * 1024))
         self.side_rails.bind_ui_state(store)  # the two side ribbons' sides and roll-ups; before the store is kept below: a restore saves nothing
         if read(store, IMAGE_GPU_DRAWING) is True:  # off unless turned on in Preferences (gpu_view.py)
-            apply_gpu_drawing(self._view, True)
+            apply_gpu_drawing(self._canvas.view, True)
         self._restore_slideshow_settings(store)
         self._nav.slider_marks.set_roi_row(read(store, ROI_ROW_VISIBLE) is not False, read(store, ROI_ROW_SELECTED_ONLY) is True)
         self._nav.slider_ribbon.roi_row_toggled.connect(lambda on: store.set(ROI_ROW_VISIBLE.key, bool(on)))
@@ -500,9 +500,10 @@ class ImagePanel(QWidget):
         return self._feature_map
 
     @property
-    def auto_transforms(self) -> AutoTransforms:
-        """Auto rotate and Auto crop (the app shell connects its Auto rotate search to the task indicator)."""
-        return self._auto_transforms
+    def tab_tools(self) -> TabCanvasTools:
+        """The tools the ribbon tabs open on the canvas: Array, Find*, Stripes, Reorder preview, Auto rotate / crop (the app shell connects
+        `tab_tools.auto_transforms` to the task indicator), the scale bar's actions, the cursor crosshair (`tab_canvas_tools.py`)."""
+        return self._tab_tools
 
     def roi_tool_tasks(self) -> dict[str, ArrayFindTask | StripeFindTask]:
         """The background tasks of the ROIs tab's tools (Find*, Stripes), by task id: the app shell joins each to the task indicator and its Cancel."""
@@ -536,8 +537,30 @@ class ImagePanel(QWidget):
     # -- construction -------------------------------------------------------
 
     def _build_ui(self) -> None:
-        build_canvas(self)
+        self._build_canvas()
         self._build_toolbar_and_layout()
+
+    def _build_canvas(self) -> None:
+        """The pyqtgraph view and everything drawn on it (`image_canvas.py`), created in paint order."""
+        self._roi_overlay_store: UiStateStore | None = None  # set by `restore_ui_state`: where ROI display choices are saved
+        self._canvas = ImageCanvas(
+            self, dataset=self._dataset, geometry=self._geometry, chromatic=self._chromatic, mask=self._mask,
+            area_selection=self._area_selection, active_tool=self._active_tool, roi_display=self._roi_display,
+            mask_tint=self._mask_tint, highlight_tint=self._highlight_tint,
+            image_shape=lambda: self._last_image_shape,
+            current_cube=self._current_cube, current_wavelength=self._current_wavelength, schedule_redraw=self._schedule_redraw,
+            redraw_rois=lambda: self._draw_roi_overlay() if self._last_image_shape is not None else None,
+            refresh_overlay_items=self._refresh_overlay_items, roi_at=self.roi_at, status=self._on_tool_status,
+            left_drag=self._on_left_drag_event,
+            right_drag=lambda ev: self._interaction.on_right_drag(ev),  # (made in `_build_toolbar_and_layout`; read only on a drag)
+            landmarks_view=self._initial_chromatic_view, landmarks_view_changed=self.chromatic_view_changed.emit,
+            cursor_value_changed=self.cursor_value_changed.emit,
+        )
+
+    @property
+    def canvas(self) -> ImageCanvas:
+        """The view, the image, the overlays and the canvas tools (Rotate, Crop, Measure, area selection), `image_canvas.py`."""
+        return self._canvas
 
     def _build_navigation(self) -> None:
         """The navigation bar under the canvas (`navigation_bar.py`) and the panel's listeners on it, connected in the order they always were:
@@ -569,7 +592,7 @@ class ImagePanel(QWidget):
         # Where the time goes while Play runs (status bar + one log line at the end).
         self._playback_stats = PlaybackStats()
         self._paint_census = PaintCensus()  # which widgets repaint during Play (`playback.paints` in the log)
-        self._play_repaint = PlayRepaint(self._view, self)  # one repaint of the canvas per frame while Play runs (`play_repaint.py`)
+        self._play_repaint = PlayRepaint(self._canvas.view, self)  # one repaint of the canvas per frame while Play runs (`play_repaint.py`)
         nav.slideshow.playing_changed.connect(self._on_playback_changed)
         nav.slideshow.step_made.connect(lambda handlers_s: self._playback_stats.note_step(time.perf_counter(), handlers_s))
         nav.slideshow.step_made.connect(self._flush_redraw_for_step)
@@ -582,14 +605,14 @@ class ImagePanel(QWidget):
 
     def _build_ribbon(self) -> None:
         """The ribbon above the canvas (`image_ribbon.py`: a horizontal bar of tabs, because frames are usually landscapes), the panel's
-        listeners on its tabs, then the canvas tools its buttons open (`ribbon_build.build_ribbon_tools`)."""
+        listeners on its tabs, then the tools its buttons open on the canvas (`tab_canvas_tools.py`)."""
         ribbon = self._ribbon = ImageRibbon(
             self, dataset=self._dataset, selection=self._selection, geometry=self._geometry, active_tool=self._active_tool,
-            corrections=self._transforms, roi_toolbox=self._roi_toolbox, roi_overlay=self._roi_overlay, roi_scope=self._roi_scope,
+            corrections=self._transforms, roi_toolbox=self._roi_toolbox, roi_overlay=self._canvas.roi_overlay, roi_scope=self._roi_scope,
             mask=self._mask, mask_scope=self._mask_scope, mask_tint=self._mask_tint, mask_pointers=self._mask_pointers,
             transient_scan=self._transient_scan, mask_auto=self._mask_auto, mask_export=self._mask_export, feature_map=self._feature_map,
             chromatic=self._chromatic, chromatic_auto=self._chromatic_auto, background=self._background, frame_roles=self._frame_roles,
-            session_carry=self._session_carry, highlight_tint=self._highlight_tint, scale_bar_color=self._scale_bar_item.color(),
+            session_carry=self._session_carry, highlight_tint=self._highlight_tint, scale_bar_color=self._canvas.scale_bar_item.color(),
             resolve_reference_frame=self._resolve_reference_frame, image_aspect=self._image_aspect,
             visible_cube_range=self._visible_cube_range, status=self._on_tool_status,
             initial_chromatic_values=self._initial_chromatic_values, initial_chromatic_view=self._initial_chromatic_view,
@@ -612,18 +635,27 @@ class ImagePanel(QWidget):
             (roi_tab.labels_toggled, self._on_roi_labels_toggled),
             (roi_tab.links_visible_toggled, self._on_roi_links_toggled),
             (roi_tab.label_placement_changed, self._on_roi_label_placement_changed),
-            (roi_tab.label_size_changed, self._roi_overlay.set_label_point_size),
+            (roi_tab.label_size_changed, self._canvas.roi_overlay.set_label_point_size),
             (roi_tab.group_labels_changed, self._on_group_labels_changed),
-            (ribbon.chromatic_tab.show_landmarks_changed, self._decorations.on_show_landmarks_changed),
-            (ribbon.chromatic_tab.landmark_scope_changed, self._decorations.on_landmark_scope_changed),
+            (ribbon.chromatic_tab.show_landmarks_changed, self._canvas.decorations.on_show_landmarks_changed),
+            (ribbon.chromatic_tab.landmark_scope_changed, self._canvas.decorations.on_landmark_scope_changed),
             (ribbon.chromatic_tab.settings_applied, self.chromatic_settings_applied),
             (ribbon.background_tab.show_background_changed, self._on_show_background_changed),
             (ribbon.tool_ribbon.category_changed, self.ribbon_category_changed),
         ):
             tab_signal.connect(handler)
-        self._roi_overlay.links_visible = roi_tab.links_button.isChecked()
-        self._edit_preview_layer.set_preview(mask_tab.edit_preview)
-        build_ribbon_tools(self)
+        self._canvas.roi_overlay.links_visible = roi_tab.links_button.isChecked()
+        self._canvas.edit_preview_layer.set_preview(mask_tab.edit_preview)
+        self._tab_tools = TabCanvasTools(
+            self, self._canvas, ribbon, dataset=self._dataset, geometry=self._geometry, chromatic=self._chromatic,
+            corrections=self._transforms, background=self._background, mask=self._mask, roi_toolbox=self._roi_toolbox,
+            selection=self._selection, area_selection=self._area_selection, array_find_task=self._array_find_task,
+            stripe_task=self._stripe_task, image_shape=lambda: self._last_image_shape,
+            current_frame=lambda: (self._current_cube(), self._current_wavelength()),
+            view_centers=lambda frame, affine: self._roi_queries.view_centers(frame, affine),  # (made in `_build_toolbar_and_layout`)
+            resolve_reference_frame=self._resolve_reference_frame, status=self._on_tool_status,
+            auto_crop_readiness_changed=self._on_auto_crop_readiness,
+        )
 
     @property
     def ribbon(self) -> ImageRibbon:
@@ -641,7 +673,7 @@ class ImagePanel(QWidget):
         display.changed.connect(lambda _kind: self._apply_roi_overlay_style())  # a change from any control (ribbon, Color groups… window) redraws once
         self._selection_tools = SelectionTools(
             self, mask=self._mask, geometry=self._geometry, highlight_range=self._highlight_range, preview=self._ribbon.mask_tab.edit_preview,
-            area_selection=self._area_selection, active_tool=self._active_tool, area_tool=self._area_tool, plot=self._plot, view=self._view,
+            area_selection=self._area_selection, active_tool=self._active_tool, area_tool=self._canvas.area_tool, plot=self._canvas.plot, view=self._canvas.view,
             regions=self.selection_regions, image_shape=lambda: self._last_image_shape, status=self._on_tool_status,
             highlight_controls=self._ribbon.view_tab.highlight_controls, layers=self.layers, displayed_mask=self._tints.displayed_mask,
             roi_region=lambda x, y, shape: self._roi_queries.region_at(
@@ -651,7 +683,10 @@ class ImagePanel(QWidget):
 
         # Canvas column: top bar (built above), then the pyqtgraph view with the selection toolbar and the View ribbon beside it, each on the side
         # of the image the person docked it on (`side_rails.py`; the toolbar on the left and the View ribbon on the right until moved).
-        self.side_rails = build_side_rails(self)
+        self.side_rails = build_image_rails(
+            self._canvas.view, self._selection_tools.toolbar, self._ribbon.view_ribbon, self._ribbon.view_tab.set_side,
+            self.view_controls_open_changed.emit, self,
+        )
         canvas_column = QVBoxLayout()
         canvas_column.setContentsMargins(0, 0, 0, 0)
         canvas_column.setSpacing(0)
@@ -670,7 +705,7 @@ class ImagePanel(QWidget):
         layout.addLayout(canvas_column, 1)
         layout.addWidget(self._nav)
 
-        scene = self._image_item.scene()
+        scene = self._canvas.image_item.scene()
         # Which ROI is under a point, which are inside a rectangle, where the selected ones are (roi_queries.py).
         self._roi_queries = RoiQueries(
             self._selection,
@@ -678,12 +713,12 @@ class ImagePanel(QWidget):
             self._transforms,
             current_cube=self._current_cube,
             current_wavelength=self._current_wavelength,
-            reference_visible=lambda: bool(self._roi_overlay.reference.visible),
+            reference_visible=lambda: bool(self._canvas.roi_overlay.reference.visible),
         )
         roi_gestures = RoiGestures(
-            self._plot, self._roi_toolbox, self._selection,
+            self._canvas.plot, self._roi_toolbox, self._selection,
             rois_in_rect=self._roi_queries.rois_in_rect, selected_apertures=self._roi_queries.selected_apertures,
-            view_pixel_size=lambda: float(self._plot.vb.viewPixelSize()[0]),
+            view_pixel_size=lambda: float(self._canvas.plot.vb.viewPixelSize()[0]),
             display_linear=self._roi_queries.display_linear, redraw_overlay=self._draw_roi_overlay,
             edit_target=self._edit_target, parent=self,
         )
@@ -700,7 +735,7 @@ class ImagePanel(QWidget):
         self._ribbon.roi_tab.unlink_requested.connect(self._roi_creation.unlink)
         # The Image plot's figure export (right-click > Export image with overlays...): never shown; the app gives it the export context like the plots' buttons.
         # `image_figure` also makes the signal map's Export button (`app_rewrite`): one way to draw this plot as a figure.
-        self.image_figure = ImageFigure(self._plot, self._image_item, self._roi_overlay, (self._scale_bar_item, self.signal_map.legend))
+        self.image_figure = ImageFigure(self._canvas.plot, self._canvas.image_item, self._canvas.roi_overlay, (self._canvas.scale_bar_item, self._canvas.signal_map.legend))
         self.image_export: PlotExportButton = self.image_figure.export_button("image", self)
         self.image_export.hide()
         roi_keys = RoiKeys(
@@ -710,12 +745,12 @@ class ImagePanel(QWidget):
             display_linear=self._roi_queries.display_linear, edit_target=self._edit_target, notify=self._on_tool_status,
         )
         self._interaction = CanvasInteraction(
-            plot=self._plot, view=self._view, menu_parent=self,
+            plot=self._canvas.plot, view=self._canvas.view, menu_parent=self,
             active_tool=self._active_tool, roi_toolbox=self._roi_toolbox, selection=self._selection,
             area_selection=self._area_selection,
-            rotate_tool=self._rotate_tool, crop_tool=self._crop_tool, measure_tool=self._measure_tool,
-            area_tool=self._area_tool,
-            image_shape=lambda: self._last_image_shape, roi_at=self._roi_queries.roi_at, apply_crop=self._crop_measure.on_crop_apply_requested,
+            rotate_tool=self._canvas.rotate_tool, crop_tool=self._canvas.crop_tool, measure_tool=self._canvas.measure_tool,
+            area_tool=self._canvas.area_tool,
+            image_shape=lambda: self._last_image_shape, roi_at=self._roi_queries.roi_at, apply_crop=self._canvas.crop_measure.on_crop_apply_requested,
             roi_gestures=roi_gestures,
             roi_tab_active=lambda: self._ribbon.current_category() == ROI_TAB,
             to_reference=self._roi_queries.display_to_reference,
@@ -736,7 +771,7 @@ class ImagePanel(QWidget):
         # Arrow keys for the active tool. An event filter on the view
         # (not `keyPressEvent` here) because the graphics view would
         # otherwise consume arrow keys itself to scroll.
-        self._view.installEventFilter(self)
+        self._canvas.view.installEventFilter(self)
         self._tool_escape = ToolEscape(self._active_tool, self._interaction.handle_key, action_parent=self)  # Esc leaves the tool that is on
 
     def _on_auto_crop_readiness(self, readiness: AutoCropReadiness) -> None:
@@ -744,9 +779,6 @@ class ImagePanel(QWidget):
             levelled=readiness.levelled, rois=readiness.rois, chromatic=readiness.chromatic,
             level_note=readiness.level_note,
         )
-
-    def _add_curve(self, color_hex: str, *, width: float, dashed: bool = False) -> pg.PlotDataItem:
-        return add_curve(self._plot, color_hex, width=width, dashed=dashed)
 
     def _connect_modules(self) -> None:
         """Every signal that can change what is on screen lands on the same
@@ -760,12 +792,12 @@ class ImagePanel(QWidget):
         # Direct update, not `_schedule_redraw` - the preview only needs the
         # already-cached last render shape, so redrawing it shouldn't wait on
         # (or trigger) a full coalesced image re-render.
-        self._dataset.chunk_grid_preview_changed.connect(self._decorations.update_chunk_grid)
-        self._dataset.source_chunk_grid_changed.connect(self._decorations.update_source_grid)
+        self._dataset.chunk_grid_preview_changed.connect(self._canvas.decorations.update_chunk_grid)
+        self._dataset.source_chunk_grid_changed.connect(self._canvas.decorations.update_source_grid)
 
         self._active_tool.active_tool_changed.connect(self._on_active_tool_changed)
 
-        self._geometry.geometry_changed.connect(self._decorations.invalidate_landmarks)
+        self._geometry.geometry_changed.connect(self._canvas.decorations.invalidate_landmarks)
         self._geometry.geometry_changed.connect(self._schedule_redraw)
         # Units / calibration / scale bar change no pixel: the scale bar and the overlays only (was a full re-render). The ruler's
         # anchors are not on `display_changed` at all (`GeometryModule.display_changed`).
@@ -773,7 +805,7 @@ class ImagePanel(QWidget):
         self._mask.mask_changed.connect(self._schedule_redraw)
         self._mask.cosmetic_changed.connect(self._schedule_redraw)
         self._background.background_model_changed.connect(self._schedule_redraw)
-        self._chromatic.chromatic_model_changed.connect(self._decorations.invalidate_landmarks)
+        self._chromatic.chromatic_model_changed.connect(self._canvas.decorations.invalidate_landmarks)
         self._transforms.transform_changed.connect(self._schedule_redraw)  # chromatic or position: the ROIs and masks sit elsewhere
         # The Feature map describes the picture as it was (not the ROIs: moving ROIs keeps it): a new rotation / crop or chromatic
         # model drops it (O(1)). Background flattening does not touch it (the map takes the shading out itself).
@@ -798,7 +830,7 @@ class ImagePanel(QWidget):
         # *every* ROI (`_redraw`'s request), not the selection, so this one is always overlay-only.
         self._selection.roi_selection_changed.connect(self._schedule_overlay_redraw)
         # A locked ROI selection draws no resize / turn handles (they hide a small ROI's colour); unlocking brings them back. Two slots, called in this order.
-        self._selection.roi_selection_lock_changed.connect(lambda locked: self._roi_overlay.set_selection_marks_shown(not locked))
+        self._selection.roi_selection_lock_changed.connect(lambda locked: self._canvas.roi_overlay.set_selection_marks_shown(not locked))
         self._selection.roi_selection_lock_changed.connect(self._schedule_overlay_redraw)
 
         # These keep the navigation widgets truthful for *any* source of a selection change, not just this panel's own slider handlers (the "jump to reference" button,
@@ -818,33 +850,18 @@ class ImagePanel(QWidget):
     # -- theming --------------------------------------------------------------
 
     def refresh_theme(self) -> None:
-        """Re-applies the active theme's canvas background.
-
-        Pyqtgraph's ``GraphicsLayoutWidget`` draws its own canvas and does
-        not respond to Qt stylesheets/palette at all - unlike the rest of
-        this app's chrome, it needs to be told about a theme switch
-        explicitly (design doc §6, ``docs/rewrite_gui_shell_design_
-        2026-09.md``). Called once at construction (see ``_build_ui``) and
-        again by the shell on every live theme switch - the overlay curve
-        colors are deliberately theme-invariant (see ``lspr_ui``'s
-        ``GuiTheme`` docstring) so only the background changes here.
-
-        Also re-styles the ribbon, the toolbars and the navigation bar - but
-        only once they exist: this method's first call happens mid-``_build_ui``,
-        before they do."""
-        self._view.setBackground(get_active_theme().toolbar_bg)
+        """Re-applies the active theme: the canvas (`ImageCanvas.refresh_theme`: pyqtgraph draws its own background and ignores
+        style sheets), the ribbon, the toolbars and the navigation bar. Called by the shell on every live theme switch; the overlay
+        curve colours are theme-invariant on purpose (``lspr_ui``'s ``GuiTheme`` docstring). The parts are checked because a theme
+        switch can come while the panel is still being built."""
+        if hasattr(self, "_canvas"):
+            self._canvas.refresh_theme()
         if hasattr(self, "_ribbon"):
             self._ribbon.refresh_theme()  # every tab, the View controls, the "i" icon
-        if hasattr(self, "_crop_controls"):
-            self._crop_controls.refresh_theme(get_active_theme())
-        if hasattr(self, "_measure_controls"):
-            self._measure_controls.refresh_theme(get_active_theme())
-        if hasattr(self, "_cursor_overlay"):
-            self._cursor_overlay.refresh_theme(get_active_theme())
+        if hasattr(self, "_tab_tools"):
+            self._tab_tools.cursor_overlay.refresh_theme(get_active_theme())
         if hasattr(self, "_selection_tools"):
             self._selection_tools.toolbar.refresh_theme(get_active_theme())
-        if hasattr(self, "_cursor_readout"):
-            self._cursor_readout.restyle()
         if hasattr(self, "_nav"):
             self._nav.refresh_theme()  # the bar and its ribbon drawer
             self._refresh_frame_tools()  # the icons' role colours default to the theme's
@@ -857,7 +874,7 @@ class ImagePanel(QWidget):
 
     def selection_style(self):
         """The selection outlines' colours and fills (`SelectionStyle`); the Histogram's Selection curve wears the same colour."""
-        return self._area_tool.style
+        return self._canvas.area_tool.style
 
     def view_controls_open(self) -> bool:
         """The View controls are in front of the person: the View ribbon is rolled down (on either side of the image)."""
@@ -877,7 +894,7 @@ class ImagePanel(QWidget):
         self._stop_dataset_bound_tasks()
         self._frame_text.forget_widest()
         self._renderer.clear_prefetch()
-        self._decorations.invalidate_landmarks()
+        self._canvas.decorations.invalidate_landmarks()
         self._refresh_navigation_ranges()
         self._refresh_frame_tools()
         self._schedule_redraw()
@@ -898,16 +915,16 @@ class ImagePanel(QWidget):
         self._frame_text.forget_widest()
         self._refresh_frame_tools()
         self._renderer.clear_prefetch()
-        self._decorations.invalidate_landmarks()
-        self._image_item.clear()
-        self._no_data_item.hide()
+        self._canvas.decorations.invalidate_landmarks()
+        self._canvas.image_item.clear()
+        self._canvas.no_data_item.hide()
         self._no_data_shown = None
         self._tints.clear()
         self._current_display_image = None
-        self._roi_overlay.clear()
-        self._decorations.clear_lines()
+        self._canvas.roi_overlay.clear()
+        self._canvas.decorations.clear_lines()
         self._last_image_shape = None
-        self._area_tool.set_image_shape(None)
+        self._canvas.area_tool.set_image_shape(None)
         self._refresh_navigation_ranges()
         self._frame_text.set_status("No dataset loaded.")
         self.image_cleared.emit()
@@ -1048,7 +1065,7 @@ class ImagePanel(QWidget):
 
     def _on_geometry_display_changed(self, *_args: object) -> None:
         """Units, calibration or the scale bar's visibility changed: no pixel did."""
-        self._decorations.draw_scale_bar()
+        self._canvas.decorations.draw_scale_bar()
         self._schedule_overlay_redraw()
 
     def _schedule_overlay_redraw(self, *_args: object) -> None:
@@ -1089,8 +1106,8 @@ class ImagePanel(QWidget):
             self._tints.update_mask(None, None, None, hidden=True)
             self._current_display_image = None
             self._highlight_tint.item.hide()
-            self._edit_preview_layer.refresh()
-            self._lock_layer.refresh()
+            self._canvas.edit_preview_layer.refresh()
+            self._canvas.lock_layer.refresh()
             return
         cube_index = self._current_cube()
         wavelength_nm = self._current_wavelength()
@@ -1159,8 +1176,8 @@ class ImagePanel(QWidget):
         # for, so it hides then, the same "wrong coordinate space" reasoning
         # `_draw_overlays` already applies to the ROI overlay.
         self._tints.update_mask(authored_mask, geometry, warp_affine, hidden=preview_active)
-        self._edit_preview_layer.refresh()  # a geometry change moves where the previewed raw pixels land
-        self._lock_layer.refresh()
+        self._canvas.edit_preview_layer.refresh()  # a geometry change moves where the previewed raw pixels land
+        self._canvas.lock_layer.refresh()
         self._playback_stats.note_detail("mask", time.perf_counter() - mask_started)
 
     def _play_config_fields(self) -> dict[str, float | int | bool]:
@@ -1173,20 +1190,20 @@ class ImagePanel(QWidget):
             "c_target_fps": round(1.0 / max(self._nav.slideshow.interval_seconds(), 1e-6), 1),
             "c_speed": settings.speed,
             "c_rois": len(self._roi_toolbox.rois_at(self._current_cube())),
-            "c_sample": bool(self._roi_overlay.sample.visible),
-            "c_reference": bool(self._roi_overlay.reference.visible),
-            "c_labels": bool(self._roi_overlay.labels_visible),
-            "c_group_labels": bool(self._roi_overlay.group_labels.visible),
-            "c_landmarks": bool(self._decorations.landmarks_visible),
+            "c_sample": bool(self._canvas.roi_overlay.sample.visible),
+            "c_reference": bool(self._canvas.roi_overlay.reference.visible),
+            "c_labels": bool(self._canvas.roi_overlay.labels_visible),
+            "c_group_labels": bool(self._canvas.roi_overlay.group_labels.visible),
+            "c_landmarks": bool(self._canvas.decorations.landmarks_visible),
             "c_mask": bool(self._mask_tint.visible and mask_state is not None and mask_state[0] is not None),
             "c_highlight": bool(self._highlight_tint.item.isVisible()),
             "c_background": bool(self._background.settings().flatten_background_enabled),
             "c_bg_estimate": bool(self._show_background),
             "c_thin": bool(settings.thin_roi_outline),
-            "c_ov_hits": self._roi_overlay.layers.hits,
-            "c_ov_misses": self._roi_overlay.layers.misses,
-            "c_ov_states": self._roi_overlay.layers.cached_states,
-            "c_ov_mb": round(self._roi_overlay.layers.cached_megabytes, 1),
+            "c_ov_hits": self._canvas.roi_overlay.layers.hits,
+            "c_ov_misses": self._canvas.roi_overlay.layers.misses,
+            "c_ov_states": self._canvas.roi_overlay.layers.cached_states,
+            "c_ov_mb": round(self._canvas.roi_overlay.layers.cached_megabytes, 1),
         }
 
     def _flush_redraw_for_step(self, _handlers_s: float) -> None:
@@ -1202,7 +1219,7 @@ class ImagePanel(QWidget):
         starts or stops and when an option changes."""
         playing = self._nav.slideshow.is_playing()
         settings = self._nav.slideshow.settings()
-        self._roi_overlay.set_sample_width(SAMPLE_WIDTH_FAST if playing and settings.thin_roi_outline else SAMPLE_WIDTH)
+        self._canvas.roi_overlay.set_sample_width(SAMPLE_WIDTH_FAST if playing and settings.thin_roi_outline else SAMPLE_WIDTH)
 
     def _on_slideshow_speed_for_stats(self, _settings: object = None) -> None:
         """A speed change while Play runs: the "of N fps" in the status bar follows it (it was fixed at Play start)."""
@@ -1218,16 +1235,16 @@ class ImagePanel(QWidget):
             stats.start(time.perf_counter(), self._nav.slideshow.interval_seconds())
             self._paint_census.start()
             self._play_repaint.start()
-            self._view.paint_listener = lambda s: stats.note_detail("paint_view", s)
-            self._view.paint_cpu_listener = lambda s: stats.note_detail("paint_view_cpu", s)  # paint_view minus this = waiting
-            self._image_item.paint_listener = lambda s: stats.note_detail("paint_image", s)
+            self._canvas.view.paint_listener = lambda s: stats.note_detail("paint_view", s)
+            self._canvas.view.paint_cpu_listener = lambda s: stats.note_detail("paint_view_cpu", s)  # paint_view minus this = waiting
+            self._canvas.image_item.paint_listener = lambda s: stats.note_detail("paint_image", s)
             return
         self._paint_census.stop()
         self._play_repaint.stop()
         self._held_result = None  # the frame Play stopped on is rendered again, exactly, just below
-        self._view.paint_listener = None
-        self._view.paint_cpu_listener = None
-        self._image_item.paint_listener = None
+        self._canvas.view.paint_listener = None
+        self._canvas.view.paint_cpu_listener = None
+        self._canvas.image_item.paint_listener = None
         # The frames shown while playing were built the fast way (`RenderRequest.fast_rotation`: bilinear rotation,
         # one-pass grey picture): show the frame Play stopped on again, exactly, so the Histogram, Mask tools and
         # readout work on the exact image. Always, not only with a rotation: the fast grey picture is used for any
@@ -1289,8 +1306,8 @@ class ImagePanel(QWidget):
             # status bar (`tool_status_changed`), not the dock title bar
             # subtitle (see `frame_status_changed`'s docstring).
             self._on_tool_status(f"Cannot show this frame: {result.error}")
-            self._image_item.clear()
-            self._no_data_item.hide()
+            self._canvas.image_item.clear()
+            self._canvas.no_data_item.hide()
             if serial == self._latest_serial:
                 self._nav.slideshow.frame_displayed()
             return
@@ -1299,6 +1316,48 @@ class ImagePanel(QWidget):
         image = np.asarray(result.image, dtype=np.float32)
         listeners_s = 0.0
         showing_estimate = result.request.show_background
+        self._put_frame_on_screen(showing_estimate, image, result)
+        if not self._view_range_restored:
+            # Once, on this panel's first successful render: a later navigation must never snap the view back to the saved position (it would fight the user's own
+            # panning and zooming). `None` (first launch, nothing saved) leaves pyqtgraph's auto-range in charge, as before this existed.
+            self._view_range_restored = True
+            if self._initial_view_range is not None:
+                x_range, y_range = self._initial_view_range
+                self._canvas.plot.vb.setRange(xRange=x_range, yRange=y_range, padding=0.0)
+        if not showing_estimate:
+            # The estimate is not data: the Histogram etc. keep the real frame.
+            listeners_started = time.perf_counter()
+            self.image_rendered.emit(image, result.request.cube_index, result.request.wavelength_nm)
+            listeners_s = time.perf_counter() - listeners_started
+            self._playback_stats.note_detail("listeners", listeners_s)
+            stage = time.perf_counter()
+            self._frame_text.show_frame(result.request.cube_index, result.request.wavelength_nm)
+            self._playback_stats.note_detail("status", time.perf_counter() - stage)
+        if not showing_estimate:
+            stage = time.perf_counter()
+            self._request_prefetch(result.request.cube_index, result.request.wavelength_nm)
+            self._playback_stats.note_detail("prefetch_plan", time.perf_counter() - stage)
+        self._last_image_shape = result.image.shape[:2]
+        self._canvas.area_tool.set_image_shape(self._last_image_shape)
+        # The crop tool's clamp bound: right the moment Crop is active (it renders the *uncropped* frame, `_PREVIEW_TOOLS`), briefly the smaller cropped shape as
+        # the tool is first switched on, corrected by the next preview render ~100 ms later (`_schedule_redraw` runs on every active-tool change).
+        self._canvas.crop_tool.set_frame_size(result.image.shape[1], result.image.shape[0])
+        stage = time.perf_counter()
+        self._canvas.decorations.update_chunk_grid()
+        self._canvas.decorations.update_source_grid()
+        self._playback_stats.note_detail("chunkgrid", time.perf_counter() - stage)
+        self._note_frame_stats(result, arrived, listeners_s)
+        if serial == self._latest_serial:
+            # Only the newest request releases the brake: an older result shown while a newer request is
+            # still in flight must not let the slideshow run further ahead. With a pipelined show this
+            # call runs the next step right here (last, so this frame's stats are complete).
+            self._nav.slideshow.frame_displayed()
+        if self._play_repaint.active:
+            self.play_frame_shown.emit()  # the Sensorgram marks its cursor strip ...
+            self._play_repaint.frame_shown()  # ... then this view repaints, and one window repaint draws everything
+
+    def _put_frame_on_screen(self, showing_estimate: bool, image: np.ndarray, result: RenderResult) -> None:
+        """The delivered picture on the image item (or the background estimate instead), its levels, the no-data checker and the highlight tint; each stage timed for the Play stats."""
         if showing_estimate:
             self._show_background_estimate(image, result.request)
         else:
@@ -1306,15 +1365,15 @@ class ImagePanel(QWidget):
             display = result.display  # worked out on the render thread (display_picture.py); None = do it here
             fixed = result.request.display_levels  # the fixed Display range this frame was rendered with, or None
             if display is not None and display.picture is not None:
-                self._image_item.show_prepared(image, display.picture, display.levels)
+                self._canvas.image_item.show_prepared(image, display.picture, display.levels)
             elif fixed is not None:
-                self._image_item.setImage(image, autoLevels=False, levels=np.asarray(fixed, dtype=np.float32))
+                self._canvas.image_item.setImage(image, autoLevels=False, levels=np.asarray(fixed, dtype=np.float32))
             else:
-                self._image_item.setImage(image, autoLevels=True)
+                self._canvas.image_item.setImage(image, autoLevels=True)
             if display is not None:
                 frame_levels = display.auto_levels
-            elif fixed is None and self._image_item.levels is not None:
-                frame_levels = (float(self._image_item.levels[0]), float(self._image_item.levels[1]))
+            elif fixed is None and self._canvas.image_item.levels is not None:
+                frame_levels = (float(self._canvas.image_item.levels[0]), float(self._canvas.image_item.levels[1]))
             else:
                 frame_levels = None
             self._ribbon.view_tab.display_range_controls.show_frame_levels(frame_levels, playing=result.request.fast_rotation)
@@ -1330,46 +1389,20 @@ class ImagePanel(QWidget):
             # Worked out on the render thread when it could (display_picture.py); otherwise here.
             checker = display.no_data if display is not None and display.no_data_known else no_data_overlay_rgba(image)
             if checker is None:
-                self._no_data_item.hide()
+                self._canvas.no_data_item.hide()
                 self._no_data_shown = None
             elif checker is not self._no_data_shown:  # same mask as the last frame: nothing to upload
-                self._no_data_item.setImage(checker, autoLevels=False)
-                self._no_data_item.show()
+                self._canvas.no_data_item.setImage(checker, autoLevels=False)
+                self._canvas.no_data_item.show()
                 self._no_data_shown = checker
             self._playback_stats.note_detail("nodata", time.perf_counter() - stage)
             self._current_display_image = image
             stage = time.perf_counter()
             self._tints.update_highlight()
             self._playback_stats.note_detail("highlight", time.perf_counter() - stage)
-        if not self._view_range_restored:
-            # Once, on this panel's first successful render: a later navigation must never snap the view back to the saved position (it would fight the user's own
-            # panning and zooming). `None` (first launch, nothing saved) leaves pyqtgraph's auto-range in charge, as before this existed.
-            self._view_range_restored = True
-            if self._initial_view_range is not None:
-                x_range, y_range = self._initial_view_range
-                self._plot.vb.setRange(xRange=x_range, yRange=y_range, padding=0.0)
-        if not showing_estimate:
-            # The estimate is not data: the Histogram etc. keep the real frame.
-            listeners_started = time.perf_counter()
-            self.image_rendered.emit(image, result.request.cube_index, result.request.wavelength_nm)
-            listeners_s = time.perf_counter() - listeners_started
-            self._playback_stats.note_detail("listeners", listeners_s)
-            stage = time.perf_counter()
-            self._frame_text.show_frame(result.request.cube_index, result.request.wavelength_nm)
-            self._playback_stats.note_detail("status", time.perf_counter() - stage)
-        if not showing_estimate:
-            stage = time.perf_counter()
-            self._request_prefetch(result.request.cube_index, result.request.wavelength_nm)
-            self._playback_stats.note_detail("prefetch_plan", time.perf_counter() - stage)
-        self._last_image_shape = result.image.shape[:2]
-        self._area_tool.set_image_shape(self._last_image_shape)
-        # The crop tool's clamp bound: right the moment Crop is active (it renders the *uncropped* frame, `_PREVIEW_TOOLS`), briefly the smaller cropped shape as
-        # the tool is first switched on, corrected by the next preview render ~100 ms later (`_schedule_redraw` runs on every active-tool change).
-        self._crop_tool.set_frame_size(result.image.shape[1], result.image.shape[0])
-        stage = time.perf_counter()
-        self._decorations.update_chunk_grid()
-        self._decorations.update_source_grid()
-        self._playback_stats.note_detail("chunkgrid", time.perf_counter() - stage)
+
+    def _note_frame_stats(self, result: RenderResult, arrived: float, listeners_s: float) -> None:
+        """While Play runs: this frame's times into the Play stats; once a second a status line and a log record."""
         if self._playback_stats.active:
             line = self._playback_stats.note_rendered(
                 result.request.serial, arrived, time.perf_counter(),
@@ -1383,14 +1416,6 @@ class ImagePanel(QWidget):
                 log_event(logger, "playback.window", logging.DEBUG, **window, **self._play_config_fields())
                 log_event(logger, "playback.paints", logging.DEBUG, **self._paint_census.window_fields(int(window["shown"])))
                 self._on_tool_status(line)
-        if serial == self._latest_serial:
-            # Only the newest request releases the brake: an older result shown while a newer request is
-            # still in flight must not let the slideshow run further ahead. With a pipelined show this
-            # call runs the next step right here (last, so this frame's stats are complete).
-            self._nav.slideshow.frame_displayed()
-        if self._play_repaint.active:
-            self.play_frame_shown.emit()  # the Sensorgram marks its cursor strip ...
-            self._play_repaint.frame_shown()  # ... then this view repaints, and one window repaint draws everything
     def _request_prefetch(self, cube_index: int, wavelength_nm: float) -> None:
         """Have the render thread read the planes the user is likely to open
         next into the plane cache (`prefetch.py`) once it is idle."""
@@ -1419,10 +1444,10 @@ class ImagePanel(QWidget):
         near-flat background would look far more uneven than it is."""
         levels = self._last_data_range
         if levels is not None and levels[1] > levels[0]:
-            self._image_item.setImage(estimate, autoLevels=False, levels=levels)
+            self._canvas.image_item.setImage(estimate, autoLevels=False, levels=levels)
         else:
-            self._image_item.setImage(estimate, autoLevels=True)
-        self._no_data_item.hide()
+            self._canvas.image_item.setImage(estimate, autoLevels=True)
+        self._canvas.no_data_item.hide()
         self._highlight_tint.item.hide()
         finite = estimate[np.isfinite(estimate)]
         spread = f", range {finite.min():.0f}-{finite.max():.0f}" if finite.size else ""
@@ -1449,7 +1474,7 @@ class ImagePanel(QWidget):
         self._view_range_persist_timer.start()
 
     def _emit_view_range_changed(self) -> None:
-        x_range, y_range = self._plot.vb.viewRange()
+        x_range, y_range = self._canvas.plot.vb.viewRange()
         self.view_range_changed.emit(float(x_range[0]), float(x_range[1]), float(y_range[0]), float(y_range[1]))
 
     # -- overlays -----------------------------------------------------------
@@ -1460,14 +1485,14 @@ class ImagePanel(QWidget):
     def _draw_overlays(self) -> None:
         stats = self._playback_stats
         if not stats.active:
-            self._decorations.draw_crop_outline()
-            self._decorations.draw_landmarks()
-            self._decorations.draw_scale_bar()
+            self._canvas.decorations.draw_crop_outline()
+            self._canvas.decorations.draw_landmarks()
+            self._canvas.decorations.draw_scale_bar()
             self._draw_roi_overlay(only_if_changed=True)
             return
         for name, draw in (
-            ("ov_crop", self._decorations.draw_crop_outline), ("ov_landmarks", self._decorations.draw_landmarks),
-            ("ov_scalebar", self._decorations.draw_scale_bar), ("ov_rois", lambda: self._draw_roi_overlay(only_if_changed=True)),
+            ("ov_crop", self._canvas.decorations.draw_crop_outline), ("ov_landmarks", self._canvas.decorations.draw_landmarks),
+            ("ov_scalebar", self._canvas.decorations.draw_scale_bar), ("ov_rois", lambda: self._draw_roi_overlay(only_if_changed=True)),
         ):
             started = time.perf_counter()
             draw()
@@ -1480,15 +1505,13 @@ class ImagePanel(QWidget):
         if self._active_tool.active() in _PREVIEW_TOOLS:
             # ROI positions are in cropped/processed space; over the
             # uncropped preview they would be drawn in the wrong place.
-            self._roi_overlay.clear()
+            self._canvas.roi_overlay.clear()
             self._roi_draw_key = None
             return
 
         frame = (self._current_cube(), self._current_wavelength())
         affine = self._transforms.affine_for(frame)
-        self._array.on_frame()  # the Array preview (a no-op while its pop-out is closed)
-        self._array_find.on_frame()  # the Find* preview (the same)
-        self._stripes.on_frame()  # the Stripes preview (the same)
+        self._tab_tools.on_frame()  # the Array, Find* and Stripes previews (no-ops while their pop-outs are closed)
         # `only_if_changed` (the per-frame redraw, i.e. every wavelength step): ~40 ms of the GUI thread
         # per frame on 100+ ROIs (measured), and nothing the overlay draws changes between two
         # wavelengths unless the ROIs, the selection, the cube or this frame's chromatic shift did. Every
@@ -1501,11 +1524,11 @@ class ImagePanel(QWidget):
             np.asarray(affine, dtype=np.float64).tobytes(),
         )
         epoch = (
-            self._roi_revision, frozenset(self._selection.selected_roi_ids()), self._roi_overlay.appearance_key(),
-            self.signal_map.revision(),
+            self._roi_revision, frozenset(self._selection.selected_roi_ids()), self._canvas.roi_overlay.appearance_key(),
+            self._canvas.signal_map.revision(),
         )
         key = (state, epoch)
-        layers = self._roi_overlay.layers
+        layers = self._canvas.roi_overlay.layers
         if only_if_changed and key == self._roi_draw_key:
             layers.repeat(epoch, state)  # the same overlay again (Play through cubes): the cache may keep its picture now
             return
@@ -1517,7 +1540,7 @@ class ImagePanel(QWidget):
             layers.invalidate()  # a setting or a gesture asked for this: start from scratch
         rois = self._roi_toolbox.rois_at(self._current_cube())
         if not rois:
-            self._roi_overlay.clear()
+            self._canvas.roi_overlay.clear()
             self._roi_draw_key = key
             return
 
@@ -1529,16 +1552,16 @@ class ImagePanel(QWidget):
     def _draw_overlay_items(self, rois, frame: tuple[int, float], affine: np.ndarray, state: object) -> None:
         """Compute and set the overlay items for `frame` (the expensive part), and tell the layer cache which state they hold."""
         detection = self._roi_toolbox.detection_settings()
-        self._roi_overlay.draw(
+        self._canvas.roi_overlay.draw(
             rois,
             self._roi_queries.view_centers(frame, affine),
             self._selection.selected_roi_ids(),
             affine,
             detection.default_border(),
             self._roi_toolbox.groups(),
-            color_override=self.signal_map.colors(),
+            color_override=self._canvas.signal_map.colors(),
         )
-        self._roi_overlay.layers.mark_drawn(state)
+        self._canvas.roi_overlay.layers.mark_drawn(state)
 
     def _refresh_overlay_items(self) -> None:
         """The layer cache's refresher (`OverlayLayers.set_refresher`): the view changed while the items still hold an earlier
@@ -1558,9 +1581,9 @@ class ImagePanel(QWidget):
 
     def _on_group_labels_changed(self) -> None:
         """The group-label menu changed: show its settings on the overlay and redraw (no image render)."""
-        self._roi_overlay.group_labels = self._ribbon.roi_tab.group_label_settings()
-        if self._roi_overlay.group_label_item is not None:
-            self._roi_overlay.group_label_item.set_settings(self._roi_overlay.group_labels)
+        self._canvas.roi_overlay.group_labels = self._ribbon.roi_tab.group_label_settings()
+        if self._canvas.roi_overlay.group_label_item is not None:
+            self._canvas.roi_overlay.group_label_item.set_settings(self._canvas.roi_overlay.group_labels)
         if self._last_image_shape is not None:
             self._draw_roi_overlay()
 
@@ -1568,7 +1591,7 @@ class ImagePanel(QWidget):
         """Put the ROI display options on the curves (`RoiOverlay.apply_style`).
         The default colour decides which curve a colourless ROI is on, so the
         circles are redrawn as well."""
-        self._roi_overlay.apply_style()
+        self._canvas.roi_overlay.apply_style()
         if self._last_image_shape is not None:
             self._draw_roi_overlay()
 
@@ -1582,14 +1605,14 @@ class ImagePanel(QWidget):
     @property
     def overlay_cache_mb(self) -> int:
         """Size of the ROI overlay cache in MB (0 = off). See `overlay_cache.py`."""
-        return int(round(self._roi_overlay.layers.budget_megabytes))
+        return int(round(self._canvas.roi_overlay.layers.budget_megabytes))
 
     def set_overlay_cache_mb(self, megabytes: int) -> None:
         """Preferences: how much memory the ROI overlay cache may use (0 = off; remembered). Takes effect at once: the
         overlay is re-drawn for the frame on screen, so nothing out of date stays visible."""
         megabytes = max(int(megabytes), 0)
         changed = megabytes != self.overlay_cache_mb
-        self._roi_overlay.layers.set_budget_bytes(megabytes * 1024 * 1024)
+        self._canvas.roi_overlay.layers.set_budget_bytes(megabytes * 1024 * 1024)
         if changed and self._last_image_shape is not None:
             self._draw_roi_overlay()
         if self._roi_overlay_store is not None:
@@ -1598,20 +1621,20 @@ class ImagePanel(QWidget):
     @property
     def gpu_drawing(self) -> bool:
         """The canvas is painted through OpenGL (Preferences; `gpu_view.py`)."""
-        return type(self._view.viewport()).__name__ == "QOpenGLWidget"
+        return type(self._canvas.view.viewport()).__name__ == "QOpenGLWidget"
 
     def set_gpu_drawing(self, on: bool) -> bool:
         """Preferences: draw the canvas with the graphics card (remembered). Returns what is in effect (False if OpenGL is not available)."""
-        applied = apply_gpu_drawing(self._view, bool(on))
+        applied = apply_gpu_drawing(self._canvas.view, bool(on))
         if self._roi_overlay_store is not None:
             self._roi_overlay_store.set(IMAGE_GPU_DRAWING.key, applied)
         return applied
 
     def overlay_cache_status(self) -> str:
-        return self._roi_overlay.layers.status_text()
+        return self._canvas.roi_overlay.layers.status_text()
 
     def _on_roi_labels_toggled(self, shown: bool) -> None:
-        self._roi_overlay.labels_visible = bool(shown)
+        self._canvas.roi_overlay.labels_visible = bool(shown)
         if self._last_image_shape is not None:
             self._draw_roi_overlay()
         if self._roi_overlay_store is not None:
@@ -1619,14 +1642,14 @@ class ImagePanel(QWidget):
 
     def _on_roi_links_toggled(self, shown: bool) -> None:
         """The ROIs tab's Links switch: the overlay draws (or stops drawing) its link lines, so the ROIs are drawn again."""
-        self._roi_overlay.set_links_visible(bool(shown))
+        self._canvas.roi_overlay.set_links_visible(bool(shown))
         if self._last_image_shape is not None:
             self._draw_roi_overlay()
 
     def _on_roi_label_placement_changed(self, placement: str) -> None:
         """The ROI-label place grid changed: only the label item repaints (nothing is redrawn or recomputed).
         The grid saves its own pick (`RoiTab.bind_ui_state`)."""
-        self._roi_overlay.set_label_placement(placement)
+        self._canvas.roi_overlay.set_label_placement(placement)
 
     def _restore_slideshow_settings(self, store: UiStateStore) -> None:
         """Slideshow speed / mode / repeat / end back as last left, and keep saving them (`slideshow_state.py`)."""
@@ -1635,7 +1658,7 @@ class ImagePanel(QWidget):
     def _sync_roi_overlay_controls(self) -> None:
         """Show the panel's ROI display options on the ribbon controls (after
         a restore) without those controls reporting them back."""
-        self._ribbon.roi_tab.show_style(self._roi_overlay)
+        self._ribbon.roi_tab.show_style(self._canvas.roi_overlay)
         self._ribbon.view_tab.sync_roi_copies()
         self._apply_roi_overlay_style()
 
@@ -1655,22 +1678,22 @@ class ImagePanel(QWidget):
     # -- interaction --------------------------------------------------------
 
     def _on_active_tool_changed(self, tool: ImageTool | None) -> None:
-        self._lock_layer.refresh()  # hidden over Rotate's / Crop's uncropped canvas
-        self._rotate_tool.set_active(tool is ImageTool.ROTATE)
-        self._crop_tool.set_active(tool is ImageTool.CROP)
-        self._measure_tool.set_active(tool is ImageTool.MEASURE)
-        self._crop_measure.reposition_measure()
-        self._view.viewport().unsetCursor()  # drop any resize/move cursor left over from Crop
+        self._canvas.lock_layer.refresh()  # hidden over Rotate's / Crop's uncropped canvas
+        self._canvas.rotate_tool.set_active(tool is ImageTool.ROTATE)
+        self._canvas.crop_tool.set_active(tool is ImageTool.CROP)
+        self._canvas.measure_tool.set_active(tool is ImageTool.MEASURE)
+        self._canvas.crop_measure.reposition_measure()
+        self._canvas.view.viewport().unsetCursor()  # drop any resize/move cursor left over from Crop
         if tool is ImageTool.SELECT_AREA:
-            self._view.viewport().setCursor(Qt.CursorShape.CrossCursor)
+            self._canvas.view.viewport().setCursor(Qt.CursorShape.CrossCursor)
         else:
-            self._area_tool.cancel_gesture()
+            self._canvas.area_tool.cancel_gesture()
         self._tool_status = ""
         self.tool_status_changed.emit("")  # drop a stale status from the tool just switched away from
         self._ribbon.refresh_tool_info(tool)
         if tool is not None:
             # So Esc (and Rotate's arrow keys) reach the tool without an extra click: the tools are armed from buttons that do not take the keyboard.
-            self._view.setFocus()
+            self._canvas.view.setFocus()
         # Preview tools swap cropped <-> uncropped and show/hide the ROI overlay.
         self._schedule_redraw()
 
@@ -1788,7 +1811,7 @@ class ImagePanel(QWidget):
         menu.deleteLater()  # with the frame icons in it and their connections (one menu per right-click otherwise stayed)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if watched is self._view and event.type() == QEvent.Type.KeyPress:
+        if watched is self._canvas.view and event.type() == QEvent.Type.KeyPress:
             if self._interaction.handle_key(event.key(), event.modifiers()):
                 event.accept()
                 return True
@@ -1803,7 +1826,7 @@ class ImagePanel(QWidget):
 
     def _on_scene_moved(self, scene_pos: object) -> None:
         self._interaction.on_scene_moved(scene_pos)
-        self.signal_map.hover(scene_pos)  # the value of the ROI under the cursor, while the map is on
+        self._canvas.signal_map.hover(scene_pos)  # the value of the ROI under the cursor, while the map is on
 
     def _on_left_drag_event(self, ev: object) -> bool:
         # (the view box is built before `_interaction` exists, so it is handed this late-binding method)

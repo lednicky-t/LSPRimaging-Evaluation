@@ -336,6 +336,30 @@ class SensorgramPlot(QWidget):
         self._cursor = self._axis_cursor.line
         # While Play runs only the cursor strip is repainted, once per frame, together with the image (`play_repaint.py`).
         self._play_repaint = PlayCursorRepaint(self._widget, self._item.scene(), (self._axis_cursor.line, self._axis_cursor.handle), self)
+        self._build_plan_bar()
+        self._room_applied = (0.0, 0.0, 0.0)  # (top, bottom) fractions of the plot height the y range was widened by, and the pixels the x range was widened by on the left
+        # The user's own zoom or pan (wheel, right-drag, middle-drag, an axis) is kept over redraws: a recomputed sensorgram does not jump
+        # back to the full view. `reset_view` (the corner "A" button, the view menu's "View All") and a change of an axis' quantity end it.
+        self._view_kept = False
+        self._view_x_provider: Callable[[], tuple[float, float] | None] | None = None  # the Image panel's cube Range as an x stretch (`set_view_x_provider`)
+        self._build_view_menu_and_window()
+        self._build_range_readout()
+        self._item.getAxis("left").setToolTip("Double-click the label to switch between the absolute position and the shift from the baseline.")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._widget)
+        self._axis_labels: tuple[str, str] = ("", "")
+        self._labels_told: tuple[str, str] = ("", "")  # the labels `axis_labels_changed` last announced
+        self.set_axis_labels("Cube (#)", "Peak position (nm)")
+        # The cube cursor moves at every frame of Play and Qt repaints what it crosses: the plan bar, the table and the axes were painted
+        # again each time (~24 ms of 31 per move, offscreen). Qt keeps them as pictures instead and redraws a picture only
+        # when the item asks (update()) or the view range / size changes.
+        for item in (self._plan_bar, self._stats, self._item.getAxis("bottom"), self._item.getAxis("left")):
+            item.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
+        self.refresh_theme()
+
+    def _build_plan_bar(self) -> None:
+        """The plan bar, the step statistics and the step-text editor, with their signals."""
         self._plan_bar = PlanBarItem()
         self._item.addItem(self._plan_bar, ignoreBounds=True)  # behind the traces; not part of the auto-range
         self._item.getViewBox().claim_right_click = lambda pos: self._plan_bar.claims_scene_pos(pos) or self._regions.claims_scene_pos(pos)
@@ -359,11 +383,9 @@ class SensorgramPlot(QWidget):
         self._plan_bar.menu_requested.connect(self.plan_menu_requested)
         self._text_editor = StepTextEditor(self._widget.viewport())  # floats over the plot, like the baseline range box
         self._text_editor.committed.connect(self.plan_text_committed)
-        self._room_applied = (0.0, 0.0, 0.0)  # (top, bottom) fractions of the plot height the y range was widened by, and the pixels the x range was widened by on the left
-        # The user's own zoom or pan (wheel, right-drag, middle-drag, an axis) is kept over redraws: a recomputed sensorgram does not jump
-        # back to the full view. `reset_view` (the corner "A" button, the view menu's "View All") and a change of an axis' quantity end it.
-        self._view_kept = False
-        self._view_x_provider: Callable[[], tuple[float, float] | None] | None = None  # the Image panel's cube Range as an x stretch (`set_view_x_provider`)
+
+    def _build_view_menu_and_window(self) -> None:
+        """The view's own reactions (user range, the A button), its menu's step actions, and the baseline window."""
         view_box = self._item.getViewBox()
         view_box.sigRangeChangedManually.connect(self._on_view_changed_by_user)
         self._item.autoBtn.clicked.disconnect()  # pyqtgraph's own handler ranges to the data alone, without the room for the plan bar and the table
@@ -391,6 +413,9 @@ class SensorgramPlot(QWidget):
         self.set_baseline_style(QColor(DEFAULT_COLOR), DEFAULT_ALPHA)
         self._window.sigRegionChangeFinished.connect(self._on_window_finished)
         self._window.sigRegionChanged.connect(self._on_window_moving)
+
+    def _build_range_readout(self) -> None:
+        """The baseline range readout, what keeps it and the legend placed, and the scene's mouse signals."""
         # The start / end fields float over the plot just above the selector, as the Histogram's range readout does over its region.
         self._range_readout = BaselineRangeReadout(self._widget.viewport())
         self._range_readout.setVisible(False)
@@ -407,19 +432,6 @@ class SensorgramPlot(QWidget):
         self._setting_window = False
         self._item.scene().sigMouseClicked.connect(self._on_scene_clicked)
         self._item.scene().sigMouseMoved.connect(self._on_scene_moved)
-        self._item.getAxis("left").setToolTip("Double-click the label to switch between the absolute position and the shift from the baseline.")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._widget)
-        self._axis_labels: tuple[str, str] = ("", "")
-        self._labels_told: tuple[str, str] = ("", "")  # the labels `axis_labels_changed` last announced
-        self.set_axis_labels("Cube (#)", "Peak position (nm)")
-        # The cube cursor moves at every frame of Play and Qt repaints what it crosses: the plan bar, the table and the axes were painted
-        # again each time (~24 ms of 31 per move, offscreen). Qt keeps them as pictures instead and redraws a picture only
-        # when the item asks (update()) or the view range / size changes.
-        for item in (self._plan_bar, self._stats, self._item.getAxis("bottom"), self._item.getAxis("left")):
-            item.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
-        self.refresh_theme()
 
     def export_parts(self) -> list[SvgPart]:
         """What each drawn item is, for a layered SVG (`svg_layers.py`): the lines, points, bands and marks of the last `show_series` by line, and

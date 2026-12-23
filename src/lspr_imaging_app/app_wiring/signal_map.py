@@ -20,7 +20,7 @@ def wire_signal_map(m: AppModules, image_panel: ImagePanel, ui_state: UiStateSto
     map's values as CSV), which is returned so it gets the same export context as the other plots.
 
     The on / off switch itself is **not** remembered: switching the map on calculates, and the app calculates only when asked (the analysis rule)."""
-    module, group, display = m.signal_map, image_panel.ribbon.analysis_tab.signal_map, image_panel.signal_map
+    module, group, display = m.signal_map, image_panel.ribbon.analysis_tab.signal_map, image_panel.canvas.signal_map
     tab = image_panel.ribbon.analysis_tab
     for key, widget in (
         ("signal_map/show", group.show_combo), ("signal_map/pair", group.pair_combo), ("signal_map/per", group.per_combo),

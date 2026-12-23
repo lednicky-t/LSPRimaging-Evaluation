@@ -451,6 +451,27 @@ class SelectionToolbar(QFrame):
         self._separators: list[QFrame] = []  # the one under the pinned View button, then the four dividers of the column
         self._popups: dict[AreaSelectionMode, QMenu] = {}
 
+        self._build_pinned_buttons(selection, outer, layers_button)
+
+        self._build_mode_button(layout)
+
+        self._build_tool_buttons(layout, brush_form)
+
+        self._build_value_buttons(layout, value_tool)
+
+        self._build_modify_and_lock(modify_menu, layout)
+        self.setFixedWidth(_BAR_WIDTH)
+        self._refresh_wand_tip()
+
+        self._style.changed.connect(self._refresh_mode_icons)  # the Venn circles wear the outlines' colours
+        selection.mode_changed.connect(lambda _mode: self._refresh())
+        selection.combine_mode_changed.connect(lambda _how: self._refresh())
+        selection.selection_changed.connect(self._refresh)
+        active_tool.active_tool_changed.connect(lambda _tool: self._refresh())
+        self.refresh_theme(get_active_theme())
+
+    def _build_pinned_buttons(self, selection: AreaSelectionModule, outer: QVBoxLayout, layers_button: QToolButton | None) -> None:
+        """View (and Layers) pinned at the top, outside the scrolling column."""
         # 1. View (the top of the toolbar): the pop-up that changes how the selection looks. Pinned above the scrolling
         # column (`outer`), not inside it, so it is always at the top whether or not the column scrolls.
         self._view_form = SelectionViewForm(self._style, self)
@@ -477,6 +498,8 @@ class SelectionToolbar(QFrame):
         self._add_separator(outer)
         outer.addWidget(self._column, 1)
 
+    def _build_mode_button(self, layout: QVBoxLayout) -> None:
+        """The combine-mode button and its menu."""
         # 2. The mode picker: the Venn diagram of the picked mode; click = a menu of the four, the wheel steps through them.
         self._mode_button = WheelToolButton(self)
         _style_button(self._mode_button)
@@ -493,6 +516,8 @@ class SelectionToolbar(QFrame):
         layout.addWidget(self._mode_button)
         self._add_separator(layout)
 
+    def _build_tool_buttons(self, layout: QVBoxLayout, brush_form: QWidget | None) -> None:
+        """The selection tools, the wand's settings pop-up and (with a brush form) the brush's."""
         # 3. Selection tools: Rectangle, Lasso, Wand, Draw
         for mode in (
             AreaSelectionMode.RECTANGLE, AreaSelectionMode.LASSO, AreaSelectionMode.WAND, AreaSelectionMode.BRUSH
@@ -509,6 +534,8 @@ class SelectionToolbar(QFrame):
             self._attach_popup(AreaSelectionMode.BRUSH, brush_form)
         self._add_separator(layout)
 
+    def _build_value_buttons(self, layout: QVBoxLayout, value_tool: ByValueSelector | None) -> None:
+        """The select-by-value tools and (with a value tool) their menu."""
         # 4. Select by value: Histogram range, Threshold, Local contrast. One pop-up form, showing the numbers of the button that opened it.
         for mode in VALUE_MODES:
             self._add_tool(layout, mode)
@@ -529,6 +556,8 @@ class SelectionToolbar(QFrame):
             value_tool.form.threshold_side_changed.connect(self._refresh)
         self._add_separator(layout)
 
+    def _build_modify_and_lock(self, modify_menu: QMenu | None, layout: QVBoxLayout) -> None:
+        """Modify (with a menu), the Lock button and the stretch under them."""
         # 5. Modify selection: Grow / Shrink / Open / Close / Fill holes / Invert and their radius, in a menu.
         self._modify_menu = modify_menu
         self._modify_button: QToolButton | None = None
@@ -548,15 +577,6 @@ class SelectionToolbar(QFrame):
         self._lock_button.wheel_steps.connect(self._on_lock_wheel)
         layout.addWidget(self._lock_button)
         layout.addStretch(1)
-        self.setFixedWidth(_BAR_WIDTH)
-        self._refresh_wand_tip()
-
-        self._style.changed.connect(self._refresh_mode_icons)  # the Venn circles wear the outlines' colours
-        selection.mode_changed.connect(lambda _mode: self._refresh())
-        selection.combine_mode_changed.connect(lambda _how: self._refresh())
-        selection.selection_changed.connect(self._refresh)
-        active_tool.active_tool_changed.connect(lambda _tool: self._refresh())
-        self.refresh_theme(get_active_theme())
 
     # -- building ------------------------------------------------------------------------------------------
 

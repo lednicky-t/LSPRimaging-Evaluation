@@ -253,7 +253,7 @@ def main() -> None:
         QTimer.singleShot(200, phase_zoom)
 
     def zoom_series(label: str) -> None:
-        view = panel._view
+        view = panel.canvas.view
         viewport = view.viewport()
         centre = QPointF(viewport.width() / 2.0, viewport.height() / 2.0)
         notches = []

@@ -80,6 +80,34 @@ class ArrayPanel(QWidget):
         self._pictograms: list[Pictogram] = []
         self._kind = LATTICE_KINDS[0].key
 
+        type_row = self._build_type_row()
+
+        self._build_fields(geometry)
+
+        grid, start_row = self._build_grid_and_start_row()
+
+        self._build_advanced()
+
+        bottom = self._build_buttons()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(6)
+        layout.addLayout(type_row)
+        layout.addLayout(start_row)
+        layout.addLayout(grid)
+        layout.addWidget(self._advanced_toggle)
+        layout.addWidget(self._advanced)
+        layout.addWidget(self._message)
+        layout.addLayout(bottom)
+
+        self.set_kind(self._kind)
+        self._ready = True
+        self.refresh_theme()
+        self._refresh_locks()
+
+    def _build_type_row(self) -> QHBoxLayout:
+        """The lattice-kind button, Regular and the preview-opacity wedge."""
         # -- type: one icon that switches, and the regular-cell icon beside it ----------------------------------------------
         type_row = QHBoxLayout()
         type_row.setSpacing(6)
@@ -98,7 +126,10 @@ class ArrayPanel(QWidget):
         self.opacity_slider.setToolTip("Preview opacity: starts in the middle. Lower: the new ROIs fade, so you see the image under them. Higher: they get more solid (fill and outline), for when they are dim.")
         self.opacity_slider.valueChanged.connect(lambda value: self.opacity_changed.emit(float(value) / 100.0))
         type_row.addWidget(self.opacity_slider)
+        return type_row
 
+    def _build_fields(self, geometry: GeometryModule) -> None:
+        """The input fields with their first values, the start-point and Numbering pickers."""
         # -- fields -----------------------------------------------------------------------------------------------
         self.rows = self._count_spin("rows")
         self.cols = self._count_spin("cols")
@@ -132,6 +163,8 @@ class ArrayPanel(QWidget):
         self.numbering = NumberingPicker(self)
         self.numbering.changed.connect(self._on_numbering_edited)
 
+    def _build_grid_and_start_row(self) -> tuple[QGridLayout, QHBoxLayout]:
+        """The count and pitch fields in their grid; the start point and numbering on a row of their own."""
         grid = QGridLayout()
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(4)
@@ -153,7 +186,10 @@ class ArrayPanel(QWidget):
         start_row.addWidget(numbering_caption)
         start_row.addWidget(self.numbering)
         start_row.addStretch(1)
+        return grid, start_row
 
+    def _build_advanced(self) -> None:
+        """The Advanced toggle and the fields it shows (hidden until toggled)."""
         # -- advanced (collapsible) --------------------------------------------------------------------------------
         self._advanced_toggle = QToolButton(self)
         self._advanced_toggle.setText("Advanced")
@@ -176,6 +212,8 @@ class ArrayPanel(QWidget):
         self._advanced.setVisible(False)
         self._advanced_toggle.toggled.connect(self._on_advanced_toggled)
 
+    def _build_buttons(self) -> QHBoxLayout:
+        """The message line, the ROI count and Cancel / Apply."""
         # -- status and buttons ------------------------------------------------------------------------------------
         self._message = QLabel("", self)
         self._message.setWordWrap(True)
@@ -190,22 +228,7 @@ class ArrayPanel(QWidget):
         bottom.addStretch(1)
         bottom.addWidget(self.cancel_button)
         bottom.addWidget(self.apply_button)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(6)
-        layout.addLayout(type_row)
-        layout.addLayout(start_row)
-        layout.addLayout(grid)
-        layout.addWidget(self._advanced_toggle)
-        layout.addWidget(self._advanced)
-        layout.addWidget(self._message)
-        layout.addLayout(bottom)
-
-        self.set_kind(self._kind)
-        self._ready = True
-        self.refresh_theme()
-        self._refresh_locks()
+        return bottom
 
     # -- construction helpers ---------------------------------------------------------------------------------------
 

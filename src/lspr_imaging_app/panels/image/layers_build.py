@@ -1,5 +1,5 @@
-"""Builds the Image panel's layers (`layers.py`) from the panel's existing toggles and items. Construction only, in the pattern
-of `canvas_build.py`: it reads the panel's parts by their names, so the panel itself grows by one call."""
+"""Builds the Image panel's layers (`layers.py`) from the panel's existing toggles and items. Construction only: it reads the
+panel's parts by their names (the canvas items through `panel.canvas`), so the panel itself grows by one call."""
 
 from __future__ import annotations
 
@@ -34,9 +34,9 @@ def build_layers(panel: ImagePanel) -> tuple[ImageLayers, ImageCover]:
     panel.ribbon.view_tab.mask_visibility_changed.connect(lambda _shown: layers.note_visibility(MASK))
     display.changed.connect(lambda _kind: layers.note_visibility(ROI))
 
-    cover = ImageCover(panel._plot, panel._image_item, panel._no_data_item)
+    cover = ImageCover(panel.canvas.plot, panel.canvas.image_item, panel.canvas.no_data_item)
     layers.visibility_changed.connect(lambda layer, shown: cover.set_image_visible(shown) if layer == IMAGE else None)
     panel.image_rendered.connect(lambda image, _cube, _wavelength: cover.set_shape(image.shape))
     panel.image_cleared.connect(lambda: cover.set_shape(None))
-    apply_layer_order(panel._mask_tint.item, panel._edit_preview_layer.item, panel._lock_layer.item)
+    apply_layer_order(panel._mask_tint.item, panel.canvas.edit_preview_layer.item, panel.canvas.lock_layer.item)
     return layers, cover

@@ -89,6 +89,27 @@ class SessionPartsDialog(QDialog):
         self._availability: dict[Part, str] = {}
         layout = QVBoxLayout(self)
 
+        self._build_source_row(sources, layout)
+
+        self._build_into_row(open_session_label, layout, why_not_into_open)
+
+        self._build_part_groups(layout)
+
+        self._build_buttons(layout)
+
+        self.rois_replace.setChecked(True)
+        self.mask_replace.setChecked(True)
+        self.mask_at_wavelengths.setChecked(True)
+        if ui_state is not None:
+            self._remember(ui_state)
+        for button in (*self.part_boxes.values(), self.into_open, self.into_new, self.rois_replace, self.rois_add, self.mask_replace,
+                       self.mask_add, self.mask_at_wavelengths, self.mask_one, self.individual_masks):
+            button.toggled.connect(self._sync)
+        self.new_name.textChanged.connect(self._sync)
+        self._sync()
+
+    def _build_source_row(self, sources: list[tuple[str, Path]], layout: QVBoxLayout) -> None:
+        """Source: the open dataset's other sessions, Browse..., and the note on what was read."""
         # -- source ------------------------------------------------------------------------------------------------------
         source_row = QHBoxLayout()
         source_row.addWidget(QLabel("Source", self))
@@ -107,6 +128,8 @@ class SessionPartsDialog(QDialog):
         self.source_note.setWordWrap(True)
         layout.addWidget(self.source_note)
 
+    def _build_into_row(self, open_session_label: str, layout: QVBoxLayout, why_not_into_open: str) -> None:
+        """Into: the open session or a new one (with its name)."""
         # -- into --------------------------------------------------------------------------------------------------------
         into_row = QHBoxLayout()
         into_row.addWidget(QLabel("Into", self))
@@ -126,6 +149,8 @@ class SessionPartsDialog(QDialog):
             self.into_open.setToolTip(why_not_into_open)
             self.into_new.setChecked(True)
 
+    def _build_part_groups(self, layout: QVBoxLayout) -> None:
+        """The parts to import, grouped: ROIs, Image tools, Mask, Other."""
         # -- parts -------------------------------------------------------------------------------------------------------
         self.part_boxes: dict[Part, QCheckBox] = {}
         rois = QGroupBox("ROIs", self)
@@ -173,6 +198,8 @@ class SessionPartsDialog(QDialog):
             other_layout.addWidget(self._box(part))
         layout.addWidget(other)
 
+    def _build_buttons(self, layout: QVBoxLayout) -> None:
+        """The summary line and Preview / Import / Cancel."""
         self.summary = QLabel("", self)
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
@@ -189,17 +216,6 @@ class SessionPartsDialog(QDialog):
         for button in (self.preview_button, self.import_button, self.cancel_button):
             buttons.addWidget(button)
         layout.addLayout(buttons)
-
-        self.rois_replace.setChecked(True)
-        self.mask_replace.setChecked(True)
-        self.mask_at_wavelengths.setChecked(True)
-        if ui_state is not None:
-            self._remember(ui_state)
-        for button in (*self.part_boxes.values(), self.into_open, self.into_new, self.rois_replace, self.rois_add, self.mask_replace,
-                       self.mask_add, self.mask_at_wavelengths, self.mask_one, self.individual_masks):
-            button.toggled.connect(self._sync)
-        self.new_name.textChanged.connect(self._sync)
-        self._sync()
 
     # -- building ----------------------------------------------------------------------------------------------------------
 
