@@ -24,7 +24,7 @@ from ..ribbon_icon_size import BUTTON_SIZE, ICON_SIZE
 from ..ui_state import UiStateStore
 from .selection_by_value import ICON_CHOICE_STYLE
 
-KIND_ICONS = {BrushKind.FREEHAND: "pencil", BrushKind.LINES: "pencil-straight-line"}  # the pop-up's buttons and the toolbar's brush button
+KIND_ICONS = {BrushKind.FREEHAND: "scribble", BrushKind.LINES: "timeline"}  # the pop-up's buttons and the toolbar's brush button
 KIND_LABELS = {BrushKind.FREEHAND: "Freehand", BrushKind.LINES: "Straight lines"}
 KIND_TIPS = {
     BrushKind.FREEHAND: "drag on the image to paint along the mouse's path (a click is one stamp).",

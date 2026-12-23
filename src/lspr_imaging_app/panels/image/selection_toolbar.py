@@ -130,7 +130,7 @@ _TOOLS: dict[AreaSelectionMode, _Tool] = {
         "On the image, drag with the right button: right = bigger region (threshold), up = Grow.",
     ),
     AreaSelectionMode.BRUSH: _Tool(
-        "pencil",  # a Tabler icon: blue while armed, like Rectangle / Lasso / Wand; the picked kind's icon is drawn (`brush_settings.KIND_ICONS`)
+        "scribble",  # a Tabler icon: blue while armed, like Rectangle / Lasso / Wand; the picked kind's icon is drawn (`brush_settings.KIND_ICONS`)
         "Draw (selection brush): paints into the selection; Alt erases from it, Shift+Alt keeps only what the stroke covers. With no key the "
         "mode picker's mode applies: Replace makes each stroke the new selection, so pick Add (or hold Shift) to build a selection from several strokes. "
         "Freehand or Straight lines: right-click this button, or scroll the wheel over it. "
