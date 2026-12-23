@@ -146,7 +146,11 @@ GETTING_STARTED: tuple[HelpStep, ...] = (
         "<p>Your work (ROIs, masks, settings, the scan) belongs to a <b>session</b> of the dataset. <b>File &gt; Session &gt; New Session</b> "
         "starts a blank one over the same images. The original image files are never changed.</p>"
         "<p>To get back to earlier work, <b>File &gt; Session &gt; Recent Sessions</b> lists the last ten sessions opened, of any dataset, and "
-        "<b>Find Sessions...</b> looks through a folder and its subfolders and shows what each session holds before you open it.</p>",
+        "<b>Find Sessions...</b> looks through a folder and its subfolders and shows what each session holds before you open it.</p>"
+        "<p>To reuse ROIs, the rotation and crop, the mask or settings of another session (of this dataset or another one), use "
+        "<b>File &gt; Import &gt; Session Parts...</b>: tick what to bring, into this session or a new one. <b>Preview</b> puts it in place "
+        "so you can look at it everywhere; nothing is saved until you press <b>Keep</b> on the status bar (<b>Revert</b> puts everything "
+        "back). Undo takes a kept import back, and the session as it was is kept beside it as a backup file.</p>",
     ),
     HelpStep(
         "2. Check the data",

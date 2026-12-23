@@ -166,6 +166,25 @@ class UndoManager(QObject):
         self._active_batch: _BatchCommand | None = None
         self._replaying = False
         self._last_push_time = 0.0  # time.monotonic() of the last push onto the stack, for merging a run of the same gesture
+        self._held_by = ""  # `hold`: why undo / redo are refused now ("" = not held)
+
+    def hold(self, reason: str) -> None:
+        """Refuse undo and redo until `release` (the stacks stay as they are): while a session-parts import is shown as a preview, an undo
+        would rewind an edit underneath it (`app_wiring/session_parts_import.py`). ``reason`` is what `held_reason` says."""
+        if not reason:
+            raise ValueError("a hold needs a reason the user can read")
+        self._held_by = reason
+        self.changed.emit()
+
+    def release(self) -> None:
+        if self._held_by:
+            self._held_by = ""
+            self.changed.emit()
+
+    @property
+    def held_reason(self) -> str:
+        """Why undo and redo are refused now, or ""."""
+        return self._held_by
 
     @property
     def replaying(self) -> bool:
@@ -271,8 +290,8 @@ class UndoManager(QObject):
     # -- undo/redo ---------------------------------------------------------
 
     def undo(self) -> None:
-        if not self._undo_stack or self._active_batch is not None:
-            return  # nothing to undo, or a gesture (drag) is still in progress: undoing now would split it
+        if not self._undo_stack or self._active_batch is not None or self._held_by:
+            return  # nothing to undo, a gesture (drag) is still in progress (undoing now would split it), or held (`hold`)
         command = self._undo_stack.pop()
         self._replaying = True
         try:
@@ -283,7 +302,7 @@ class UndoManager(QObject):
         self.changed.emit()
 
     def redo(self) -> None:
-        if not self._redo_stack or self._active_batch is not None:
+        if not self._redo_stack or self._active_batch is not None or self._held_by:
             return
         command = self._redo_stack.pop()
         self._replaying = True
@@ -299,11 +318,11 @@ class UndoManager(QObject):
 
     @property
     def can_undo(self) -> bool:
-        return bool(self._undo_stack) and self._active_batch is None
+        return bool(self._undo_stack) and self._active_batch is None and not self._held_by
 
     @property
     def can_redo(self) -> bool:
-        return bool(self._redo_stack) and self._active_batch is None
+        return bool(self._redo_stack) and self._active_batch is None and not self._held_by
 
     @property
     def undo_label(self) -> str | None:
@@ -321,6 +340,7 @@ class UndoManager(QObject):
         self._undo_stack.clear()
         self._redo_stack.clear()
         self._active_batch = None
+        self._held_by = ""
         self.changed.emit()
 
 

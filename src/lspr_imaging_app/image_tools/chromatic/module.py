@@ -32,12 +32,12 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from ...diagnostics import instrumented
 from ...undo import FunctionCommand, undo_manager
 from . import affine, warp, wavelength_interpolation
+from .geometry_follow import as_3x3, conjugated_model, grid_following, moved_landmark
 from .model import (
     ChromaticLandmarkObservation,
     ChromaticModelChange,
     ChromaticSettings,
     ChromaticTransformModel,
-    GridBoundsDefinition,
 )
 from .model_table import ModelTable
 
@@ -293,28 +293,16 @@ class ChromaticModule(QObject):
 
         No fitting, no landmark set change: the correction stays on or off as it was. One undo entry, meant to be pushed inside the
         geometry edit's own step (`RoiGeometrySync` calls this). Returns whether anything was stored to move."""
-        g = np.vstack([np.asarray(change_xy, dtype=np.float64)[:2, :3], [0.0, 0.0, 1.0]])
+        g = as_3x3(change_xy)
         g_inverse = np.linalg.inv(g)
         grid = self._settings.chromatic_grid_bounds
         if not self._fits and not self._landmarks and not grid.enabled:
             return False
 
-        def conjugated(model: ChromaticTransformModel) -> ChromaticTransformModel:
-            a = np.vstack([np.asarray(model.affine_matrix, dtype=np.float64)[:2, :3], [0.0, 0.0, 1.0]])
-            matrix = (g @ a @ g_inverse)[:2, :3]
-            return replace(
-                model, affine_matrix=[[float(v) for v in row] for row in matrix],
-                global_shift_x_px=float(matrix[0, 2]), global_shift_y_px=float(matrix[1, 2]),
-            )
-
-        def moved(mark: ChromaticLandmarkObservation) -> ChromaticLandmarkObservation:
-            x, y = g[:2, :2] @ (float(mark.x_px), float(mark.y_px)) + g[:2, 2]
-            return replace(mark, x_px=float(x), y_px=float(y))
-
         old = (self._fits, dict(self._landmarks), replace(grid))
-        new_fits = self._fits.mapped(conjugated) if self._fits else self._fits
-        new_landmarks = {key: moved(mark) for key, mark in self._landmarks.items()}
-        new_grid = _grid_following(grid, g, processed_shape)
+        new_fits = self._fits.mapped(lambda model: conjugated_model(model, g, g_inverse)) if self._fits else self._fits
+        new_landmarks = {key: moved_landmark(mark, g) for key, mark in self._landmarks.items()}
+        new_grid = grid_following(grid, g, processed_shape)
 
         def write(state: tuple) -> None:
             self._fits, landmarks, grid_bounds = state
@@ -637,16 +625,3 @@ class ChromaticModule(QObject):
 
         apply()
         undo_manager.push(FunctionCommand("Chromatic workflow", undo_fn=revert, redo_fn=apply))
-
-
-def _grid_following(grid: GridBoundsDefinition, change: np.ndarray, processed_shape: tuple[int, int]) -> GridBoundsDefinition:
-    """The chromatic search area after a rotation / flip / crop: same size, centre pixel carried by ``change`` (3x3, old -> new processed
-    pixel), kept inside the new image (height, width). Unchanged while it is off (the automatic full-image extent has no position)."""
-    if not grid.enabled:
-        return replace(grid)
-    height, width = int(processed_shape[0]), int(processed_shape[1])
-    centre = change[:2, :2] @ (grid.x + (grid.width - 1) / 2.0, grid.y + (grid.height - 1) / 2.0) + change[:2, 2]
-    new_width, new_height = min(int(grid.width), width), min(int(grid.height), height)
-    x = max(0, min(int(round(centre[0] - (new_width - 1) / 2.0)), width - new_width))
-    y = max(0, min(int(round(centre[1] - (new_height - 1) / 2.0)), height - new_height))
-    return GridBoundsDefinition(x=x, y=y, width=new_width, height=new_height, enabled=True)

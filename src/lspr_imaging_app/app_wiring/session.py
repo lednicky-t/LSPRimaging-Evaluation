@@ -4,13 +4,13 @@ happens when the active session changes.
 The modules whose state is the session travel together as one `SessionParts`. Before, each of the four functions here took the same
 14 modules as separate arguments, passed by position in five places; a module added to the session meant editing every one of those
 lists in the same order. Now a new session module is one field of `SessionParts` plus its lines in `capture_session`,
-`apply_session` and `build_session_autosave`.
+`apply_parts` (and `MODULE_PARTS`) and `build_session_autosave`.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -123,29 +123,8 @@ def apply_session(state: SessionState, parts: SessionParts) -> None:
 
     Selection is applied last, through its ordinary setters: it is not undo-tracked in the first place (see ``selection/module.py``),
     and setting it after the ROIs exist means the selected ids are real."""
+    apply_parts(state, parts, MODULE_PARTS)
     p = parts
-    p.geometry.restore_settings(state.geometry)
-    p.background.restore_settings(state.background)
-    p.mask.restore_state(state.mask_settings, state.mask_changes)
-    p.chromatic.restore_state(state.chromatic_settings, state.chromatic_models, state.chromatic_landmarks)
-    p.roi_toolbox.restore_state(state.detection_settings, state.rois, state.groups, state.arrays)
-    p.analysis_settings.restore_state(state.metric_settings, state.statistics_settings)
-    if p.frame_roles is not None:
-        p.frame_roles.restore_state(state.frame_roles)
-    if p.mask_pointers is not None:
-        p.mask_pointers.restore_state(state.mask_pointers)
-    if p.experiment_plan is not None:
-        p.experiment_plan.restore_state(state.plan_edits)
-        p.experiment_plan.restore_ri_table(state.refractive_index)
-    if p.spectral is not None:
-        p.spectral.restore_state(state.spectral_correction)  # reads its table back on a thread; the display has no correction until it is there
-    if p.line_order is not None:
-        p.line_order.restore_state(state.plot_line_order)  # the plots' manual stacking order (schema 1.16); a blank session has none
-    if p.plot_axes is not None:
-        p.plot_axes.restore_state(state.plot_axes)  # the plots' tick spacing, display range and grid (schema 1.17); a blank session has none
-    if p.corrections is not None:
-        p.corrections.restore_block(state.position_correction)  # the applied position correction (schema 1.22); a blank session: off, no table
-
     p.selection.set_cube(state.selected_cube)
     p.selection.set_wavelength(state.selected_wavelength)
     p.selection.restore_hidden_roi_types(state.hidden_roi_types)  # the table's Show filter (schema 1.25); a blank session shows every ROI
@@ -153,6 +132,51 @@ def apply_session(state: SessionState, parts: SessionParts) -> None:
     p.selection.set_roi_selection_locked(state.selection_locked)  # and brings its own: a blank session is unlocked
 
     undo_manager.clear()
+
+
+MODULE_PARTS = frozenset({
+    "geometry", "background", "mask", "chromatic", "roi_toolbox", "analysis_settings", "frame_roles", "mask_pointers",
+    "experiment_plan", "spectral", "line_order", "plot_axes", "corrections",
+})
+"""The `SessionParts` fields whose module `apply_parts` restores from a `SessionState`. ``"selection"`` is not one: `apply_session` sets the
+whole selection itself; `apply_parts` with ``"selection"`` sets only the ROI selection (an import that replaced the ROIs)."""
+
+
+def apply_parts(state: SessionState, parts: SessionParts, which: Collection[str]) -> None:
+    """Restore only the modules named in ``which`` (`SessionParts` field names) from ``state``, through their ``restore_*`` methods: they
+    replace state wholesale, push nothing onto the undo stack and still emit, so panels redraw. Does **not** clear the undo stack: the
+    session-parts import pushes its own step around this (`app_wiring/session_parts_import.py`). Order as a session load: geometry first,
+    the ROIs after the image tools they sit on."""
+    p = parts
+    if "geometry" in which:
+        p.geometry.restore_settings(state.geometry)
+    if "background" in which:
+        p.background.restore_settings(state.background)
+    if "mask" in which:
+        p.mask.restore_state(state.mask_settings, state.mask_changes)
+    if "chromatic" in which:
+        p.chromatic.restore_state(state.chromatic_settings, state.chromatic_models, state.chromatic_landmarks)
+    if "roi_toolbox" in which:
+        p.roi_toolbox.restore_state(state.detection_settings, state.rois, state.groups, state.arrays)
+    if "analysis_settings" in which:
+        p.analysis_settings.restore_state(state.metric_settings, state.statistics_settings)
+    if "frame_roles" in which and p.frame_roles is not None:
+        p.frame_roles.restore_state(state.frame_roles)
+    if "mask_pointers" in which and p.mask_pointers is not None:
+        p.mask_pointers.restore_state(state.mask_pointers)
+    if "experiment_plan" in which and p.experiment_plan is not None:
+        p.experiment_plan.restore_state(state.plan_edits)
+        p.experiment_plan.restore_ri_table(state.refractive_index)
+    if "spectral" in which and p.spectral is not None:
+        p.spectral.restore_state(state.spectral_correction)  # reads its table back on a thread; the display has no correction until it is there
+    if "line_order" in which and p.line_order is not None:
+        p.line_order.restore_state(state.plot_line_order)  # the plots' manual stacking order; a blank session has none
+    if "plot_axes" in which and p.plot_axes is not None:
+        p.plot_axes.restore_state(state.plot_axes)  # the plots' tick spacing, display range and grid; a blank session has none
+    if "corrections" in which and p.corrections is not None:
+        p.corrections.restore_block(state.position_correction)  # the applied position correction; a blank session: off, no table
+    if "selection" in which:
+        p.selection.restore_roi_selection(set(state.selected_roi_ids))
 
 
 def frame_naming(dataset: DatasetModule) -> FrameNamingScheme:

@@ -5,7 +5,8 @@
   for a holder on another computer, which cannot be checked from here) take it over. `ask_when_locked`.
 - **While a session loads, editing is paused** (B4, maintainer D2): the modules are blank until the read lands and the load then replaces
   whatever was done to them, so the panels and the menus that change a session (Edit, File > Import, File > Export) are disabled, and the
-  status bar says why. The Log panel stays usable. `set_loading`.
+  status bar says why. The Log panel stays usable. `set_loading`. A session-parts import shown as a preview pauses editing the same way
+  until Keep or Revert (`set_previewing`).
 - **Parts of a session that could not be read** (B3, maintainer D1): a message lists them and names the copy of the file as read.
   `show_load_notes`.
 - **A dataset whose sessions could not be opened** (B1): a message. `show_failure`.
@@ -48,6 +49,9 @@ class SessionPrompts(QObject):
         self._gated_menus: tuple[QMenu, ...] = ()
         self._disabled: list[QWidget | QMenu] = []
         self._loading = False
+        self._preview_message = ""  # `set_previewing`
+        self._gated = False  # the docks and menus are disabled now
+        self._shown_pause = ""  # the pause message last put on the status bar
         self._mark: QLabel | None = None
         self._no_session_reason = ""
         autosave.not_saving_changed.connect(lambda _reason: self._refresh_mark())
@@ -65,7 +69,7 @@ class SessionPrompts(QObject):
         status_bar.addPermanentWidget(self._mark)
         window.installEventFilter(self)
         self._refresh_mark()
-        if self._loading:
+        if self._pause_message():
             self._gate(True)
 
     # -- a session another copy of the app holds ------------------------------------------------------------------------------------
@@ -102,14 +106,32 @@ class SessionPrompts(QObject):
         if loading == self._loading:
             return
         self._loading = loading
-        if self._window is not None:
-            self._gate(loading)
+        self._regate()
 
     def is_loading(self) -> bool:
         return self._loading
 
+    def set_previewing(self, message: str) -> None:
+        """Pause editing while a session-parts import is shown as a preview (``message``: what the status bar says), or resume it
+        (``""``). Same gate as a load: the preview's Keep / Revert sit on the status bar, which stays usable."""
+        if message == self._preview_message:
+            return
+        self._preview_message = message
+        self._regate()
+
+    def _pause_message(self) -> str:
+        return LOADING_MESSAGE if self._loading else self._preview_message
+
+    def _regate(self) -> None:
+        paused = bool(self._pause_message())
+        if self._window is not None and paused != self._gated:
+            self._gate(paused)
+        elif self._window is not None and paused and self._status is not None:
+            self._status.showMessage(self._pause_message())
+
     def _gate(self, loading: bool) -> None:
         assert self._window is not None
+        self._gated = loading
         if loading:
             for dock in self._window.findChildren(QDockWidget):
                 content = dock.widget()
@@ -121,13 +143,14 @@ class SessionPrompts(QObject):
                     menu.setEnabled(False)
                     self._disabled.append(menu)
             if self._status is not None:
-                self._status.showMessage(LOADING_MESSAGE)
+                self._status.showMessage(self._pause_message())
         else:
             for item in self._disabled:
                 item.setEnabled(True)
             self._disabled.clear()
-            if self._status is not None and self._status.currentMessage() == LOADING_MESSAGE:
+            if self._status is not None and self._status.currentMessage() in (LOADING_MESSAGE, self._shown_pause):
                 self._status.clearMessage()
+        self._shown_pause = self._pause_message()
 
     # -- messages -----------------------------------------------------------------------------------------------------------------
 

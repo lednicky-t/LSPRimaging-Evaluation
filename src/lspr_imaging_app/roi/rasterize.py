@@ -271,7 +271,12 @@ def remap_roi_mask(
     `crop_mask`, but offset by `box`'s own origin rather than assuming
     (0, 0)), so the mask stays a *small* array anchored near wherever it
     moved to, never the reach box's own (deliberately padded) extent."""
-    matrix = combined_geometry_affine_xy(raw_shape, old_settings, new_settings)
+    return remap_roi_mask_by(roi_mask, combined_geometry_affine_xy(raw_shape, old_settings, new_settings))
+
+
+def remap_roi_mask_by(roi_mask: RoiMask, matrix: np.ndarray) -> RoiMask | None:
+    """`remap_roi_mask` for a ready-made old -> new processed-space affine (2x3; the session-parts import builds one between two
+    sessions' geometries, possibly of raw images of different size). ``None`` when nothing of the mask is left."""
     box = _mask_reach_box(roi_mask, matrix)
     box_x0, box_y0, box_x1, box_y1 = box
     warped = _warp_roi_mask_into_box(roi_mask, matrix, box)

@@ -1146,21 +1146,28 @@ class LoadNotes(logging.Handler):
 
 
 AS_READ_PREFIX = "session_as_read_"
+BEFORE_IMPORT_PREFIX = "session_before_import_"
 
 
 def keep_copy_as_read(root: Path) -> Path | None:
     """Copy ``root``'s session file, as it is on disk, to ``session/session_as_read_<UTC time>.json`` beside it, and return the copy's path
     (None: no file). Called after a load that left parts out (`SessionState.load_notes`), before anything can save over the file: the next
-    autosave writes the session *without* those parts, and this copy is how to get them back. The app never deletes it. The mask PNGs need no
-    copy: old versions are never deleted."""
+    autosave writes the session *without* those parts, and this copy is how to get them back."""
+    return keep_session_copy(root, AS_READ_PREFIX)
+
+
+def keep_session_copy(root: Path, prefix: str) -> Path | None:
+    """Copy ``root``'s session file, as it is on disk, to ``session/<prefix><UTC time>.json`` beside it (``_2``, ``_3`` ... when that name is
+    taken), and return the copy's path (None: no file). The app never deletes such a copy. The mask PNGs need no copy: old versions are never
+    deleted. Used for the copy as read (`keep_copy_as_read`) and the copy before a session-parts import (`BEFORE_IMPORT_PREFIX`)."""
     source = session_path(root)
     if not source.is_file():
         return None
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M%S")
-    target = source.with_name(f"{AS_READ_PREFIX}{stamp}.json")
+    target = source.with_name(f"{prefix}{stamp}.json")
     suffix = 2
     while target.exists():
-        target = source.with_name(f"{AS_READ_PREFIX}{stamp}_{suffix}.json")
+        target = source.with_name(f"{prefix}{stamp}_{suffix}.json")
         suffix += 1
     write_bytes_atomic(target, source.read_bytes())
     return target

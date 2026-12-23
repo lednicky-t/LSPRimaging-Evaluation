@@ -40,6 +40,8 @@ from .app_wiring.dock_layout import DOCK_LAYOUT_STATE_VERSION, build_dock_layout
 from .app_wiring.preferences import wire_preferences
 from .app_wiring.session import SessionParts, build_session_autosave, cached_frame_naming, capture_session, carried_parts, wire_session_coordinator
 from .app_wiring.theme_menu import wire_theme_menu
+from .app_wiring.session_parts_import import SessionPartsImport
+from .app_wiring.session_parts_menu import SessionPartsMenu
 from .analysis.frame_cache_warmer import FrameCacheWarmer
 from .analysis.scan_jobs import FrameTableCache
 from .analysis.live_state import AnalysisLiveModule
@@ -592,6 +594,9 @@ def _wire_file_menu(file_menu: QMenu, window: QMainWindow, m: AppModules, ui_sta
     actions = FileMenu(file_menu, window, m.dataset, m.session_coordinator, manager, experiment_plan=m.experiment_plan, spectral=m.spectral, ui_state=ui_state)
     _apply_ri_settings(m, actions, float(read(ui_state, RI_WAVELENGTH_NM)), int(read(ui_state, RI_AGE_WARNING_DAYS)))
     actions.packages = PackageActions(actions.export_menu, actions.import_menu, window, m.dataset, m.session_coordinator, flush=m.session_autosave.flush)
+    importer = SessionPartsImport(m.session_parts, m.session_autosave, m.session_coordinator, m.dataset,
+                                  pause_editing=m.session_prompts.set_previewing, parent=window)
+    actions.session_parts = SessionPartsMenu(actions.import_menu, window, importer, m.session_coordinator, actions.session_extras.entries, ui_state=ui_state)
     return actions
 
 

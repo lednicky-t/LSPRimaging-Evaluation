@@ -78,7 +78,6 @@ from ..domain.roi_shapes import (
     border_switched_off,
     border_switched_on,
     effective_border,
-    remap_rectangle,
     ring_diameters,
     shifted_mask,
     whole_pixels,
@@ -106,6 +105,7 @@ from .ignoring import ignore_label, roi_ignore_targets
 from .mask_regions import mask_regions
 from .ordering import move_block, renumbering
 from .rasterize import rasterize_reference, rasterize_sample
+from .remap import remap_roi_geometry
 from .rim_area import equal_area_thickness
 from .palette import first_free_tint_index, gradient_tints, member_colors, next_group_color, normalize_hex, tint_color
 
@@ -154,7 +154,7 @@ class RoiRemapReport:
     unsupported_shapes_skipped: tuple[int, ...]
     """ROI ids with a geometry type this pipeline doesn't remap yet
     (rectangle/polygon - not a shape any ROI can have today, see
-    `_remap_roi_shape`'s docstring) - left entirely at their old position."""
+    `roi.remap.remap_roi_shape`'s docstring) - left entirely at their old position."""
 
 
 def _highest_group_number(groups: dict[str, AreaRoiGroup]) -> int:
@@ -172,28 +172,6 @@ def _highest_group_number(groups: dict[str, AreaRoiGroup]) -> int:
         if suffix.isdigit():
             highest = max(highest, int(suffix))
     return highest
-
-
-def _remap_roi_shape(
-    roi: AreaRoi,
-    remap_point: Callable[[float, float], tuple[float, float]],
-    remap_mask: Callable[[RoiMask], RoiMask | None],
-) -> tuple[Shape, bool]:
-    """One ROI's shape through `RoiToolbox.remap_all`'s per-shape dispatch. Returns `(new_shape, lost)`:
-    a circle is unchanged (only its centre moves; this pipeline never scales), a rectangle keeps its size and gets the angle its own
-    x axis now points in (`roi_shapes.remap_rectangle`), a mask is re-warped by `remap_mask`. `lost` is True only when a mask warped to
-    zero area: `new_shape` is then the *old* shape, deliberately unchanged (an empty mask would read as "nothing here", not "this needs
-    attention"), and the caller reports it."""
-    shape = roi.shape
-    if isinstance(shape, Rectangle):
-        return remap_rectangle(shape, roi.center_x, roi.center_y, remap_point), False
-    if isinstance(shape, MaskShape):
-        remapped = remap_mask(shape.mask)
-        if remapped is None:
-            logger.warning("ROI %d's mask warped to zero area on a geometry edit - left at its old position.", roi.area_roi_id)
-            return shape, True
-        return MaskShape(remapped), False
-    return shape, False
 
 
 class RoiToolbox(QObject):
@@ -1825,7 +1803,7 @@ class RoiToolbox(QObject):
         or a before/after `GeometrySettings` exists.
 
         **Dispatches per ROI side by geometry type**
-        by shape (`roi_shapes`) via `_remap_roi_shape` - not a circle-only special case with everything
+        by shape (`roi_shapes`) via `roi.remap.remap_roi_geometry` - not a circle-only special case with everything
         else bolted on:
         - circle: only the center moves (the diameter is invariant - this pipeline never scales).
         - rectangle: the center moves and the angle turns with the image (`roi_shapes.remap_rectangle`).
@@ -1862,19 +1840,12 @@ class RoiToolbox(QObject):
                 roi.shape,
                 roi.timeline,
             )
-            new_center = remap_point(roi.center_x, roi.center_y)
-            # the geometry timeline keeps its own centres in the same processed space: they follow the edit too
-            new_timeline = roi.timeline.mapped(remap_point) if roi.timeline else None
-            new_per_wavelength = (
-                None
-                if roi.per_wavelength is None
-                else {key: remap_point(*value) for key, value in roi.per_wavelength.items()}
-            )
-            new_shape, lost = _remap_roi_shape(roi, remap_point, remap_mask)
+            # centre, per-wavelength nudges, shape and geometry timeline all live in processed space: they follow the edit together
+            moved, lost = remap_roi_geometry(roi, remap_point, remap_mask)
             if lost:
                 mask_shapes_lost.append(roi_id)
             mask_shapes_remapped += isinstance(roi.shape, MaskShape) and not lost
-            new_positions[roi_id] = (new_center[0], new_center[1], new_per_wavelength, new_shape, new_timeline)
+            new_positions[roi_id] = tuple(moved)
 
         if not old_positions:
             return RoiRemapReport((), 0, (), ())

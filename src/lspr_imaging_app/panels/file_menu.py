@@ -104,6 +104,7 @@ class FileMenu(QObject):
         self._plan = experiment_plan
         self._spectral = spectral
         self.packages = None  # PackageActions (panels/package_actions.py): set by app_rewrite._wire_file_menu, into the Import / Export menus built here
+        self.session_parts = None  # SessionPartsMenu (app_wiring/session_parts_menu.py): File -> Import -> Session Parts..., set there too
 
         self.open_action = give_persistent_icon(menu.addAction("Open Dataset..."), "open_dataset")
         bind_action(self.open_action, "file.open_dataset")

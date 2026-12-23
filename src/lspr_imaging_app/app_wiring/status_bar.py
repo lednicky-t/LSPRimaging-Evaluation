@@ -33,6 +33,7 @@ from ..selection.ri_file_look_task import TASK_ID as RI_FILE_LOOK_TASK_ID
 from ..startup_tracker import STARTUP_TASK_ID, StartupTracker
 from ..storage.session_carry_task import TASK_ID as SESSION_CARRY_TASK_ID
 from ..storage.session_load_task import TASK_ID as SESSION_LOAD_TASK_ID
+from ..storage.session_parts_task import TASK_ID as SESSION_PARTS_TASK_ID
 from .modules import AppModules
 
 
@@ -99,6 +100,12 @@ def build_status_bar(
     packages.set_busy_check(task_indicator.has_running)
     packages.status_message.connect(status_bar.showMessage)
     QApplication.instance().aboutToQuit.connect(packages.task.shutdown)
+    session_parts = file_actions.session_parts  # File -> Import -> Session Parts...: its jobs, its Keep / Revert strip, its messages
+    session_parts.importer.task.task_progress.connect(task_indicator.report)
+    session_parts.importer.task.task_finished.connect(task_indicator.finish)
+    session_parts.status_message.connect(lambda text: status_bar.showMessage(text, 15000))
+    session_parts.attach(status_bar)
+    QApplication.instance().aboutToQuit.connect(session_parts.importer.task.shutdown)
     roi_table_panel.task.task_progress.connect(task_indicator.report)  # the ROI table's step columns being calculated (fitting many ROIs)
     roi_table_panel.task.task_finished.connect(task_indicator.finish)
     spectra_panel.task.task_progress.connect(task_indicator.report)  # a Spectra recompute that lasts (metric, fit, formula)
@@ -122,6 +129,7 @@ def build_status_bar(
         DATASET_LOAD_TASK_ID: m.dataset.cancel_load,  # ends at the load's next step
         SESSION_CARRY_TASK_ID: m.session_carry.cancel,
         PACKAGE_TASK_ID: packages.task.cancel,
+        SESSION_PARTS_TASK_ID: session_parts.importer.task.cancel,
         CHROMATIC_TASK_ID: m.chromatic_auto.cancel,
         SCAN_TASK_ID: m.transient_scan.cancel,
         ANALYSIS_SCAN_TASK_ID: m.analysis_scan.cancel,

@@ -274,6 +274,8 @@ def combined_geometry_affine_xy(
     raw_shape: tuple[int, int],
     old_settings: GeometrySettings,
     new_settings: GeometrySettings,
+    *,
+    new_raw_shape: tuple[int, int] | None = None,
 ) -> np.ndarray:
     """The 2x3 forward affine `[[a,b,tx],[c,d,ty]]` (`target_xy = M @ [x, y, 1]`,
     same convention as ``image_tools/chromatic/affine.py``'s fitted matrices,
@@ -300,9 +302,16 @@ def combined_geometry_affine_xy(
     involved at all, as a pure round-trip (old point -> raw -> new -> raw)
     matching the original raw point to 1e-14, i.e. floating-point noise, not
     approximation error.
+
+    ``new_raw_shape``: the raw image the NEW settings apply to, when it is not
+    ``raw_shape`` (another dataset's session placed on this one,
+    `storage/session_parts.py`). The two raw images share their top-left
+    pixel: raw (x, y) of the one is raw (x, y) of the other.
     """
     old_matrix_rc, old_offset_rc, _ = combined_transform_for_box(raw_shape, old_settings, (0, 0, 1, 1))
-    new_matrix_rc, new_offset_rc, _ = combined_transform_for_box(raw_shape, new_settings, (0, 0, 1, 1))
+    new_matrix_rc, new_offset_rc, _ = combined_transform_for_box(
+        raw_shape if new_raw_shape is None else new_raw_shape, new_settings, (0, 0, 1, 1)
+    )
     new_inverse_rc = new_matrix_rc.T  # orthogonal -> transpose is the exact inverse
     combined_matrix_rc = new_inverse_rc @ old_matrix_rc
     combined_offset_rc = new_inverse_rc @ (old_offset_rc - new_offset_rc)
