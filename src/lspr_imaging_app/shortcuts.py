@@ -213,10 +213,17 @@ BINDINGS: tuple[Binding, ...] = (
     Binding(
         "tools.cancel", "Image tools",
         "Leave the tool that is on (Rotate, Crop, Measure, Rectangle, Lasso, Wand, Draw, Histogram range, Threshold, Local contrast): the first Esc drops what the "
-        "tool is in the middle of (a placed first point, a crop that is not applied), the next one leaves it. Not while a number or text field has the keyboard",
+        "tool is in the middle of (a placed first point, a crop that is not applied, a straight line being placed), the next one leaves it. Not while a number or text field has the keyboard",
         keys=("Esc",), scope=_TOOLS,
     ),
-    Binding("tools.crop_apply", "Image tools", "Crop tool: apply the crop", keys=("Return", "Enter"), scope=_TOOLS),
+    Binding(
+        "tools.finish", "Image tools", "Finish: Crop applies the crop; Draw (straight lines) finishes the line being placed",
+        keys=("Return", "Enter"), scope=_TOOLS,
+    ),
+    Binding(
+        "tools.brush_line_back", "Image tools", "Draw (straight lines): remove the last corner of the line being placed (with only its start left: drop it)",
+        keys=("Backspace",), scope=_TOOLS,
+    ),
     Binding(
         "tools.rotate_nudge", "Image tools", "Rotate tool: turn the image by 0.1 degree (Left / Down: back, Right / Up: forward)",
         keys=_ARROWS, scope=_TOOLS,
@@ -266,12 +273,22 @@ BINDINGS: tuple[Binding, ...] = (
     ),
     Binding(
         "mouse.view.brush", "Mouse: image view",
-        "Draw, the selection brush (armed in the selection toolbar): paint into the selection; Alt erases from it, Shift+Alt keeps only what the stroke covers (a click is one stamp)",
+        "Draw, the selection brush (armed in the selection toolbar), Freehand: paint into the selection; Alt erases from it, Shift+Alt keeps only what the stroke covers (a click is one stamp)",
         gesture="Drag or click (Alt = erase)", scope=_VIEW,
     ),
     Binding(
+        "mouse.view.brush_lines", "Mouse: image view",
+        "Draw, Straight lines: click for the start and for each corner, double-click (or Enter) to finish; the line is one stroke and one undo step. "
+        "Ctrl: the next segment in 15-degree steps. Shift / Alt at the first click: add / erase, as a drag. A drag places one segment",
+        gesture="Click, click, double-click (Ctrl = 15-degree steps)", scope=_VIEW,
+    ),
+    Binding(
+        "mouse.toolbar.brush_kind", "Mouse: image view", "Switch Draw between Freehand and Straight lines (on the brush button; its icon shows which)",
+        gesture="Wheel", scope=_VIEW,
+    ),
+    Binding(
         "mouse.toolbar.tool_settings", "Mouse: image view",
-        "Open the numbers of a tool (the brush's size, the wand's settings, Threshold, Local contrast, the Histogram range) beside its button of the selection toolbar",
+        "Open the numbers of a tool (the brush's kind and size, the wand's settings, Threshold, Local contrast, the Histogram range) beside its button of the selection toolbar",
         gesture="Right-click", scope=_VIEW,
     ),
     Binding(

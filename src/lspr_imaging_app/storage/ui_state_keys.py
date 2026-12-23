@@ -121,6 +121,7 @@ IMAGE_SCALE_BAR_LENGTH: dict[str, UiKey] = {
 }
 SELECTION_COMBINE_MODE = UiKey("selection/combine_mode", "replace", str)  # the selection toolbar's mode button: replace / add / subtract / intersect
 SELECTION_WAND_METHOD = UiKey("selection/wand_method", "contrast", str)  # the magic wand's method: contrast / brightness / edges (WandMethod values)
+SELECTION_BRUSH_KIND = UiKey("selection/brush_kind", "freehand", str)  # the selection brush's kind: freehand / lines (BrushKind values)
 IMAGE_ROI_LABELS = UiKey("image/roi_labels", False, bool)
 # The Image panel's layers (panels/image/layers.py): the Image layer's eye and the active layer ("image" / "roi" / "mask").
 IMAGE_LAYER_IMAGE_VISIBLE = UiKey("image/layer_image_visible", True, bool)
@@ -295,7 +296,7 @@ STRIPE_KEYS = {  # ROIs tab, "Stripes" pop-out (panels/image/stripe_find.py): th
 }
 HAND_WIRED_KEYS: tuple[UiKey, ...] = (
     HISTOGRAM_CURSOR_READOUT, HISTOGRAM_CURVE_STYLES, HISTOGRAM_SHOW_EVERYTHING, IMAGE_CURSOR_READOUT, IMAGE_EXPORT_FRAME_ONLY,
-    IMAGE_SCALE_BAR_COLOR, IMAGE_SCALE_BAR_PLACE, *IMAGE_SCALE_BAR_LENGTH.values(), SIGNAL_MAP_LEGEND_PLACE, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
+    IMAGE_SCALE_BAR_COLOR, IMAGE_SCALE_BAR_PLACE, *IMAGE_SCALE_BAR_LENGTH.values(), SIGNAL_MAP_LEGEND_PLACE, IMAGE_ROI_LABELS, SELECTION_COMBINE_MODE, SELECTION_WAND_METHOD, SELECTION_BRUSH_KIND, IMAGE_LAYER_IMAGE_VISIBLE, IMAGE_ACTIVE_LAYER,
     SIGNAL_MAP_LEGEND_DECIMALS, IMAGE_OVERLAY_CACHE_MB, IMAGE_GPU_DRAWING, *(key for keys in RAIL_KEYS.values() for key in keys), RI_WAVELENGTH_NM, RI_AGE_WARNING_DAYS, DISPLAY_RESOLUTION, PERF_MODE, PERF_MANUAL_WORKERS, PERF_RESERVED_CORES, PERF_LOW_PRIORITY, SCAN_FOLLOW_RANGE,
     *(key for keys_for_kind in ROI_OVERLAY_KEYS.values() for key in keys_for_kind.values()),
     *(key for keys_for_role in SELECTION_STYLE_KEYS.values() for key in keys_for_role.values()),

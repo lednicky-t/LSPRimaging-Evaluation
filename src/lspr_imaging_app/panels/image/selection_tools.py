@@ -71,6 +71,8 @@ class SelectionTools:
         # The Histogram range's pop-up carries a copy of the View tab's show / hide switch for the highlight tint (`histogram_overlay_toggle.py`).
         self.value_selector.form.add_overlay_toggle(HistogramOverlayToggle(highlight_controls, self.value_selector.form))
         self.brush_form = BrushSettingsForm(mask, panel)
+        area_tool.set_brush_kind(self.brush_form.kind())  # Freehand / Straight lines: the canvas tool follows the pop-up (and the wheel)
+        self.brush_form.kind_changed.connect(area_tool.set_brush_kind)
         self.modify_menu = ModifySelectionMenu(mask, area_selection, image_shape, status, panel)
         self.toolbar = SelectionToolbar(
             area_selection, active_tool, panel, value_tool=self.value_selector, brush_form=self.brush_form, modify_menu=self.modify_menu,

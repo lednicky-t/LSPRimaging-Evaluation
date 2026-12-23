@@ -21,9 +21,10 @@ from typing import Any, Protocol
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QCursor
-from PyQt6.QtWidgets import QGraphicsView, QInputDialog, QWidget
+from PyQt6.QtWidgets import QApplication, QGraphicsView, QInputDialog, QWidget
 
 from ...image_tools import ActiveToolModule, ImageTool
+from ...image_tools.brush_stroke import BrushKind
 from ...roi import RoiToolbox
 from ...roi.ignoring import ignore_counts
 from ...roi.shape_hits import ZONE_ROTATE
@@ -220,7 +221,8 @@ class CanvasInteraction:
         """Arrow keys / Esc / Enter for the active tool; `True` when a tool used the key (for Esc: it dropped what it was doing; with nothing to drop the key
         is not used and `ToolEscape` leaves the tool)."""
         return (
-            self._apply_crop_key(key, modifiers)
+            self._brush_line_key(key, modifiers)
+            or self._apply_crop_key(key, modifiers)
             or self._rotate_tool.handle_key(key, modifiers)
             or self._crop_tool.handle_key(key)
             or self._measure_tool.handle_key(key)
@@ -229,13 +231,26 @@ class CanvasInteraction:
 
     def _apply_crop_key(self, key: int, modifiers: Qt.KeyboardModifier) -> bool:
         """Enter while Crop is on: apply the crop, as the menu's "Apply crop"; with nothing to apply it says so. Other tools: not used."""
-        if self._active_tool.active() is not ImageTool.CROP or not key_matches(key, modifiers, "tools.crop_apply"):
+        if self._active_tool.active() is not ImageTool.CROP or not key_matches(key, modifiers, "tools.finish"):
             return False
         if self._crop_tool.has_pending_changes():
             self._apply_crop()
         else:
             self._notify("Apply crop: draw or change the crop rectangle first.")
         return True
+
+    def _brush_line_key(self, key: int, modifiers: Qt.KeyboardModifier) -> bool:
+        """Draw, straight lines, while a line is being placed: Enter finishes it, Backspace takes the last corner back, Esc drops the line (the
+        next Esc leaves the tool). Not used with no line in progress."""
+        if not self._area_tool.line_in_progress():
+            return False
+        if key_matches(key, modifiers, "tools.finish"):
+            return self._area_tool.finish_line()
+        if key_matches(key, modifiers, "tools.brush_line_back"):
+            return self._area_tool.remove_last_corner()
+        if key_matches(key, modifiers, "tools.cancel"):
+            return self._area_tool.cancel_line()
+        return False
 
     def _in_view(self, scene_pos: object) -> bool:
         return bool(self._plot.vb.sceneBoundingRect().contains(scene_pos))
@@ -274,9 +289,12 @@ class CanvasInteraction:
         tool = self._active_tool.active()
         if self._brush_armed():
             # The brush ring follows the mouse over the image (the stamp's size); the cross cursor is dropped, the ring is the cursor.
+            # A straight line being placed follows it too (Ctrl: 15-degree steps; the ring sits where the line ends).
             if self._in_view(scene_pos):
                 point = self._plot.vb.mapSceneToView(scene_pos)
-                self._area_tool.show_brush_cursor(float(point.x()), float(point.y()))
+                x, y = float(point.x()), float(point.y())
+                end = self._area_tool.line_follow(x, y, self._snap_held(QApplication.keyboardModifiers()))
+                self._area_tool.show_brush_cursor(*(end if end is not None else (x, y)))
                 self._set_view_cursor(Qt.CursorShape.BlankCursor)
                 self._armed_cursor = True
             else:
@@ -327,11 +345,12 @@ class CanvasInteraction:
             return
         button = getattr(event, "button", lambda: Qt.MouseButton.LeftButton)()
         modifiers = getattr(event, "modifiers", lambda: Qt.KeyboardModifier.NoModifier)()
+        double = bool(getattr(event, "double", lambda: False)())  # the second click of a double-click (pyqtgraph sends the first as a plain click)
         handlers = {
             ImageTool.ROTATE: self._click_rotate,
             ImageTool.MEASURE: self._click_measure,
             ImageTool.CROP: self._click_crop,
-            ImageTool.SELECT_AREA: lambda pos, btn: self._click_select_area(pos, btn, modifiers),
+            ImageTool.SELECT_AREA: lambda pos, btn: self._click_select_area(pos, btn, modifiers, double),
         }
         tool = self._active_tool.active()
         handler = handlers.get(tool) if tool is not None else None
@@ -371,11 +390,15 @@ class CanvasInteraction:
         if button == Qt.MouseButton.RightButton and self._in_view(scene_pos):
             self._show_crop_context_menu(scene_pos)
 
-    def _click_select_area(self, scene_pos: object, button: object, modifiers: object = Qt.KeyboardModifier.NoModifier) -> None:
-        # The drag draws (`_on_select_area_drag`); only the menu is a click - and, for the brush, one stamp, for a select-by-value tool its run.
-        # `modifiers` are the keys held at the click (Shift / Alt / Shift+Alt: how the result combines).
+    def _click_select_area(
+        self, scene_pos: object, button: object, modifiers: object = Qt.KeyboardModifier.NoModifier, double: bool = False
+    ) -> None:
+        # The drag draws (`_on_select_area_drag`); only the menu is a click - and, for the brush, one stamp (Straight lines: a corner), for a
+        # select-by-value tool its run. `modifiers` are the keys held at the click (Shift / Alt / Shift+Alt: how the result combines).
         if button == Qt.MouseButton.RightButton and self._in_view(scene_pos):
             self._show_select_area_context_menu(scene_pos)
+        elif button == Qt.MouseButton.LeftButton and self._brush_lines_armed() and self._in_view(scene_pos):
+            self._click_brush_line(scene_pos, modifiers, double)
         elif button == Qt.MouseButton.LeftButton and self._brush_armed() and self._in_view(scene_pos):
             point = self._plot.vb.mapSceneToView(scene_pos)
             self._area_tool.stamp_at(float(point.x()), float(point.y()), self.how_for(modifiers))
@@ -394,6 +417,24 @@ class CanvasInteraction:
 
     def _brush_armed(self) -> bool:
         return self._active_tool.active() is ImageTool.SELECT_AREA and self._area_selection.mode() is AreaSelectionMode.BRUSH
+
+    def _brush_lines_armed(self) -> bool:
+        """The brush is armed in its Straight lines kind: clicks place corners (`_click_brush_line`), a drag places one segment."""
+        return self._brush_armed() and self._area_tool.brush_kind() is BrushKind.LINES
+
+    @staticmethod
+    def _snap_held(modifiers: object) -> bool:
+        """Ctrl: the straight line's next segment goes in 15-degree steps (Shift / Alt already say how the selection combines)."""
+        return bool(modifiers & Qt.KeyboardModifier.ControlModifier)  # type: ignore[operator]
+
+    def _click_brush_line(self, scene_pos: object, modifiers: object, double: bool) -> None:
+        """Draw, straight lines: a click starts a line or adds a corner; the second click of a double-click finishes the line (its first click
+        already placed the last corner). The keys held at the first click (Shift / Alt) say how the line combines."""
+        if double and self._area_tool.line_in_progress():
+            self._area_tool.finish_line()
+            return
+        point = self._plot.vb.mapSceneToView(scene_pos)
+        self._area_tool.line_click(float(point.x()), float(point.y()), self.how_for(modifiers), self._snap_held(modifiers))
 
     def _wand_armed(self) -> bool:
         return (
@@ -619,7 +660,7 @@ class CanvasInteraction:
         pending = self._crop_tool.has_pending_changes()  # (Esc with a pending crop drops it and stays in Crop: shown only without one)
         chosen = self._context_menu(
             [("Apply crop", pending), ("Cancel crop", True)], scene_pos,
-            keys={"Apply crop": "tools.crop_apply", **({} if pending else {"Cancel crop": "tools.cancel"})},
+            keys={"Apply crop": "tools.finish", **({} if pending else {"Cancel crop": "tools.cancel"})},
         )
         if chosen == "Apply crop":
             self._apply_crop()
@@ -889,6 +930,8 @@ class CanvasInteraction:
             return False
         point = self._plot.vb.mapSceneToView(ev.scenePos())
         x, y = float(point.x()), float(point.y())
+        if self._brush_lines_armed():
+            return self._drag_brush_line(ev, x, y)
         if ev.isStart():
             if self._brush_armed():
                 # pyqtgraph reports a drag only after a few pixels: begin where the button went down, then go to where it is now
@@ -902,6 +945,22 @@ class CanvasInteraction:
             self._area_tool.end_gesture()
             return True
         self._area_tool.update_gesture(x, y)
+        return True
+
+    def _drag_brush_line(self, ev: Any, x: float, y: float) -> bool:
+        """Draw, straight lines: a drag places one segment. With no line yet the press is the start; the line follows the pointer and the
+        release adds the corner (a mouse that moves a little during a click then still places its corner, instead of panning the view)."""
+        snap = self._snap_held(ev.modifiers())
+        if ev.isStart() and not self._area_tool.line_in_progress():
+            down = self._plot.vb.mapSceneToView(ev.buttonDownScenePos())
+            if not self._area_tool.line_click(float(down.x()), float(down.y()), self.how_for(ev.modifiers())):
+                return False
+        if ev.isFinish():
+            self._area_tool.line_click(x, y, self.how_for(ev.modifiers()), snap)
+        else:
+            end = self._area_tool.line_follow(x, y, snap)
+            if end is not None:
+                self._area_tool.show_brush_cursor(*end)
         return True
 
     def in_selection(self, x: float, y: float) -> bool:

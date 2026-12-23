@@ -32,7 +32,7 @@ of it (`panels/scrolling_column.py`). Top to bottom:
 Main user actions: pick a tool (picking the armed one again leaves it, the selection stays). **Every menu of the toolbar opens on a right-click of
 its button** (View, Layers, the mode picker and Modify selection also open on a left click; the tools' numbers on a right-click only, as a left click arms the tool), **and on the image a drag with the right button changes the numbers of a tool** (`tool_drag.py`; the wand: threshold sideways, Grow up;
 Threshold / Local contrast: threshold sideways, sigma up; Draw: size sideways). The wand's method is switched by the wheel over its button (Contrast /
-Brightness / Edges; its icon shows it); so is the Threshold's side (Brighter / Darker than the background: the coloured part of its icon is over
+Brightness / Edges; its icon shows it); so is Draw's kind (Freehand / Straight lines, `brush_settings.py`; its icon shows it) and the Threshold's side (Brighter / Darker than the background: the coloured part of its icon is over
 or under its line), and while it is armed the pixels a click would select are tinted on the image, live (`mask_edit_preview.py`). Every selection
 change is an undo step (Ctrl+Z, `selection/area_selection_module.py`).
 Important states: which tool is armed (blue icon, or a frame round a multi-colour icon); a tool computing (its tool tip says so); no image (the tool
@@ -76,6 +76,7 @@ from ..icon_button_style import style_general_icon_button
 from ..ribbon_icon_size import BUTTON_SIZE, ICON_SIZE
 from ..scrolling_column import ScrollingColumn
 from ..ui_state import UiStateStore
+from .brush_settings import KIND_ICONS, KIND_TIPS, BrushSettingsForm
 from .combine_mode_icons import combine_mode_icon, framed_icon
 from .lock_layer import BORDER_COLOR
 from .mask_edit_tool_icons import histogram_selection_icon, local_contrast_icon, morphology_icon, threshold_icon
@@ -129,10 +130,10 @@ _TOOLS: dict[AreaSelectionMode, _Tool] = {
         "On the image, drag with the right button: right = bigger region (threshold), up = Grow.",
     ),
     AreaSelectionMode.BRUSH: _Tool(
-        "pencil",  # a Tabler icon: blue while armed, like Rectangle / Lasso / Wand
-        "Draw (selection brush): drag on the image to paint into the selection; Alt+drag erases from it, Shift+Alt+drag keeps only what the "
-        "stroke covers (a click is one stamp). With no key the mode picker's mode applies: Replace makes each stroke the new selection, so pick "
-        "Add (or hold Shift) to build a selection from several strokes. "
+        "pencil",  # a Tabler icon: blue while armed, like Rectangle / Lasso / Wand; the picked kind's icon is drawn (`brush_settings.KIND_ICONS`)
+        "Draw (selection brush): paints into the selection; Alt erases from it, Shift+Alt keeps only what the stroke covers. With no key the "
+        "mode picker's mode applies: Replace makes each stroke the new selection, so pick Add (or hold Shift) to build a selection from several strokes. "
+        "Freehand or Straight lines: right-click this button, or scroll the wheel over it. "
         "Size: right-click this button, or drag with the right button on the image (right = bigger). It paints the selection, not the mask: "
         "Add selection (Mask tab) puts it in the mask.",
     ),
@@ -417,7 +418,7 @@ class SelectionToolbar(QFrame):
         active_tool: ActiveToolModule,
         parent: QWidget | None = None,
         value_tool: ByValueSelector | None = None,
-        brush_form: QWidget | None = None,
+        brush_form: BrushSettingsForm | None = None,
         modify_menu: QMenu | None = None,
         style: SelectionStyle | None = None,
         layers_button: QToolButton | None = None,
@@ -425,6 +426,7 @@ class SelectionToolbar(QFrame):
         super().__init__(parent)
         self._side = LEFT  # the side of the image the toolbar stands on (`set_side`)
         self._value_tool = value_tool
+        self._brush_form = brush_form  # the brush's kind and size (its pop-up); the brush button's icon shows the kind
         self._layers_button = layers_button  # pinned under View (`layers_button.py`)
         self._value_allowed = True  # False while a layer other than Image is active: the select-by-value tools read image brightness
         self._style = style if style is not None else SelectionStyle(self)  # the outlines' colours and fills (the View pop-up writes it)
@@ -516,7 +518,7 @@ class SelectionToolbar(QFrame):
         layout.addWidget(self._mode_button)
         self._add_separator(layout)
 
-    def _build_tool_buttons(self, layout: QVBoxLayout, brush_form: QWidget | None) -> None:
+    def _build_tool_buttons(self, layout: QVBoxLayout, brush_form: BrushSettingsForm | None) -> None:
         """The selection tools, the wand's settings pop-up and (with a brush form) the brush's."""
         # 3. Selection tools: Rectangle, Lasso, Wand, Draw
         for mode in (
@@ -530,8 +532,10 @@ class SelectionToolbar(QFrame):
         self._tool_buttons[AreaSelectionMode.WAND].wheel_steps.connect(self._on_wand_wheel)  # type: ignore[attr-defined]
         self._icon_method = self.wand_form.picked_method()  # the method the wand button's icon was drawn for
         self.wand_form.changed.connect(self._on_wand_form_changed)
-        if brush_form is not None:  # the brush's size, the same way
+        if brush_form is not None:  # the brush's kind and size, the same way; the wheel over its button switches the kind
             self._attach_popup(AreaSelectionMode.BRUSH, brush_form)
+            self._tool_buttons[AreaSelectionMode.BRUSH].wheel_steps.connect(self._on_brush_wheel)  # type: ignore[attr-defined]
+            brush_form.kind_changed.connect(lambda _kind: self._refresh())
         self._add_separator(layout)
 
     def _build_value_buttons(self, layout: QVBoxLayout, value_tool: ByValueSelector | None) -> None:
@@ -581,9 +585,9 @@ class SelectionToolbar(QFrame):
     # -- building ------------------------------------------------------------------------------------------
 
     def _add_tool(self, layout: QVBoxLayout, mode: AreaSelectionMode) -> None:
-        """An armed tool's button (checkable; a click arms it, a second click leaves it). Only the wand's (its method) and the Threshold's (its
-        side) read the wheel."""
-        wheel = mode in (AreaSelectionMode.WAND, AreaSelectionMode.THRESHOLD)
+        """An armed tool's button (checkable; a click arms it, a second click leaves it). Only the wand's (its method), the brush's (its kind) and
+        the Threshold's (its side) read the wheel."""
+        wheel = mode in (AreaSelectionMode.WAND, AreaSelectionMode.BRUSH, AreaSelectionMode.THRESHOLD)
         button: QToolButton = WheelToolButton(self) if wheel else QToolButton(self)
         _style_button(button)
         button.setCheckable(True)
@@ -628,6 +632,8 @@ class SelectionToolbar(QFrame):
         """Remember the wand's settings, the Threshold's side and the picked selection mode across restarts (`panels/ui_state.py`). The other
         tools' numbers are `MaskSettings`, saved with the session."""
         self.wand_form.bind_ui_state(store)
+        if self._brush_form is not None:
+            self._brush_form.bind_ui_state(store)  # Freehand / Straight lines
         if self._value_tool is not None:
             self._value_tool.form.bind_ui_state(store)  # the Threshold's side
         self._style.bind_ui_state(store)
@@ -769,6 +775,14 @@ class SelectionToolbar(QFrame):
         button = self._tool_buttons[AreaSelectionMode.WAND]
         QToolTip.showText(tooltip_point(button, self._side, f"Wand method: {label}"), f"Wand method: {label}", button)
 
+    def _on_brush_wheel(self, steps: int) -> None:
+        """The wheel over the brush button: Freehand <-> Straight lines, said in a tool tip beside the button."""
+        if self._brush_form is None:
+            return
+        text = f"Draw: {self._brush_form.cycle_kind(steps)}"
+        button = self._tool_buttons[AreaSelectionMode.BRUSH]
+        QToolTip.showText(tooltip_point(button, self._side, text), text, button)
+
     def _on_threshold_wheel(self, steps: int) -> None:
         """The wheel over the Threshold button: the other side (Brighter / Darker, wrapping round), said in a tool tip beside the button."""
         if self._value_tool is None:
@@ -863,6 +877,8 @@ class SelectionToolbar(QFrame):
         if mode is AreaSelectionMode.WAND:
             self._icon_method = self.wand_form.picked_method()
             icon = _METHOD_ICONS[self._icon_method]
+        elif mode is AreaSelectionMode.BRUSH and self._brush_form is not None:
+            icon = KIND_ICONS[self._brush_form.kind()]
         return load_tabler_icon(icon, color=_ACTIVE_COLOR if on else theme.text_primary, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
 
     def _refresh(self) -> None:
@@ -876,6 +892,9 @@ class SelectionToolbar(QFrame):
             finally:
                 button.blockSignals(blocked)
             button.setIcon(self._tool_icon(mode, on, theme))
+            if mode is AreaSelectionMode.BRUSH and self._brush_form is not None:
+                kind = self._brush_form.kind()
+                button.setToolTip(f"Draw: {self._brush_form.kind_label()} - {KIND_TIPS[kind]}\n{_TOOLS[mode].tip}")
             if mode in VALUE_MODES:
                 side = ""
                 if mode is AreaSelectionMode.THRESHOLD and self._value_tool is not None:
@@ -961,6 +980,8 @@ class SelectionToolbar(QFrame):
         )
         self._view_form.refresh_theme(theme)
         self.wand_form.refresh_theme(theme)
+        if self._brush_form is not None:
+            self._brush_form.refresh_theme(theme)
         if self._modify_button is not None:
             _style_button(self._modify_button)
             self._modify_button.setIcon(morphology_icon())  # the old Morphology tool's icon (fixed colours)

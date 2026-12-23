@@ -5,13 +5,41 @@ is ``(col + 0.5, row + 0.5)``) drawn with a round brush of a given diameter: the
 half the diameter of the polyline** (the exact union of the round stamps along it, so the speed of the mouse never changes the
 result). A single point is one stamp (a click). The stroke is made once, when the drag ends, and combined into the selection as
 one undo step; while it is dragged the canvas shows only its outline.
+
+The brush has two kinds of stroke (`BrushKind`): **Freehand** (the polyline is the mouse's path) and **Straight lines** (the polyline is the
+corners the user clicked, Inkscape style). Both are painted by the same `stroke_region`; `snap_to_angle` is the Ctrl key of Straight lines.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
+from enum import Enum
 
 import numpy as np
+
+ANGLE_STEP_DEG = 15.0  # Ctrl while placing a straight line: its direction in steps of this many degrees (as Inkscape)
+
+
+class BrushKind(str, Enum):
+    """How the selection brush makes its polyline: the mouse's path, or straight lines between clicked corners."""
+
+    FREEHAND = "freehand"
+    LINES = "lines"
+
+
+def snap_to_angle(start: tuple[float, float], point: tuple[float, float], step_deg: float = ANGLE_STEP_DEG) -> tuple[float, float]:
+    """`point` moved onto the nearest direction from `start` that is a whole multiple of `step_deg` (0 = along +x), by projecting it onto that
+    ray, so the line keeps the length the pointer gives along it. The set of directions is symmetric, so a view with a flipped axis snaps to the same
+    lines. `point` on `start` is returned as it is."""
+    dx, dy = float(point[0]) - float(start[0]), float(point[1]) - float(start[1])
+    if dx == 0.0 and dy == 0.0:
+        return float(point[0]), float(point[1])
+    step = math.radians(float(step_deg))
+    angle = round(math.atan2(dy, dx) / step) * step
+    ux, uy = math.cos(angle), math.sin(angle)
+    along = dx * ux + dy * uy  # > 0: the nearest direction is less than half a step away
+    return float(start[0]) + along * ux, float(start[1]) + along * uy
 
 
 def stroke_region(points: Sequence[tuple[float, float]], diameter_px: float, shape: tuple[int, int]) -> np.ndarray:

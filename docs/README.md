@@ -169,6 +169,7 @@ Mask tab tools, mask rows, and the transient scan.
 - [`mask_eraser_2026-10-29.md`](mask_eraser_2026-10-29.md): Mask tab: Eraser (2026-10-29; retired 2026-11-16)
 - [`manual_edit_retired_and_roi_selection_lock_2026-11-16.md`](manual_edit_retired_and_roi_selection_lock_2026-11-16.md): the Eraser and the "Manual edit" picker retired; the ROI selection lock (2026-11-16)
 - [`image_panel_split_investigation_2026-11-15.md`](image_panel_split_investigation_2026-11-15.md): can `panels/image/panel.py` be split, simplified, cleaned up? measurements, five seams ranked, what was done (2026-11-15)
+- [`brush_straight_lines_2026-12-23.md`](brush_straight_lines_2026-12-23.md): Selection brush Straight lines kind (click corners, double-click / Enter, Ctrl 15 degrees), shared Enter binding `tools.finish` (2026-12-23)
 - [`selection_lock_and_tool_move_2026-11-15.md`](selection_lock_and_tool_move_2026-11-15.md): Selection lock (one level, dimmed outside), Replace / Add / Subtract / Intersect mode button, and the Mask tab's Histogram / Threshold / Local contrast / Morphology / Draw tools moved into the selection toolbar (2026-11-15)
 - [`selection_wand_2026-11-14.md`](selection_wand_2026-11-14.md): Selection toolbar beside the image, magic wand (3 methods), Mask tab Add / Subtract selection, undoable mask edits (2026-11-14)
 - [`area_selection_tool_2026-10-03.md`](area_selection_tool_2026-10-03.md): Area selection tool (rectangle / lasso) - 2026-10-03
