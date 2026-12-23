@@ -64,6 +64,7 @@ from ..domain.roi_shapes import Circle, Rectangle
 from ..version import APP_NAME, APP_VERSION
 from .frame_reduce import RoiSet
 from .scan_carry import Carry, candidate_rows, find_carry
+from .scan_disk_space import unwritten_chunk_bytes
 from .scan_arrays import CubeNumbers
 from .scan_fingerprint import recipe_digest, recipe_json, recipe_of, stamped_by_previous_formula
 from .scan_jobs import WAVELENGTH_KEY_DECIMALS, ScanPlan
@@ -626,6 +627,11 @@ class ScanStore:
                 pass
             return
         logger.info("scan file converted to the uncompressed layout in %.1f s", time.perf_counter() - started)
+
+    def bytes_to_add(self, plan: ScanPlan) -> int:
+        """Bytes the file will grow by when the cubes of ``plan`` are written (their chunks not on disk yet, `scan_disk_space`). Call after
+        :meth:`prepare`, never while a writer has the file open."""
+        return unwritten_chunk_bytes(self.path, [self._cube_row[int(c)] for c in plan.cube_indices])
 
     # -- writing ---------------------------------------------------------------------------------------------------------------
 

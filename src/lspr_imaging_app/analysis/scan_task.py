@@ -35,6 +35,10 @@ logging of their own: their timings come back in ``CubeResult.seconds``.
 writer and are dropped once on disk, so memory does not grow with the cubes x ROIs of the run (the whole run was ~10-16 GB with 3,754 ROIs).
 Only a run without a file (tests, tools) collects a :class:`~.scan_arrays.ScanArrays`; ``on_result`` gets it on the GUI thread, or ``None``
 for a run that saved to a file (read the file). A cancelled or stale run installs nothing.
+
+**Room on the drive** (``scan_disk_space``): before the first cube the run's growth of the file is counted exactly and the run is refused when
+the drive lacks it (a drive that fills part-way leaves the whole file unreadable); a failure while the drive is full is reported as
+:class:`~.scan_disk_space.ScanDiskFull` ("Drive E:\\ is full"), not in HDF5's words.
 """
 
 from __future__ import annotations
@@ -60,6 +64,7 @@ from .scan_arrays import ScanArrays, cube_numbers, new_arrays
 from .scan_fingerprint import cell_hashes, stamped_by_previous_formula
 from .scan_pool import MODE_NORMAL, MODES, WarmPool, uses_warm_pool
 from .scan_jobs import ScanPlan, ScanSource, build_scan_plan, snapshot_source, subset_plan
+from .scan_disk_space import ScanDiskFull, disk_full_error, room_shortfall
 from .scan_neighbours import neighbours_to_rescan
 from .scan_store import ScanStore, ScanWriter, stale_cell_matrix
 
@@ -125,6 +130,21 @@ class _Outcome:
 @dataclass(frozen=True)
 class _Refused:
     message: str
+
+
+def _naming_a_full_drive(store_path: Path | None, compute: Callable[[], object]) -> object:
+    """Task thread: run ``compute``; an error it raises while the scan file's drive is full becomes :class:`ScanDiskFull`, which says so
+    (raised *from* the original, so the log keeps HDF5's own words). Covers making the file as well as writing cubes. Any other error, and
+    Cancel, pass unchanged."""
+    try:
+        return compute()
+    except Cancelled:
+        raise
+    except Exception as exc:
+        full = disk_full_error(store_path, exc) if store_path is not None else None
+        if full is None:
+            raise
+        raise full from exc
 
 
 class ScanTask(ThreadedTask):
@@ -288,9 +308,9 @@ class ScanTask(ThreadedTask):
         self._idle_closed = False  # the scan starts the workers itself if the idle close ended them (`WarmPool.acquire`)
         warm = self._warm if uses_warm_pool(self._mode) else None
         self._start_thread(
-            lambda: self._compute(
+            lambda: _naming_a_full_drive(store_path, lambda: self._compute(
                 snapshot, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm, wanted, only_cubes,
-            )
+            ))
         )
 
     # -- the task thread -----------------------------------------------------------------------------------------------------
@@ -364,6 +384,12 @@ class ScanTask(ThreadedTask):
                 )
         except ValueError as exc:  # nothing to scan / inconsistent ROI ids: the user's setup, not a crash
             return _Refused(str(exc))
+        if store is not None and run_plan is not None:
+            # Before the first cube: a drive that fills up part-way leaves the whole file unreadable (`scan_disk_space`).
+            shortfall = room_shortfall(store.path, store.bytes_to_add(run_plan))
+            if shortfall is not None:
+                log_event(logger, "analysis.scan_no_room", logging.WARNING, cubes=len(run_plan.jobs), message=shortfall)
+                return _Refused(shortfall)
         settings = plan.settings
         current = (len(plan.jobs) if inside is None else int(inside.sum())) - len(positions)  # a cube outside the range was not looked at
         file_facts = {
@@ -484,6 +510,8 @@ class ScanTask(ThreadedTask):
         return _Outcome(run_plan, arrays, summary)
 
     def _failure_message(self, error: BaseException) -> str:
+        if isinstance(error, ScanDiskFull):
+            return str(error)
         if isinstance(error, OSError):
             return f"Could not save the scan file: {error}"
         return super()._failure_message(error)
