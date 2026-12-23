@@ -5,6 +5,8 @@ text menu.
 Speed and the mode (what the show steps through) sit next to Play on the ribbon
 (`slideshow_ribbon_controls.py`). The Prev / Next buttons were removed the same day.
 
+- **Timing**: two exclusive icons, a stopwatch (a step lasts the measurement time, times the speed next to Play) and a photo (a fixed
+  number of frames per second). The values themselves are chosen on the speed text next to Play.
 - **End**: two exclusive icons, a cube (the show stays in its cube) and a stack
   (the whole dataset). Only the Wavelengths mode has a choice: greyed out in the other modes, which
   always end at the last cube (or the last mark).
@@ -28,7 +30,7 @@ from lspr_ui import get_active_theme, load_tabler_icon, transparent_icon_button_
 
 from .canvas_tools import _BUTTON_SIZE, _ICON_SIZE
 from .slider_colors import default_color
-from .slideshow import END_CUBE, END_DATASET, MODE_ALL, SlideshowSettings
+from .slideshow import END_CUBE, END_DATASET, MODE_ALL, TIMING_FPS, TIMING_MEASUREMENT, SlideshowSettings
 
 _RENDER = _ICON_SIZE * 2
 
@@ -41,7 +43,19 @@ class SlideshowSettingsPanel(QWidget):
         self._settings = SlideshowSettings()
         self._role_colors: dict[str, str | None] = {"ignored": None, "dark": None}  # `set_role_colors`; None = the theme's
 
-        self._end_cube =self._button(True, "End of the show = the last frame of the cube it is in.")
+        self._timing_measurement = self._button(
+            True, "Timing = measurement time: a step lasts the experiment's own time, divided by the speed (1x ... 20x) next to Play."
+        )
+        self._timing_fps = self._button(
+            True, "Timing = frames per second: a fixed rate (5 ... 40 fps, chosen on the speed next to Play), the same for every mode and dataset."
+        )
+        timing_group = QButtonGroup(self)
+        timing_group.setExclusive(True)
+        for button in (self._timing_measurement, self._timing_fps):
+            timing_group.addButton(button)
+        self._timing_measurement.clicked.connect(lambda: self._change(timing=TIMING_MEASUREMENT))
+        self._timing_fps.clicked.connect(lambda: self._change(timing=TIMING_FPS))
+        self._end_cube = self._button(True, "End of the show = the last frame of the cube it is in.")
         self._end_dataset = self._button(True, "End of the show = the last frame of the dataset.")
         self._repeat = self._button(True, "Repeat: start again at the beginning instead of stopping.")
         self._skip_ignored = self._button(True, "Skip ignored frames: leave them out of the show and out of the Cube / wavelength sliders' scrolling.")
@@ -70,6 +84,7 @@ class SlideshowSettingsPanel(QWidget):
         grid.setVerticalSpacing(4)
         for row, (title, buttons) in enumerate(
             (
+                ("Timing", (self._timing_measurement, self._timing_fps)),
                 ("End", (self._end_cube, self._end_dataset)),
                 ("Skip", (self._skip_ignored, self._skip_dark)),
                 ("Faster", (self._thin_outline,)),
@@ -99,7 +114,7 @@ class SlideshowSettingsPanel(QWidget):
 
     def _all_widgets(self) -> tuple[QWidget, ...]:
         return (
-            self._end_cube, self._end_dataset,
+            self._timing_measurement, self._timing_fps, self._end_cube, self._end_dataset,
             self._repeat, self._skip_ignored, self._skip_dark, self._thin_outline,
         )
 
@@ -131,6 +146,8 @@ class SlideshowSettingsPanel(QWidget):
         for widget in self._all_widgets():
             widget.blockSignals(True)
         every = settings.mode == MODE_ALL
+        self._timing_measurement.setChecked(settings.timing == TIMING_MEASUREMENT)
+        self._timing_fps.setChecked(settings.timing == TIMING_FPS)
         self._end_cube.setChecked(settings.end == END_CUBE)
         self._end_dataset.setChecked(settings.end == END_DATASET)
         self._repeat.setChecked(settings.repeat)
@@ -144,6 +161,8 @@ class SlideshowSettingsPanel(QWidget):
             return accent if active else plain
 
         end_applies = every
+        self._timing_measurement.setIcon(load_tabler_icon("stopwatch", color=colour(settings.timing == TIMING_MEASUREMENT), size=_RENDER))
+        self._timing_fps.setIcon(load_tabler_icon("photo", color=colour(settings.timing == TIMING_FPS), size=_RENDER))
         self._end_cube.setIcon(load_tabler_icon("cube", color=colour(settings.end == END_CUBE and end_applies), size=_RENDER))
         self._end_dataset.setIcon(load_tabler_icon("stack-3", color=colour(settings.end == END_DATASET and end_applies), size=_RENDER))
         for button in (self._end_cube, self._end_dataset):
@@ -160,8 +179,5 @@ class SlideshowSettingsPanel(QWidget):
         self._skip_ignored.setIcon(load_tabler_icon("eye-off", color=self._role_color("ignored") if settings.skip_ignored else plain, size=_RENDER))
         self._skip_dark.setIcon(load_tabler_icon("moon", color=self._role_color("dark") if settings.skip_dark else plain, size=_RENDER))
         self._thin_outline.setIcon(load_tabler_icon("circle", color=theme.accent_blue if settings.thin_roi_outline else plain, size=_RENDER))
-        for button in (
-            self._end_cube, self._end_dataset,
-            self._repeat, self._skip_ignored, self._skip_dark, self._thin_outline,
-        ):
+        for button in self._all_widgets():
             button.setStyleSheet(transparent_icon_button_stylesheet(hover=theme.control_bg_hover))

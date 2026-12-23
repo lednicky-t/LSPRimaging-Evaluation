@@ -4,8 +4,9 @@
 Left to right: the frame icon controls (`FrameToolsWidget`, inline: Reference, Ignore, Dark background; the unit toggle
 is only in the slider right-click menu), the "Range" section (a floating panel with the cube and wavelength From - To,
 `range_controls.py`), Play-Pause, the mode menu (what Play steps through: cubes, wavelengths, ROI changes, Mask changes,
-scan pointers; only Play: each slider and row wheels through its own axis or marks), the speed as text (1x ... 20x; both in `slideshow_ribbon_controls.py`), a settings pop-out for the rest of the slideshow
-(end, skip, faster, repeat), the "ROIs"
+scan pointers; only Play: each slider and row wheels through its own axis or marks), the speed as text (1x ... 20x times the
+measurement time, or 5 ... 40 fps; right-click switches; both in `slideshow_ribbon_controls.py`), a settings pop-out for the rest
+of the slideshow (timing, end, skip, faster, repeat), the "ROIs"
 section (show the ROIs row under the Cube slider, only the selected ROIs; the row's
 marks are always the theme's blue) and the "Mask" section (show the two Mask rows, under the
 Cube and the wavelength slider; their marks are a fixed orange). The colour swatches of
@@ -32,7 +33,7 @@ from .canvas_tools import _BUTTON_SIZE, _ICON_SIZE
 from .frame_tools import FrameToolsWidget, captioned_group
 from .mask_rows import MASK_COLOR
 from .range_controls import RangeButton
-from .slideshow import SlideshowSettings
+from .slideshow import TIMING_FPS, SlideshowSettings
 from .slideshow_ribbon_controls import SlideshowModeButton, SlideshowSpeedButton
 from .slider_colors import SliderColorControls
 from .slideshow_settings_panel import SlideshowSettingsPanel
@@ -67,9 +68,9 @@ class SliderRibbon(QWidget):
         self._mode_button = SlideshowModeButton(self)
         self._mode_button.mode_chosen.connect(lambda mode: self._choose(mode=mode))
         self._speed_button = SlideshowSpeedButton(self)
-        self._speed_button.speed_chosen.connect(lambda speed: self._choose(speed=speed))
+        self._speed_button.pace_chosen.connect(self._on_pace_chosen)
         self._mode_button.set_mode(self._settings.mode)
-        self._speed_button.set_speed(self._settings.speed)
+        self._speed_button.set_pace(self._settings.timing, self._settings.speed, self._settings.fps)
 
         self._settings_button = QToolButton(self)
         self._settings_button.setAutoRaise(True)
@@ -77,7 +78,7 @@ class SliderRibbon(QWidget):
         self._settings_button.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
         self._settings_button.setFixedSize(_BUTTON_SIZE, _BUTTON_SIZE)
         self._settings_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._settings_button.setToolTip("Slideshow settings: where the show ends, what to skip, faster drawing, repeat.")
+        self._settings_button.setToolTip("Slideshow settings: timing (measurement time or frames per second), where the show ends, what to skip, faster drawing, repeat.")
         self._menu = QMenu(self._settings_button)
         self._settings_panel = SlideshowSettingsPanel(self._menu)
         holder = QWidgetAction(self._menu)
@@ -174,7 +175,12 @@ class SliderRibbon(QWidget):
 
     def _on_panel_changed(self, settings: SlideshowSettings) -> None:
         self._settings = settings
+        self._speed_button.set_pace(settings.timing, settings.speed, settings.fps)  # the pop-out's Timing icons switch the speed text
         self.settings_changed.emit(settings)
+
+    def _on_pace_chosen(self, timing: str, value: int) -> None:
+        """A pick on the speed text: the timing, and the multiplier or the frames per second of it."""
+        self._choose(timing=timing, **({"fps": value} if timing == TIMING_FPS else {"speed": value}))
 
     def _choose(self, **fields: object) -> None:
         """A pick on the mode menu or the speed text: change those fields, tell the pop-out (it works on its own copy of the
@@ -189,7 +195,7 @@ class SliderRibbon(QWidget):
     def set_settings(self, settings: SlideshowSettings, *, emit: bool = False) -> None:
         self._settings = settings
         self._mode_button.set_mode(settings.mode)
-        self._speed_button.set_speed(settings.speed)
+        self._speed_button.set_pace(settings.timing, settings.speed, settings.fps)
         self._settings_panel.set_settings(settings)
         if emit:
             self.settings_changed.emit(settings)

@@ -305,6 +305,8 @@ ICONS: dict[str, str | Callable[[], QIcon]] = {
     "show_folder": "folder-search",
     "session": "device-floppy",
     "recent_sessions": "clock",  # File -> Session -> Recent Sessions
+    "slideshow_measurement_time": "stopwatch",  # slideshow speed menu: times the measurement time (1x ... 20x)
+    "slideshow_fps": "photo",  # slideshow speed menu: frames (images) per second
     "find_sessions": "search",  # File -> Session -> Find Sessions
     "new": "plus",
     "import": "file-import",

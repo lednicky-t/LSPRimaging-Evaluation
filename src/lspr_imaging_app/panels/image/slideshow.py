@@ -13,10 +13,14 @@ Two parts:
 
 Settings (``SlideshowSettings``):
 
-- **speed**: 1x, 2x, 5x, 10x, 20x. 1x is the experiment's own time when the dataset has acquisition timing: in the
+- **timing**: how long a step lasts. ``TIMING_MEASUREMENT``: the experiment's own time times **speed**;
+  ``TIMING_FPS``: a fixed **fps** (steps per second), the same in every mode and for every dataset.
+- **speed** (measurement timing): 1x, 2x, 5x, 10x, 20x. 1x is the experiment's own time when the dataset has acquisition timing: in the
   Wavelengths mode the average time between two consecutive wavelengths, in the modes that step through cubes the average
   time one cube's wavelengths take (a cube step at 1x lasts as long as the Wavelengths mode takes to
   play that cube). Without timing a step lasts 0.5 s in every mode.
+- **fps** (frames-per-second timing): 5, 10, 20, 30, 40. A target: the next step also waits for the image of the last one to be
+  on screen (`frame_displayed`), so a slow render shows fewer frames per second, never a backlog.
 - **mode** ``MODE_ALL``: every wavelength of a cube, then the next cube.
   ``MODE_ONE_WAVELENGTH``: stay on the wavelength shown and step through the
   cubes (a cube that lacks that wavelength is skipped).
@@ -68,7 +72,11 @@ MODE_ROW_MARKS = "row_marks"  # the wheel over the Mask row under the Cube slide
 STATE_MODES = (MODE_ROI_STATES, MODE_MASK_STATES, MODE_EVENTS, MODE_ROW_MARKS)  # modes whose cubes are handed in by the owner of the marks
 END_CUBE = "cube"
 END_DATASET = "dataset"
+TIMING_MEASUREMENT = "measurement"  # a step lasts the experiment's own time, divided by `speed`
+TIMING_FPS = "fps"  # a step lasts 1 / `fps` seconds
+TIMINGS = (TIMING_MEASUREMENT, TIMING_FPS)
 SPEEDS = (1, 2, 5, 10, 20)
+FPS_CHOICES = (5, 10, 20, 30, 40)
 DEFAULT_INTERVAL_S = 0.5  # 1x when the dataset has no timing
 MIN_INTERVAL_S = 0.01  # 100 steps/s: only a cap for absurdly short 1x intervals (20x of a 0.34 s dataset is 17 ms); the real rate is set by the render, see `frame_displayed`
 MAX_WAIT_FOR_FRAME_S = 2.0  # never wait longer than this for a frame to appear (a step that shows nothing)
@@ -77,8 +85,10 @@ _POLL_MS = 10
 
 @dataclass(frozen=True)
 class SlideshowSettings:
-    speed: int = 1
+    speed: int = 1  # multiplier of the measurement time (timing = TIMING_MEASUREMENT)
     mode: str = MODE_ALL
+    timing: str = TIMING_MEASUREMENT
+    fps: int = 10  # steps per second (timing = TIMING_FPS)
     repeat: bool = False
     end: str = END_DATASET
     skip_ignored: bool = True  # leave ignored frames out of the show
@@ -267,8 +277,11 @@ class SlideshowController(QObject):
         return self._playing  # not the timer: it is inactive while a step's handlers run
 
     def interval_seconds(self) -> float:
-        """Time between two steps at the current speed. 1x is the experiment's time: between two wavelengths in the Wavelengths
-        mode, one cube's wavelengths together in the modes that step through cubes (the module docstring)."""
+        """Time between two steps. Frames-per-second timing: 1 / fps. Measurement timing: the experiment's time divided by the
+        speed; 1x is between two wavelengths in the Wavelengths mode, one cube's wavelengths together in the modes that step
+        through cubes (the module docstring)."""
+        if self._settings.timing == TIMING_FPS:
+            return max(1.0 / max(self._settings.fps, 1), MIN_INTERVAL_S)
         if self._settings.mode == MODE_ALL:
             base = self._dataset.mean_frame_interval_seconds() or DEFAULT_INTERVAL_S
         else:
