@@ -315,6 +315,16 @@ class ScanTask(ThreadedTask):
 
     # -- the task thread -----------------------------------------------------------------------------------------------------
 
+    def _prepare_store(self, store: ScanStore, plan: ScanPlan, dataset_label: str, hashes: np.ndarray) -> np.ndarray:
+        """`ScanStore.prepare` with the one-time conversion of an older file shown: its progress on the task's bar (a bar of its own, 0-100 %,
+        before the scan's), its Cancel the task's."""
+        report = throttled(self._emit_progress)  # a report per block of rows: ~100 a second
+
+        def progress(fraction: float, message: str) -> None:
+            report(fraction, f"{message} ({fraction * 100:.0f}%)")
+
+        return store.prepare(plan, dataset_label=dataset_label, hashes=hashes, progress=progress, cancelled=self._cancel_event.is_set)
+
     def _compute(
         self, snapshot: ScanSource, methods, exclusion_mode, trimmed_fraction, processes, store_path, only_stale, dataset_label, warm=None, wanted=None,
         only_cubes=None,
@@ -338,7 +348,7 @@ class ScanTask(ThreadedTask):
                 extra = None  # bool [cube, roi]: cells outside the selection read with it (`scan_neighbours`)
                 if store is not None:
                     history = store.history(plan) if selected is not None else None  # before `prepare`, which may make the file anew
-                    stored = store.prepare(plan, dataset_label=dataset_label, hashes=hashes)
+                    stored = self._prepare_store(store, plan, dataset_label, hashes)
                     outdated = None
                     if only_stale or history is not None:
                         outdated = stale_cell_matrix(stored, hashes)

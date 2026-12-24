@@ -24,7 +24,18 @@ it. The file records `converted_from_schema_version` and `converted_at_utc`; the
 kept and `SCAN_ALGORITHM_VERSION` was not bumped: a new scan of the same inputs stores the same float32 numbers as the conversion, so "same
 hash => same numbers" still holds and nothing needs to be scanned again. (Maintainer 2026-12-24: current results need no special care.)
 
-A file is converted only when a scan runs; opening a session only reads it (1.1 files are still read as they are).
+A file is converted only when a scan runs; opening a session only reads it (1.1 files are still read as they are). The conversion reports
+progress on the task's bar ("Converting the scan file to the smaller format (once) N%"), and Stop works during it: the copy is removed,
+the old file stays, the run ends as stopped (added 2026-12-24).
+
+## Where the file is shown (2026-12-24)
+
+The **Sensorgram's title row**, between the title and the help / undock / close buttons (`panels/sensorgram/scan_file_header.py`, put
+there by `PanelContainer.set_title_widget`): only the path (cut at the left, so the session and file name stay; right-click: Open folder,
+Copy path) and the size. The size's tooltip has the rest (cubes saved, ROIs, wavelengths, format, and that the next Update converts a 1.1
+file). The maintainer asked for path and size only, in the title row like the ROI / Groups counts (a first version was a full line under the
+ribbon). Read off the GUI thread by the same read as the Analysis tab's line (`ScanFileLine`, `on_facts`), again after every scan. The
+dataset path in the menu bar has the same right-click menu (`panels/path_label.PathLabel`, shared).
 
 ## The room check before a run
 
@@ -50,8 +61,8 @@ LbL zarr session (`05_LbL_pumpplan...`, 2,655 cubes x 160 ROIs x 26 wl, 597 MB; 
 | + no empty reference sides (C) | 59 % | 65 % | | same |
 | + no `n_nominal` (D) | 55 % | 61 % | | same |
 
-- **The built code on a copy of the whole LbL file** (2,655 cubes): converted in 29 s, 626 MB -> 201 MB (32 %); hashes and counts
-  identical, every mean equal to its float32 rounding. Whole-file `read_scan` 1.26 s (1.1) -> 2.97 s (1.2), best of 3: decompression, single
+- **The built code on a copy of the whole LbL file** (2,655 cubes): converted in 9.4 s on a quiet machine (copy 6.9 s, compare 2.5 s; 29 s
+  while the test suite ran), 626 MB -> 201 MB (32 %); hashes and counts identical, every mean equal to its float32 rounding. Whole-file `read_scan` 1.26 s (1.1) -> 2.97 s (1.2), best of 3: decompression, single
   thread (h5py has one lock). Reading float32 with `astype(float64)` inside h5py is faster than reading float32 and converting in numpy
   (0.54 vs 0.89 s for `mean`). Scaled to the 3,754-ROI stripe session: roughly 30 s -> 70 s, on the scan-results thread, not the GUI thread.
   A faster filter (lzf: 34 % instead of 31 %, reads ~1.5x faster) is the knob if this matters; reading only the ROIs shown is the step-2

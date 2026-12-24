@@ -314,6 +314,7 @@ class PanelContainer(QDockWidget):
         self._title_current = 0
         self._title_words: list[QLabel] = []
         self._title_separators: list[QLabel] = []
+        self._title_widget: QWidget | None = None  # the panel's own widget in the title row (`set_title_widget`)
         self.setObjectName(f"{title.replace(' ', '')}Panel")
         self._frame_border_color: str | None = None
         self._frame_fill_color: str | None = None
@@ -525,6 +526,9 @@ class PanelContainer(QDockWidget):
         layout.addWidget(label)
 
         self._build_subtitle(row, theme, layout)
+        if self._title_widget is not None:
+            # Re-parented into each new bar (a theme change builds the bar again); the old bar is only hidden by Qt, not deleted.
+            layout.addWidget(self._title_widget, 1)
 
         self._build_help_and_collapse(row, theme, title, layout)
 
@@ -557,7 +561,7 @@ class PanelContainer(QDockWidget):
         subtitle_label.setVisible(bool(self._subtitle_text))
         centered_layout.addWidget(subtitle_label)
         centered_layout.addStretch(1)
-        layout.addWidget(centered, 1)
+        layout.addWidget(centered, 0 if self._title_widget is not None else 1)  # a title widget takes the room instead
         self._subtitle_label = subtitle_label
         self._subtitle_centered = centered
 
@@ -714,6 +718,17 @@ class PanelContainer(QDockWidget):
             self._subtitle_label.setText(text)
             self._subtitle_label.setToolTip(tooltip)
             self._subtitle_label.setVisible(bool(text))
+
+    def set_title_widget(self, widget: QWidget) -> None:
+        """Put the panel's own ``widget`` in the title row, after the title and before the help / undock / close buttons (e.g. the
+        Sensorgram's scan-file path and size). It takes the room left in the row: it must be able to shrink to nothing, or it sets the
+        panel's narrowest width. The dock keeps it through theme changes."""
+        self._title_widget = widget
+        if not self._collapsed:
+            self.setTitleBarWidget(self._build_title_bar(self._title, get_active_theme()))
+
+    def title_widget(self) -> QWidget | None:
+        return self._title_widget
 
     def set_subtitle_columns(self, columns: Sequence[SubtitleColumn]) -> None:
         """Status fields after the panel title ("fields will have

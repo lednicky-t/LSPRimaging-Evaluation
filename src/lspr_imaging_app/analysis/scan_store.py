@@ -55,7 +55,7 @@ import os
 import queue
 import threading
 import time
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -65,6 +65,7 @@ import numpy as np
 
 from ..applog.events import log_event
 from ..domain.roi_shapes import Circle, Rectangle
+from ..progress import Cancelled
 from ..version import APP_NAME, APP_VERSION
 from .frame_reduce import RoiSet
 from .scan_carry import Carry, candidate_rows, find_carry
@@ -90,6 +91,10 @@ _FILE_SPACE = {"fs_strategy": "fsm", "fs_persist": True, "libver": ("v110", "lat
 """The file keeps its free-space list across openings, so the space of a rewritten (moved) compressed chunk is used again."""
 _IDENTITY_ATTRS = ("schema_version", "schema_major", "schema_minor")
 """Attributes that describe the layout: a converted copy keeps its own (the current ones)."""
+CONVERTING_TEXT = "Converting the scan file to the smaller format (once)"
+"""The progress message of the one-time conversion (:meth:`ScanStore._convert_to_current_layout`); the Sensorgram's header shows it too."""
+_COPY_SHARE = 0.73
+"""Share of a conversion's time that is the copy (the rest: the comparison): 6.9 of 9.4 s on the real LbL file (626 MB), see the compression doc."""
 FORMAT_NAME = "lspri_scan_hdf5"
 FORMAT_VERSION = 1
 SIDE_LABELS = ("sample", "reference")
@@ -230,9 +235,36 @@ def read_scan(path: Path) -> StoredScan:
         raise ScanFileError(f"cannot read {path}: {exc}") from exc
 
 
-def describe_file(path: Path) -> str | None:
-    """One line about an existing scan file for the Workflow panel; None when there is no file. Opens it read-only and reads only the
-    small ``cell_hash`` table, so it is cheap enough to call when a session is opened."""
+@dataclass(frozen=True)
+class ScanFileFacts:
+    """What the Analysis tab's line and the Sensorgram's header say about a scan file (`read_file_facts`). ``error`` non-empty: the file
+    exists but cannot be read, and only ``path`` and ``size_bytes`` are meaningful."""
+
+    path: Path
+    size_bytes: int
+    cubes_saved: int = 0
+    cubes: int = 0
+    rois: int = 0
+    wavelengths: int = 0
+    schema_version: str = ""
+    error: str = ""
+
+    def line(self) -> str:
+        """The Analysis tab's one line."""
+        if self.error:
+            return f"{self.path.name} cannot be read: {self.error}"
+        return (f"{self.path.name}: {self.cubes_saved} of {self.cubes} cubes saved ({self.rois} ROIs, {self.wavelengths} wavelengths, "
+                f"{self.size_bytes / 1e6:.0f} MB)")
+
+    def needs_conversion(self) -> bool:
+        """True for a readable file of an older schema: the next scan converts it (:meth:`ScanStore.prepare`)."""
+        return not self.error and self.schema_version != SCHEMA_VERSION
+
+
+def read_file_facts(path: Path) -> ScanFileFacts | None:
+    """The facts of an existing scan file; None when there is no file. Opens it read-only and reads only the ``cell_hash`` table
+    (8 bytes per cube and ROI), so it is cheap enough to call when a session is opened or a scan has finished. Call off the GUI thread
+    (`scan_file_line.ScanFileLine`)."""
     path = Path(path)
     if not path.exists():
         return None
@@ -242,9 +274,23 @@ def describe_file(path: Path) -> str | None:
             done = int((f["state/cell_hash"][()] != 0).all(axis=1).sum())
             n_cube, n_roi = f["state/cell_hash"].shape
             n_wl = f["axes/wavelength_nm"].shape[0]
+            schema = _text(f.attrs.get("schema_version", ""))
     except (OSError, KeyError, ScanFileError) as exc:
-        return f"{path.name} cannot be read: {exc}"
-    return f"{path.name}: {done} of {n_cube} cubes saved ({n_roi} ROIs, {n_wl} wavelengths, {path.stat().st_size / 1e6:.0f} MB)"
+        return ScanFileFacts(path, _size_or_zero(path), error=str(exc))
+    return ScanFileFacts(path, _size_or_zero(path), done, int(n_cube), int(n_roi), int(n_wl), schema)
+
+
+def _size_or_zero(path: Path) -> int:
+    try:
+        return int(path.stat().st_size)
+    except OSError:
+        return 0
+
+
+def describe_file(path: Path) -> str | None:
+    """One line about an existing scan file for the Analysis tab; None when there is no file (:func:`read_file_facts`)."""
+    facts = read_file_facts(path)
+    return None if facts is None else facts.line()
 
 
 def stale_cell_matrix(stored: np.ndarray, current: np.ndarray) -> np.ndarray:
@@ -362,9 +408,10 @@ def _in_current_layout(f: h5py.File) -> bool:
     return all(f[path].dtype == STORED_FLOAT for path in _float_paths(f))
 
 
-def _copy_scan_content(old: h5py.File, new: h5py.File) -> None:
+def _copy_scan_content(old: h5py.File, new: h5py.File, step: Callable[[int], None] | None = None) -> None:
     """Everything an ``old`` scan file holds into the empty skeleton ``new`` (same axes): attributes, arrays (floats rounded to the stored type
-    of ``new``), state and metadata. ``new`` keeps its own layout attributes and records which version it was converted from."""
+    of ``new``), state and metadata. ``new`` keeps its own layout attributes and records which version it was converted from. ``step(rows)``
+    is called after each block of rows copied (progress and Cancel of a conversion)."""
     for key, value in old.attrs.items():
         if key not in _IDENTITY_ATTRS:
             new.attrs[key] = value
@@ -376,15 +423,17 @@ def _copy_scan_content(old: h5py.File, new: h5py.File) -> None:
             continue
         for start in range(0, source.shape[0], _ROWS_PER_COPY):
             target[start:start + _ROWS_PER_COPY] = source[start:start + _ROWS_PER_COPY]
+            if step is not None:
+                step(min(_ROWS_PER_COPY, source.shape[0] - start))
     for group in _METADATA_GROUPS:
         for name in old[group]:
             old.copy(f"{group}/{name}", new[group], name=name)
 
 
-def _same_scan_content(old: h5py.File, new: h5py.File) -> bool:
+def _same_scan_content(old: h5py.File, new: h5py.File, step: Callable[[int], None] | None = None) -> bool:
     """True when ``new`` holds exactly what ``old`` holds: every array (NaN equal to NaN; a float array of ``old`` as its rounding to the stored
     type of ``new``, the only change a conversion may make), the state, the metadata entries and their attributes, and every attribute but the
-    layout ones (:data:`_IDENTITY_ATTRS`, and the conversion record)."""
+    layout ones (:data:`_IDENTITY_ATTRS`, and the conversion record). ``step(rows)`` as in :func:`_copy_scan_content`."""
     floats = set(_float_paths(old))
     for path in _array_paths(old) + list(_STATE_PATHS):
         source, target = old[path], new[path]
@@ -399,6 +448,8 @@ def _same_scan_content(old: h5py.File, new: h5py.File) -> bool:
                 expected = expected.astype(target.dtype)
             if not np.array_equal(expected, target[start:start + _ROWS_PER_COPY], equal_nan=source.dtype.kind == "f"):
                 return False
+            if step is not None:
+                step(min(_ROWS_PER_COPY, source.shape[0] - start))
     for group in _METADATA_GROUPS:
         if set(old[group]) != set(new[group]):
             return False
@@ -428,11 +479,16 @@ class ScanStore:
 
     # -- preparing a run -------------------------------------------------------------------------------------------------------
 
-    def prepare(self, plan: ScanPlan, *, dataset_label: str = "", hashes: np.ndarray | None = None) -> np.ndarray:
+    def prepare(
+        self, plan: ScanPlan, *, dataset_label: str = "", hashes: np.ndarray | None = None,
+        progress: Callable[[float, str], None] | None = None, cancelled: Callable[[], bool] | None = None,
+    ) -> np.ndarray:
         """Make the file ready for a run of ``plan`` and return the cell hashes it holds for the plan's cubes (``uint64 [cube, roi]``, 0 =
         never computed). Creates the file (or replaces an incompatible one, see the module docstring) and records the plan's recipe and ROI
         layouts. Call on the task thread, never while another writer has the file open. ``hashes`` (``cell_hashes(plan)``): lets cells of
-        ROIs that were renumbered, or of a file with another ROI list, be carried over (`scan_carry`); without it nothing is carried."""
+        ROIs that were renumbered, or of a file with another ROI list, be carried over (`scan_carry`); without it nothing is carried.
+        ``progress`` / ``cancelled``: only the one-time conversion of an older file reports and checks them (it takes ~30 s for 600 MB);
+        a Cancel there raises :class:`~..progress.Cancelled` with the original file untouched."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.replaced, self.carried_cells = False, 0
         if self.path.exists():
@@ -447,7 +503,7 @@ class ScanStore:
         if not self.path.exists():
             self._create(plan, dataset_label)
         elif self._needs_conversion():
-            self._convert_to_current_layout(plan, dataset_label)
+            self._convert_to_current_layout(plan, dataset_label, progress, cancelled)
         self._cube_row = {int(c): i for i, c in enumerate(plan.dataset_cubes)}
         recipe = recipe_of(plan.settings)
         recipe_text, recipe_hex = recipe_json(recipe), recipe_digest(recipe).hex()
@@ -654,31 +710,60 @@ class ScanStore:
         except (OSError, KeyError):
             return False  # unreadable: the other checks of `prepare` have already dealt with it
 
-    def _convert_to_current_layout(self, plan: ScanPlan, dataset_label: str) -> None:
+    def _convert_to_current_layout(
+        self, plan: ScanPlan, dataset_label: str, progress: Callable[[float, str], None] | None = None, cancelled: Callable[[], bool] | None = None,
+    ) -> None:
         """Replace a file of an older layout (plain float64, or gzip without persisted free space) by one in the current layout with the same
         content, floats rounded to :data:`STORED_FLOAT`. The copy is compared array for array before it is swapped in; on any problem (a reader
         holds the file open, the disk is full, a difference) the original stays as it is and the run goes on with it. Cell hashes are kept: a new
-        scan of the same inputs stores the same float32 numbers, so "same hash => same numbers" holds."""
+        scan of the same inputs stores the same float32 numbers, so "same hash => same numbers" holds.
+
+        ``progress(fraction, CONVERTING_TEXT)`` after each block of rows, copy then compare (:data:`_COPY_SHARE` of the time is the copy);
+        ``cancelled`` is checked there too: a Cancel removes the copy, keeps the original and raises :class:`Cancelled`."""
         tmp = self.path.with_name(self.path.name + ".convert.tmp")
         started = time.perf_counter()
         old_size = self.path.stat().st_size
+        swapped = False
         try:
             self._write_skeleton(plan, dataset_label, tmp)
             with h5py.File(self.path, "r") as old, h5py.File(tmp, "r+") as new:
-                _copy_scan_content(old, new)
-                same = _same_scan_content(old, new)
+                rows = sum(old[p].shape[0] for p in _array_paths(old) + list(_STATE_PATHS) if old[p].ndim and old[p].shape[0])
+                done = {"copy": 0, "compare": 0}
+
+                def stepper(stage: str, base: float, share: float) -> Callable[[int], None]:
+                    def step(n_rows: int) -> None:
+                        done[stage] += n_rows
+                        if cancelled is not None and cancelled():
+                            raise Cancelled()
+                        if progress is not None:
+                            progress(base + share * done[stage] / max(rows, 1), CONVERTING_TEXT)
+                    return step
+
+                if progress is not None:
+                    progress(0.0, CONVERTING_TEXT)
+                _copy_scan_content(old, new, stepper("copy", 0.0, _COPY_SHARE))
+                copied = time.perf_counter()
+                same = _same_scan_content(old, new, stepper("compare", _COPY_SHARE, 1.0 - _COPY_SHARE))
             if not same:
                 raise ScanFileError("the converted copy differs from the original")
             os.replace(tmp, self.path)
+            swapped = True
+        except Cancelled:
+            logger.info("conversion of the scan file stopped; it stays as it is")
+            raise
         except (OSError, KeyError, ScanFileError) as exc:
             logger.warning("could not convert the scan file to the current layout (%s); it stays as it is", exc)
-            try:
-                tmp.unlink(missing_ok=True)
-            except OSError:
-                pass
             return
+        finally:
+            if not swapped:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        finished = time.perf_counter()
         log_event(logger, "scan.file_converted", logging.INFO, schema_version=SCHEMA_VERSION, old_mb=round(old_size / 1e6, 1),
-                  new_mb=round(self.path.stat().st_size / 1e6, 1), convert_s=round(time.perf_counter() - started, 1))
+                  new_mb=round(self.path.stat().st_size / 1e6, 1), convert_s=round(finished - started, 1),
+                  copy_s=round(copied - started, 1), compare_s=round(finished - copied, 1))
 
     def bytes_to_add(self, plan: ScanPlan) -> int:
         """At most the bytes the file grows by when the cubes of ``plan`` are written (`scan_disk_space.growth_bound_bytes`). Call after

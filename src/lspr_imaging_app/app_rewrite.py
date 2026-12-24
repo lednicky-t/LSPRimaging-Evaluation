@@ -36,7 +36,7 @@ from .app_wiring.modules import AppModules, analysis_scan_source
 from .app_wiring.plot_export import plot_export_context
 from .app_wiring.signal_map import wire_signal_map
 from .app_wiring.status_bar import build_status_bar
-from .app_wiring.dock_layout import DOCK_LAYOUT_STATE_VERSION, build_dock_layout, restore_window_state
+from .app_wiring.dock_layout import DOCK_LAYOUT_STATE_VERSION, build_dock_layout, restore_window_state, scan_file_header_of
 from .app_wiring.preferences import wire_preferences
 from .app_wiring.session import SessionParts, build_session_autosave, cached_frame_naming, capture_session, carried_parts, wire_session_coordinator
 from .app_wiring.theme_menu import wire_theme_menu
@@ -1084,11 +1084,11 @@ def build_main_window(
     check_presenters = (data_checks, position, position.effect)  # Estimate effect is a task of its own (status bar, Stop)
     build_status_bar(window, m, file_actions, image_panel, roi_table_panel, spectra_panel, sensorgram_panel, startup, check_presenters)
     m.session_prompts.attach(window, window.statusBar(), (menus.edit, file_actions.import_menu, file_actions.export_menu))  # menus that change a session
-    wire_analysis_scan(m, image_panel.ribbon.analysis_tab, ui_state)
     _wire_session_carry_prompt(window, m)
     _wire_edit_menu(menus.edit, window)
     stages.done("menus and status bar")
     panel_docks = build_dock_layout(window, image_panel, histogram_panel, roi_table_panel, spectra_panel, sensorgram_panel)
+    wire_analysis_scan(m, image_panel.ribbon.analysis_tab, ui_state, scan_header=scan_file_header_of(panel_docks))
     stages.done("dock layout")
 
     def _open_zarr_export() -> None:  # File > Export > Dataset as OME-Zarr...: bring the Image panel forward on its OME-Zarr tab

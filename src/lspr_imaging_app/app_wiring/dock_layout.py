@@ -16,6 +16,7 @@ from ..panels.image import ImagePanel
 from ..panels.panel_visibility import ensure_floating_panels_on_screen
 from ..panels.roi_table import RoiTablePanel
 from ..panels.sensorgram import SensorgramPanel
+from ..panels.sensorgram.scan_file_header import ScanFileHeader
 from ..panels.spectra import SpectraPanel
 from ..storage.app_settings import AppSettings
 
@@ -84,6 +85,14 @@ def wire_roi_table_title(dock: PanelContainer, panel: RoiTablePanel) -> None:
     panel.group_only_changed.connect(lambda on: dock.set_title_current(1 if on else 0))
 
 
+def scan_file_header_of(docks: dict[str, PanelContainer]) -> ScanFileHeader:
+    """The scan-file path and size in the Sensorgram dock's title row (put there by `build_dock_layout`)."""
+    header = docks["Sensorgram"].title_widget()
+    if not isinstance(header, ScanFileHeader):
+        raise TypeError("The Sensorgram dock has no scan-file header in its title row.")
+    return header
+
+
 def build_dock_layout(
     window: QMainWindow,
     image_panel: ImagePanel,
@@ -114,6 +123,8 @@ def build_dock_layout(
     roi_table_dock.set_subtitle_columns(roi_table_panel.title_columns())
     spectra_dock = PanelContainer("Spectra", spectra_panel, window, help_text=help_for("Spectra"))
     sensorgram_dock = PanelContainer("Sensorgram", sensorgram_panel, window, help_text=help_for("Sensorgram"))
+    # The scan file the plot is drawn from (path and size) in the title row; filled by app_wiring/analysis_scan.py.
+    sensorgram_dock.set_title_widget(ScanFileHeader(sensorgram_dock))
 
     # The frame status ("Cube X", "550 nm", time, comment) shown in the Image
     # dock's own title bar rather than in a

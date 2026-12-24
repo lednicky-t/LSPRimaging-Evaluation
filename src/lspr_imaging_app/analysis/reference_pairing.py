@@ -127,8 +127,8 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi], changed_identity: Col
             out[:, at, :, REFERENCE] = source[:, src, :, SAMPLE]
         ok = stored.cell_hash[:, src] != 0
         cell_hash[:, at] = np.where(ok, cell_hash[:, at], cell_hash.dtype.type(0))
-    for position, rows in pooled:
-        _pool_into(stored, values, std, n_valid, n_nominal, n_masked, cell_hash, position, rows)
+    if pooled:
+        _pool_into(stored, values, std, n_valid, n_nominal, n_masked, cell_hash, pooled)
 
     recipe_id = cut(stored.recipe_id) if stored.recipe_id.ndim == 2 else stored.recipe_id
     layout_id = cut(stored.layout_id) if stored.layout_id.ndim == 2 else stored.layout_id
@@ -149,29 +149,62 @@ def _empty_reference(values, std, n_valid, n_nominal, n_masked, cell_hash, posit
     cell_hash[:, position] = 0  # not complete until the scan includes the reference
 
 
-def _pool_into(stored, values, std, n_valid, n_nominal, n_masked, cell_hash, position: int, rows: list[int]) -> None:
-    """The reference side of sample ``position`` as the pixels of the reference ROIs at file ``rows`` pooled into one region.
+# Cells of one gathered [cube, reference ROI, wavelength] array per block of cubes in `_pool_into` (~32 MB as float64): bounds the memory.
+_POOL_BLOCK_CELLS = 4_000_000
 
-    With region ``i`` of ``n_i`` pixels, mean ``m_i`` and standard deviation ``s_i`` (ddof = 1): ``N = sum n_i``, ``M = sum n_i m_i / N`` and
-    ``(N - 1) S^2 = sum (n_i - 1) s_i^2 + sum n_i (m_i - M)^2``, the within-region plus the between-region sum of squares: the standard deviation
-    of all the pixels together. A region with no valid pixel adds nothing; one with a single pixel adds no within-region part. Per (cube,
-    wavelength) cell, in float64."""
-    n = np.stack([stored.n_valid[:, r, :, SAMPLE] for r in rows]).astype(np.float64)  # [region, cube, wavelength]
-    mean = np.stack([stored.values[POOLED_METHOD][:, r, :, SAMPLE] for r in rows])
-    s = np.stack([stored.std[:, r, :, SAMPLE] for r in rows])
-    has = (n > 0) & np.isfinite(mean)
-    weight = np.where(has, n, 0.0)
-    total = weight.sum(axis=0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        pooled_mean = np.where(total > 0, (weight * np.where(has, mean, 0.0)).sum(axis=0) / total, np.nan)
-        within = np.where(has & (n > 1) & np.isfinite(s), (n - 1.0) * s * s, 0.0).sum(axis=0)
-        between = (weight * (np.where(has, mean, 0.0) - np.where(total > 0, pooled_mean, 0.0)) ** 2).sum(axis=0)
-        pooled_std = np.where(total > 1, np.sqrt((within + between) / (total - 1.0)), np.nan)
-    for m, v in values.items():
-        v[:, position, :, REFERENCE] = pooled_mean if m == POOLED_METHOD else np.nan
-    std[:, position, :, REFERENCE] = pooled_std
-    n_valid[:, position, :, REFERENCE] = total.astype(n_valid.dtype)
-    n_nominal[:, position, :, REFERENCE] = sum(stored.n_nominal[:, r, :, SAMPLE].astype(np.float64) for r in rows).astype(n_nominal.dtype)
-    n_masked[:, position, :, REFERENCE] = sum(stored.n_masked[:, r, :, SAMPLE].astype(np.float64) for r in rows).astype(n_masked.dtype)
-    complete = np.logical_and.reduce([stored.cell_hash[:, r] != 0 for r in rows])
-    cell_hash[:, position] = np.where(complete, cell_hash[:, position], cell_hash.dtype.type(0))  # a cube where a reference was never scanned is not complete
+
+def _pool_into(stored, values, std, n_valid, n_nominal, n_masked, cell_hash, pooled: list[tuple[int, list[int]]]) -> None:
+    """The reference side of each sample ``(position, rows)`` in ``pooled`` as the pixels of the reference ROIs at file ``rows`` pooled into
+    one region.
+
+    With region ``i`` of ``n_i`` pixels, mean ``m_i`` and standard deviation ``s_i`` (ddof = 1), the sums of the pooled pixels are
+    ``N = sum n_i``, ``sum x = sum n_i m_i`` and ``sum x^2 = sum ((n_i - 1) s_i^2 + n_i m_i^2)``; then ``M = sum x / N`` and
+    ``(N - 1) S^2 = sum x^2 - N M^2``: the mean and standard deviation of all the pixels together. A region with no valid pixel adds nothing;
+    one with a single pixel adds no spread of its own. Per (cube, wavelength) cell, in float64.
+
+    The three sums are made once per reference ROI and added up for every sample in one sparse matrix product (samples x reference ROIs),
+    a block of cubes at a time. Pooling sample by sample took 140-530 s on 1,996 samples with 4-16 references each over 1,973 cubes
+    (2026-12-24); this form is ~5x faster. It is the same quantity: on that session the means were bit for bit equal and the standard
+    deviations within 4e-12 (relative) of the sample-by-sample form (the sum of squares minus ``N M^2`` rounds differently), with the same
+    empty cells and counts (`docs/reference_pairing_speed_2026-12-24.md`)."""
+    from scipy import sparse  # here, not at the top: only a session with pooled references needs it
+
+    at = np.array([position for position, _rows in pooled], dtype=np.intp)
+    used, columns = np.unique(np.concatenate([np.asarray(rows, dtype=np.intp) for _position, rows in pooled]), return_inverse=True)
+    lengths = [len(rows) for _position, rows in pooled]
+    # [sample, reference ROI]: 1 where the sample pools that ROI (a ROI linked twice counts twice, as its pixels would)
+    pool = sparse.csr_matrix(
+        (np.ones(len(columns)), (np.repeat(np.arange(len(pooled)), lengths), columns)), shape=(len(pooled), len(used)),
+    )
+
+    def add_up(x: np.ndarray) -> np.ndarray:  # [cube, reference ROI, wavelength] -> [cube, sample, wavelength], summed over each sample's ROIs
+        cubes, rois, wavelengths = x.shape
+        summed = pool @ x.transpose(1, 0, 2).reshape(rois, cubes * wavelengths)
+        return np.asarray(summed).reshape(len(pooled), cubes, wavelengths).transpose(1, 0, 2)
+
+    total_cubes, wavelengths = stored.cell_hash.shape[0], stored.std.shape[2]
+    block = max(1, _POOL_BLOCK_CELLS // max(1, len(used) * wavelengths))
+    for start in range(0, total_cubes, block):
+        c = slice(start, min(start + block, total_cubes))
+        # basic indexing first, then the rows: `a[c, used, :, SAMPLE]` would put the ROI axis first
+        n = stored.n_valid[c, :, :, SAMPLE][:, used].astype(np.float64)
+        mean = stored.values[POOLED_METHOD][c, :, :, SAMPLE][:, used]
+        s = stored.std[c, :, :, SAMPLE][:, used]
+        has = (n > 0) & np.isfinite(mean)
+        weight = np.where(has, n, 0.0)
+        m = np.where(has, mean, 0.0)
+        squares = np.where(has & (n > 1) & np.isfinite(s), (n - 1.0) * s * s, 0.0) + weight * m * m
+        total, sum_x, sum_x2 = add_up(weight), add_up(weight * m), add_up(squares)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            pooled_mean = np.where(total > 0, sum_x / total, np.nan)
+            spread = np.maximum(sum_x2 - total * np.where(total > 0, pooled_mean, 0.0) ** 2, 0.0)  # never below 0 by rounding
+            pooled_std = np.where(total > 1, np.sqrt(spread / (total - 1.0)), np.nan)
+        for method, v in values.items():
+            v[c, :, :, REFERENCE][:, at] = pooled_mean if method == POOLED_METHOD else np.nan
+        std[c, :, :, REFERENCE][:, at] = pooled_std
+        n_valid[c, :, :, REFERENCE][:, at] = total.astype(n_valid.dtype)
+        for out, source in ((n_nominal, stored.n_nominal), (n_masked, stored.n_masked)):
+            out[c, :, :, REFERENCE][:, at] = add_up(source[c, :, :, SAMPLE][:, used].astype(np.float64)).astype(out.dtype)  # whole numbers: exact
+        never_scanned = (stored.cell_hash[c][:, used] == 0).astype(np.float64)  # [cube, reference ROI]
+        complete = (pool @ never_scanned.T).T == 0  # [cube, sample]: every reference scanned on that cube
+        cell_hash[c, at] = np.where(complete, cell_hash[c, at], cell_hash.dtype.type(0))  # a cube where a reference was never scanned is not complete

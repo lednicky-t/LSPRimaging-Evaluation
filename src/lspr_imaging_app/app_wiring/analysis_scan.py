@@ -12,6 +12,7 @@ from ..analysis.scan_file_line import ScanFileLine
 from ..analysis.scan_scope import RoiScope, roi_scope
 from ..analysis.scan_store import FILE_NAME as SCAN_FILE_NAME
 from ..panels.image.analysis_tab import AnalysisTab
+from ..panels.sensorgram.scan_file_header import ScanFileHeader
 from ..panels.ui_state import UiStateStore
 from ..selection.frame_range import in_bounds
 from ..storage.session_index import session_dir_for
@@ -19,10 +20,11 @@ from ..storage.ui_state_keys import SCAN_FOLLOW_RANGE, read
 from .modules import AppModules, analysis_scan_source
 
 
-def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore) -> None:
+def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, scan_header: ScanFileHeader | None = None) -> None:
     """The Image panel's Analysis tab (Update / Complete scan / Scan file) and the scan task: the tab only emits requests and shows text; this
     decides where the file goes, starts the task on the GUI thread and turns its outcome into the tab's status line, and tells the Update button
-    how many cubes are out of date for the selected ROIs (`ScanResultsModule.stale_cubes(roi_ids)`).
+    how many cubes are out of date for the selected ROIs (`ScanResultsModule.stale_cubes(roi_ids)`). ``scan_header`` (the Sensorgram's
+    title row): the same read of the file's facts, again after every scan (a conversion is part of one).
     The worker processes kept ready between scans (Performance mode, the only one) are switched on by `main()` and started by
     `app_rewrite._wire_startup_calculation` once the application has finished starting up; a bare window (tests) keeps Normal, so no processes start there.
     `ui_state` remembers the menu tick "Follow the cube range"."""
@@ -36,11 +38,19 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore) 
             return None
         return session_dir_for(home, session_id) / "analysis" / SCAN_FILE_NAME
 
-    scan_line = ScanFileLine(row.set_status, scan_file, parent=row)  # the scan file is read on a thread (analysis/scan_file_line.py)
+    # the scan file is read on a thread (analysis/scan_file_line.py); its facts also go to the Sensorgram's header
+    scan_line = ScanFileLine(row.set_status, scan_file, parent=row, on_facts=scan_header.show_facts if scan_header is not None else None)
 
     def show_saved_scan(*_args: object) -> None:
         scan_line.show(scan_file())
         refresh_file_button()
+
+    def refresh_header(*_args: object) -> None:  # the facts only: the status keeps the scan's own message
+        if scan_header is not None:
+            scan_line.show(scan_file(), status=False)
+
+    if scan_header is not None:
+        m.dataset.dataset_cleared.connect(refresh_header)
 
     def refresh_file_button(*_args: object) -> None:
         path = scan_file()
@@ -97,6 +107,7 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore) 
         else:
             row.set_status(message, announce=True)
         refresh_file_button()
+        refresh_header()  # size and cubes saved changed (also after a stop or a failure: finished cubes are saved)
 
     results = m.scan_results
     results.set_scan_file(scan_file())

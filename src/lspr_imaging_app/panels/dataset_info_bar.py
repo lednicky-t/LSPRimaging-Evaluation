@@ -5,7 +5,7 @@ Layout (one line, in the menu bar, right of File / Edit / View / Help):
     C:\\Data\\2026-10-20\\chip3\\...\\run_07   OME-Zarr · 12.3 GB · C/WL: 120/8   ✓ Time   ✓ Plan
 
 - **Path**: the folder the dataset was opened from, shortened in the middle with an ellipsis when the window is narrow
-  (the full path is the tooltip).
+  (the full path is the tooltip; right-click: Open folder, Copy path, `path_label.PathLabel`).
 - **Stats**: type / size / cubes-per-wavelengths (the details are in File -> Dataset Manager).
 - **Time** (green ✓ / grey ✗ / amber ✓ when only some images are timed): the images have acquisition times, which is
   what makes Time mode for cubes work.
@@ -20,39 +20,17 @@ menus so the path can use all of it.
 from __future__ import annotations
 
 from PyQt6.QtCore import QEvent, QObject, Qt
-from PyQt6.QtGui import QResizeEvent
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenuBar, QSizePolicy, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenuBar, QWidget
 
 from lspr_ui import get_active_theme
 
 from ..dataset import DatasetModule
 from ..dataset.model import ImageDataset
 from .dataset_manager.summary import format_bytes
+from .path_label import PathLabel
 
 _GAP_PX = 12
 _RIGHT_MARGIN_PX = 8
-
-
-class _PathLabel(QLabel):
-    """A label that shortens its text in the middle to the width it is given (and may shrink to nothing)."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._full_text = ""
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-
-    def set_full_text(self, text: str) -> None:
-        self._full_text = text
-        self._elide()
-
-    def resizeEvent(self, event: QResizeEvent | None) -> None:  # Qt override
-        super().resizeEvent(event)
-        self._elide()
-
-    def _elide(self) -> None:
-        shown = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, max(self.width(), 0))
-        if shown != self.text():
-            self.setText(shown)
 
 
 class DatasetInfoBar(QWidget):
@@ -61,7 +39,7 @@ class DatasetInfoBar(QWidget):
         self._dataset = dataset
         self._loaded: ImageDataset | None = None
 
-        self._path_label = _PathLabel(self)
+        self._path_label = PathLabel(self)
         self._stats_label = QLabel(self)
         self._time_label = QLabel(self)
         self._plan_label = QLabel(self)
@@ -98,14 +76,12 @@ class DatasetInfoBar(QWidget):
             label.setStyleSheet(f"color: {theme.text_dim};")
         if loaded is None:
             self._path_label.set_full_text("No dataset loaded")
-            self._path_label.setToolTip("")
             for label in (self._stats_label, self._time_label, self._plan_label):
                 label.setVisible(False)
             return
 
-        self._path_label.set_full_text(str(loaded.home))
         data_folder = f"\nData: {loaded.folder}" if loaded.folder != loaded.home else ""
-        self._path_label.setToolTip(f"{loaded.home}{data_folder}")
+        self._path_label.set_path(loaded.home, tooltip=f"{loaded.home}{data_folder}\nRight-click: open the folder or copy the path.")
         self._stats_label.setText(self._stats_text(loaded))
         self._stats_label.setToolTip("Type · size · spectral cubes / wavelengths.")
 

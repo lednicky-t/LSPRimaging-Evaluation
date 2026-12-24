@@ -11,7 +11,13 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
 - **Smaller scan files** (`scan.h5` schema **1.2**): about a third of the size (a 16 GB file would be ~5 GB). The pixel means and STDs are
   stored as float32 and compressed; a Sensorgram value moves by at most 0.02 pm, far below its noise. An existing scan file is converted once at
   the next Update (it keeps its results, nothing is scanned again). Reading a scan file outside the app now needs HDF5 1.10 or later (MATLAB
-  R2021b or later). On a nearly full drive the space check before a scan is more careful than before ("adds up to").
+  R2021b or later). On a nearly full drive the space check before a scan is more careful than before ("adds up to"). The conversion shows
+  its progress and can be stopped (the old file is kept).
+- **Faster pairing with several linked references**: a session whose samples are each linked to several reference ROIs (stripes) spent
+  minutes after start-up and after every scan combining them; now 3-5x faster. The numbers are the same (pooled standard deviations within
+  5e-12, far below what the file stores).
+- **Scan file in the Sensorgram's title row**: the scan file's path and size next to the panel title (hover the size for cubes saved, ROIs,
+  wavelengths and format). Right-click the path to open its folder or copy it; the dataset path in the menu bar has the same right-click menu now.
 - **Chromatic stability window, two more columns**: the worst point inside the area both cubes' landmarks cover (with that area's share of the
   image; outside it the fits extrapolate), and each cube's median difference to the other cubes; the headline names the cube most unlike the
   rest, which may be the reference itself. The verdict and the older numbers are unchanged.

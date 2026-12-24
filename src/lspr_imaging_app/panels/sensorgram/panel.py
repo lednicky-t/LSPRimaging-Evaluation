@@ -3,7 +3,8 @@
 **Screen.** A ribbon of compact controls on top, in three tabs in the look of the Image panel's ribbon (captioned groups, `ribbon_row.py`): **Plot** (display mode, centre and
 band for averages, smoothing, spike removal, baseline, export), **View** (how everything is drawn: `view_controls.py`, `docs/sensorgram_view_tab_2026-11-13.md`) and **Experimental plan** (editing
 the plan, the evaluation, the checks). A double-click on the ribbon's empty space rolls it up to a "..." handle, and a panel
-narrower than the row scrolls it with an arrow at each edge. The plot fills the rest and one status line sits below it. For the ROIs selected in the ROI table or on the image it plots, at every scanned cube, the **metric** of the
+narrower than the row scrolls it with an arrow at each edge. The dock's title row says which scan file the plot is drawn from (path and size,
+`scan_file_header.py`). The plot fills the rest (the status line below it is kept but not shown). For the ROIs selected in the ROI table or on the image it plots, at every scanned cube, the **metric** of the
 Spectra panel (the position of the fitted maximum or centroid, in nm: a peak *shifting* is the measurement). The x axis is time in seconds or the
 cube number, following the app-wide Cube / Time choice. A dashed line marks the current cube; clicking the plot moves the cube slider there.
 
