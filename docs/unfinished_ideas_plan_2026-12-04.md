@@ -21,7 +21,7 @@ order the maintainer picks. Update the status column when an item moves; keep th
 | 15 | Spectra / Sensorgram messages reach the user (hidden status label swallows errors, 2026-12-19) | open, design below, nothing built | found in the outdated-UI-text audit; see "Item 15" |
 | 16 | One shared catalogue of table quantities (ROI table columns = Signal map Show = plot values), option B (2026-12-19) | **planned**, decided "stay on A now, B later"; nothing built | search the code for `TODO(item 16, quantity catalogue)`; analysis in `signal_map_and_table_pool_2026-12-19.md` |
 | 17 | LbL fit: exponential saturation fit per ROI, as ROI-table columns and Signal map Show (2026-12-22) | open, design below, awaiting Q1-Q4, nothing built | today the LbL series has only accumulated / per-cycle shifts, no fit and no table column; see "Item 17" |
-| 18 | Smaller scan files: gzip 1 + persisted free space, ~29 % of the size, no number changed (2026-12-23) | **parked** by the maintainer ("to the todo list for now"); measured, nothing built | `scan_file_compression_2026-12-23.md` (measurements + proposal); open: readers need HDF5 >= 1.10 (MATLAB about R2021b or later) |
+| 18 | Smaller scan files: float32 mean / std + shuffle + gzip 1 + persisted free space, ~31 % of the size (2026-12-23) | **built** 2026-12-24 (schema 1.2, old files converted once; C and D not built, maintainer's choice); unseen in the app | `scan_file_compression_2026-12-23.md` (real-data sizes, float32 before / after); readers need HDF5 >= 1.10 (MATLAB R2021b or later), accepted |
 | S1 | Dark-current subtraction | design first | scientific discussion of exposure-time scaling; questions in `dark_frame_wavelength_zero_policy.md` |
 | S2 | End-to-end accuracy test | later | bulk-sensitivity run, first 60 cubes (baseline step, then signal step) |
 
@@ -120,6 +120,47 @@ synthetic data with known A, N_d. Before/after on a real PAH/PSS dataset (`.clau
 - Q2: an optional t (nm per bilayer) to show l_d in nm? Factor 2 in the model or not?
 - Q3: "leave out the first k cycles" as an option (default 0)?
 - Q4: weighted by SEM, or unweighted?
+
+**Trial on real data (2026-12-24).** LbL plot CSV export (`lbl_series_2026-12-24_111544.csv`, 8 column lines of 15 ROIs, cycles 0-29; line
+means, so not yet the per-ROI fit). Maintainer's rules: start at cycle 3 (cycles 1-2 are poor); fit only while the per-cycle shift is > 0
+(ends at cycles 16-21). Fitted the accumulated shift, origin cycle 2, free offset, weighted.
+- **1 exponential (M1)** fits 5 of 8 lines to the noise (chi2r 0.2-1.2), with tau stable within ±0.3 cycles when the end moves by 0 to -8 cycles.
+  The steep lines (019, 025, 044) have chi2r 2-7 and tau creeping 2.5 -> 3.65 as the end moves later: a second, faster component.
+- **2 exponentials** fit only 019 (AICc 92 -> 19; fast tau 1.1, slow 5.8) and partly 025 / 044. On the other lines they collapse into one
+  (huge uncertainties). Optional at most, not the default.
+- **Exponential + linear drift**: unstable when fitted up to zero (126 runs off), and fails on all cycles (chi2r up to 36). The decline after the
+  zero point is not a linear drift. Starts at cycles 17-21 on every line, whatever its sensitivity, so it is probably not the plasmon near field
+  (hypothesis, unchecked: thin-film interference once the film is ~60-90 nm, or drift). This supports "fit until zero".
+- **Robust quantities**: the first per-cycle shift (cycle 3) from the fit stays within ~10 % across windows, even on the flat line 126. On 126,
+  tau (10 -> 19) and A (3.6 -> 5.7) are not defined (not saturated within the window). This is the trap described above.
+- Model-free cross-checks give the same order: N1/2 (cycles to half the rise) 2.2 -> 5.0 follows tau; height / first shift follows tau too.
+  Area under the curve is about A times (window - tau), so it adds nothing.
+
+Proposed outputs: **S3** (first per-cycle shift, nm/bilayer; surface sensitivity, map default), **tau** (decay in bilayers; small = surface,
+large = bulk-like), **A** (saturation height, = S0 x tau), each with an uncertainty, plus fit **status** (ok / not saturated when the window is
+shorter than ~2 tau / second component when chi2r > ~2 and 2-exp wins by AICc / failed). Open: per-ROI noise (the fit must run per ROI); how
+to detect "zero" robustly on a noisy single ROI.
+
+**Per-ROI trial with S_bulk (2026-12-24).** ROI-table step exports of the bulk (S_bulk) and LbL sessions of the same chip (chip did not move:
+image registration 0.0 / -0.1 px; LbL Column N+2 = bulk Column N, LbL grid 2 px left; 1972 of 1973 sample ROIs paired by raw camera position).
+Bulk used the template shift, LbL the polynomial centroid; the bulk scan was marked out of date; 285 LbL ROIs (bulk columns ~2-30) had no
+numbers. Fit per ROI: 1 exponential, cycle 3 .. two non-positive cycles in a row ("first non-positive" alone moved the end by > 2 cycles in
+299 ROIs).
+- Per-ROI noise of the accumulated shift ~0.02 nm, chi2r median 3.5: the model, not the noise, limits the fit; covariance errors understate.
+- **LbL height H0 / S_bulk = 0.19 RIU** (IQR 0.18-0.21) wherever S_bulk > ~35 nm/RIU, the same on every stripe row: H0 ~ m * dn_film, and
+  0.19 fits PAH/PSS (n ~1.52) in water. The maximum LbL shift is a valid stand-in for m there.
+- Not proportional at low S_bulk: H0 ~ 0.14 S_bulk + 2.4 nm; the 262 ROIs with S_bulk < 0 (bulk columns ~115-134) still rise 3.3 nm with
+  tau ~9. A signal that is not plasmonic (the growing film itself), so long-tau "bulk-like" curves there are not sensitivity.
+- Across columns 30-100 S_bulk is flat (45-52 nm/RIU) while S3 falls 1.9 -> 1.2 nm/bilayer and tau rises 4.3 -> 5.9: surface sensitivity
+  varies independently of bulk sensitivity, so S_bulk alone cannot rank it. H0 and S3 are nearly redundant here (rank correlation 0.97).
+- Proposed per ROI: S_bulk (m), S3 (surface), the reach (tau, or dn * S_bulk / S0 without a saturation fit), H0 as a check; status flags for
+  not levelled off, low or negative S_bulk, poor fit.
+- **Before the numbers are final:** export the 285 missing LbL ROIs (LbL columns ~4-32, incl. 019 and 025; calculate them in the step
+  table first); use the same shift method in both sessions; Update the bulk scan.
+- **Open decisions (maintainer, parked 2026-12-24):** which columns; end rule; offer 2 exponentials or not; bilayer thickness t; flag only,
+  or also estimate and subtract the non-plasmonic film signal (science change); Session Parts import of the LbL ROIs into the bulk session.
+- Scripts, per-ROI results (`roi_fits.csv`, `bulk_lbl_roi_pairs.csv`) and plots: outside the repo, next to the exports, in
+  `Desktop\Peter\template_shift\analysis_2026-12-24\` (README there).
 
 Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
 J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).

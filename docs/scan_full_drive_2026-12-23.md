@@ -19,11 +19,12 @@ lost. The damaged file was deleted with the maintainer's approval.
 ## What the app does now (`analysis/scan_disk_space.py`)
 
 1. **Before the first cube**: `ScanStore.bytes_to_add(run_plan)` counts the chunks of the run's cubes that the file does not hold yet,
-   from HDF5's chunk index (~35 ms for 9 arrays x 1,973 chunks). This is exact, because a chunk takes its room when first written and is
-   rewritten in place afterwards (uncompressed, `scan_store` docstring). The run is refused when the drive has less than that plus
-   `SPARE_BYTES` (256 MiB, for HDF5 bookkeeping, autosave and the Sensorgram trace cache): "Not enough space on E:\ for the scan file: this
-   run adds 10.9 GB, ... Nothing was scanned." Pinned by `test_bytes_to_add_counts_exactly_the_chunks_not_on_disk_yet`, which counts by
-   hand and checks the real growth of the file.
+   from HDF5's chunk index (~35 ms for 9 arrays x 1,973 chunks). This was exact while the file was uncompressed. Since schema 1.2
+   (2026-12-24, `scan_file_compression_2026-12-23.md`) the per-cube arrays are compressed and a rewritten chunk can move, so every compressed
+   chunk the run writes counts at its largest compressed size: an upper bound (`growth_bound_bytes`). The run is refused when the drive has
+   less than that plus `SPARE_BYTES` (256 MiB, for HDF5 bookkeeping, autosave and the Sensorgram trace cache): "Not enough space on E:\ for
+   the scan file: this run adds up to 10.9 GB, ... Nothing was scanned." Pinned by
+   `test_bytes_to_add_bounds_the_growth_compressed_chunks_always_plain_ones_until_on_disk`, which counts by hand and checks the real growth.
 2. **After a failure**: `ScanTask` runs the whole task through `_naming_a_full_drive`. An error raised while the drive has less than
    `SPARE_BYTES` free, or whose chain says `ENOSPC` / "No space left", becomes `ScanDiskFull` (an `OSError`): "Drive E:\ is full (0 MB
    free), so the scan file could not be written and may be damaged. Free some space, then click Update again." The original error stays

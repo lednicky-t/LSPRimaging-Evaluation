@@ -4,9 +4,12 @@ Why: a scan that runs out of space part-way loses more than its last cube. HDF5 
 unreadable ("truncated file"), and the run says only "Can't decrement id ref count (unable to extend file properly)". That happened on
 2026-12-23 after 30 minutes and 1,931 of 1,973 cubes (3,754 ROIs, a 10.9 GB file on a full drive E:).
 
-* **Before a run** (:func:`room_shortfall`): the scan file grows by whole chunks (one per cube in each big array, ``scan_store``), and a chunk takes
-  its place in the file when it is first written; rewriting it later reuses the same bytes. So the growth of a run is known exactly: the chunks of
-  its cubes that the file does not hold yet. The run is refused when the drive has less than that plus :data:`SPARE_BYTES`.
+* **Before a run** (:func:`room_shortfall`): the scan file grows by whole chunks (one per cube in each big array, ``scan_store``). A plain chunk
+  takes its place when it is first written and is rewritten in place later, so its growth is exact: the chunks the file does not hold yet. A
+  compressed chunk can come out a different size each time it is written and may then be put somewhere new, so every compressed chunk a run
+  writes counts, held or not, at the largest size gzip can make of it (:func:`_deflate_bound`). That is an upper bound: the usual growth is about
+  a third of it, and a refresh of cubes already on disk mostly reuses their old space (``scan_store`` persists the free-space list). The run is
+  refused when the drive has less than the bound plus :data:`SPARE_BYTES`.
 * **After a failure** (:func:`disk_full_error`): a write error is put down to a full drive when the error says so (``ENOSPC``, "No space left")
   or the drive has less than :data:`SPARE_BYTES` free. HDF5 often reports only "unable to extend file properly" and keeps the operating system's
   reason for a log line of its own, so the free space is the reliable sign.
@@ -51,11 +54,17 @@ def drive_name(path: Path) -> str:
     return path.anchor if path.drive else str(path.parent)
 
 
-def unwritten_chunk_bytes(path: Path, rows) -> int:
-    """Bytes the HDF5 file at ``path`` will grow by when rows ``rows`` (positions on the first axis) of its chunked arrays are first written:
-    every chunk those rows touch that the file does not hold yet, in every chunked array whose first axis is that long. Unchunked arrays
-    (written whole when the file is made) and smaller tables are left out: they take no new room. Reads only the chunk index (~35 ms for
-    nine arrays of 1,973 chunks)."""
+def _deflate_bound(n_bytes: int) -> int:
+    """The largest output zlib can make of ``n_bytes`` (its ``compressBound``): data that does not compress grows by a few bytes per 16 kB."""
+    return n_bytes + (n_bytes >> 12) + (n_bytes >> 14) + (n_bytes >> 25) + 13
+
+
+def growth_bound_bytes(path: Path, rows) -> int:
+    """At most the bytes the HDF5 file at ``path`` grows by when rows ``rows`` (positions on the first axis) of its chunked arrays are written,
+    in every chunked array whose first axis is that long: for a plain array the chunks those rows touch that the file does not hold yet (exact),
+    for a compressed array every chunk those rows touch at its largest compressed size (see the module docstring). Unchunked arrays (written whole
+    when the file is made) and smaller tables are left out: they take no new room. Reads only the chunk index (~35 ms for nine arrays of 1,973
+    chunks)."""
     rows = sorted({int(r) for r in rows})
     if not rows:
         return 0
@@ -70,6 +79,9 @@ def unwritten_chunk_bytes(path: Path, rows) -> int:
             chunk_bytes = math.prod(array.chunks) * array.dtype.itemsize
             per_row = math.prod(math.ceil(n / c) for n, c in zip(array.shape[1:], array.chunks[1:]))  # chunks side by side in one chunk row
             wanted = {r // array.chunks[0] for r in rows}
+            if array.compression is not None:
+                total += len(wanted) * per_row * _deflate_bound(chunk_bytes)
+                continue
             held: dict[int, int] = {}
             for i in range(array.id.get_num_chunks()):
                 chunk_row = array.id.get_chunk_info(i).chunk_offset[0] // array.chunks[0]
@@ -87,7 +99,7 @@ def room_shortfall(path: Path, needed_bytes: int) -> str | None:
     if free >= needed_bytes + SPARE_BYTES:
         return None
     return (
-        f"Not enough space on {drive_name(path)} for the scan file: this run adds {size_text(needed_bytes)}, {size_text(free)} is free "
+        f"Not enough space on {drive_name(path)} for the scan file: this run adds up to {size_text(needed_bytes)}, {size_text(free)} is free "
         f"(and {size_text(SPARE_BYTES)} is kept spare). Free some space, then click Update again. Nothing was scanned."
     )
 

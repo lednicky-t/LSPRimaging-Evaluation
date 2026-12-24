@@ -1,10 +1,11 @@
-"""The scan result file ``analysis/scan.h5`` (schema ``lspri_scan`` 1.1). Layout and decisions: plan doc section 15. No Qt.
+"""The scan result file ``analysis/scan.h5`` (schema ``lspri_scan`` 1.2). Layout and decisions: plan doc section 15. No Qt.
 
 Holds only what step 1 produces: per cube, ROI, wavelength and side the reduced pixel **mean**, **STD**, ``n_valid``, ``n_nominal`` and ``n_masked``
-(absorbance, fits and metrics are recomputed from these, never stored). Readable with plain ``h5py`` / ``xarray`` / pandas::
+(absorbance, fits and metrics are recomputed from these, never stored). Readable with plain ``h5py`` / ``xarray`` / pandas (HDF5 1.10 or later,
+see "Storage")::
 
-    /processed/scan/value/mean  float64 [cube, roi, wavelength, side]    side 0 = sample, 1 = reference; NaN = no value
-    /processed/scan/std         float64 [same]      spread of the valid pixels (SEM = std / sqrt(n_valid))
+    /processed/scan/value/mean  float32 [cube, roi, wavelength, side]    side 0 = sample, 1 = reference; NaN = no value
+    /processed/scan/std         float32 [same]      spread of the valid pixels (SEM = std / sqrt(n_valid))
     /processed/scan/n_valid     uint32  [same]      pixels with a value
     /processed/scan/n_nominal   uint32  [same]      pixels in the aperture after the exclusions
     /processed/scan/n_masked    uint32  [same]      aperture pixels the ignore mask removed (> 0: a mask touched this ROI side; the Sensorgram marks it)
@@ -25,12 +26,14 @@ all values, all real hashes); ``ScanWriter`` runs it on a thread of its own so t
 the other rows of the cube are not touched. ``state/layout_id`` of such a cube then names the layout of the latest write: still true for every
 cell, because a cell that was not rewritten depends only on geometry that is identical in the old and the new layout (``scan_fingerprint``).
 
-**No compression.** The big arrays are stored plain, in one chunk per cube. A refresh that rewrites some ROI
-rows of every cube made each gzip chunk a different size, HDF5 put the new chunk at the end and lost the old space when the file was closed: a
-one-ROI refresh of 314 cubes added 3-7 MB (the test session's file was 96 MB where the same numbers written fresh take 38.5 MB), and the writer spent
-half its time compressing. Plain chunks never change size and are rewritten in place: constant file size (74 MB for 314 cubes x 160 ROIs x 26
-wavelengths, 28 bytes per value slot), a one-ROI refresh writes in 1.3 s instead of 3.3-3.8 s. A file written before this change (gzip) is converted
-once by ``prepare`` (:meth:`ScanStore._convert_to_uncompressed`): copied into a new file, compared array for array, and only then swapped in.
+**Storage** (``docs/scan_file_compression_2026-12-23.md``): one chunk per cube; the big arrays are compressed (shuffle + gzip 1) and ``mean`` /
+``std`` are float32, about 31 % of the plain float64 size on real sessions. float32 changes a stored value by at most 6e-8 of itself (1/6,000 of its
+SEM); the Sensorgram metric moves by at most 0.02 pm against 100-200 pm of cube-to-cube noise. Readers get float64 back (:func:`read_scan`), so
+everything after the file computes as before. A rewritten compressed chunk can change size and move; the file is made with persisted free-space
+tracking (:data:`_FILE_SPACE`), so HDF5 reuses the old space in later openings and a refresh does not make the file grow beyond a one-time slack.
+That setting is why readers need HDF5 1.10 or later (MATLAB R2021b or later). A file of an older layout (plain float64, or gzip without the
+free-space setting) is converted once by ``prepare`` (:meth:`ScanStore._convert_to_current_layout`): copied into a new file, compared array for
+array (floats against their float32 rounding), and only then swapped in.
 
 **When the file does not fit** (other ROI ids, wavelength axis, cube list or reduction methods; or an unknown schema) the old file is
 moved to ``scan.previous.h5`` (one backup slot) and a new one is made; nothing is deleted without a copy.
@@ -60,11 +63,12 @@ from pathlib import Path
 import h5py
 import numpy as np
 
+from ..applog.events import log_event
 from ..domain.roi_shapes import Circle, Rectangle
 from ..version import APP_NAME, APP_VERSION
 from .frame_reduce import RoiSet
 from .scan_carry import Carry, candidate_rows, find_carry
-from .scan_disk_space import unwritten_chunk_bytes
+from .scan_disk_space import growth_bound_bytes
 from .scan_arrays import CubeNumbers
 from .scan_fingerprint import recipe_digest, recipe_json, recipe_of, stamped_by_previous_formula
 from .scan_jobs import WAVELENGTH_KEY_DECIMALS, ScanPlan
@@ -75,9 +79,17 @@ logger = logging.getLogger(__name__)
 FILE_NAME = "scan.h5"
 BACKUP_NAME = "scan.previous.h5"
 SCHEMA_NAME = "lspri_scan"
-SCHEMA_VERSION = "1.1"  # 1.1 (2026-10-24): + n_masked; a 1.0 file has none and is replaced like any file that does not fit
+SCHEMA_VERSION = "1.2"  # 1.1: + n_masked (a 1.0 file is replaced like any file that does not fit); 1.2: float32 mean / std, compressed (a 1.1 file is converted)
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 1
+SCHEMA_MINOR = 2
+STORED_FLOAT = np.dtype(np.float32)
+"""The type ``mean`` and ``std`` are stored in; :func:`read_scan` gives them back as float64."""
+_COMPRESSION = {"compression": "gzip", "compression_opts": 1, "shuffle": True}
+"""The filters of the big per-cube arrays: shuffle makes gzip 1 smaller and faster than gzip alone (measured on real scans), level 4 gains < 2 %."""
+_FILE_SPACE = {"fs_strategy": "fsm", "fs_persist": True, "libver": ("v110", "latest")}
+"""The file keeps its free-space list across openings, so the space of a rewritten (moved) compressed chunk is used again."""
+_IDENTITY_ATTRS = ("schema_version", "schema_major", "schema_minor")
+"""Attributes that describe the layout: a converted copy keeps its own (the current ones)."""
 FORMAT_NAME = "lspri_scan_hdf5"
 FORMAT_VERSION = 1
 SIDE_LABELS = ("sample", "reference")
@@ -188,6 +200,11 @@ def _strings(group: h5py.Group) -> dict[int, str]:
     return {int(name): group[name].asstr()[()] for name in group}
 
 
+def _as_float64(dataset: h5py.Dataset) -> np.ndarray:
+    """A stored float array as float64, converted while it is read (no float32 copy of the whole array is held): everything after the file computes in float64."""
+    return dataset.astype(np.float64)[()]
+
+
 def read_scan(path: Path) -> StoredScan:
     """Read a whole scan file into memory (a few array reads; ~40 MB for 314 cubes x 160 ROIs)."""
     try:
@@ -203,8 +220,8 @@ def read_scan(path: Path) -> StoredScan:
                 roi_ids=tuple(int(r) for r in f["axes/roi_id"][()]),
                 wavelength_nm=tuple(float(w) for w in f["axes/wavelength_nm"][()]),
                 acquired_at_unix_ms=f["axes/acquired_at_unix_ms"][()],
-                values={name: scan["value"][name][()] for name in scan["value"]},
-                std=scan["std"][()], n_valid=scan["n_valid"][()], n_nominal=scan["n_nominal"][()],
+                values={name: _as_float64(scan["value"][name]) for name in scan["value"]},
+                std=_as_float64(scan["std"]), n_valid=scan["n_valid"][()], n_nominal=scan["n_nominal"][()],
                 n_masked=scan["n_masked"][()],
                 cell_hash=f["state/cell_hash"][()], recipe_id=f["state/recipe_id"][()], layout_id=f["state/layout_id"][()],
                 recipes=_strings(f["metadata/recipes"]), layouts=_strings(f["metadata/roi_layouts"]),
@@ -320,17 +337,39 @@ def _text(value) -> str:
     return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
 
+def _float_paths(f: h5py.File) -> list[str]:
+    """The arrays stored as :data:`STORED_FLOAT`."""
+    return [f"processed/scan/value/{m}" for m in f["processed/scan/value"]] + ["processed/scan/std"]
+
+
 def _array_paths(f: h5py.File) -> list[str]:
-    """The large datasets of a scan file (everything that used to be compressed)."""
-    return [f"processed/scan/value/{m}" for m in f["processed/scan/value"]] + [
-        "processed/scan/std", "processed/scan/n_valid", "processed/scan/n_nominal", "processed/scan/n_masked", "axes/acquired_at_unix_ms",
-    ]
+    """The large per-cube datasets of a scan file: the ones stored with :data:`_COMPRESSION`."""
+    return _float_paths(f) + ["processed/scan/n_valid", "processed/scan/n_nominal", "processed/scan/n_masked", "axes/acquired_at_unix_ms"]
+
+
+def _in_current_layout(f: h5py.File) -> bool:
+    """True when ``f`` is stored as this version writes it: float32 floats, every big array compressed and shuffled, free space persisted."""
+    try:
+        persisted = bool(f.id.get_create_plist().get_file_space_strategy()[1])
+    except (AttributeError, RuntimeError, ValueError):  # an HDF5 that cannot tell: treat as the old layout (converting is always safe)
+        persisted = False
+    if not persisted:
+        return False
+    for path in _array_paths(f):
+        ds = f[path]
+        if ds.compression != _COMPRESSION["compression"] or ds.compression_opts != _COMPRESSION["compression_opts"] or not ds.shuffle:
+            return False
+    return all(f[path].dtype == STORED_FLOAT for path in _float_paths(f))
 
 
 def _copy_scan_content(old: h5py.File, new: h5py.File) -> None:
-    """Everything an ``old`` scan file holds into the empty skeleton ``new`` (same axes): attributes, arrays, state and metadata."""
+    """Everything an ``old`` scan file holds into the empty skeleton ``new`` (same axes): attributes, arrays (floats rounded to the stored type
+    of ``new``), state and metadata. ``new`` keeps its own layout attributes and records which version it was converted from."""
     for key, value in old.attrs.items():
-        new.attrs[key] = value
+        if key not in _IDENTITY_ATTRS:
+            new.attrs[key] = value
+    new.attrs["converted_from_schema_version"] = _text(old.attrs.get("schema_version", "unknown"))
+    new.attrs["converted_at_utc"] = _utc_now()
     for path in _array_paths(old) + list(_STATE_PATHS):
         source, target = old[path], new[path]
         if source.ndim == 0 or source.shape[0] == 0:
@@ -343,15 +382,22 @@ def _copy_scan_content(old: h5py.File, new: h5py.File) -> None:
 
 
 def _same_scan_content(old: h5py.File, new: h5py.File) -> bool:
-    """True when ``new`` holds exactly what ``old`` holds: every array (NaN equal to NaN), the state, the metadata entries and their attributes."""
+    """True when ``new`` holds exactly what ``old`` holds: every array (NaN equal to NaN; a float array of ``old`` as its rounding to the stored
+    type of ``new``, the only change a conversion may make), the state, the metadata entries and their attributes, and every attribute but the
+    layout ones (:data:`_IDENTITY_ATTRS`, and the conversion record)."""
+    floats = set(_float_paths(old))
     for path in _array_paths(old) + list(_STATE_PATHS):
         source, target = old[path], new[path]
-        if source.shape != target.shape or source.dtype != target.dtype:
+        rounded = path in floats and source.dtype.kind == "f" and target.dtype == STORED_FLOAT
+        if source.shape != target.shape or (source.dtype != target.dtype and not rounded):
             return False
         if source.ndim == 0 or source.shape[0] == 0:
             continue
         for start in range(0, source.shape[0], _ROWS_PER_COPY):
-            if not np.array_equal(source[start:start + _ROWS_PER_COPY], target[start:start + _ROWS_PER_COPY], equal_nan=source.dtype.kind == "f"):
+            expected = source[start:start + _ROWS_PER_COPY]
+            if rounded:
+                expected = expected.astype(target.dtype)
+            if not np.array_equal(expected, target[start:start + _ROWS_PER_COPY], equal_nan=source.dtype.kind == "f"):
                 return False
     for group in _METADATA_GROUPS:
         if set(old[group]) != set(new[group]):
@@ -360,7 +406,9 @@ def _same_scan_content(old: h5py.File, new: h5py.File) -> bool:
             a, b = old[f"{group}/{name}"], new[f"{group}/{name}"]
             if a[()] != b[()] or dict(a.attrs) != dict(b.attrs):
                 return False
-    return {k: _plain(v) for k, v in old.attrs.items()} == {k: _plain(v) for k, v in new.attrs.items()}
+    layout = set(_IDENTITY_ATTRS) | {"converted_from_schema_version", "converted_at_utc"}
+    return ({k: _plain(v) for k, v in old.attrs.items() if k not in layout}
+            == {k: _plain(v) for k, v in new.attrs.items() if k not in layout})
 
 
 def _plain(value):
@@ -398,8 +446,8 @@ class ScanStore:
                 logger.warning("scan file does not fit this dataset or session any more; the old one is kept as %s", backup.name)
         if not self.path.exists():
             self._create(plan, dataset_label)
-        elif self._is_compressed():
-            self._convert_to_uncompressed(plan, dataset_label)
+        elif self._needs_conversion():
+            self._convert_to_current_layout(plan, dataset_label)
         self._cube_row = {int(c): i for i, c in enumerate(plan.dataset_cubes)}
         recipe = recipe_of(plan.settings)
         recipe_text, recipe_hex = recipe_json(recipe), recipe_digest(recipe).hex()
@@ -557,7 +605,7 @@ class ScanStore:
         if tmp.exists():
             tmp.unlink()
         now = _utc_now()
-        with h5py.File(tmp, "w") as f:
+        with h5py.File(tmp, "w", **_FILE_SPACE) as f:
             f.attrs.update({
                 "schema_name": SCHEMA_NAME, "schema_version": SCHEMA_VERSION, "schema_major": SCHEMA_MAJOR, "schema_minor": SCHEMA_MINOR,
                 "format_name": FORMAT_NAME, "format_version": FORMAT_VERSION, "app_name": APP_NAME, "app_version": APP_VERSION,
@@ -574,19 +622,19 @@ class ScanStore:
             ]
             for scale, name in zip(scales, DIM_LABELS):
                 scale.make_scale(name)
-            axes.create_dataset("acquired_at_unix_ms", shape=(n_cube, n_wl), dtype=np.int64, fillvalue=0, chunks=(1, n_wl))
+            axes.create_dataset("acquired_at_unix_ms", shape=(n_cube, n_wl), dtype=np.int64, fillvalue=0, chunks=(1, n_wl), **_COMPRESSION)
             scan = f.create_group("processed/scan")
 
             def array(group: h5py.Group, name: str, dtype, fill) -> None:
-                ds = group.create_dataset(name, shape=shape, dtype=dtype, fillvalue=fill, chunks=chunks)  # plain: see the module docstring
+                ds = group.create_dataset(name, shape=shape, dtype=dtype, fillvalue=fill, chunks=chunks, **_COMPRESSION)  # see "Storage" in the module docstring
                 for i, (scale, label) in enumerate(zip(scales, DIM_LABELS)):
                     ds.dims[i].attach_scale(scale)
                     ds.dims[i].label = label
 
             values = scan.create_group("value")
             for method in plan.settings.methods:
-                array(values, method, np.float64, np.nan)
-            array(scan, "std", np.float64, np.nan)
+                array(values, method, STORED_FLOAT, np.nan)
+            array(scan, "std", STORED_FLOAT, np.nan)
             array(scan, "n_valid", np.uint32, 0)
             array(scan, "n_nominal", np.uint32, 0)
             array(scan, "n_masked", np.uint32, 0)
@@ -597,20 +645,23 @@ class ScanStore:
             state.create_dataset("recipe_id", shape=(n_cube, n_roi), dtype=np.int32, fillvalue=0, chunks=(1, n_roi))
             state.create_dataset("layout_id", shape=(n_cube,), dtype=np.int32, fillvalue=0)
 
-    # -- a file written with compression (older files) -------------------------------------------------------------------
+    # -- a file of an older layout -----------------------------------------------------------------------------------------
 
-    def _is_compressed(self) -> bool:
+    def _needs_conversion(self) -> bool:
         try:
             with h5py.File(self.path, "r") as f:
-                return any(f[path].compression is not None for path in _array_paths(f))
+                return not _in_current_layout(f)
         except (OSError, KeyError):
             return False  # unreadable: the other checks of `prepare` have already dealt with it
 
-    def _convert_to_uncompressed(self, plan: ScanPlan, dataset_label: str) -> None:
-        """Replace a gzip file by an uncompressed one with exactly the same content. The copy is compared array for array before it is swapped
-        in; on any problem (a reader holds the file open, the disk is full, a difference) the original stays as it is and the run goes on with it."""
+    def _convert_to_current_layout(self, plan: ScanPlan, dataset_label: str) -> None:
+        """Replace a file of an older layout (plain float64, or gzip without persisted free space) by one in the current layout with the same
+        content, floats rounded to :data:`STORED_FLOAT`. The copy is compared array for array before it is swapped in; on any problem (a reader
+        holds the file open, the disk is full, a difference) the original stays as it is and the run goes on with it. Cell hashes are kept: a new
+        scan of the same inputs stores the same float32 numbers, so "same hash => same numbers" holds."""
         tmp = self.path.with_name(self.path.name + ".convert.tmp")
         started = time.perf_counter()
+        old_size = self.path.stat().st_size
         try:
             self._write_skeleton(plan, dataset_label, tmp)
             with h5py.File(self.path, "r") as old, h5py.File(tmp, "r+") as new:
@@ -620,18 +671,19 @@ class ScanStore:
                 raise ScanFileError("the converted copy differs from the original")
             os.replace(tmp, self.path)
         except (OSError, KeyError, ScanFileError) as exc:
-            logger.warning("could not convert the scan file to the uncompressed layout (%s); it stays as it is", exc)
+            logger.warning("could not convert the scan file to the current layout (%s); it stays as it is", exc)
             try:
                 tmp.unlink(missing_ok=True)
             except OSError:
                 pass
             return
-        logger.info("scan file converted to the uncompressed layout in %.1f s", time.perf_counter() - started)
+        log_event(logger, "scan.file_converted", logging.INFO, schema_version=SCHEMA_VERSION, old_mb=round(old_size / 1e6, 1),
+                  new_mb=round(self.path.stat().st_size / 1e6, 1), convert_s=round(time.perf_counter() - started, 1))
 
     def bytes_to_add(self, plan: ScanPlan) -> int:
-        """Bytes the file will grow by when the cubes of ``plan`` are written (their chunks not on disk yet, `scan_disk_space`). Call after
+        """At most the bytes the file grows by when the cubes of ``plan`` are written (`scan_disk_space.growth_bound_bytes`). Call after
         :meth:`prepare`, never while a writer has the file open."""
-        return unwritten_chunk_bytes(self.path, [self._cube_row[int(c)] for c in plan.cube_indices])
+        return growth_bound_bytes(self.path, [self._cube_row[int(c)] for c in plan.cube_indices])
 
     # -- writing ---------------------------------------------------------------------------------------------------------------
 
