@@ -21,6 +21,7 @@ order the maintainer picks. Update the status column when an item moves; keep th
 | 15 | Spectra / Sensorgram messages reach the user (hidden status label swallows errors, 2026-12-19) | open, design below, nothing built | found in the outdated-UI-text audit; see "Item 15" |
 | 16 | One shared catalogue of table quantities (ROI table columns = Signal map Show = plot values), option B (2026-12-19) | **planned**, decided "stay on A now, B later"; nothing built | search the code for `TODO(item 16, quantity catalogue)`; analysis in `signal_map_and_table_pool_2026-12-19.md` |
 | 17 | LbL fit: exponential saturation fit per ROI, as ROI-table columns and Signal map Show (2026-12-22) | open, design below, awaiting Q1-Q4, nothing built | today the LbL series has only accumulated / per-cycle shifts, no fit and no table column; see "Item 17" |
+| 18 | Smaller scan files: gzip 1 + persisted free space, ~29 % of the size, no number changed (2026-12-23) | **parked** by the maintainer ("to the todo list for now"); measured, nothing built | `scan_file_compression_2026-12-23.md` (measurements + proposal); open: readers need HDF5 >= 1.10 (MATLAB about R2021b or later) |
 | S1 | Dark-current subtraction | design first | scientific discussion of exposure-time scaling; questions in `dark_frame_wavelength_zero_policy.md` |
 | S2 | End-to-end accuracy test | later | bulk-sensitivity run, first 60 cubes (baseline step, then signal step) |
 

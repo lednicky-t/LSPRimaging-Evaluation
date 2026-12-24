@@ -19,7 +19,7 @@ The rules are in [`../CLAUDE.md`](../CLAUDE.md). For the current state of the co
 
 - [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md): **the work list**, every open item with its status.
 - [`maintainability_audit_2026-12-22.md`](maintainability_audit_2026-12-22.md): second maintainability pass; what is left is at its end.
-- [`scan_file_compression_2026-12-23.md`](scan_file_compression_2026-12-23.md): scan.h5 ~3x smaller (gzip 1 + persisted free space), no number changed; measured, awaiting approval.
+- [`scan_file_compression_2026-12-23.md`](scan_file_compression_2026-12-23.md): scan.h5 ~3x smaller (gzip 1 + persisted free space), no number changed; measured, parked (work-list item 18).
 - [`scan_full_drive_2026-12-23.md`](scan_full_drive_2026-12-23.md): a scan checks the drive has room before the first cube; a full drive is named as such (it left scan.h5 unreadable after 30 min).
 - [`scan_results_memory_design_2026-12-23.md`](scan_results_memory_design_2026-12-23.md): scan results without the whole scan in memory (step 1 built: the scan keeps no whole-run arrays); option A recommended, awaiting Q1-Q4.
 - [`roi_table_panel_split_design_2026-12-23.md`](roi_table_panel_split_design_2026-12-23.md): RoiTablePanel split into four parts with public test names (audit F1); awaiting approval.

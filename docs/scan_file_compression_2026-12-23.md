@@ -1,4 +1,4 @@
-> **Status: open.** Measured 2026-12-23, nothing built. Making `scan.h5` ~3x smaller without changing a number; awaiting approval (it changes how the file is stored).
+> **Status: open.** Measured 2026-12-23, nothing built; parked as work-list item 18. Making `scan.h5` ~3x smaller without changing a number.
 
 # Smaller scan files: measurements
 
