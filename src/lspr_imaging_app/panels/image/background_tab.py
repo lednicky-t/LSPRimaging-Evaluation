@@ -7,7 +7,7 @@ removed, and look at the estimate itself.
 
 Layout (one ribbon row, captioned groups like the Mask/Chromatic tabs):
 
-    [bg]  |  Sigma  Bin  |  [ROI] [mask]  Excl. dilatation  |  [wand]
+    [bg]  |  Sigma  Bin  |  [ROI] [mask] (λ)  Excl. dilatation  |  [wand]
      View      Estimate                       Exclude                    Removal
 
 - **View:** show the estimated background instead of the image (the stable
@@ -17,6 +17,9 @@ Layout (one ribbon row, captioned groups like the Mask/Chromatic tabs):
   `image_tools/background/estimate.py`.
 - **Exclude:** keep the sample-ROI areas (red filled circle) / the ignore mask
   (mask icon, red) out of the estimate, and the exclusion dilatation (px: how far the excluded zone is grown).
+  The λ icon is not a switch: it shows whether the **working field** is in use (`image_tools/corrections/field_of_view.py`). With the
+  chromatic correction on and "Exclude mask" on, each frame's estimate also leaves out the border that not every wavelength of the cube
+  sees (red); otherwise grey. Its tooltip says which and why.
 - **Removal (last):** switch background removal on/off in the processing
   pipeline. The image is divided by the estimate (`apply.apply_background`).
   While on, the panel turns this tab green (`ImageToolRibbon.set_tab_applied`).
@@ -30,12 +33,15 @@ section this replaces. Display/UI only - no estimation happens here.
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QSize, QVariantAnimation, pyqtSignal
+from typing import Any
+
+from PyQt6.QtCore import QSize, Qt, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon
 from PyQt6.QtWidgets import (
     QComboBox,
     QFrame,
     QHBoxLayout,
+    QLabel,
     QSpinBox,
     QToolButton,
     QWidget,
@@ -76,7 +82,9 @@ BACKGROUND_INFO_HTML = (
     "average (width = Sigma) of the nearby substrate pixels (reference ROIs included), skipping the sample ROI areas, the ignore mask "
     "and anything you grow around them. The frame is then divided by that estimate and rescaled to its "
     "typical level, so a sample and a reference at different positions see the same illumination. "
-    "It is done separately for every wavelength and every cube (the illumination drifts during a run).<br><br>"
+    "It is done separately for every wavelength and every cube (the illumination drifts during a run). "
+    "With the chromatic correction and \"Exclude mask\" on, the border of a frame that not every wavelength of its cube sees is "
+    "left out too (the &lambda; icon).<br><br>"
     "<b>Strengths</b><br>"
     "&bull; Fixes sample/reference ratios when the reference is not centred around the sample: with a reference "
     "240&nbsp;px away, the error fell from 7.9&nbsp;% to 1.6&nbsp;% on a real dataset.<br>"
@@ -91,6 +99,31 @@ BACKGROUND_INFO_HTML = (
     "&bull; Needs enough free substrate around the ROIs.<br>"
     "&bull; With a reference rim centred on the sample the gain already cancels, so the benefit is small."
 )
+
+
+WORKING_FIELD_TOOLTIP_ON = (
+    "<b>Working field: in use</b><br>"
+    "The chromatic correction is on, so the wavelengths of a cube do not see exactly the same area: a short wavelength images a slightly "
+    "smaller field. A frame's border that some wavelength of its cube never sees is left out of the background estimate, with 2&nbsp;px to "
+    "spare, so features there (not covered by the ignore mask) cannot pull the estimate at some wavelengths only.<br>"
+    "Only the estimate changes: the image, the ROIs and the ignore mask are untouched. It follows the chromatic correction (no switch; "
+    "nothing is saved)."
+)
+WORKING_FIELD_TOOLTIP_NO_CC = (
+    "<b>Working field: not in use</b><br>"
+    "The chromatic correction is off, so every wavelength is taken to see the same field and there is no border to leave out. "
+    "With the correction on, the border that not every wavelength sees is left out of the background estimate (with \"Exclude mask\" on)."
+)
+WORKING_FIELD_TOOLTIP_NO_EXCLUDE = (
+    "<b>Working field: not in use</b><br>"
+    "\"Exclude mask\" is off, so the estimate uses the whole frame, border included, at every wavelength. With \"Exclude mask\" on and the "
+    "chromatic correction on, the border that not every wavelength of the cube sees is left out of the estimate too."
+)
+
+
+def chromatic_correction_active(chromatic: Any) -> bool:
+    """The chromatic correction moves frames: switched on and fitted (the rule of the green Corrections tab)."""
+    return chromatic is not None and bool(chromatic.settings().chromatic_correction_enabled) and bool(chromatic.has_fitted_models)
 
 
 def _roi_icon(excluded: bool, dim: str) -> QIcon:
@@ -112,11 +145,13 @@ class BackgroundTab(QWidget):
         self,
         background: BackgroundModule,
         *,
+        chromatic: Any = None,
         show_background: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._background = background
+        self._chromatic = chromatic  # ChromaticModule or None: only read, for the working-field indicator
         # Stops the push handlers firing while the controls are being
         # updated from the module (session restore, undo) - otherwise syncing
         # seven widgets would push seven half-updated forms back at it.
@@ -162,6 +197,10 @@ class BackgroundTab(QWidget):
         self._ignore_roi_button.toggled.connect(self._push_settings)
         self._ignore_mask_button = self._icon_button("Ignore masked pixels while estimating the background.")
         self._ignore_mask_button.toggled.connect(self._push_settings)
+        # An indicator, not a button: it follows the chromatic correction and "Exclude mask" and cannot be clicked.
+        self._working_field_label = QLabel(self)
+        self._working_field_label.setFixedSize(QSize(ICON_SIZE + 8, ICON_SIZE + 8))
+        self._working_field_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self._show_button = self._icon_button("Show the estimated background instead of the image.")
         self._show_button.setChecked(bool(show_background))
@@ -177,6 +216,7 @@ class BackgroundTab(QWidget):
         exclude_layout.setSpacing(2)
         exclude_layout.addWidget(self._ignore_roi_button)
         exclude_layout.addWidget(self._ignore_mask_button)
+        exclude_layout.addWidget(self._working_field_label)
         exclude_group, self._exclude_label = labeled_icon_group(self, exclude_row, "Exclude")
         view_group, self._view_label = labeled_icon_group(self, self._show_button, "View")
 
@@ -196,6 +236,8 @@ class BackgroundTab(QWidget):
         self._sync_from_settings(background.settings())
         self._refresh_icons()
         self._background.background_model_changed.connect(self._on_model_changed)
+        if chromatic is not None:
+            chromatic.chromatic_model_changed.connect(lambda *_args: self._refresh_working_field())
 
     # -- public ---------------------------------------------------------------
 
@@ -207,6 +249,13 @@ class BackgroundTab(QWidget):
         finally:
             self._show_button.blockSignals(blocked)
         self._refresh_icons()
+
+    def working_field_in_use(self) -> bool:
+        """What the λ indicator shows: the chromatic correction is active and "Exclude mask" is on."""
+        return chromatic_correction_active(self._chromatic) and self._ignore_mask_button.isChecked()
+
+    def working_field_indicator(self) -> QLabel:
+        return self._working_field_label
 
     def view_button(self) -> QToolButton:
         return self._show_button
@@ -244,7 +293,21 @@ class BackgroundTab(QWidget):
                 load_tabler_icon(on_name if checked else off_name, color=on_color if checked else dim,
                                  size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
             )
+        self._refresh_working_field()
         self.view_buttons_refreshed.emit()
+
+    def _refresh_working_field(self) -> None:
+        in_use = self.working_field_in_use()
+        color = _EXCLUDE_COLOR if in_use else get_active_theme().text_dim  # red: left out of the estimate, as the mask icon
+        icon = load_tabler_icon("lambda", color=color, size=_RENDER_SIZE, stroke_width=_STROKE_WIDTH)
+        self._working_field_label.setPixmap(icon.pixmap(QSize(ICON_SIZE, ICON_SIZE)))
+        if in_use:
+            tip = WORKING_FIELD_TOOLTIP_ON
+        elif not chromatic_correction_active(self._chromatic):
+            tip = WORKING_FIELD_TOOLTIP_NO_CC
+        else:
+            tip = WORKING_FIELD_TOOLTIP_NO_EXCLUDE
+        self._working_field_label.setToolTip(tip)
 
     def _sync_from_settings(self, settings: BackgroundSettings) -> None:
         self._syncing = True

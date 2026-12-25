@@ -100,6 +100,7 @@ from .playback_stats import PlaybackStats
 from .range_controls import RangeLink, add_range_actions
 from .image_ribbon import ImageRibbon
 from .side_rails import build_image_rails
+from .working_field import frame_working_field
 from .tab_canvas_tools import TabCanvasTools
 from .gpu_view import apply_gpu_drawing
 from .image_figure_export import ImageFigure
@@ -1136,6 +1137,10 @@ class ImagePanel(QWidget):
             # here first, so it finds it in the cache instead of both threads
             # computing the same thing at the same time.
             resolve_external_mask(authored_mask, request_geometry, warp_affine)
+        working_field = None  # the uncropped preview is not in the space the matrices are in
+        if background.flatten_background_exclude_mask and not (preview_active and geometry.crop.enabled):
+            spectral = None if self._frame_roles is None else self._frame_roles.is_spectral
+            working_field = frame_working_field(self._transforms, list(self._dataset.wavelengths_for_cube(cube_index)), spectral, frame)
 
         submit_started = time.perf_counter()
         self._latest_serial = next(self._serial)
@@ -1158,6 +1163,7 @@ class ImagePanel(QWidget):
                 # Fast while moving, exact at rest: `_on_playback_changed` redraws exactly when Play stops.
                 fast_rotation=hasattr(self, "_nav") and self._nav.slideshow.is_playing(),
                 display_levels=self._fixed_levels(),
+                working_field=working_field,
             )
         )
         submitted = time.perf_counter()
@@ -1308,6 +1314,7 @@ class ImagePanel(QWidget):
             self._on_tool_status(f"Cannot show this frame: {result.error}")
             self._canvas.image_item.clear()
             self._canvas.no_data_item.hide()
+            self._no_data_shown = None  # so the next frame puts its checker back even when it is the same one
             if serial == self._latest_serial:
                 self._nav.slideshow.frame_displayed()
             return
@@ -1447,7 +1454,7 @@ class ImagePanel(QWidget):
             self._canvas.image_item.setImage(estimate, autoLevels=False, levels=levels)
         else:
             self._canvas.image_item.setImage(estimate, autoLevels=True)
-        self._canvas.no_data_item.hide()
+        # The no-data checker stays: the estimate has no value where the frame has none (`estimate_background_image`).
         self._highlight_tint.item.hide()
         finite = estimate[np.isfinite(estimate)]
         spread = f", range {finite.min():.0f}-{finite.max():.0f}" if finite.size else ""

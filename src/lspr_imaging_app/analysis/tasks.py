@@ -106,6 +106,7 @@ import numpy as np
 
 from ..frame_naming import FrameNamingScheme
 from ..image_tools.background.model import BackgroundSettings
+from ..image_tools.corrections.field_of_view import WorkingField
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.preprocess import apply_preprocessing, resolve_external_mask
 from ..domain.roi_links import is_reference
@@ -430,6 +431,8 @@ def compute_cell(
     stage_seconds = {"preprocess": 0.0, "rasterize": 0.0, "reduce": 0.0}
     cell_started = time.perf_counter()
     region_only = is_reference(roi)
+    # Every wavelength given is a spectral frame of this cube: each frame's working field is made from all of them (as the scan's).
+    cube_matrices = tuple(wavelength_inputs[w].chromatic_affine for w in wavelengths)
 
     for wavelength_nm in wavelengths:
         if cancel_event is not None and cancel_event.is_set():
@@ -459,6 +462,7 @@ def compute_cell(
             # Processed-space, chromatically warped - see _mask_for_compute
             # and the module docstring's assumption-1 note.
             external_mask=ignore_mask,
+            working_field=WorkingField.of(wl_input.chromatic_affine, cube_matrices),
         )
         stage_seconds["preprocess"] += time.perf_counter() - t0
 

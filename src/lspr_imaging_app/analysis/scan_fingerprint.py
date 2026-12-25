@@ -44,6 +44,7 @@ from dataclasses import asdict
 
 import numpy as np
 
+from ..image_tools.corrections.field_of_view import FIELD_OF_VIEW_VERSION
 from ..image_tools.geometry.transform import geometry_cache_key
 from .frame_reduce import local_roi_keys, roi_window_boxes
 from .gil_yield import let_gui_run
@@ -86,10 +87,16 @@ the hash; a cell stored with removal off and default settings therefore kept its
 
 
 def background_recipe(background: object) -> dict:
-    """The background part of the recipe: the fixed "off" record, or every setting plus `BACKGROUND_METHOD_VERSION`."""
+    """The background part of the recipe: the fixed "off" record, or every setting plus `BACKGROUND_METHOD_VERSION`, plus, while "Exclude
+    mask" is on, the working field's version (`corrections/field_of_view.FIELD_OF_VIEW_VERSION`: the estimate then also leaves out the border
+    outside the frame's working field). Only then, so cells computed without "Exclude mask" keep their hash; the working field itself follows
+    from the frames' matrices, which are in the cube digest already."""
     if not background.flatten_background_enabled:
         return dict(BACKGROUND_OFF_RECIPE)
-    return {**asdict(background), "method_version": BACKGROUND_METHOD_VERSION}
+    recipe = {**asdict(background), "method_version": BACKGROUND_METHOD_VERSION}
+    if background.flatten_background_exclude_mask:
+        recipe["working_field_version"] = FIELD_OF_VIEW_VERSION
+    return recipe
 
 
 DETECTION_FIELDS_NOT_IN_THE_SCAN = frozenset({"reduction_method", "formula_key", "array_rows", "array_cols", "array_spacing_px"})

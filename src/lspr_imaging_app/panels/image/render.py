@@ -45,6 +45,7 @@ from ...dataset.plane_cache import mark_read_ahead_thread
 from .display_picture import FrameDisplay, prepare_frame_display
 from ...image_tools.background.estimate import BackgroundWeightsCache, RoiExclusion, grown_roi_exclusion
 from ...image_tools.background.model import BackgroundSettings
+from ...image_tools.corrections.field_of_view import WorkingField
 from ...image_tools.geometry.model import GeometrySettings
 from ...image_tools.geometry.transform import spatial_output_shape
 from ...image_tools.preprocess import apply_preprocessing, estimate_background_image, resolve_external_mask
@@ -113,6 +114,9 @@ class RenderRequest:
     display_levels: tuple[float, float] | None = None
     """The fixed display range ``(black point, white point)`` from the View tab, or None = every frame at its own
     automatic range. Display only: it changes how the frame is shown, never a pixel value."""
+    working_field: WorkingField | None = None
+    """The shown frame's working field (`working_field.frame_working_field`), which the background estimate also leaves out with
+    "Exclude mask" on (`preprocess.apply_preprocessing`). Worked out by the panel from the corrections, like the analysis."""
 
 
 @dataclass(frozen=True)
@@ -468,6 +472,7 @@ class ImageRenderer(QObject):
                     request.authored_mask, request.geometry, request.mask_warp_affine
                 ) if request_uses_ignore_mask(request) else None,
                 fast_rotation=request.fast_rotation,
+                working_field=request.working_field,
                 **caches,
             )
         except Exception as exc:  # a render must never kill the thread

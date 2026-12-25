@@ -54,6 +54,7 @@ def flatten_background(
     exclusion_dilation_px: int = 0,
     roi_exclusion: "RoiExclusion | np.ndarray | None" = None,
     weights_cache: "BackgroundWeightsCache | None" = None,
+    outside_field: np.ndarray | None = None,
 ) -> np.ndarray:
     """Background-flatten `image` (divide by the background estimate, see
     `apply.apply_background`).
@@ -78,11 +79,15 @@ def flatten_background(
     against that without requiring pixel-perfect masks. Purely a background
     estimation concern: it never touches the returned image's pixel values or
     any other computation.
+
+    `outside_field` (bool, the image's shape): the pixels outside the frame's working field
+    (`corrections/field_of_view.WorkingField.outside`), also left out of the estimate, **not** grown by the dilatation: it is an exact
+    border, with its own margin.
     """
     image_f32 = image.astype(np.float32, copy=False)
     valid_mask = ~_combined_exclusion_mask(
         image, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
-        dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion,
+        dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion, outside_field=outside_field,
     )
     background, baseline = _background_and_baseline(image_f32, valid_mask, sigma_px, binning, weights_cache=weights_cache)
     if region is not None:
@@ -103,6 +108,7 @@ def flatten_background_at(
     exclusion_dilation_px: int = 0,
     roi_exclusion: "RoiExclusion | np.ndarray | None" = None,
     weights_cache: "BackgroundWeightsCache | None" = None,
+    outside_field: np.ndarray | None = None,
 ) -> np.ndarray:
     """`flatten_background(...)` at the pixels ``flat_index`` only (row-major indices): the estimate is still made from
     the whole frame (it needs it), only the final divide is skipped elsewhere. Bit-identical to
@@ -116,7 +122,7 @@ def flatten_background_at(
     image_f32 = image.astype(np.float32, order="C") if owned else image
     exclusion = _combined_exclusion_mask(
         image, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
-        dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion,
+        dilation_px=max(int(exclusion_dilation_px), 0), roi_exclusion=roi_exclusion, outside_field=outside_field,
     )
     valid_mask = ~exclusion
     image_at = image_f32.reshape(-1)[flat_index]
@@ -140,6 +146,7 @@ def estimate_background_profile(
     external_mask: np.ndarray | None = None,
     region: tuple[int, int, int, int] | None = None,
     exclusion_dilation_px: int = 0,
+    outside_field: np.ndarray | None = None,
 ) -> np.ndarray:
     """Estimate the smooth spatial background of `image`: at every pixel, the
     average of the nearby *valid* pixels (a Gaussian-weighted mean that skips
@@ -150,7 +157,7 @@ def estimate_background_profile(
     image_f32 = image.astype(np.float32, copy=False)
     valid_mask = ~_combined_exclusion_mask(
         image, rois=rois, mask_settings=mask_settings, external_mask=external_mask,
-        dilation_px=max(int(exclusion_dilation_px), 0),
+        dilation_px=max(int(exclusion_dilation_px), 0), outside_field=outside_field,
     )
     background = _profile_from_mask(image_f32, valid_mask, sigma_px, binning)
     if region is not None:
@@ -409,9 +416,11 @@ def _combined_exclusion_mask(
     external_mask: np.ndarray | None = None,
     dilation_px: int = 0,
     roi_exclusion: RoiExclusion | np.ndarray | None = None,
+    outside_field: np.ndarray | None = None,
 ) -> np.ndarray:
     """Every pixel the estimate must not use, grown by `dilation_px`: the sample ROIs, the ignore mask (`external_mask`, whenever given;
-    `mask_settings` is not read, see the module docstring) and the pixels with no value. The ROI part and the per-frame part are grown
+    `mask_settings` is not read, see the module docstring) and the pixels with no value; then, not grown, the pixels outside the working
+    field (`outside_field`, whenever given and of the image's shape: see `flatten_background`). The ROI part and the per-frame part are grown
     separately (same result: growing distributes over a union), so the ROI part can come grown from the caller.
 
     An integer image has no NaN, so its "no value" check is skipped. With nothing per frame to add, the ROI part itself is
@@ -440,6 +449,10 @@ def _combined_exclusion_mask(
         candidate = np.asarray(external_mask, dtype=bool)
         if candidate.shape == shape:  # a mask of another size is no mask of this frame
             frame_part = candidate if frame_part is None else frame_part | candidate
-    if frame_part is None:
-        return roi_part
-    return roi_part | grow_exclusion(frame_part, dilation)
+    combined = roi_part if frame_part is None else roi_part | grow_exclusion(frame_part, dilation)
+    if outside_field is not None:
+        outside = np.asarray(outside_field, dtype=bool)
+        if outside.shape != shape:
+            raise ValueError(f"outside_field has shape {outside.shape}, the image {shape}")
+        combined = combined | outside
+    return combined

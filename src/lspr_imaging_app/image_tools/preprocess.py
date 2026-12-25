@@ -39,6 +39,7 @@ from .background.estimate import (
 )
 from .background.model import BackgroundSettings
 from .chromatic.warp import warp_boolean_mask_affine
+from .corrections.field_of_view import WorkingField, data_box_of
 from .geometry.model import GeometrySettings
 from .geometry.transform import (
     apply_spatial_mask,
@@ -244,20 +245,23 @@ def estimate_background_image(
     mask_settings: AreaRoiDetectionSettings | None = None,
     external_mask: np.ndarray | None = None,
     fast_rotation: bool = False,
+    working_field: WorkingField | None = None,
 ) -> np.ndarray:
     """The smooth background estimate itself (what `apply_preprocessing`
     subtracts), for display: same rotate/flip/crop, same exclusion gating,
     same `estimate_background_profile` call as the flatten path - so the
     picture shows exactly the surface that would be removed. Works whether or
     not flattening is switched on (the sigma/bin/exclusion settings are all
-    that matter), matching the stable app's "Profile" view. `fast_rotation`: as in `apply_preprocessing`."""
+    that matter), matching the stable app's "Profile" view. `fast_rotation`, `working_field`: as in `apply_preprocessing`.
+    A pixel without a value in the frame (NaN: an export's no-data border, rotation corners) is NaN in the estimate too: the estimate is
+    defined there, but showing it would draw a picture larger than the measured frame."""
     processed = apply_spatial_preprocessing(image, geometry_settings, fast=fast_rotation)
     processed_exclusion_mask = None
     if external_mask is not None:
         candidate = np.asarray(external_mask, dtype=bool)
         if candidate.shape == processed.shape[:2]:
             processed_exclusion_mask = candidate
-    return estimate_background_profile(
+    estimate = estimate_background_profile(
         processed,
         sigma_px=float(background_settings.flatten_background_sigma_px),
         binning=max(int(background_settings.flatten_background_binning), 1),
@@ -265,7 +269,11 @@ def estimate_background_image(
         mask_settings=mask_settings if background_settings.flatten_background_exclude_mask else None,
         external_mask=processed_exclusion_mask if background_settings.flatten_background_exclude_mask else None,
         exclusion_dilation_px=int(background_settings.flatten_background_exclusion_dilation_px),
+        outside_field=_outside_field(working_field, background_settings, processed),
     )
+    if processed.dtype.kind == "f":
+        estimate = np.where(np.isfinite(processed), estimate, np.float32(np.nan)).astype(estimate.dtype, copy=False)
+    return estimate
 
 
 def apply_preprocessing(
@@ -281,6 +289,7 @@ def apply_preprocessing(
     roi_exclusion: RoiExclusion | np.ndarray | None = None,
     weights_cache: BackgroundWeightsCache | None = None,
     fast_rotation: bool = False,
+    working_field: WorkingField | None = None,
 ) -> np.ndarray:
     """Rotate/flip/crop, then optionally flatten the background.
 
@@ -293,6 +302,9 @@ def apply_preprocessing(
     `flatten_background_exclude_area_rois` is on. Its shape must be the processed (rotated, flipped, cropped) image's, and its
     dilatation the settings' (both checked).
     `weights_cache` (analysis runs): reuses the valid-mask part of the background estimate between frames; same result.
+    `working_field` (`corrections/field_of_view.py`): the frame's working field under the chromatic correction; the pixels outside it are
+    left out of the background estimate too, under the same condition as the ignore mask (only with "Exclude mask" on: without it the
+    border's features are in the estimate at every wavelength anyway). Not with `skip_crop` (its matrices are in the cropped image's space).
 
     **Never writes a number into a pixel it did not measure.** Pixels the
     rotation creates are NaN (see `geometry/transform.py`) and stay NaN
@@ -354,6 +366,7 @@ def apply_preprocessing(
             exclusion_dilation_px=int(getattr(background_settings, "flatten_background_exclusion_dilation_px", 0)),
             roi_exclusion=roi_exclusion if background_settings.flatten_background_exclude_area_rois else None,
             weights_cache=weights_cache,
+            outside_field=None if skip_crop else _outside_field(working_field, background_settings, processed),
         )
         if log_stage_timing:
             flatten_elapsed = time.perf_counter() - stage_started_at
@@ -384,6 +397,7 @@ def apply_preprocessing_at(
     external_mask: np.ndarray | None = None,
     roi_exclusion: RoiExclusion | np.ndarray | None = None,
     weights_cache: BackgroundWeightsCache | None = None,
+    working_field: WorkingField | None = None,
 ) -> np.ndarray:
     """`apply_preprocessing(...)` at the processed-image pixels ``flat_index`` only (row-major indices into the processed
     image): bit-identical to ``apply_preprocessing(...).reshape(-1)[flat_index]`` (pinned by a test). Rotation and the
@@ -408,4 +422,13 @@ def apply_preprocessing_at(
         exclusion_dilation_px=int(getattr(background_settings, "flatten_background_exclusion_dilation_px", 0)),
         roi_exclusion=roi_exclusion if background_settings.flatten_background_exclude_area_rois else None,
         weights_cache=weights_cache,
+        outside_field=_outside_field(working_field, background_settings, processed),
     )
+
+
+def _outside_field(working_field: WorkingField | None, background_settings: BackgroundSettings, processed: np.ndarray) -> np.ndarray | None:
+    """What the background estimate leaves out for the working field: only with "Exclude mask" on (`apply_preprocessing`). The frame's edges are
+    those of its measured pixels (`field_of_view.data_box_of`: an export padded to the ROI grid has a no-data border; ~1 ms per frame)."""
+    if working_field is None or not background_settings.flatten_background_exclude_mask:
+        return None
+    return working_field.outside(processed.shape[:2], data_box_of(processed))

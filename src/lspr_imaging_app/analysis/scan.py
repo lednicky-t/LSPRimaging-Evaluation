@@ -37,6 +37,7 @@ from lspr_core.perf import RunReport, get_runtime, lower_process_priority
 
 from .. import plane_reader
 from ..image_tools.background.estimate import BackgroundWeightsCache, RoiExclusion, grown_roi_exclusion
+from ..image_tools.corrections.field_of_view import WorkingField
 from ..image_tools.background.model import BackgroundSettings
 from ..image_tools.geometry.model import GeometrySettings
 from ..image_tools.geometry.transform import spatial_transform_is_identity
@@ -345,6 +346,7 @@ class _Worker:
             plans.append(plan)
         seconds["layout"] += clock() - mark
         reads = _FrameReads([f.path for f in job.frames], plans, s.fast_tiff_decoder, ahead=s.read_ahead)
+        cube_matrices = tuple(f.affine for f in job.frames)  # the cube's spectral frames: what each frame's working field is made from
         try:
             for k, frame in enumerate(job.frames):
                 frame_layout = frame_prepare = 0.0
@@ -366,6 +368,7 @@ class _Worker:
                     at_rois = apply_preprocessing_at(
                         raw, layout.needed_flat, s.geometry, s.background, mask_settings=s.detection, external_mask=frame.ignore,
                         roi_exclusion=self.exclusion(rs, shape), weights_cache=self.weights,
+                        working_field=WorkingField.of(frame.affine, cube_matrices),
                     )
                     raw = None  # the whole plane is not needed any more
                     now = clock()
