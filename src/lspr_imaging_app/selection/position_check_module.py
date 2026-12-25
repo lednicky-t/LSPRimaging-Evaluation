@@ -35,6 +35,7 @@ from ..analysis.position_store import FILE_NAME, FULL, PositionFileError, Positi
 from ..analysis.position_summary import CubePosition, PositionEvent, StepPosition, build_report, cube_position, find_events, step_position
 from ..dataset.model import is_dark_frame_wavelength
 from ..image_tools.corrections.position_table import DEFAULT_Q_PX, PositionTable, build_table
+from ..image_tools.geometry.transform import spatial_output_shape
 from ..image_tools.position import engine
 from ..progress import Cancelled
 from ..storage.session_index import session_dir_for
@@ -146,6 +147,10 @@ class PositionCheckModule(QObject):
             return "it was measured by another version of the position check"
         if result.geometry != geometry_key(self._geometry.settings()):
             return "rotate, flip or crop has changed since"
+        shape = self._image_shape()
+        if shape is not None and tuple(result.run.shape) != shape:
+            return (f"it was measured on images of {result.run.shape[1]} x {result.run.shape[0]} px, they are {shape[1]} x {shape[0]} px now "
+                    "(the image shows only the measured area)")
         cubes = set(self._dataset.spectral_cubes())
         measured = {int(c) for c in view.series.cubes}
         current = self.reference_cube()
@@ -156,6 +161,17 @@ class PositionCheckModule(QObject):
         if len(cubes - measured) > 0:
             return f"{len(cubes - measured)} cubes of the dataset are not in it"
         return ""
+
+    def _image_shape(self) -> tuple[int, int] | None:
+        """(height, width) of the images the check measures (after rotate / flip / crop); None without a dataset."""
+        grid = self._dataset.pixel_grid()
+        if grid is None:
+            return None
+        settings = self._geometry.settings()
+        if not settings.image_tools_enabled:
+            return grid.shape
+        height, width = spatial_output_shape(grid.shape, settings)
+        return (int(height), int(width))
 
     def correction_table(self, base_cube: int | None, q_px: float = DEFAULT_Q_PX) -> tuple[PositionTable | None, str]:
         """The position correction made from the shown result (`image_tools/corrections/position_table.build_table`): one snapped shift per cube

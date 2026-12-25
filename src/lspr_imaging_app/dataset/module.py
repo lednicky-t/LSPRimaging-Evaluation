@@ -89,8 +89,10 @@ from .io import (
     load_image_array,
     load_image_shape,
     dataset_file_stats,
+    dataset_pixel_grid,
     ome_zarr_chunk_shape,
 )
+from ..pixel_grid import PixelGrid
 from .ome_zarr_export import export_ome_zarr_dataset
 from .model import (
     CubeIntervalStats,
@@ -358,6 +360,11 @@ class DatasetModule(QObject):
         if self._dataset is None or not self._dataset.records:
             return None
         return load_image_shape(str(self._dataset.records[0].path))
+
+    def pixel_grid(self) -> PixelGrid | None:
+        """The window of the stored planes the app reads (`pixel_grid.py`): an OME-Zarr export's measured pixels, without the padding that
+        aligns its chunks with the ROIs; the whole plane otherwise. A session records it (`SessionState.pixel_grid`). None: no dataset."""
+        return dataset_pixel_grid(self._dataset)
 
     def wavelengths(self) -> tuple[float, ...]:
         """Every distinct wavelength in the loaded dataset, sorted - an
@@ -867,6 +874,12 @@ class DatasetModule(QObject):
     def source_chunk_shape(self) -> tuple[int, int] | None:
         """(height, width) of the loaded OME-Zarr's chunks; None for a TIFF stack (no chunks) or no dataset."""
         return ome_zarr_chunk_shape(self._dataset)
+
+    def source_chunk_origin(self) -> tuple[int, int]:
+        """(x, y) in raw pixels of a corner of the loaded OME-Zarr's chunk grid: the chunks start at the stored plane's (0, 0), which lies
+        left of / above the image when the export was padded (`pixel_grid`). (0, 0) without a dataset."""
+        grid = self.pixel_grid()
+        return (0, 0) if grid is None else (-grid.x, -grid.y)
 
     def source_chunk_grid_visible(self) -> bool:
         """The View tab's toggle. Stays True across a TIFF load (nothing to draw then) so the remembered choice survives."""

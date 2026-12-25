@@ -353,6 +353,7 @@ def _build_modules() -> AppModules:
     session_wiring = wire_session_coordinator(
         session_coordinator, session_autosave, session_parts, session_load=session_load, dataset_cubes=dataset.spectral_cubes,
         ask_when_locked=session_prompts.ask_when_locked, on_loading=session_prompts.set_loading, on_load_notes=session_prompts.show_load_notes,
+        dataset_grid=dataset.pixel_grid, on_grid_moved=session_prompts.show_grid_moved,
     )
     session_coordinator.failed.connect(session_prompts.show_failure)
     session_coordinator.notice.connect(session_prompts.show_notice)

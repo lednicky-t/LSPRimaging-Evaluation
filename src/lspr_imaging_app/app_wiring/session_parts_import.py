@@ -48,12 +48,12 @@ from ..storage.session_parts import (
     Part,
     add_mask,
     geometries_differ,
-    is_identity,
     mask_source_cube,
     merge_parts,
     placement_map,
     source_raw_shape,
 )
+from ..storage.session_mapping import is_identity
 from ..storage.session_parts_task import SessionPartsTask
 from ..undo import FunctionCommand, undo_manager
 from .session import MODULE_PARTS, SessionParts, apply_parts, capture_session, frame_naming
@@ -171,9 +171,11 @@ class SessionPartsImport(QObject):
         if self._preview is not None or self._starting:
             raise RuntimeError("An import is being previewed: Keep or Revert it first.")
         home, identity, facts = self._coordinator.home(), self.target_identity(), self.target_facts()
+        grid = self._dataset.pixel_grid()
 
         def job(progress, cancelled) -> SourceRead:
-            return read_source(Path(folder), target_home=home, target_identity=identity, target_facts=facts, progress=progress, cancelled=cancelled)
+            return read_source(Path(folder), target_home=home, target_identity=identity, target_facts=facts, target_grid=grid,
+                               progress=progress, cancelled=cancelled)
 
         def done(result: object) -> str:
             self.source_read.emit(result)
@@ -325,7 +327,8 @@ class SessionPartsImport(QObject):
         home = self._coordinator.home()
         assert home is not None
         label = str(preview.new_session_label)
-        state, naming = preview.state, frame_naming(self._dataset)
+        # Stamped with the open dataset's pixel grid, the one its positions are in (a session without one would be moved when it opens).
+        state, naming = replace(preview.state, pixel_grid=self._dataset.pixel_grid()), frame_naming(self._dataset)
 
         def job(_progress, cancelled) -> str:
             return write_new_session(home, label, state, naming, entry, cancelled)

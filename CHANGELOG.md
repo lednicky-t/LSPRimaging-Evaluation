@@ -40,6 +40,13 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
 
 ### Changed
 
+- **An OME-Zarr export shows only the measured image, not its padding.** An export with "Grid aligned to the ROIs" stores empty pixels
+  before the image so its chunks line up with the ROIs; they no longer appear as a no-data border, and the image's (0, 0) is its first
+  measured pixel. A session made before (schema 1.25 or older) is moved onto the measured image once when it opens: ROIs, masks,
+  chromatic and position corrections, the crop and the measurement anchors keep their place on the sample. The file as it was is kept
+  (`session_before_grid_move_<time>.json`), a message says so, and the scan needs one Update. Sessions are saved as schema **1.26**.
+  With background removal on, the numbers of ROIs near the top / left edge change slightly (the binning now starts at the image edge;
+  LbL session: median 52 ppm in the sample / reference ratio, up to 1.9 % at the first wavelength within 36 px of the top edge).
 - **Background removal leaves out the image border that not every wavelength sees.** A short wavelength images a slightly smaller area,
   so a long-wavelength frame has a border (all four sides, up to ~10 px at 720 nm) that the ignore mask cannot cover. With the chromatic
   correction on and "Exclude mask" on, the background estimate now leaves that border out (2 px to spare); the image, the ROIs and the mask

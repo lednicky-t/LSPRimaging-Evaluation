@@ -40,6 +40,7 @@ from lspr_imaging_app.image_tools.geometry.transform import (
 
 from lspr_imaging_app.applog.events import log_event
 from ..export_stats import ExportStats
+from ..pixel_grid import measured_region
 from . import export_destination
 from .model import ImageDataset, ImageRecord, compact_dataset_image_timings, rehydrated_acquisition_metadata
 from .ome_metadata import (
@@ -749,13 +750,9 @@ def _export_frame_attrs(frame_x0: int, frame_y0: int, width: int, height: int, s
         "height": height,
         "source_width": int(source_width),
         "source_height": int(source_height),
-        # Stored pixels that hold source pixels; everything else is fill (padding).
-        "valid_region": {
-            "x": max(-frame_x0, 0),
-            "y": max(-frame_y0, 0),
-            "width": min(frame_x0 + width, source_width) - max(frame_x0, 0),
-            "height": min(frame_y0 + height, source_height) - max(frame_y0, 0),
-        },
+        # Stored pixels that hold source pixels; everything else is fill (padding). The readers hand out only this window
+        # (`plane_reader.ome_zarr_pixel_grid`), and the session carry counts its positions from it.
+        "valid_region": measured_region((frame_x0, frame_y0, width, height), (source_height, source_width)).window_payload(),
         "lossless": frame_x0 <= 0 and frame_y0 <= 0 and frame_x0 + width >= source_width and frame_y0 + height >= source_height,
     }
 

@@ -36,6 +36,7 @@ except Exception:  # pragma: no cover - optional acceleration path  # noqa: BLE0
     _zarrs = None
 
 from .applog.events import log_event
+from .pixel_grid import PixelGrid
 from .raw_frame import RAW_SUFFIX, read_raw_frame
 from .shard_crc import _crc32c
 
@@ -143,6 +144,31 @@ def _ome_zarr_array_cached(root_str: str):
 
 
 @lru_cache(maxsize=16)
+def ome_zarr_pixel_grid(root_str: str) -> PixelGrid:
+    """The window of the stored planes every reader here hands out (`pixel_grid.py`): the export's measured pixels
+    (`lspr.export_frame.valid_region`), so the padding an export adds to align its chunks with the ROIs is never seen by the app. The whole
+    stored plane when there is no such record (no padding, an export from before the record, a Zarr of another program); a record that does
+    not fit the array is logged and the whole plane is read. Raises when the array itself cannot be opened (as every read here would)."""
+    shape = getattr(_ome_zarr_array_cached(root_str), "shape", None)
+    if not (isinstance(shape, tuple) and len(shape) == 4):
+        raise ValueError(f"OME-Zarr {root_str}: expected a 4-D image array, found shape {shape!r}")
+    stored_h, stored_w = int(shape[2]), int(shape[3])
+    whole = PixelGrid.whole((stored_h, stored_w))
+    try:
+        frame = dict(_ome_zarr_group_cached(root_str).attrs.get(OME_ZARR_LSPR_KEY, {}) or {}).get("export_frame")
+    except Exception:  # noqa: BLE001 - attributes of a foreign Zarr: nothing is padded
+        return whole
+    region = frame.get("valid_region") if isinstance(frame, dict) else None
+    if region is None:
+        return whole
+    try:
+        return PixelGrid.from_window_payload(region, (stored_h, stored_w))
+    except ValueError as exc:
+        _LOGGER.warning("OME-Zarr %s: its export_frame.valid_region %r cannot be used (%s); the whole stored plane is shown", root_str, region, exc)
+        return whole
+
+
+@lru_cache(maxsize=16)
 def _ome_zarr_fast_read_metadata(root_str: str) -> dict | None:
     """Everything needed to read one plane directly from its zarr v3 shard
     file — mirrors io/_zarr_export_worker.py's writer exactly (shard layout:
@@ -179,6 +205,7 @@ def _ome_zarr_fast_read_metadata(root_str: str) -> dict | None:
         fill_value = 0.0 if np.issubdtype(dtype, np.integer) else float("nan")
         n_cy = (int(height) + ich - 1) // ich
         n_cx = (int(width) + icw - 1) // icw
+        window = ome_zarr_pixel_grid(root_str)
         return {
             "root": Path(root_str),
             "n_wl": int(n_wl),
@@ -190,8 +217,13 @@ def _ome_zarr_fast_read_metadata(root_str: str) -> dict | None:
             "dtype": dtype,
             "fill_value": fill_value,
             "compression_cname": compression_cname,
-            "image_height": int(height),
-            "image_width": int(width),
+            # The stored plane (chunk layout) and the window of it the app reads (`ome_zarr_pixel_grid`): "image_*" is what a reader returns.
+            "stored_height": int(height),
+            "stored_width": int(width),
+            "origin_x": window.x,
+            "origin_y": window.y,
+            "image_height": window.height,
+            "image_width": window.width,
         }
     except Exception:  # noqa: BLE001 - falls back to the standard reader (logged below)
         # Falls back to the standard reader, but not invisibly: a recurring
@@ -221,6 +253,7 @@ def _fast_read_zarr_plane(meta: dict, spectral_cube_pos: int, wavelength_pos: in
     fill_value = meta["fill_value"]
     compression_cname = meta["compression_cname"]
     image_height, image_width = meta["image_height"], meta["image_width"]
+    origin_x, origin_y = meta["origin_x"], meta["origin_y"]
     array_dir = meta["root"] / OME_ZARR_ARRAY_DIRNAME / "c"
 
     n_inner_per_wl = n_cy * n_cx
@@ -296,7 +329,7 @@ def _fast_read_zarr_plane(meta: dict, spectral_cube_pos: int, wavelength_pos: in
         _LOGGER.debug("OME-Zarr fast plane read failed; using the standard reader.", exc_info=True)
         return None
 
-    return np.array(plane[:image_height, :image_width], dtype=dtype, copy=True)
+    return np.array(plane[origin_y:origin_y + image_height, origin_x:origin_x + image_width], dtype=dtype, copy=True)
 
 
 # -- partial plane reads: only the chunks around some pixels -----------------------------------------------------
@@ -343,20 +376,28 @@ def shard_index_seconds() -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class ZarrPlaneGrid:
-    """Size and chunk grid of the planes of one OME-Zarr export (pixels)."""
+    """Size and chunk grid of the planes of one OME-Zarr export (pixels). ``height`` x ``width`` is the plane as the app reads it (the
+    export's measured window, `ome_zarr_pixel_grid`); it starts at stored pixel (``origin_x``, ``origin_y``) of a stored plane of
+    ``stored_height`` x ``stored_width``, whose chunks start at stored pixel (0, 0)."""
 
     height: int
     width: int
     chunk_h: int
     chunk_w: int
+    origin_x: int
+    origin_y: int
+    stored_height: int
+    stored_width: int
 
     @property
     def n_cy(self) -> int:
-        return (self.height + self.chunk_h - 1) // self.chunk_h
+        """Chunk rows of the stored plane."""
+        return (self.stored_height + self.chunk_h - 1) // self.chunk_h
 
     @property
     def n_cx(self) -> int:
-        return (self.width + self.chunk_w - 1) // self.chunk_w
+        """Chunk columns of the stored plane."""
+        return (self.stored_width + self.chunk_w - 1) // self.chunk_w
 
     @property
     def n_chunks(self) -> int:
@@ -397,7 +438,14 @@ def ome_zarr_plane_grid(path_str: str) -> ZarrPlaneGrid | None:
     meta = _ome_zarr_fast_read_metadata(root)
     if meta is None:
         return None
-    return ZarrPlaneGrid(int(meta["image_height"]), int(meta["image_width"]), int(meta["ich"]), int(meta["icw"]))
+    return _grid_of(meta)
+
+
+def _grid_of(meta: dict) -> ZarrPlaneGrid:
+    return ZarrPlaneGrid(
+        int(meta["image_height"]), int(meta["image_width"]), int(meta["ich"]), int(meta["icw"]),
+        int(meta["origin_x"]), int(meta["origin_y"]), int(meta["stored_height"]), int(meta["stored_width"]),
+    )
 
 
 def ome_zarr_chunks_are_small_integers(path_str: str) -> bool:
@@ -413,12 +461,13 @@ def ome_zarr_chunks_are_small_integers(path_str: str) -> bool:
 
 
 def partial_read_plan(grid: ZarrPlaneGrid, flat_index: np.ndarray, max_share: float = 1.0) -> PartialReadPlan | None:
-    """The chunks that hold the pixels ``flat_index`` of a plane of ``grid``; None when they are more than ``max_share`` of all the plane's
-    chunks (then reading the whole plane is cheaper). ValueError for a pixel outside the plane."""
+    """The chunks that hold the pixels ``flat_index`` (row-major into the plane as the app reads it) of a plane of ``grid``; None when they
+    are more than ``max_share`` of all the plane's chunks (then reading the whole plane is cheaper). ValueError for a pixel outside the plane."""
     flat = np.ascontiguousarray(flat_index, dtype=np.intp)
     rows, cols = np.divmod(flat, grid.width)
     if flat.size and (flat.min() < 0 or rows.max() >= grid.height):
         raise ValueError("a wanted pixel lies outside the plane")
+    rows, cols = rows + grid.origin_y, cols + grid.origin_x  # where the chunks are: the stored plane
     chunk_of = (rows // grid.chunk_h) * grid.n_cx + cols // grid.chunk_w
     ids = np.unique(chunk_of)
     if ids.size > max_share * grid.n_chunks:
@@ -486,7 +535,7 @@ def read_plane_pixels(path_str: str, plan: PartialReadPlan) -> np.ndarray | None
         if meta is None:
             return None
         grid = plan.grid
-        if (grid.height, grid.width, grid.chunk_h, grid.chunk_w) != (meta["image_height"], meta["image_width"], meta["ich"], meta["icw"]):
+        if grid != _grid_of(meta):
             return None
         cube_pos, wavelength_pos, *_ = (int(part) for part in path.name.split("."))
         shard_path, n_inner_total, wl_local = _shard_location(meta, cube_pos, wavelength_pos)
@@ -570,8 +619,9 @@ def _nan_positions(root: str, mask: np.ndarray, plan: PartialReadPlan) -> np.nda
 
 @lru_cache(maxsize=16)
 def _ome_zarr_valid_mask_cached(root_str: str) -> np.ndarray | None:
-    """The export's `valid_mask` as a read-only bool array (True = measured), or None when it has none. A mask the
-    attributes announce but that cannot be read is logged as a warning (its pixels would then show the stored 0)."""
+    """The export's `valid_mask` as a read-only bool array (True = measured), cut to the window the readers hand out
+    (`ome_zarr_pixel_grid`), or None when it has none. A mask the attributes announce but that cannot be read is logged as a warning (its
+    pixels would then show the stored 0)."""
     try:
         group = _ome_zarr_group_cached(root_str)
         info = dict(group.attrs.get(OME_ZARR_LSPR_KEY, {}) or {}).get("valid_mask")
@@ -584,6 +634,12 @@ def _ome_zarr_valid_mask_cached(root_str: str) -> np.ndarray | None:
     except Exception:  # noqa: BLE001
         _LOGGER.warning("OME-Zarr %s announces a valid_mask that cannot be read: pixels without a source show 0", root_str, exc_info=True)
         return None
+    # Stored at the stored plane's size (`ome_zarr_export._export_valid_mask`); a mask of another size fits no plane and is left as it is:
+    # `_apply_valid_mask` and the partial read then do not use it, as before.
+    stored_shape = tuple(int(v) for v in _ome_zarr_array_cached(root_str).shape[-2:])
+    if mask.shape == stored_shape:
+        window = ome_zarr_pixel_grid(root_str)
+        mask = np.ascontiguousarray(mask[window.y:window.y + window.height, window.x:window.x + window.width])
     mask.setflags(write=False)
     return mask
 
@@ -617,7 +673,8 @@ def _read_ome_zarr_plane_by_path(path: Path, ome_root: Path) -> np.ndarray:
     _fast_read_zarr_plane's docstring for why that matters for a full-plane
     read); falls back to the standard zarr array API whenever the fast path
     isn't available or doesn't look right, so correctness never depends on
-    the fast path succeeding.
+    the fast path succeeding. Both return the export's measured window only
+    (`ome_zarr_pixel_grid`), never its padding.
     """
     stem = path.name
     try:
@@ -630,7 +687,8 @@ def _read_ome_zarr_plane_by_path(path: Path, ome_root: Path) -> np.ndarray:
         if fast_result is not None:
             return fast_result
     array = _ome_zarr_array_cached(str(ome_root))
-    return np.asarray(array[spectral_cube_index, wavelength_index])
+    window = ome_zarr_pixel_grid(str(ome_root))
+    return np.asarray(array[spectral_cube_index, wavelength_index, window.y:window.y + window.height, window.x:window.x + window.width])
 
 
 # -- fast TIFF decoding for the Image panel's render thread -----------------------------

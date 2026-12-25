@@ -30,6 +30,7 @@ from PyQt6.QtCore import QEvent, QObject
 from PyQt6.QtWidgets import QDockWidget, QLabel, QMainWindow, QMenu, QMessageBox, QStatusBar, QWidget
 
 from ..storage.session_autosave import SessionAutosave
+from ..storage.session_grid import GridMove
 from ..storage.session_lock import LOCKED_NEW, LOCKED_READ_ONLY, LOCKED_TAKE_OVER, LockHolder
 
 logger = logging.getLogger(__name__)
@@ -167,6 +168,21 @@ class SessionPrompts(QObject):
             self._status.showMessage(f"{len(notes)} part(s) of the session could not be read and were left out.", 30000)
         if self._window is not None:
             QMessageBox.warning(self._window, "Session opened with parts left out", message)
+
+    def show_grid_moved(self, root: Path, move: GridMove, copy_before_move: Path | None) -> None:
+        dx, dy = move.shift
+        notes = "".join(f"\n- {note}" for note in move.notes)
+        kept = (f"The file as it was before is kept as\n{copy_before_move}" if copy_before_move is not None
+                else "There was no saved file to keep a copy of.")
+        message = (
+            f"This session was made when the image still showed the export's padding. The image now shows only the measured area, "
+            f"so the session's ROIs, masks and corrections were moved by {dx}, {dy} px to stay on the same sample pixels.{notes}\n\n"
+            f"The analysis results are marked out of date: press Update in the Sensorgram once.\n\n{kept}"
+        )
+        if self._status is not None:
+            self._status.showMessage(f"Session moved by {dx}, {dy} px onto the measured area; the analysis needs one Update.", 30000)
+        if self._window is not None:
+            QMessageBox.information(self._window, "Session moved onto the measured area", message)
 
     def show_failure(self, message: str) -> None:
         if self._status is not None:

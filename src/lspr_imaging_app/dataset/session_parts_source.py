@@ -9,6 +9,10 @@ centre) and its cubes and wavelengths. In order:
 2. A session package: its `package.json` holds the dataset's identity (image size, wavelengths), compared with the open dataset.
 3. A session of another dataset folder: that dataset's file list is read (`dataset.io.load_dataset`, no pixels; one image header for the
    size) and its identity compared. A dataset that cannot be read leaves the facts unknown, said in ``dataset_note``.
+
+**The source's pixel grid** (`pixel_grid.py`): a session made in another window of its dataset's stored planes (a file from before schema
+1.26 on a padded OME-Zarr export) is moved onto its dataset's grid first (`storage/session_grid.move_session`), as opening it would, so
+its positions are those the readers hand out. A package's state is taken as it is: its dataset's grid is not known.
 """
 
 from __future__ import annotations
@@ -26,10 +30,12 @@ from ..frame_naming import FrameNamingScheme
 from ..progress import Cancelled
 from ..storage import session_index
 from ..storage.session import SessionState, SessionWriter, load_session, prepare_session, session_path
+from ..pixel_grid import PixelGrid
+from ..storage.session_grid import move_session, source_grid
 from ..storage.session_package import read_session_package
 from ..storage.session_parts import DatasetFacts
 from ..version import APP_NAME, APP_VERSION
-from .io import load_dataset, load_image_shape
+from .io import dataset_pixel_grid, load_dataset, load_image_shape
 from .model import ImageDataset
 from .packages import compare_identities, dataset_identity
 
@@ -80,11 +86,14 @@ def read_source(
     target_home: Path | None,
     target_identity: dict,
     target_facts: DatasetFacts,
+    target_grid: PixelGrid | None = None,
     progress: Progress | None = None,
     cancelled: Cancel | None = None,
 ) -> SourceRead:
     """Read the session in ``folder`` (a session folder, or a session package) and learn what can be learned about its dataset.
-    Raises `ValueError` when there is no saved session there."""
+    ``target_grid``: the open dataset's pixel grid, which a session of the same dataset is moved onto (module docstring).
+    Raises `ValueError` when there is no saved session there, or when a session of the open dataset was made on stored planes of
+    another size (`session_grid.check_same_planes`)."""
     report = progress or (lambda _f, _m: None)
     folder = Path(folder)
     package = read_session_package(folder) if is_package(folder) else None
@@ -111,6 +120,8 @@ def read_source(
     session_id = root.name
     name = f"{home.name} / {_session_label(home, session_id)}"
     if target_home is not None and _same_folder(home, target_home):
+        if target_grid is not None:
+            state = _on_grid(state, target_grid, root)
         return SourceRead(root, name, state, target_facts, True, (), "", home, session_id)
 
     report(0.6, "Reading the source dataset's list of images...")
@@ -124,6 +135,11 @@ def read_source(
         else:
             shape = load_image_shape(str(loaded.records[0].path))
             raw_shape = (int(shape[0]), int(shape[1]))
+            grid = dataset_pixel_grid(loaded)
+            if grid is not None and source_grid(state, grid.plane_shape).plane_shape == grid.plane_shape:
+                state = _on_grid(state, grid, root)
+            elif grid is not None:
+                logger.warning("The source session %s was made on images of another size than its dataset's; its positions are taken as they are", root)
             facts = dataset_facts(loaded, raw_shape)
             differences = tuple(compare_identities(dataset_identity(loaded, raw_shape), target_identity))
     except Cancelled:
@@ -134,6 +150,16 @@ def read_source(
     same = facts is not None and not differences
     report(1.0, "")
     return SourceRead(root, name, state, facts, same, differences, note, home, session_id)
+
+
+def _on_grid(state: SessionState, grid: PixelGrid, root: Path) -> SessionState:
+    """``state`` on ``grid`` (`session_grid.move_session`); the move is logged, the source's files are not touched."""
+    move = move_session(state, grid)
+    if move.moved:
+        logger.info("Source session %s moved from pixel grid %s to %s (raw shift %s px) for the import", root, move.source, move.target, move.shift)
+    for note in move.notes:
+        logger.warning("Source session %s: %s", root, note)
+    return move.state
 
 
 def _same_folder(a: Path, b: Path) -> bool:

@@ -104,6 +104,7 @@ from ..analysis.settings import LEGACY_METRIC_DEFAULTS, MetricSettings, Statisti
 from ..applog import timed
 from ..atomic_files import write_bytes_atomic, write_json_atomic
 from ..frame_naming import FrameNamingScheme
+from ..pixel_grid import PixelGrid
 from ..version import APP_NAME, APP_VERSION
 from . import session_index
 from ..image_tools.background.model import BackgroundSettings
@@ -139,7 +140,11 @@ from ..roi.view_filter import clean_types
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.25"
+SESSION_SCHEMA_VERSION = "1.26"
+# 1.26 (2026-12-25): top-level "pixel_grid": {"x", "y", "width", "height"} - the window of the dataset's stored planes the session's positions
+# are counted in (`pixel_grid.py`; an OME-Zarr export padded to align its chunks with the ROIs is read without its padding). A file without it
+# (before 1.26) was made in the whole stored plane; a session made in another window than the dataset's is moved once when opened
+# (`storage/session_grid.py`, `docs/measured_area_reader_crop_2026-12-25.md`).
 # 1.25 (2026-12-19): the "selection" block may hold "hidden_types": [...] - the ROI types switched off in the ROI table's Show filter (`roi/view_filter.py`: "sample",
 # "reference", "circle", "rectangle", "map", "rim", "no_rim", "ignored"); written only when something is switched off, so a file without it opens with every ROI shown. A
 # type this build does not know is left out on load. The version is raised so that an older build refuses the file instead of dropping the filter.
@@ -571,6 +576,9 @@ class SessionState:
     plot_line_order: dict | None = None  # the "plot_line_order" block as plain data (schema 1.16): {plot: [names]}, first = in front; None: none set
     plot_axes: dict | None = None  # the "plot_axes" block as plain data (schema 1.17), see `PlotAxesModule.state`; None: none set
     position_correction: dict | None = None  # the "position_correction" block as plain data (schema 1.22), see `CorrectionsModule.state`; None: off, no table
+    pixel_grid: PixelGrid | None = None
+    """The window of the dataset's stored planes every position of the session is counted in (schema 1.26, `pixel_grid.py`). None: not
+    known - a file from before 1.26 (made in the whole stored plane) or a state built by hand. Saving stamps the loaded dataset's grid."""
     mask_versions: dict[MaskChange, int] = field(default_factory=dict)
     """Only filled by `load_session`: which file version each mask change was read from, for
     `SessionWriter.seed`. Not part of the saved format, and empty in a state captured from the modules (it says
@@ -976,6 +984,7 @@ def prepare_session(state: SessionState, naming: FrameNamingScheme) -> PreparedS
         **({} if not state.plot_line_order else {"plot_line_order": {plot: list(names) for plot, names in state.plot_line_order.items()}}),
         **({} if not state.plot_axes else {"plot_axes": copy.deepcopy(state.plot_axes)}),
         **({} if not state.position_correction else {"position_correction": copy.deepcopy(state.position_correction)}),
+        **({} if state.pixel_grid is None else {"pixel_grid": state.pixel_grid.to_payload()}),
         "mask_pointers": None,  # filled in by `SessionWriter.write` from `PreparedSession.mask_pointers`
         "selection": {
             "cube_index": int(state.selected_cube),
@@ -1112,6 +1121,8 @@ def _decode_payload(
         plot_line_order=_decode_line_order(payload.get("plot_line_order")),
         plot_axes=payload.get("plot_axes") if isinstance(payload.get("plot_axes"), dict) else None,  # the module reads it leniently and says what it left out
         position_correction=payload.get("position_correction") if isinstance(payload.get("position_correction"), dict) else None,  # read leniently by the module
+        # Not lenient: without it every position could be read in the wrong window. A block that cannot be read fails the load (the file is kept).
+        pixel_grid=None if payload.get("pixel_grid") is None else PixelGrid.from_payload(payload["pixel_grid"]),
     )
 
 
@@ -1147,6 +1158,7 @@ class LoadNotes(logging.Handler):
 
 AS_READ_PREFIX = "session_as_read_"
 BEFORE_IMPORT_PREFIX = "session_before_import_"
+BEFORE_GRID_MOVE_PREFIX = "session_before_grid_move_"
 
 
 def keep_copy_as_read(root: Path) -> Path | None:
@@ -1159,7 +1171,8 @@ def keep_copy_as_read(root: Path) -> Path | None:
 def keep_session_copy(root: Path, prefix: str) -> Path | None:
     """Copy ``root``'s session file, as it is on disk, to ``session/<prefix><UTC time>.json`` beside it (``_2``, ``_3`` ... when that name is
     taken), and return the copy's path (None: no file). The app never deletes such a copy. The mask PNGs need no copy: old versions are never
-    deleted. Used for the copy as read (`keep_copy_as_read`) and the copy before a session-parts import (`BEFORE_IMPORT_PREFIX`)."""
+    deleted. Used for the copy as read (`keep_copy_as_read`), the copy before a session-parts import (`BEFORE_IMPORT_PREFIX`) and the copy before a
+    session is moved to the dataset's pixel grid (`BEFORE_GRID_MOVE_PREFIX`, `session_load_task`)."""
     source = session_path(root)
     if not source.is_file():
         return None

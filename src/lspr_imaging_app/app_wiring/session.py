@@ -22,6 +22,7 @@ from ..frame_naming import FrameNamingScheme
 from ..image_tools import BackgroundModule, ChromaticModule, GeometryModule, MaskModule
 from ..image_tools.corrections.module import CorrectionsModule
 from ..image_tools.mask.mask_pointers import MaskPointersModule
+from ..pixel_grid import PixelGrid
 from ..roi import RoiToolbox
 from ..selection import SelectionModule
 from ..selection.experiment_plan_module import ExperimentPlanModule
@@ -34,6 +35,7 @@ from ..storage import session_lock
 from ..storage.session import SESSION_SCHEMA_VERSION, SessionState, is_newer_than_this_build, session_path
 from ..storage.session_autosave import SessionAutosave
 from ..storage.session_coordinator import SessionCoordinator
+from ..storage.session_grid import GridMove
 from ..storage.session_load_task import LoadedSession, SessionLoadTask
 from ..storage.session_lock import LOCKED_NEW, LOCKED_READ_ONLY, LOCKED_TAKE_OVER, LockHolder
 from ..undo import undo_manager
@@ -73,8 +75,9 @@ def carried_parts(parts: SessionParts) -> SessionParts:
     return replace(parts, spectral=None, corrections=None)
 
 
-def capture_session(parts: SessionParts) -> SessionState:
-    """Read every module's current state into a plain, Qt-free :class:`SessionState`.
+def capture_session(parts: SessionParts, *, pixel_grid: PixelGrid | None = None) -> SessionState:
+    """Read every module's current state into a plain, Qt-free :class:`SessionState`. ``pixel_grid``: the loaded dataset's
+    (`DatasetModule.pixel_grid`), the window every position is counted in; the autosave passes it so the file says so (schema 1.26).
 
     Lives in the wiring because this is the one place that knows about every module, and keeping the knowledge here leaves
     ``storage/session.py`` a pure data layer that a test can drive with dataclasses and no Qt at all.
@@ -110,6 +113,7 @@ def capture_session(parts: SessionParts) -> SessionState:
         **({} if p.line_order is None else {"plot_line_order": p.line_order.state()}),
         **({} if p.plot_axes is None else {"plot_axes": p.plot_axes.state()}),
         **({} if p.corrections is None else {"position_correction": p.corrections.state()}),
+        pixel_grid=pixel_grid,
     )
 
 
@@ -225,7 +229,7 @@ def build_session_autosave(dataset: DatasetModule, parts: SessionParts) -> Sessi
     (`storage/session_index.py`), *which* folder is active is `SessionCoordinator`'s job; `wire_session_coordinator` below is what
     calls `autosave.set_root()`."""
     p = parts
-    autosave = SessionAutosave(capture=lambda: capture_session(parts), naming=cached_frame_naming(dataset))
+    autosave = SessionAutosave(capture=lambda: capture_session(parts, pixel_grid=dataset.pixel_grid()), naming=cached_frame_naming(dataset))
 
     signals = [
         p.geometry.geometry_changed, p.geometry.cosmetic_changed,
@@ -278,12 +282,15 @@ def wire_session_coordinator(
     ask_when_locked: Callable[[LockHolder], str] | None = None,
     on_loading: Callable[[bool], None] | None = None,
     on_load_notes: Callable[[Path, tuple[str, ...], Path | None], None] | None = None,
+    dataset_grid: Callable[[], PixelGrid | None] | None = None,
+    on_grid_moved: Callable[[Path, GridMove, Path | None], None] | None = None,
 ) -> SessionWiring:
     """Restore into every module whenever the *active session* changes - on a dataset load, an explicit session switch, or a new
     session's creation. The work is done by `SessionRestore` (below), which lives as long as `coordinator`."""
     restore = SessionRestore(
         coordinator, autosave, parts, session_load=session_load, dataset_cubes=dataset_cubes,
-        ask_when_locked=ask_when_locked, on_loading=on_loading, on_load_notes=on_load_notes,
+        ask_when_locked=ask_when_locked, on_loading=on_loading, on_load_notes=on_load_notes, dataset_grid=dataset_grid,
+        on_grid_moved=on_grid_moved,
     )
     return SessionWiring(release_lock=restore.release_lock)
 
@@ -308,7 +315,10 @@ class SessionRestore(QObject):
     - **While a session loads** ``on_loading(True)``, after it ``on_loading(False)``: the app pauses editing, because the modules are blank
       meanwhile and the load replaces whatever was done to them (B4 / D2).
     - **A file of a newer build** opens read-only.
-    - **Parts left out by the read** are handed to ``on_load_notes(root, notes, copy_as_read)`` (B3 / D1)."""
+    - **Parts left out by the read** are handed to ``on_load_notes(root, notes, copy_as_read)`` (B3 / D1).
+    - **A session made in another pixel grid** than ``dataset_grid()`` (`pixel_grid.py`) is moved onto it by the load
+      (`session_grid.move_session`), handed to ``on_grid_moved(root, move, copy_before_move)`` and saved at once, so the file on disk
+      matches what is shown (`docs/measured_area_reader_crop_2026-12-25.md`)."""
 
     def __init__(
         self,
@@ -321,6 +331,8 @@ class SessionRestore(QObject):
         ask_when_locked: Callable[[LockHolder], str] | None = None,
         on_loading: Callable[[bool], None] | None = None,
         on_load_notes: Callable[[Path, tuple[str, ...], Path | None], None] | None = None,
+        dataset_grid: Callable[[], PixelGrid | None] | None = None,
+        on_grid_moved: Callable[[Path, GridMove, Path | None], None] | None = None,
     ) -> None:
         super().__init__(coordinator)
         self._coordinator = coordinator
@@ -331,6 +343,8 @@ class SessionRestore(QObject):
         self._ask_when_locked = ask_when_locked
         self._on_loading = on_loading
         self._on_load_notes = on_load_notes
+        self._dataset_grid = dataset_grid
+        self._on_grid_moved = on_grid_moved
         self._wanted: Path | None = None  # the session whose load we are waiting for (None: none)
         self._read_only: dict[Path, str] = {}  # session root -> why it is not saved (held by another copy of the app)
         self._locked: Path | None = None  # the session this process holds the lock of
@@ -417,7 +431,7 @@ class SessionRestore(QObject):
         # written over the saved one), editing is paused, and `_loaded` fills everything in and switches autosave on.
         self._apply(None, root)
         self._set_loading(root)
-        self._session_load.load(root)
+        self._session_load.load(root, None if self._dataset_grid is None else self._dataset_grid())
 
     def _start_saving(self, root: Path, state: SessionState | None) -> None:
         reason = self._read_only.get(root, "")
@@ -441,6 +455,10 @@ class SessionRestore(QObject):
             self._autosave.seed_mask_versions(result.root, result.state)
             if result.state.load_notes and self._on_load_notes is not None:
                 self._on_load_notes(result.root, result.state.load_notes, result.copy_as_read)
+            if result.grid_move is not None:
+                self._autosave.schedule()  # the moved session is written (the next start reads it as it is, no second move)
+                if self._on_grid_moved is not None:
+                    self._on_grid_moved(result.root, result.grid_move, result.copy_before_move)
 
     def _check_ri_file(self) -> None:
         # RIs.txt in the dataset folder: imported when the session has none, reported when changed since its import. Only once autosave

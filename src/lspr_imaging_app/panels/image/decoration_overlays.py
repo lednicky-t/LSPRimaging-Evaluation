@@ -216,8 +216,9 @@ class DecorationOverlays:
 
     def update_source_grid(self) -> None:
         """Draw (or clear) the loaded OME-Zarr's own chunk grid (the View tab's blue toggle): lines at every stored chunk
-        boundary from pixel (0, 0), in raw pixels and mapped onto the displayed image like the export preview's raw
-        branch (tilted under a rotation, shifted by a crop). A TIFF stack has no chunks, so nothing is drawn."""
+        boundary (from the stored plane's (0, 0), left of / above the image for an export padded to align its chunks with the ROIs),
+        in raw pixels and mapped onto the displayed image like the export preview's raw branch (tilted under a rotation, shifted
+        by a crop). A TIFF stack has no chunks, so nothing is drawn."""
         module = self._dataset
         chunk = module.source_chunk_shape() if module.source_chunk_grid_visible() else None
         raw_shape = module.raw_plane_shape() if chunk is not None else None
@@ -225,7 +226,8 @@ class DecorationOverlays:
             lines = None
         else:
             to_display = raw_to_processed_affine_xy((int(raw_shape[0]), int(raw_shape[1])), self._geometry.settings())
-            lines = self.grid_polyline(raw_shape, to_display, chunk[1], chunk[0], 0, 0)
+            origin_x, origin_y = module.source_chunk_origin()
+            lines = self.grid_polyline(raw_shape, to_display, chunk[1], chunk[0], origin_x, origin_y)
         self._show_grid(self._source_grid_curve, "source", lines)
 
     @staticmethod

@@ -6,15 +6,19 @@ of / above the image (padding to align the chunk grid to the ROIs). Everything t
 masks, chromatic correction, mask pointers) is expressed in the source's pixels, so it would be wrong, and silently so, on the
 new pixel grid. This module moves it, so the exported dataset opens with a session that already fits.
 
+The carried session lives on the **session grid** (`ExportTransform.grid`): the export's measured window, which is what the readers hand
+out (`pixel_grid.py`; the padding is a storage detail). Its pixel (0, 0) is the processed point ``grid_origin`` (the frame origin, moved
+past any padding), and the carried session records it as its `pixel_grid`.
+
 **Nothing here is recalculated** (priority 1, correctness; 2, reproducibility). What each part needs follows from the space
 it lives in (`docs/image_tools_coordinate_spaces.md`):
 
-- *ROIs and chromatic models / landmarks live in processed space.* The export's pixels **are** processed space, shifted by the
-  frame origin, so they move by exactly that shift. The chromatic warp is applied after the rotation, so its affine is
+- *ROIs and chromatic models / landmarks live in processed space.* The session grid's pixels **are** processed space, shifted by
+  ``grid_origin``, so they move by exactly that shift. The chromatic warp is applied after the rotation, so its affine is
   conjugated by the same translation: ``A'(q) = A(q + o) - o``. Nothing is refitted.
 - *The position correction lives in processed space too* (`image_tools/corrections/position_table.py`): each cube is turned about the
-  centre of the table's ``shape``, so the table is moved with `PositionTable.following_geometry` (shift by the frame origin, new shape = the
-  stored grid; exact, not snapped again). Copying it unchanged would keep the old centre: up to 0.08 px off at 2 mrad
+  centre of the table's ``shape``, so the table is moved with `PositionTable.following_geometry` (shift by ``grid_origin``, new shape = the
+  session grid's; exact, not snapped again). Copying it unchanged would keep the old centre: up to 0.08 px off at 2 mrad
   (`docs/ome_zarr_tab_audit_2026-12-17.md` B3).
 - *Masks (and mask pointers' contours) live in raw space.* They are resampled once, with the same nearest-neighbour warp the
   app already applies at every use (`apply_spatial_mask`), so the masked pixels are the ones the source session masked.
@@ -61,13 +65,17 @@ from ..progress import StageProgress
 from ..domain.roi_model import AreaRoi, RoiArrayGroup, RoiMask
 from ..domain.roi_shapes import MaskShape, Rectangle, Shape, remap_rectangle
 from ..atomic_files import write_json_atomic
+from ..pixel_grid import PixelGrid, measured_region
 from .session import SessionState
 
 logger = logging.getLogger(__name__)
 
 ORIGIN_FILE = "derived_from.json"
 ORIGIN_SCHEMA_NAME = "lspri_session_origin"
-ORIGIN_SCHEMA_VERSION = "1.1"  # 1.1 (2026-12-17): "carried" has "position_correction_cubes"
+ORIGIN_SCHEMA_VERSION = "1.2"
+# 1.2 (2026-12-25): "transform" has "session_grid" (the export's measured window, `pixel_grid.py`) and "affine_raw_to_session" (raw pixel ->
+# carried session pixel; replaces "affine_raw_to_stored": the carried session is counted from the measured window, not the padded frame).
+# 1.1 (2026-12-17): "carried" has "position_correction_cubes".
 
 _IDENTITY_TOLERANCE = 1e-9
 _CARRY_MASK_WORKERS_CAP = 8
@@ -102,7 +110,7 @@ class ExportTransform:
 
     @property
     def origin(self) -> tuple[int, int]:
-        """Where the stored grid's (0, 0) sits in processed space."""
+        """Where the stored grid's (0, 0) sits in processed space (the export frame's origin; negative = padding)."""
         return (0, 0) if self.frame is None else (int(self.frame[0]), int(self.frame[1]))
 
     @cached_property
@@ -113,16 +121,33 @@ class ExportTransform:
         return (int(self.frame[3]), int(self.frame[2]))
 
     @cached_property
+    def grid(self) -> PixelGrid:
+        """The window of the stored image the readers hand out (`pixel_grid.measured_region`: without the padding a frame adds), the
+        carried session's `pixel_grid`. Every carried position is counted from its top-left pixel."""
+        height, width = self.stored_shape
+        return measured_region((self.origin[0], self.origin[1], width, height), self.processed_shape)
+
+    @property
+    def grid_origin(self) -> tuple[int, int]:
+        """Where the carried session's pixel (0, 0) sits in processed space."""
+        return (self.origin[0] + self.grid.x, self.origin[1] + self.grid.y)
+
+    @property
+    def grid_shape(self) -> tuple[int, int]:
+        """(height, width) of the image the carried session works on (`grid`)."""
+        return self.grid.shape
+
+    @cached_property
     def _raw_to_processed(self) -> np.ndarray:
         matrix = np.array(raw_to_processed_affine_xy(self.raw_shape, self.geometry), dtype=np.float64)
         matrix.setflags(write=False)  # shared by every caller
         return matrix
 
     @cached_property
-    def _raw_to_stored(self) -> np.ndarray:
+    def _raw_to_grid(self) -> np.ndarray:
         matrix = np.array(self._raw_to_processed, dtype=np.float64)  # a writable copy
-        matrix[0, 2] -= self.origin[0]
-        matrix[1, 2] -= self.origin[1]
+        matrix[0, 2] -= self.grid_origin[0]
+        matrix[1, 2] -= self.grid_origin[1]
         matrix.setflags(write=False)
         return matrix
 
@@ -130,9 +155,9 @@ class ExportTransform:
         """2x3 affine from a raw pixel (x, y) to the processed image (read-only; copy it to change it)."""
         return self._raw_to_processed
 
-    def raw_to_stored(self) -> np.ndarray:
-        """2x3 affine from a raw pixel (x, y) to the stored grid (read-only; copy it to change it)."""
-        return self._raw_to_stored
+    def raw_to_grid(self) -> np.ndarray:
+        """2x3 affine from a raw pixel (x, y) to the carried session's pixels (`grid`; read-only; copy it to change it)."""
+        return self._raw_to_grid
 
     @cached_property
     def moves_pixels(self) -> bool:
@@ -152,15 +177,16 @@ class ExportTransform:
         return ox <= 0 and oy <= 0 and ox + width >= processed_w and oy + height >= processed_h
 
     def point_from_processed(self, x: float, y: float) -> tuple[float, float]:
-        return (float(x) - self.origin[0], float(y) - self.origin[1])
+        """A processed-space point in the carried session's pixels."""
+        return (float(x) - self.grid_origin[0], float(y) - self.grid_origin[1])
 
     def warp_raw_mask(self, mask: np.ndarray) -> np.ndarray:
-        """A raw-space boolean mask on the stored grid: resampled like the app does at every use (nearest neighbour), then cut
-        to / padded into the frame."""
+        """A raw-space boolean mask on the carried session's pixels: resampled like the app does at every use (nearest neighbour), then
+        cut to / padded into the grid."""
         if tuple(mask.shape) != tuple(self.raw_shape):
             raise ValueError(f"mask shape {mask.shape} is not the raw plane's {tuple(self.raw_shape)}")
         processed = apply_spatial_mask(mask, self.geometry) if self.moves_pixels else np.asarray(mask, dtype=bool)
-        return _embed(processed, self.origin, self.stored_shape)
+        return _embed(processed, self.grid_origin, self.grid_shape)
 
     def describe(self) -> dict:
         """JSON-ready record of the transform (for `derived_from.json`)."""
@@ -190,7 +216,8 @@ class ExportTransform:
             ),
             "stored_shape_hw": list(self.stored_shape),
             "lossless": bool(self.lossless),
-            "affine_raw_to_stored": [[float(v) for v in row] for row in self.raw_to_stored()],
+            "session_grid": self.grid.to_payload(),
+            "affine_raw_to_session": [[float(v) for v in row] for row in self.raw_to_grid()],
         }
 
 
@@ -219,7 +246,7 @@ class CarryReport:
     chromatic_landmarks: int = 0
     masks_carried: int = 0
     masks_dropped: int = 0
-    masks_emptied: int = 0  # carried, but nothing of the mask lies inside the stored grid any more
+    masks_emptied: int = 0  # carried, but nothing of the mask lies inside the session grid any more
     pointers_carried: int = 0
     pointers_dropped: int = 0
     position_correction_cubes: int = 0  # cubes of the carried position correction table (0: none)
@@ -311,7 +338,7 @@ def _carry_shape(shape: Shape, center_x: float, center_y: float, transform: Expo
 
 
 def _carry_roi_mask(mask: RoiMask, transform: ExportTransform) -> RoiMask:
-    ox, oy = transform.origin
+    ox, oy = transform.grid_origin
     return RoiMask(x0=int(mask.x0) - ox, y0=int(mask.y0) - oy, mask=mask.mask)
 
 
@@ -339,11 +366,11 @@ def _carry_model(model: ChromaticTransformModel, origin: tuple[int, int]) -> Chr
 
 
 def _carry_grid_bounds(bounds: GridBoundsDefinition, transform: ExportTransform) -> GridBoundsDefinition:
-    """The chromatic landmark search area, shifted and clipped to the stored grid (off when nothing of it is left)."""
+    """The chromatic landmark search area, shifted and clipped to the session grid (off when nothing of it is left)."""
     if not bounds.enabled:
         return replace(bounds)
-    ox, oy = transform.origin
-    height, width = transform.stored_shape
+    ox, oy = transform.grid_origin
+    height, width = transform.grid_shape
     x0, y0 = max(int(bounds.x) - ox, 0), max(int(bounds.y) - oy, 0)
     x1, y1 = min(int(bounds.x) + int(bounds.width) - ox, width), min(int(bounds.y) + int(bounds.height) - oy, height)
     if x1 <= x0 or y1 <= y0:
@@ -358,7 +385,7 @@ def _carry_chromatic(
         state.chromatic_settings,
         chromatic_grid_bounds=_carry_grid_bounds(state.chromatic_settings.chromatic_grid_bounds, transform),
     )
-    ox, oy = transform.origin
+    ox, oy = transform.grid_origin
     if (ox, oy) == (0, 0):
         return settings, state.chromatic_models, tuple(state.chromatic_landmarks)
     models = state.chromatic_models.mapped(lambda model: _carry_model(model, (ox, oy)))  # once per run of cubes: every cube of a run moves the same way
@@ -367,7 +394,7 @@ def _carry_chromatic(
 
 
 def carry_position_correction(block: dict | None, transform: ExportTransform) -> tuple[dict | None, int]:
-    """The session's position-correction block (`CorrectionsModule.state`) on the stored grid, and its number of cubes. The table is
+    """The session's position-correction block (`CorrectionsModule.state`) on the session grid, and its number of cubes. The table is
     moved exactly (`PositionTable.following_geometry`); the on / off switch is kept. A block without a table is copied. A table that cannot
     be read is copied unchanged, as the session loader will refuse it the same way it would have in the source (never invent a correction)."""
     if not block:
@@ -380,9 +407,9 @@ def carry_position_correction(block: dict | None, transform: ExportTransform) ->
     except (KeyError, TypeError, ValueError):
         logger.warning("The position correction could not be read; it is carried unchanged (the loader will leave it out)", exc_info=True)
         return carried, 0
-    ox, oy = transform.origin
+    ox, oy = transform.grid_origin
     shift = np.array([[1.0, 0.0, -float(ox)], [0.0, 1.0, -float(oy)]])  # processed pixel -> stored pixel
-    carried["table"] = table.following_geometry(shift, transform.stored_shape).to_json()
+    carried["table"] = table.following_geometry(shift, transform.grid_shape).to_json()
     return carried, int(table.cubes.size)
 
 
@@ -392,7 +419,7 @@ def carry_masks(
     progress: Callable[[float, str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[tuple[MaskChange, ...], CarryReport]:
-    """Every mask change on the stored grid, same frame, same scope, same order. A change whose shape is not the raw plane's (a
+    """Every mask change on the session grid, same frame, same scope, same order. A change whose shape is not the raw plane's (a
     session restored over another dataset) is left out and counted. Progress per mask; `cancelled` is checked at each.
 
     The masks are warped on a small thread pool (each one is a few ms of OpenCV and zlib, both of which release the GIL,
@@ -409,7 +436,7 @@ def carry_masks(
         return MaskChange(change.frame, change.scope, warped, whole_cube=change.whole_cube), not warped.any()
 
     # Worked out once here, not raced for by the workers.
-    _ = transform.moves_pixels, transform.stored_shape
+    _ = transform.moves_pixels, transform.grid_shape
     carried: list[MaskChange] = []
     workers = max(1, min(len(usable), get_runtime().pool_threads(_CARRY_MASK_WORKERS_CAP)))
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="carry-masks") as pool:
@@ -429,10 +456,10 @@ def carry_masks(
 
 
 def _carry_pointer(pointer: MaskPointer, transform: ExportTransform) -> MaskPointer | None:
-    """The pointer on the stored grid, or ``None`` when its object lies outside it."""
+    """The pointer on the session grid, or ``None`` when its object lies outside it."""
     event = pointer.event
-    height, width = transform.stored_shape
-    matrix = transform.raw_to_stored()
+    height, width = transform.grid_shape
+    matrix = transform.raw_to_grid()
     cx, cy = (float(v) for v in matrix @ np.array([event.centroid_xy[0], event.centroid_xy[1], 1.0]))
     if event.contour is not None:
         contour = _carry_contour(event.contour, transform)
@@ -454,14 +481,14 @@ def _carry_pointer(pointer: MaskPointer, transform: ExportTransform) -> MaskPoin
 
 
 def _carry_contour(contour: ContourMask, transform: ExportTransform) -> ContourMask | None:
-    """A contour (small boolean box in raw space) on the stored grid; ``None`` if nothing of it remains. A pure shift (no
+    """A contour (small boolean box in raw space) on the session grid; ``None`` if nothing of it remains. A pure shift (no
     rotation / flip / crop) moves the box and clips it; otherwise the box is resampled through a raw-sized plane, so the pixels are
     exactly those a mask built from it would get."""
     if contour.mask.size == 0:
         return None
     if not transform.moves_pixels:
         plane = contour.to_array(transform.raw_shape)
-        warped = _embed(plane, transform.origin, transform.stored_shape)
+        warped = _embed(plane, transform.grid_origin, transform.grid_shape)
     else:
         warped = transform.warp_raw_mask(contour.to_array(transform.raw_shape))
     rows, cols = np.flatnonzero(warped.any(axis=1)), np.flatnonzero(warped.any(axis=0))
@@ -477,8 +504,8 @@ def carry_mask_pointers(
     progress: Callable[[float, str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[MaskPointersState, CarryReport]:
-    """The pointers on the stored grid. Ids and the scan's info are kept (a gap in the ids is fine); a pointer whose object is
-    outside the stored grid is dropped and counted."""
+    """The pointers on the session grid. Ids and the scan's info are kept (a gap in the ids is fine); a pointer whose object is
+    outside the session grid is dropped and counted."""
     stages = StageProgress({"pointers": 1.0}, progress, cancelled)
     report = CarryReport()
     carried: list[MaskPointer] = []
@@ -500,16 +527,16 @@ def carry_session(
     progress: Callable[[float, str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> CarriedSession:
-    """`state` (a `snapshot_state`) in the stored grid's coordinates. The input is not changed. The masks and the pointers cost
+    """`state` (a `snapshot_state`) in the session grid's coordinates (`ExportTransform.grid`). The input is not changed. The masks and the pointers cost
     almost all of the time (a few ms per mask); the rest is instant. ``progress`` gets the overall fraction 0..1."""
     stages = StageProgress({"settings": 0.02, "masks": 0.7, "pointers": 0.28}, progress, cancelled)
     stages("settings", 0.0, "Moving ROIs and chromatic correction")
     chromatic_settings, models, landmarks = _carry_chromatic(state, transform)
     rois = tuple(_carry_roi(roi, transform) for roi in state.rois)
-    stored_h, stored_w = transform.stored_shape
+    grid_h, grid_w = transform.grid_shape
     report = CarryReport(
         rois=len(rois),
-        rois_outside_image=sum(1 for roi in rois if not (0 <= roi.center_x < stored_w and 0 <= roi.center_y < stored_h)),
+        rois_outside_image=sum(1 for roi in rois if not (0 <= roi.center_x < grid_w and 0 <= roi.center_y < grid_h)),
         chromatic_models=len(models),
         chromatic_landmarks=len(landmarks),
         lossless=transform.lossless,
@@ -541,6 +568,7 @@ def carry_session(
         mask_changes=mask_changes,
         mask_pointers=pointers,
         position_correction=position_correction,
+        pixel_grid=transform.grid,
         mask_versions={},
     )
     return CarriedSession(carried, report)

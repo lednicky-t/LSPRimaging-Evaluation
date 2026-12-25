@@ -30,18 +30,13 @@ from ..domain.roi_shapes import reach_radius
 from ..image_tools.chromatic.geometry_follow import as_3x3, conjugated_model, grid_following, moved_landmark
 from ..image_tools.chromatic.model import ChromaticTransformModel
 from ..image_tools.chromatic.model_table import ModelTable
-from ..image_tools.corrections.position_table import PositionTable
 from ..image_tools.geometry.model import CropDefinition, GeometrySettings
 from ..image_tools.geometry.transform import combined_geometry_affine_xy, spatial_output_shape
 from ..image_tools.mask.model import MaskChange
-from ..roi.rasterize import remap_roi_mask_by
-from ..roi.remap import remap_roi_geometry
 from .session import SessionState
+from .session_mapping import IDENTITY_2X3, effective_geometry, followed_chromatic, is_identity, mapped_rois, moved_position_block
 
 logger = logging.getLogger(__name__)
-
-_IDENTITY = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-_IDENTITY_TOLERANCE = 1e-9
 
 
 class Part(str, Enum):
@@ -160,13 +155,6 @@ def _all_wavelengths(facts: DatasetFacts) -> set[float]:
     return {float(w) for wavelengths in facts.wavelengths_by_cube.values() for w in wavelengths}
 
 
-def effective_geometry(geometry: GeometrySettings) -> GeometrySettings:
-    """The geometry the processed image follows: with the image tools off, processed = raw."""
-    if geometry.image_tools_enabled:
-        return geometry
-    return replace(geometry, rotation_angle_deg=0.0, flip_horizontal=False, flip_vertical=False, crop=CropDefinition())
-
-
 def placement_map(
     source_geometry: GeometrySettings, source_raw: tuple[int, int] | None, target_geometry: GeometrySettings, target_raw: tuple[int, int]
 ) -> np.ndarray:
@@ -175,10 +163,6 @@ def placement_map(
     return combined_geometry_affine_xy(
         tuple(source_raw or target_raw), effective_geometry(source_geometry), effective_geometry(target_geometry), new_raw_shape=tuple(target_raw)
     )
-
-
-def is_identity(matrix: np.ndarray) -> bool:
-    return bool(np.allclose(np.asarray(matrix, dtype=np.float64)[:2, :3], _IDENTITY, atol=_IDENTITY_TOLERANCE))
 
 
 def geometries_differ(
@@ -227,7 +211,7 @@ class MergedSession:
     report: ImportReport
     touched: frozenset[str]  # the `SessionParts` fields to restore
     mask_add: MaskAddPlan | None = None
-    placement: np.ndarray = field(default_factory=lambda: _IDENTITY.copy())  # the map the imported ROIs went through
+    placement: np.ndarray = field(default_factory=lambda: IDENTITY_2X3.copy())  # the map the imported ROIs went through
 
 
 # -- the merge --------------------------------------------------------------------------------------------------------------
@@ -275,12 +259,12 @@ def merge_parts(
     existing_rois, existing_groups, existing_arrays = current.rois, current.groups, current.arrays
     keep_existing = Part.ROIS not in parts or choices.rois_mode == ADD
     if keep_existing and not is_identity(follow) and existing_rois and choices.existing_rois_follow:
-        existing_rois, existing_arrays, lost = _mapped_rois(existing_rois, existing_arrays, follow)
+        existing_rois, existing_arrays, lost = mapped_rois(existing_rois, existing_arrays, follow)
         report.existing_rois_moved = len(existing_rois)
         report.mask_shapes_lost += lost
         touched.add(TOUCH_ROIS)
     if Part.ROIS in parts:
-        roi_map = pixels if choices.placement == PLACE_ON_PIXELS else _IDENTITY
+        roi_map = pixels if choices.placement == PLACE_ON_PIXELS else IDENTITY_2X3
         rois, groups, arrays = _imported_rois(source, parts, roi_map, source_facts, target, report)
         if choices.rois_mode == ADD:
             rois, groups, arrays = _added_rois(existing_rois, existing_groups, existing_arrays, rois, groups, arrays, report)
@@ -301,15 +285,20 @@ def merge_parts(
         state = _imported_chromatic(state, source, pixels, processed_shape, same_dataset, target, report)
         touched.add(TOUCH_CHROMATIC)
     elif not is_identity(follow) and (current.chromatic_models or current.chromatic_landmarks or current.chromatic_settings.chromatic_grid_bounds.enabled):
-        state = _followed_chromatic(state, current, follow, processed_shape)
+        state = followed_chromatic(state, current, follow, processed_shape)
         touched.add(TOUCH_CHROMATIC)
 
     # position correction
+    moved_block: tuple[dict | None, str | None] | None = None
     if Part.POSITION_CORRECTION in parts:
-        state = replace(state, position_correction=_moved_position_block(source.position_correction, pixels, processed_shape, report))
-        touched.add(TOUCH_CORRECTIONS)
+        moved_block = moved_position_block(source.position_correction, pixels, processed_shape)
     elif not is_identity(follow) and current.position_correction and current.position_correction.get("table") is not None:
-        state = replace(state, position_correction=_moved_position_block(current.position_correction, follow, processed_shape, report))
+        moved_block = moved_position_block(current.position_correction, follow, processed_shape)
+    if moved_block is not None:
+        block, note = moved_block
+        if note:
+            report.notes.append(note)
+        state = replace(state, position_correction=block)
         touched.add(TOUCH_CORRECTIONS)
 
     mask_add = None
@@ -372,36 +361,6 @@ def _imported_geometry(geometry: GeometrySettings, target_raw: tuple[int, int], 
 # -- ROIs -------------------------------------------------------------------------------------------------------------------
 
 
-def _point_map(matrix: np.ndarray) -> Callable[[float, float], tuple[float, float]]:
-    m = np.asarray(matrix, dtype=np.float64)
-
-    def remap(x: float, y: float) -> tuple[float, float]:
-        out = m @ np.array([float(x), float(y), 1.0])
-        return float(out[0]), float(out[1])
-
-    return remap
-
-
-def _mapped_rois(
-    rois: Iterable[AreaRoi], arrays: Iterable[RoiArrayGroup], matrix: np.ndarray
-) -> tuple[tuple[AreaRoi, ...], tuple[RoiArrayGroup, ...], int]:
-    """New ROI and array objects moved by ``matrix`` (2x3, processed -> processed), and how many mask shapes could not be moved."""
-    remap_point = _point_map(matrix)
-    lost = 0
-    moved: list[AreaRoi] = []
-    for roi in rois:
-        geometry, roi_lost = remap_roi_geometry(roi, remap_point, lambda mask: remap_roi_mask_by(mask, matrix))
-        lost += int(roi_lost)
-        moved.append(replace(roi, center_x=geometry.center_x, center_y=geometry.center_y, per_wavelength=geometry.per_wavelength,
-                             shape=geometry.shape, timeline=geometry.timeline))
-    moved_arrays = []
-    for array in arrays:
-        x, y = remap_point(array.anchor_x_px, array.anchor_y_px)
-        moved_arrays.append(replace(array, anchor_x_px=x, anchor_y_px=y, member_area_roi_ids=list(array.member_area_roi_ids),
-                                    spec=dict(array.spec)))
-    return tuple(moved), tuple(moved_arrays), lost
-
-
 def _imported_rois(
     source: SessionState,
     parts: set[Part],
@@ -431,7 +390,7 @@ def _imported_rois(
         rois.append(roi)
     arrays: tuple[RoiArrayGroup, ...] = tuple(source.arrays)
     if not is_identity(matrix):
-        moved, arrays, lost = _mapped_rois(rois, arrays, matrix)
+        moved, arrays, lost = mapped_rois(rois, arrays, matrix)
         rois = list(moved)
         report.mask_shapes_lost += lost
     else:
@@ -589,35 +548,6 @@ def _imported_chromatic(
         report.notes.append(f"The chromatic reference wavelength {settings.reference_wavelength_nm:g} nm is not in this dataset.")
     report.notes.append("The chromatic correction was fitted on another dataset.")
     return replace(state, chromatic_settings=settings, chromatic_models=models, chromatic_landmarks=())
-
-
-def _followed_chromatic(state: SessionState, current: SessionState, follow: np.ndarray, processed_shape: tuple[int, int]) -> SessionState:
-    """This session's chromatic correction after the new geometry (`ChromaticModule.follow_geometry`'s algebra)."""
-    g = as_3x3(follow)
-    g_inverse = np.linalg.inv(g)
-    settings = replace(current.chromatic_settings,
-                       chromatic_grid_bounds=grid_following(current.chromatic_settings.chromatic_grid_bounds, g, processed_shape))
-    models = current.chromatic_models.mapped(lambda model: conjugated_model(model, g, g_inverse)) if current.chromatic_models else current.chromatic_models
-    landmarks = tuple(moved_landmark(mark, g) for mark in current.chromatic_landmarks)
-    return replace(state, chromatic_settings=settings, chromatic_models=models, chromatic_landmarks=landmarks)
-
-
-def _moved_position_block(block: dict | None, matrix: np.ndarray, processed_shape: tuple[int, int], report: ImportReport) -> dict | None:
-    """A position-correction block (`CorrectionsModule.state`) through ``matrix``. A table that cannot be read is kept unchanged, as the
-    session carry does (the loader refuses it the same way it would have in the source)."""
-    if not block:
-        return None if block is None else dict(block)
-    moved = dict(block)
-    if moved.get("table") is None or is_identity(matrix):
-        return moved
-    try:
-        table = PositionTable.from_json(moved["table"])
-    except (KeyError, TypeError, ValueError):
-        logger.warning("A position correction could not be read; it is kept unchanged", exc_info=True)
-        report.notes.append("A position correction table could not be read and was kept unchanged.")
-        return moved
-    moved["table"] = table.following_geometry(np.asarray(matrix, dtype=np.float64), processed_shape).to_json()
-    return moved
 
 
 # -- masks ------------------------------------------------------------------------------------------------------------------

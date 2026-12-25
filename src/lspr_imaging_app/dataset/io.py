@@ -66,7 +66,9 @@ from ..plane_reader import (
     _read_ome_zarr_plane_by_path,
     _read_tiff_fast,
     fast_tiff_decoder_active,
+    ome_zarr_pixel_grid,
 )
+from ..pixel_grid import PixelGrid
 
 
 OME_ZARR_ACQUISITION_METADATA_KEY = "lspr_acquisition_metadata"
@@ -534,15 +536,13 @@ def dataset_load_plane_roi(
         except Exception:  # noqa: BLE001 - an unparsable file name just means the full-load path
             pass  # fall through to full load + crop
         else:
-            shape = getattr(array, "shape", None)
-            h = int(shape[2]) if isinstance(shape, tuple) and len(shape) == 4 else None
-            w = int(shape[3]) if isinstance(shape, tuple) and len(shape) == 4 else None
-            y0 = max(int(y_start), 0)
-            y1 = min(int(y_end), h) if h is not None else int(y_end)
-            x0 = max(int(x_start), 0)
-            x1 = min(int(x_end), w) if w is not None else int(x_end)
+            # The region is in the plane as the app reads it (the export's measured window); the array is read at the stored pixels.
+            window = ome_zarr_pixel_grid(str(ome_root))
+            y0, y1 = max(int(y_start), 0), min(int(y_end), window.height)
+            x0, x1 = max(int(x_start), 0), min(int(x_end), window.width)
+            stored = array[fi, wi, window.y + y0:window.y + max(y1, y0), window.x + x0:window.x + max(x1, x0)]
             # Pixels without a source (rotated export: `valid_mask`) become NaN, never the stored 0.
-            return _apply_valid_mask(np.asarray(array[fi, wi, y0:y1, x0:x1], dtype=np.float32), str(ome_root), y0, x0)
+            return _apply_valid_mask(np.asarray(stored, dtype=np.float32), str(ome_root), y0, x0)
     # Fallback: full load then crop (TIFF or unrecognised zarr layout)
     full = load_image_array(str(path))
     h, w = int(full.shape[0]), int(full.shape[1])
@@ -603,9 +603,20 @@ def dataset_file_stats(dataset: ImageDataset) -> tuple[int, float | None]:
     return size_bytes, (min(mtimes) if mtimes else None)
 
 
+def dataset_pixel_grid(dataset: ImageDataset | None) -> PixelGrid | None:
+    """The window of the dataset's stored planes the app reads (`pixel_grid.py`): an OME-Zarr export's measured pixels, the whole plane of a
+    TIFF stack or raw frames. None without a dataset or images. Reads one image header (cached), so cheap enough for the GUI thread."""
+    if dataset is None or not dataset.records:
+        return None
+    if dataset.is_ome_zarr:
+        return ome_zarr_pixel_grid(str(dataset.folder))
+    return PixelGrid.whole(load_image_shape(str(dataset.records[0].path)))
+
+
 def ome_zarr_chunk_shape(dataset: ImageDataset | None) -> tuple[int, int] | None:
     """The (height, width) of the loaded OME-Zarr's chunks (the inner chunks when the array is sharded), or None for a
-    TIFF stack, no dataset, or metadata that cannot be read. The grid starts at stored pixel (0, 0)."""
+    TIFF stack, no dataset, or metadata that cannot be read. The chunks start at stored pixel (0, 0), which is the app's pixel
+    (-x, -y) of `dataset_pixel_grid` (an export padded to align its chunks with the ROIs)."""
     if dataset is None or not dataset.is_ome_zarr:
         return None
     root_str = str(dataset.folder)
@@ -759,10 +770,7 @@ def load_image_shape(path_str: str) -> tuple[int, int]:
     path = Path(path_str)
     ome_root = _ome_zarr_root(path.parent.parent if path.parent.name == OME_ZARR_ARRAY_DIRNAME else path.parent)
     if ome_root is not None and path.parent == _ome_zarr_array_dir(ome_root):
-        array = _ome_zarr_array_cached(str(ome_root))
-        shape = getattr(array, "shape", None)
-        if isinstance(shape, tuple) and len(shape) == 4:
-            return int(shape[2]), int(shape[3])
+        return ome_zarr_pixel_grid(str(ome_root)).shape  # the measured window, as every read returns it
     if path.suffix.lower() == RAW_SUFFIX:
         header = read_raw_header(path)
         return header.height, header.width
