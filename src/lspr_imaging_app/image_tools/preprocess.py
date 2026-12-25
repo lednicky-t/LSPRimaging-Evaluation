@@ -129,7 +129,7 @@ def resolve_external_mask(
             _spatial_mask_cache[spatial_key] = spatial
             while len(_spatial_mask_cache) > _SPATIAL_MASK_CACHE_SIZE:
                 _spatial_mask_cache.popitem(last=False)
-    mask = spatial if warp_affine is None else warp_boolean_mask_affine(spatial, warp_affine)
+    mask = spatial if warp_affine is None else warp_boolean_mask_affine(spatial, warp_affine, extend_edges=True)
     mask.setflags(write=False)
     with _resolved_mask_lock:
         _resolved_mask_cache[key] = mask

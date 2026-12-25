@@ -22,7 +22,10 @@ def warp_image_affine(
     output_shape: tuple[int, int] | None = None,
     order: int = 1,
     cval: float = 0.0,
+    extend_edges: bool = False,
 ) -> np.ndarray:
+    """``extend_edges``: an output pixel whose source lies outside ``image`` takes the value of the nearest edge pixel
+    (OpenCV ``BORDER_REPLICATE`` = scipy ``mode="nearest"``) instead of ``cval``."""
     if output_shape is None:
         output_shape = image.shape[:2]
     inverse_xy = invert_affine_matrix(affine_matrix)
@@ -37,7 +40,7 @@ def warp_image_affine(
             np.ascontiguousarray(inverse_xy[:2, :3], dtype=np.float64),
             (out_w, out_h),
             flags=(cv2.INTER_NEAREST if order == 0 else cv2.INTER_LINEAR) | cv2.WARP_INVERSE_MAP,
-            borderMode=cv2.BORDER_CONSTANT,
+            borderMode=cv2.BORDER_REPLICATE if extend_edges else cv2.BORDER_CONSTANT,
             borderValue=float(cval),
         )
     ixx, ixy = float(inverse_xy[0, 0]), float(inverse_xy[0, 1])
@@ -51,7 +54,7 @@ def warp_image_affine(
         offset=offset_rc,
         output_shape=output_shape,
         order=order,
-        mode="constant",
+        mode="nearest" if extend_edges else "constant",
         cval=cval,
         prefilter=order > 1,
     )
@@ -62,12 +65,20 @@ def warp_boolean_mask_affine(
     affine_matrix: np.ndarray,
     *,
     output_shape: tuple[int, int] | None = None,
+    extend_edges: bool = False,
 ) -> np.ndarray:
     """Warp a boolean mask through a chromatic affine (nearest-neighbor, so the
     result stays a clean boolean array) -- lets a full-image mask (e.g. the
     ignore-mask) follow a specific wavelength's per-wavelength-corrected
     geometry, the same way roi.rasterize's transformed_disk_mask/
     transformed_annulus_mask already do for circle/annulus ROIs.
+
+    ``extend_edges=True`` is for the **ignore mask**: the strip the warp
+    uncovers at the image border (the field of view seen at this frame but not
+    at the frame the mask was drawn in) copies the nearest edge pixel of the
+    mask, so a mask that touches the edge still reaches it after the warp, and
+    a mask that does not touch the edge leaves the strip unmasked. ``False``
+    (outside = not set) is for the tools that warp a selection backwards.
     """
     if mask.dtype == np.bool_:
         # As uint8 (0 / 1): nearest-neighbour sampling copies a value, so the result is the same 0 / 1 picture as
@@ -75,7 +86,7 @@ def warp_boolean_mask_affine(
         # `tests/unit/test_lspri_rewrite_mask_resolve_cache.py`). Other dtypes keep the original float32 route
         # (a value like 0.7 must still count as set: `>= 0.5`).
         warped = warp_image_affine(
-            mask.astype(np.uint8), affine_matrix, output_shape=output_shape, order=0, cval=0.0
+            mask.astype(np.uint8), affine_matrix, output_shape=output_shape, order=0, cval=0.0, extend_edges=extend_edges
         )
         return warped >= 1
     warped = warp_image_affine(
@@ -84,6 +95,7 @@ def warp_boolean_mask_affine(
         output_shape=output_shape,
         order=0,
         cval=0.0,
+        extend_edges=extend_edges,
     )
     return warped >= 0.5
 

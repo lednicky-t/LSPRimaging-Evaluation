@@ -19,6 +19,7 @@ The rules are in [`../CLAUDE.md`](../CLAUDE.md). For the current state of the co
 
 - [`unfinished_ideas_plan_2026-12-04.md`](unfinished_ideas_plan_2026-12-04.md): **the work list**, every open item with its status.
 - [`maintainability_audit_2026-12-22.md`](maintainability_audit_2026-12-22.md): second maintainability pass; what is left is at its end.
+- [`ignore_mask_edge_extension_2026-12-25.md`](ignore_mask_edge_extension_2026-12-25.md): the chromatic warp left an unmasked strip between a border-touching ignore mask and the image border at longer wavelengths; the mask now copies its edge into it (scan version 3); real-data before / after: near-edge ROIs 7,631 -> 5,192 ppm from the others. Built 2026-12-25.
 - [`reference_pairing_speed_2026-12-24.md`](reference_pairing_speed_2026-12-24.md): the 4-minute start-up on the LbL OME-Zarr session was the pairing of samples with 4-16 linked references, not the read; pooled from per-reference sums in one sparse product, 3-5x faster, means bit-equal, SD within 5e-12. Built 2026-12-24.
 - [`scan_file_compression_2026-12-23.md`](scan_file_compression_2026-12-23.md): scan.h5 schema 1.2, ~3x smaller (float32 mean / std, shuffle + gzip 1, persisted free space; readers need HDF5 1.10+); real-data sizes, float32 before / after (<= 0.02 pm on the Sensorgram), old files converted once. Built 2026-12-24 (work-list item 18).
 - [`scan_full_drive_2026-12-23.md`](scan_full_drive_2026-12-23.md): a scan checks the drive has room before the first cube; a full drive is named as such (it left scan.h5 unreadable after 30 min).

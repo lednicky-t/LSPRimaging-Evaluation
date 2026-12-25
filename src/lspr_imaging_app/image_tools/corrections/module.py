@@ -105,7 +105,7 @@ class CorrectionsModule(QObject):
         return c if dx == 0 and dy == 0 else affine.compose_affine_matrices(_translation(dx, dy), c)
 
     def warp_mask(self, mask: np.ndarray, frame: Frame) -> np.ndarray:
-        return warp.warp_boolean_mask_affine(mask, self.mask_affine_for(frame))
+        return warp.warp_boolean_mask_affine(mask, self.mask_affine_for(frame), extend_edges=True)
 
     def affine_between(self, from_key: Frame, to_key: Frame) -> np.ndarray:
         """The matrix taking a mask authored in ``from_key`` into ``to_key`` (`ChromaticModule.affine_between` with the mask transforms)."""
@@ -137,7 +137,7 @@ class CorrectionsModule(QObject):
         return between
 
     def warp_mask_between(self, mask: np.ndarray, from_key: Frame, to_key: Frame) -> np.ndarray:
-        return warp.warp_boolean_mask_affine(mask, self.affine_between(from_key, to_key))
+        return warp.warp_boolean_mask_affine(mask, self.affine_between(from_key, to_key), extend_edges=True)
 
     # -- changes --------------------------------------------------------------------------------------------------------------------
 

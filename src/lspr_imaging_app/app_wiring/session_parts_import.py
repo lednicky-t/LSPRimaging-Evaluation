@@ -246,7 +246,7 @@ class SessionPartsImport(QObject):
         }
 
         def job(_progress, _cancelled):
-            return add_mask(changes, plan, from_cube, lambda plane, _a, b: warp_boolean_mask_affine(plane, matrices[b]))
+            return add_mask(changes, plan, from_cube, lambda plane, _a, b: warp_boolean_mask_affine(plane, matrices[b], extend_edges=True))
 
         def done(result: object) -> str:
             state = replace(preview.state, mask_changes=result)  # type: ignore[arg-type]
