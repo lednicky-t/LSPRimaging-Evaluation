@@ -13,6 +13,12 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
   the next Update (it keeps its results, nothing is scanned again). Reading a scan file outside the app now needs HDF5 1.10 or later (MATLAB
   R2021b or later). On a nearly full drive the space check before a scan is more careful than before ("adds up to"). The conversion shows
   its progress and can be stopped (the old file is kept).
+- **Faster start-up with a large scan file, much less memory**: the app no longer holds the whole scan file in memory (twice: as read and as
+  paired). It reads it in blocks and keeps only what the plots draw; the Spectra error bars are read for the cube shown. On the LbL session
+  (1,973 cubes x 3,754 ROIs) that is ~2.3 GB instead of ~17 GB, and reading plus pairing goes from minutes (the machine was swapping) to
+  about half a minute. The numbers shown are the same bytes as before. The Sensorgram's saved traces (`sensorgram_traces.npz`) are made once
+  more at the first start after the update. If a scan rewrites the cube that Spectra is showing, its error bars are left out until the
+  rewrite has finished, with a note saying why.
 - **Faster pairing with several linked references**: a session whose samples are each linked to several reference ROIs (stripes) spent
   minutes after start-up and after every scan combining them; now 3-5x faster. The numbers are the same (pooled standard deviations within
   5e-12, far below what the file stores).

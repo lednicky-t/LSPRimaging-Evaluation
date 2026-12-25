@@ -73,7 +73,7 @@ from .sensorgram_axis import SensorgramAxis
 
 if TYPE_CHECKING:  # only used in annotations
     from ..analysis.scan_results import ScanResultsModule
-    from ..analysis.scan_store import StoredScan
+    from ..analysis.display_scan import DisplayScan
     from ..analysis.settings_module import AnalysisSettingsModule
     from ..dataset.module import DatasetModule
     from ..roi import RoiToolbox
@@ -164,7 +164,7 @@ class _Row:
 @dataclass(frozen=True)
 class _Job:
     generation: int
-    stored: "StoredScan"
+    stored: "DisplayScan"
     key: tuple
     rois: tuple[int, ...]
     groups: tuple[GroupMembers, ...]

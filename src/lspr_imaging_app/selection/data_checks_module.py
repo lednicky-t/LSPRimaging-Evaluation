@@ -41,7 +41,7 @@ if TYPE_CHECKING:  # only used in annotations
     import numpy as np
 
     from ..analysis.scan_results import ScanResultsModule
-    from ..analysis.scan_store import StoredScan
+    from ..analysis.display_scan import DisplayScan
     from ..analysis.settings_module import AnalysisSettingsModule
     from ..dataset.module import DatasetModule
     from ..roi import RoiToolbox
@@ -285,7 +285,7 @@ class DataChecksModule(QObject):
         return (b, s), f"Pair {n}: B{n} = {_short(membership.steps[b].label)}, S{n} = {_short(membership.steps[s].label)}."
 
     def _work(
-        self, stored: StoredScan, membership: StepMembership, formula: str, metric: MetricSettings, template_metric: MetricSettings | None, key: tuple,
+        self, stored: DisplayScan, membership: StepMembership, formula: str, metric: MetricSettings, template_metric: MetricSettings | None, key: tuple,
         template_key: tuple | None, known: dict, known_template: dict, groups: tuple, names: tuple, positions: tuple[int, int] | None, subtitle: str, stamp: tuple,
     ) -> Callable[[Callable[[], bool], Callable[[float, str], None]], _Outcome]:
         runner = self._traces.runner()

@@ -1,12 +1,16 @@
 """From a stored scan to what the Spectra panel draws. Pure, no Qt.
 
-``compute_spectra`` takes the numbers of ``scan.h5`` (:class:`~.scan_store.StoredScan`) and, for some ROIs on one cube, applies the layers of
+``compute_spectra`` takes the display's view of ``scan.h5`` (:class:`~.display_scan.DisplayScan`) and, for some ROIs on one cube, applies the layers of
 ``query.py``: the formula (absorbance by default), the fit and the metric. Formula, fit and metric are **never stored** (CLAUDE.md): this
 runs again whenever one of them changes, on a worker thread (a polynomial fit is ~1 ms, a Gaussian more, and 160 ROIs add up; never on the
 GUI thread). Each ROI is treated alone; nothing is pooled across ROIs.
 
 A wavelength without a value (no valid pixel on either side) is left out of the spectrum, the fit and the metric, and counted in
 ``n_missing`` so the panel can say so; it is never filled in.
+
+The error bars need the spread and pixel counts of the cube shown, which the view reads from the file one cube at a time
+(`DisplayScan.cube_detail`). When that read is refused (a running scan has written newer numbers for the cube) or fails, the spectra are drawn
+without error bars and each says why; the values and fits never depend on it.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from .spectrum_errors import formula_errors, standard_error
 from .template_shift import MIN_TEMPLATE_POINTS, ReferenceTemplate
 
 if TYPE_CHECKING:  # only a type here: importing it would load h5py into the helper process that runs `fit_spectra`
-    from .scan_store import StoredScan
+    from .display_scan import CubeDetail, DisplayScan
 
 SAMPLE, REFERENCE = 0, 1
 
@@ -56,10 +60,6 @@ class RoiSpectrum:
     tilt: float | None = None  # change of the baseline across the range, in the units of the spectrum (not part of the shift)
 
 
-def _primary_method(stored: StoredScan) -> str:
-    return "mean" if "mean" in stored.values else next(iter(stored.values))
-
-
 @dataclass
 class SpectrumFitJob:
     """A spectrum ready for its fit (`fit_spectra`): the result so far (data, errors, notes), the formula spectrum and, for the template shift,
@@ -75,7 +75,7 @@ TemplateCache = dict  # (roi_id, formula_key, metric.template_key()) -> Referenc
 
 
 def compute_spectra(
-    stored: StoredScan,
+    stored: DisplayScan,
     request: SpectraRequest,
     *,
     templates: TemplateCache | None = None,
@@ -97,8 +97,20 @@ def compute_spectra(
     return [next(fitted) if isinstance(p, SpectrumFitJob) else p for p in prepared]
 
 
+def _cube_detail(stored: DisplayScan, cube_row: int) -> CubeDetail | str:
+    """The spread and pixel counts of the cube for the error bars, or why there are none (a line for the spectrum's note)."""
+    from .scan_store import ScanFileChanged, ScanFileError  # imported here: this module must not load h5py (see the imports)
+
+    try:
+        return stored.cube_detail(cube_row)
+    except ScanFileChanged:
+        return "No error bars: the scan file holds newer numbers for this cube (a scan wrote it); they come back when the scan has finished."
+    except ScanFileError as exc:
+        return f"No error bars: {exc}"
+
+
 def prepare_spectra(
-    stored: StoredScan, request: SpectraRequest, templates: TemplateCache | None = None, reference_notes: Mapping[int, str] | None = None,
+    stored: DisplayScan, request: SpectraRequest, templates: TemplateCache | None = None, reference_notes: Mapping[int, str] | None = None,
 ) -> list[RoiSpectrum | SpectrumFitJob]:
     """Per requested ROI, in order: a finished :class:`RoiSpectrum` (nothing to fit: a note says why) or a :class:`SpectrumFitJob`."""
     empty = np.empty(0)
@@ -107,7 +119,8 @@ def prepare_spectra(
         cube_row = stored.cube_indices.index(int(request.cube))
     except ValueError:
         return [RoiSpectrum(r, empty, empty, empty, note="This cube is not in the scan file.") for r in request.roi_ids]
-    mean = stored.values[_primary_method(stored)]
+    detail: CubeDetail | str | None = None  # read once, when the first ROI with values needs it
+    mean = stored.mean
     wavelengths = stored.abscissa_nm()  # under a spectral correction: where the light of each point really is (the nominal wavelengths without one)
     band_moments = stored.passband_moments()  # the full profile's bands (None otherwise)
     band_widths = stored.band_widths()
@@ -126,20 +139,25 @@ def prepare_spectra(
             out.append(RoiSpectrum(roi_id, empty, empty, empty, note=why_no_reference.get(roi_id) or "This cube has not been scanned yet."))
             continue
         sample, reference = mean[cube_row, row, :, SAMPLE], mean[cube_row, row, :, REFERENCE]
-        n_sample, n_reference = stored.n_valid[cube_row, row, :, SAMPLE], stored.n_valid[cube_row, row, :, REFERENCE]
-        usable = np.isfinite(sample) & np.isfinite(reference) & (n_sample > 0) & (n_reference > 0)
+        usable = np.isfinite(sample) & np.isfinite(reference) & stored.has_pixels[cube_row, row]
         n_missing = int((~usable).sum())
         if not usable.any():
             out.append(RoiSpectrum(roi_id, empty, empty, empty, n_missing=n_missing, note=why_no_reference.get(roi_id) or "No wavelength has a value for this ROI."))
             continue
         spectrum = formula_spectrum(wavelengths[usable], sample[usable], reference[usable], request.formula_key, passband=None if band_moments is None else band_moments[usable], band=None if band_widths is None else band_widths[usable])
-        errors = formula_errors(
-            spectrum.sample_values, spectrum.reference_values,
-            standard_error(stored.std[cube_row, row, :, SAMPLE][usable], n_sample[usable]),
-            standard_error(stored.std[cube_row, row, :, REFERENCE][usable], n_reference[usable]),
-            request.formula_key,
-        )
-        result = RoiSpectrum(roi_id, spectrum.wavelengths_nm, spectrum.values, errors, n_missing=n_missing)
+        if detail is None:
+            detail = _cube_detail(stored, cube_row)
+        if isinstance(detail, str):
+            result = RoiSpectrum(roi_id, spectrum.wavelengths_nm, spectrum.values, np.full(spectrum.values.shape, np.nan), n_missing=n_missing, note=detail)
+        else:
+            n_sample, n_reference = detail.n_valid[row, :, SAMPLE], detail.n_valid[row, :, REFERENCE]
+            errors = formula_errors(
+                spectrum.sample_values, spectrum.reference_values,
+                standard_error(detail.std[row, :, SAMPLE][usable], n_sample[usable]),
+                standard_error(detail.std[row, :, REFERENCE][usable], n_reference[usable]),
+                request.formula_key,
+            )
+            result = RoiSpectrum(roi_id, spectrum.wavelengths_nm, spectrum.values, errors, n_missing=n_missing)
         if response is not None:  # no fit: the readout of this cube, from the traces of every ROI (response_shape.py)
             _fill_response(result, response, roi_id, cube_row)
             out.append(result)
@@ -168,7 +186,7 @@ def prepare_spectra(
     return out
 
 
-def _response_traces(stored: StoredScan, request: SpectraRequest, cache: TemplateCache | None) -> dict[int, np.ndarray] | str:
+def _response_traces(stored: DisplayScan, request: SpectraRequest, cache: TemplateCache | None) -> dict[int, np.ndarray] | str:
     """The response-shape traces of every ROI (or the reason there are none), cached for this stored scan."""
     from .response_shape import ResponseError
     from .scan_trace import response_groups, response_traces  # imported here: scan_trace itself imports this module

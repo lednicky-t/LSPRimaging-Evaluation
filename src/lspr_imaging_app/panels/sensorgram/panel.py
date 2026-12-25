@@ -69,7 +69,7 @@ from lspr_ui import get_active_theme
 from ...analysis.live_state import AnalysisLiveModule
 from ...analysis.scan_mask_marks import mask_marks
 from ...analysis.scan_results import ScanResultsModule
-from ...analysis.scan_store import StoredScan
+from ...analysis.display_scan import DisplayScan
 from ...analysis.scan_trace import (
     DISPLAY_AVERAGE_ALL,
     DISPLAY_BY_GROUP,
@@ -195,7 +195,7 @@ _FALLBACK_COLORS = ("#f59e0b", "#38bdf8", "#34d399", "#f472b6", "#a78bfa", "#fb7
 @dataclass(frozen=True)
 class _Job:
     generation: int  # a job from before a clear (dataset or scan changed) is dropped
-    stored: StoredScan
+    stored: DisplayScan
     request: SensorgramRequest
     key: tuple  # trace_key: which cached traces this job may reuse and add to
     cancel: threading.Event
@@ -1013,7 +1013,7 @@ class SensorgramPanel(QWidget):
 
     # -- drawing ---------------------------------------------------------------------------------------------------------------------
 
-    def _stale_masks(self, stored: StoredScan, series: list[Series]) -> tuple[list[np.ndarray] | None, np.ndarray | None]:
+    def _stale_masks(self, stored: DisplayScan, series: list[Series]) -> tuple[list[np.ndarray] | None, np.ndarray | None]:
         """The out-of-date cubes of each line (from the line's own ROIs), and of any line shown; (None, None) when every one is current."""
         if not self._scan.stale_cubes():
             return None, None
@@ -1030,7 +1030,7 @@ class SensorgramPanel(QWidget):
             return "every cube of the lines shown is up to date."
         return "checking if the scan is up to date..." if self._scan.is_checking() else ""
 
-    def _mask_marks(self, stored: StoredScan, series: list[Series]) -> dict[str, tuple[np.ndarray, np.ndarray]] | None:
+    def _mask_marks(self, stored: DisplayScan, series: list[Series]) -> dict[str, tuple[np.ndarray, np.ndarray]] | None:
         """Per line, the cubes a persistent / an individual mask touched (None while the View button is off). Cheap: it reads ``n_masked``."""
         if not self._mask_toggle.isChecked():
             return None
@@ -1122,7 +1122,7 @@ class SensorgramPanel(QWidget):
             info["step_stats_note"] = f"No step statistics table in this export. {stats_note}"
         return ExportData(tables, info)
 
-    def _drawn(self) -> tuple[StoredScan, list[Series]] | None:
+    def _drawn(self) -> tuple[DisplayScan, list[Series]] | None:
         """The scan and the lines last drawn (None before the first draw or after a clear): what the step overlays are laid over."""
         return None if self._last is None else (self._last[0].stored, self._last[1])
 

@@ -1,4 +1,4 @@
-> **Status: open.** Design for approval (2026-12-23). Nothing built. Step 2 of the scan memory work; step 1 (the scan no longer holds whole-run arrays) is built, see the end.
+> **Status: reference.** Design (2026-12-23), decided and built 2026-12-25 (option A, all phases at once; see "Step 2" at the end). Q4 (a derived display file) is parked.
 
 # Scan results without holding the whole scan in memory: design
 
@@ -85,3 +85,41 @@ grows with sample ROIs x cubes only.
 The scan hands each finished cube's numbers (`scan_arrays.CubeNumbers`, ~5.5 MB for 3,754 ROIs) to `scan_store.ScanWriter`, which drops them once
 written; at most `ScanWriter.MAX_QUEUED` (32) cubes wait. Whole-run `ScanArrays` exist only for a run without a file (tests, tools). Same bytes in
 the file (the store tests and the scan task tests compare them).
+
+## Decisions (maintainer, 2026-12-25)
+
+- **Q1: yes.** Spectra reads `std` and the counts of the one cube it shows, on demand.
+- **Q2: key on the file, not on the arrays.** The trace disk cache and the view's identity use `display_scan.content_key`: the file's schema version,
+  axes and cell hashes, the reduction method, and the pairing (each ROI's id, reference role and links, plus the ids whose identity changed).
+  Same meaning as hashing the arrays (equal cell hashes mean equal numbers), without reading them.
+- **Q3: all phases at once.**
+- **Q4: not now.** The focus is opening `scan.h5` at start-up.
+
+## Step 2 (built 2026-12-25)
+
+**Why it was needed now.** The 2026-12-25 start-up of the LbL zarr session (1,973 cubes x 3,754 ROIs, `scan.h5` 1.5 GB on disk) took 5 min 38 s:
+reading the file 82 s, pairing 197 s, staleness check 43 s, Sensorgram 24 s. The same pairing took 3.5 s for 200 cubes in a script (~35 s for the
+whole file). The difference was memory: the raw scan as float64 (10.9 GB) plus the paired copy (5.8 GB) made 17 GB committed on a 32 GB
+machine, so the pairing ran against the page file. Log: `logs/lspri-20261225-101702-9444.jsonl`.
+
+**What changed.**
+- `ScanResultsModule` keeps only the file's header (`scan_store.ScanHeader`: axes, cell hashes, recipes, layouts) for the staleness check.
+- The display's view is `analysis/display_scan.DisplayScan`, built on a thread by `build_display_scan`. It reads the file in blocks of cubes
+  (`BLOCK_CELLS`, ~8 M cells), reading only `mean`, `n_valid` and `n_masked` (`read_scan_cubes(spread=False)`), and pairs each block with the
+  unchanged `reference_pairing.pair_scan`. It keeps `mean` (float64, same bytes as before), `has_pixels`, `sample_pixels` (data check 8),
+  `mask_touched` (mask marks) and `cell_hash`. That is ~2.3 GB for this session instead of ~17 GB, and it grows with sample ROIs, not all ROIs.
+- `std` and `n_valid` for error bars come from `DisplayScan.cube_detail(row)`: one cube read and paired again, with the newest 32 kept. If a scan
+  has since rewritten that cube (its cell hashes differ from the view's), it raises `ScanFileChanged`, and Spectra draws without error bars and
+  says why, rather than mixing new spreads with old means.
+- **One opening of `scan.h5` at a time** (`scan_store.scan_file_access`, a re-entrant lock per path): HDF5 refuses to open a file for writing
+  while the same process has it open for reading ("already open for read-only"). That can happen now, because the view reads the file while a
+  scan writes it.
+- `display_scan_of(stored, rois)` builds the same view from a scan held in memory (tests, tools).
+
+**Checked.**
+- On the real file (cubes 0-99, 900-999, 1873-1972), the new view was bit-identical to the old pairing: `mean`, flags, pixel counts, cell hashes
+  and per-cube `std` / `n_valid`.
+- Time per 100 cubes: 1.4 s against 3.0 s (read ~0.9 s, pair ~0.5 s), so about 28 s for the whole file. One cube detail takes 45-69 ms.
+- `tests/unit/test_lspri_display_scan.py` checks that reading block by block equals reading all at once (with and without a link), the refusal of
+  a rewritten cube, progress and cancel, and that a writer waits for a reader.
+- **Not yet measured:** start-up of the whole session in the app.

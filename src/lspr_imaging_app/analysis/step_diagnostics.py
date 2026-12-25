@@ -4,7 +4,7 @@ Built from the S1/B1 investigation (`docs/snr_methods_comparison_2026-11-06.md`)
 faster, and the noise was in the sample ROIs, not in the reference ROIs or the light. Each check turns one such finding into a number with a
 threshold and a sentence. **Nothing here changes a result**: the checks only read the scan, the metric traces and the plan.
 
-**Inputs.** The stored scan (`StoredScan`), the formula, the metric traces of the ROIs (``{roi id: float64 [cube]}``, the Sensorgram's own), which cubes
+**Inputs.** The display's view of the scan (`DisplayScan`), the formula, the metric traces of the ROIs (``{roi id: float64 [cube]}``, the Sensorgram's own), which cubes
 belong to which step (`step_stats.StepMembership`), optionally an evaluation pair (baseline and signal step, as positions in ``membership.steps``), the ROI
 groups and the template-shift traces (for the "how much of the shift does the method read" check). Noise everywhere is the step noise of the app: the SD
 about the least-squares line through the step (`step_stats`), so a slow linear drift is not counted as noise. "Time" here is the cube number for a dataset without image
@@ -36,8 +36,8 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 
 from .query import formula_values
-from .scan_store import StoredScan
-from .scan_view import REFERENCE, SAMPLE, _primary_method
+from .display_scan import DisplayScan
+from .scan_view import REFERENCE, SAMPLE
 from .step_stats import StepMembership
 
 OK, WARN, INFO = "ok", "warn", "info"
@@ -141,11 +141,10 @@ def _median_offdiag_corr(res: np.ndarray) -> float:
     return float(_nanmedian(c[~np.eye(c.shape[0], dtype=bool)]))
 
 
-def _scan_arrays(stored: StoredScan, formula_key: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _scan_arrays(stored: DisplayScan, formula_key: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """``(wavelengths ascending, formula values, log10 sample, log10 reference)``, the arrays ``[cube, roi, wavelength]``, NaN where not usable."""
-    mean = stored.values[_primary_method(stored)]
-    sample, reference = mean[..., SAMPLE], mean[..., REFERENCE]
-    usable = np.isfinite(sample) & np.isfinite(reference) & (stored.n_valid[..., SAMPLE] > 0) & (stored.n_valid[..., REFERENCE] > 0)
+    sample, reference = stored.mean[..., SAMPLE], stored.mean[..., REFERENCE]
+    usable = np.isfinite(sample) & np.isfinite(reference) & stored.has_pixels
     usable &= (np.asarray(stored.cell_hash) != 0)[..., None]
     with np.errstate(all="ignore"):
         values = formula_values(sample, reference, formula_key)
@@ -164,7 +163,7 @@ def _step_times(membership: StepMembership, cubes: np.ndarray) -> np.ndarray:
 # -- the per-step numbers --------------------------------------------------------------------------------------------------------
 
 
-def step_numbers(stored: StoredScan, formula_key: str, traces: Mapping[int, np.ndarray], membership: StepMembership) -> StepNumbers:
+def step_numbers(stored: DisplayScan, formula_key: str, traces: Mapping[int, np.ndarray], membership: StepMembership) -> StepNumbers:
     """Everything checks 1-4 read, per step (``traces`` must hold every ROI of the scan that is to be judged; ROI order = ``sorted(traces)``)."""
     _wl, values, log_s, log_r = _scan_arrays(stored, formula_key)
     row_of = {int(r): i for i, r in enumerate(stored.roi_ids)}
@@ -313,7 +312,7 @@ def cramer_rao_nm(wl: np.ndarray, spectra: np.ndarray, t_s: np.ndarray) -> np.nd
 
 
 def check_pair(
-    stored: StoredScan, formula_key: str, traces: Mapping[int, np.ndarray], membership: StepMembership, pair: tuple[int, int],
+    stored: DisplayScan, formula_key: str, traces: Mapping[int, np.ndarray], membership: StepMembership, pair: tuple[int, int],
     template_traces: Mapping[int, np.ndarray] | None = None, groups: Sequence[tuple[str, Sequence[int]]] = (), method_is_shape: bool = False,
 ) -> list[Finding]:
     """Checks 5, 6, 8, 9, 10 for one evaluation pair; ``pair`` = (baseline step, signal step) as positions in ``membership.steps``."""
@@ -368,7 +367,7 @@ def check_pair(
                                  {"ratio": eff}))
 
     # 8. masks / pixels
-    nv = stored.n_valid[..., SAMPLE][:, rows] if stored.n_valid.ndim == 4 else stored.n_valid[:, rows]
+    nv = stored.sample_pixels[:, rows]  # [cube, roi, wavelength]
     ids = np.asarray(roi_ids)
     changing = {nm: ids[(np.ptp(nv[c], axis=0) > 0).any(axis=-1)].tolist() for nm, c in (("baseline", base), ("signal", sig))}
     differ = ids[(np.abs(np.median(nv[sig], 0) - np.median(nv[base], 0)) > 0).any(axis=-1)].tolist()
@@ -437,7 +436,7 @@ def check_pair(
     return found
 
 
-def _gradients(stored: StoredScan, roi_ids: Sequence[int], cubes: np.ndarray, quantities: Mapping[str, np.ndarray]) -> list[str]:
+def _gradients(stored: DisplayScan, roi_ids: Sequence[int], cubes: np.ndarray, quantities: Mapping[str, np.ndarray]) -> list[str]:
     """Linear gradients of each quantity over the ROI centres (the layout the scan used for `cubes`), as sentences; empty when none or no positions."""
     layout_ids = np.asarray(stored.layout_id)[cubes]
     if layout_ids.size == 0 or not stored.layouts or not (layout_ids >= 0).any():
@@ -469,7 +468,7 @@ def _gradients(stored: StoredScan, roi_ids: Sequence[int], cubes: np.ndarray, qu
 
 
 def run_diagnostics(
-    stored: StoredScan,
+    stored: DisplayScan,
     formula_key: str,
     traces: Mapping[int, np.ndarray],
     membership: StepMembership,

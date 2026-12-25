@@ -55,7 +55,7 @@ class RowNumbers:
     mean: np.ndarray
     sd: np.ndarray
     noise: np.ndarray | None = None  # SD about the straight line through the step: what a signal-to-noise column divides by
-    line: np.ndarray | None = None  # the line itself as drawn, one value per scan position (`StoredScan.cube_indices` order): the signal map's "cube signal" reads it
+    line: np.ndarray | None = None  # the line itself as drawn, one value per scan position (`DisplayScan.cube_indices` order): the signal map's "cube signal" reads it
 
     def at(self, ref: object) -> tuple[int, float, float]:
         """``(n, mean, sd)`` in the step named by `ref`; ``(0, NaN, NaN)`` if this row was computed without that step (the steps changed since)."""

@@ -27,8 +27,8 @@ import numpy as np
 
 from ..applog.events import log_event
 from ..progress import Cancelled
-from .scan_store import StoredScan
-from .scan_view import REFERENCE, SAMPLE, _primary_method
+from .display_scan import DisplayScan
+from .scan_view import REFERENCE, SAMPLE
 from .baseline_drift import METHOD_ANCHORS, METHOD_WINDOW, DriftFit, regions_by_roi
 from .settings import MetricSettings, StatisticsSettings
 from .statistics import aggregate_traces, apply_baseline_with_fit, filter_traces
@@ -108,7 +108,7 @@ def response_groups(groups: Sequence[Sequence[int]]) -> tuple[tuple[int, ...], .
     return tuple(tuple(sorted({int(r) for r in g})) for g in groups if len(g))
 
 
-def trace_key(stored: StoredScan, formula_key: str, metric: MetricSettings, groups: Sequence[Sequence[int]] = ()) -> tuple:
+def trace_key(stored: DisplayScan, formula_key: str, metric: MetricSettings, groups: Sequence[Sequence[int]] = ()) -> tuple:
     """What a metric trace depends on. A cached trace is reused only for an equal key (the stored scan is compared by identity: a
     reloaded file is a new object). `groups` (the session's ROI groups, member ids) matter only for the response shape, whose weights are learned per group."""
     return (
@@ -118,7 +118,7 @@ def trace_key(stored: StoredScan, formula_key: str, metric: MetricSettings, grou
     )
 
 
-def response_calibration(stored: StoredScan, formula_key: str, metric: MetricSettings, groups: Sequence[Sequence[int]] = ()) -> ResponseCalibration:
+def response_calibration(stored: DisplayScan, formula_key: str, metric: MetricSettings, groups: Sequence[Sequence[int]] = ()) -> ResponseCalibration:
     """The response-shape calibration of every ROI of the scan (`response_shape.calibrate`). Raises `ResponseError` (message for the user)."""
     base_range, signal_range = metric.response_ranges()
     if signal_range is None:
@@ -132,18 +132,17 @@ def response_calibration(stored: StoredScan, formula_key: str, metric: MetricSet
     return calibrate(stored.roi_ids, wl[order], values[..., order], base, signal, response_groups(groups))
 
 
-def _scan_values(stored: StoredScan, formula_key: str) -> np.ndarray:
+def _scan_values(stored: DisplayScan, formula_key: str) -> np.ndarray:
     """Formula values of every (cube, ROI, wavelength) of the scan, NaN where not usable or never scanned (the rule of `trace_input`)."""
-    mean = stored.values[_primary_method(stored)]
-    sample, reference = mean[..., SAMPLE], mean[..., REFERENCE]
-    usable = np.isfinite(sample) & np.isfinite(reference) & (stored.n_valid[..., SAMPLE] > 0) & (stored.n_valid[..., REFERENCE] > 0)
+    sample, reference = stored.mean[..., SAMPLE], stored.mean[..., REFERENCE]
+    usable = np.isfinite(sample) & np.isfinite(reference) & stored.has_pixels
     usable &= (np.asarray(stored.cell_hash) != 0)[..., None]
     with np.errstate(all="ignore"):
         values = formula_values(sample, reference, formula_key)
     return np.where(usable, values, np.nan)
 
 
-def response_traces(stored: StoredScan, formula_key: str, metric: MetricSettings, groups: Sequence[Sequence[int]] = ()) -> dict[int, np.ndarray]:
+def response_traces(stored: DisplayScan, formula_key: str, metric: MetricSettings, groups: Sequence[Sequence[int]] = ()) -> dict[int, np.ndarray]:
     """The response-shape trace of every ROI of the scan, ``{roi id: float64 [cube]}`` (first row of an id, as `trace_input`)."""
     calibration = response_calibration(stored, formula_key, metric, groups)
     wl = stored.abscissa_nm()
@@ -155,31 +154,29 @@ def response_traces(stored: StoredScan, formula_key: str, metric: MetricSettings
     return out
 
 
-def scan_fingerprint(stored: StoredScan) -> str:
-    """A hash of every array `trace_input` reads from the scan, for the disk copy of the traces (`trace_disk_cache`). ~10 big calls, 0.3-0.4 s for 160 ROIs x 2655 cubes, made
-    once per scan object (kept on it: a new object, e.g. after a rescan, a new pairing or another spectral correction, is hashed again; the arrays are never changed in place)."""
+def scan_fingerprint(stored: DisplayScan) -> str:
+    """Which scan numbers a trace is made from, for the disk copy of the traces (`trace_disk_cache`): the view's ``content_key`` (what its numbers are made
+    from: the file's cell hashes and the pairing, `display_scan`) and the spectral correction's axes. Made once per scan object (kept on it: another spectral
+    correction is another object)."""
     cached = getattr(stored, "_trace_fingerprint", None)
     if cached is not None:
         return cached
-    method = _primary_method(stored)
     fingerprint = fingerprint_arrays([
-        ("method", method), ("mean", stored.values[method]), ("n_valid", stored.n_valid), ("cell_hash", stored.cell_hash),
-        ("roi_ids", np.asarray(stored.roi_ids, dtype=np.int64)), ("cubes", np.asarray(stored.cube_indices, dtype=np.int64)),
+        ("content", stored.content_key), ("roi_ids", np.asarray(stored.roi_ids, dtype=np.int64)),
         ("abscissa", stored.abscissa_nm()), ("band", stored.band_widths()), ("passband", stored.passband_moments()),
     ])
     stored._trace_fingerprint = fingerprint  # type: ignore[attr-defined]
     return fingerprint
 
 
-def trace_input(stored: StoredScan, roi_id: int, *, fingerprint: bool = False) -> TraceInput | None:
+def trace_input(stored: DisplayScan, roi_id: int, *, fingerprint: bool = False) -> TraceInput | None:
     """The arrays the metric of one ROI is computed from (None: the ROI is not in the file). ``fingerprint``: also say which scan they come from (`scan_fingerprint`;
     only for the runner, whose disk copy needs it: the first call hashes the whole scan)."""
     if roi_id not in stored.roi_ids:
         return None
     row = stored.roi_ids.index(roi_id)
-    mean = stored.values[_primary_method(stored)]
-    sample, reference = mean[:, row, :, SAMPLE], mean[:, row, :, REFERENCE]
-    usable = np.isfinite(sample) & np.isfinite(reference) & (stored.n_valid[:, row, :, SAMPLE] > 0) & (stored.n_valid[:, row, :, REFERENCE] > 0)
+    sample, reference = stored.mean[:, row, :, SAMPLE], stored.mean[:, row, :, REFERENCE]
+    usable = np.isfinite(sample) & np.isfinite(reference) & stored.has_pixels[:, row]
     return TraceInput(
         stored.abscissa_nm(), sample, reference, usable, stored.cell_hash[:, row] != 0,
         np.asarray(stored.cube_indices, dtype=np.int64), stored.band_widths(), stored.passband_moments(),
@@ -187,7 +184,7 @@ def trace_input(stored: StoredScan, roi_id: int, *, fingerprint: bool = False) -
     )
 
 
-def metric_trace(stored: StoredScan, roi_id: int, formula_key: str, metric: MetricSettings) -> np.ndarray:
+def metric_trace(stored: DisplayScan, roi_id: int, formula_key: str, metric: MetricSettings) -> np.ndarray:
     """The metric wavelength (nm) of one ROI at every cube of the file: ``float64 [cube]``, NaN where there is none.
 
     All cubes at once (``trace_fit``); a fit that did not converge is a gap in the trace, not a stop."""
@@ -198,7 +195,7 @@ def metric_trace(stored: StoredScan, roi_id: int, formula_key: str, metric: Metr
 
 
 def compute_traces(
-    stored: StoredScan,
+    stored: DisplayScan,
     roi_ids: Sequence[int],
     formula_key: str,
     metric: MetricSettings,
@@ -258,7 +255,7 @@ class _PartialCancel(Cancelled):
 
 
 def fit_missing_traces(
-    stored: StoredScan,
+    stored: DisplayScan,
     roi_ids: Sequence[int],
     formula_key: str,
     metric: MetricSettings,
@@ -385,7 +382,7 @@ def _combine(request: SensorgramRequest, processed: dict[int, tuple[np.ndarray, 
 
 
 def compute_sensorgram(
-    stored: StoredScan,
+    stored: DisplayScan,
     request: SensorgramRequest,
     known: Mapping[int, np.ndarray],
     *,

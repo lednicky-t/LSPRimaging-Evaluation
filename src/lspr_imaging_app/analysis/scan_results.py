@@ -2,14 +2,15 @@
 
 What the display panels (Spectra now, Sensorgram later) read. It owns two facts and nothing else:
 
-* ``stored()``: the scan **as the display should see it** (or None): the :class:`~.scan_store.StoredScan` of ``analysis/scan.h5`` with each
-  sample's reference side replaced by its effective reference, linked reference ROIs pooled by pixel (``reference_pairing.pair_scan``; plan
-  ``docs/roi_shapes_and_linking_plan_2026-11-18.md`` phase 1.2). A session with no reference ROI and no link gets the file's own object, so
-  nothing is copied. The file is loaded on a plain thread when the session opens and again when a scan finishes (~0.5 s for 314 cubes x 160
-  ROIs); the GUI thread never reads it. The pairing is **rebuilt from the stored numbers, never from the file and never by a scan**, when the
-  file arrives and when :meth:`request_pairing` is called (a link, an unlink, a role change, a restored session); a rebuild that has work to do
-  (a link exists: ~0.1-0.2 s for a full scan) runs on a thread of its own, and the old view stays until the new one is ready. The arrays are
-  shared, read-only. The raw file's own numbers are what the staleness check compares with (``_stored``).
+* ``stored()``: the scan **as the display should see it** (or None): the :class:`~.display_scan.DisplayScan` of ``analysis/scan.h5``, one row
+  per sample ROI with its reference side replaced by its effective reference, linked reference ROIs pooled by pixel (``reference_pairing.pair_scan``;
+  plan ``docs/roi_shapes_and_linking_plan_2026-11-18.md`` phase 1.2), holding only what the displays read for every cube (the spread and pixel
+  counts of a cube are read when it is shown). The file is never held in memory: its header (axes, cell hashes, records) is read on a plain thread
+  when the session opens and again when a scan finishes, then the view is built **from the file, block by block** on a thread of its own
+  (`display_scan.build_display_scan`: ~25 s for the 1.5 GB LbL file, 1,973 cubes x 3,754 ROIs). The view is made again the same way when
+  :meth:`request_pairing` is called (a link, an unlink, a role change, a restored session): nothing is scanned, and the old view stays until
+  the new one is ready. The GUI thread never reads the file. The arrays are shared, read-only. The file's cell hashes, as read with the numbers,
+  are what the staleness check compares with (``_file``).
 * ``stale_cubes(roi_ids)``: the dataset cubes whose stored cells are *not* current for the app as it is now, or None while that is not known.
   **Kept per ROI**: a display asks about the ROIs it shows (a sample's linked references count with it), so one ROI that is out
   of date does not mark the others; without ``roi_ids`` the answer is for any ROI. A
@@ -40,13 +41,15 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from ..applog.events import log_event
 from ..domain.roi_links import is_reference
 from ..domain.roi_model import AreaRoi
+from ..domain.roi_links import SOURCE_LINKED
+from ..progress import Cancelled
+from .display_scan import DisplayScan, build_display_scan
 from .frame_cache_warmer import FrameCacheWarmer
-from .reference_pairing import PairedScan, pair_scan
 from .scan_identity import ids_with_changed_identity
 from .spectral_passband import Passbands, correction_axis
 from .scan_check_process import CheckProcess, StoredHashes, check_staleness
 from .scan_jobs import ScanSnapshot, ScanSource, take_snapshot
-from .scan_store import RoiStaleness, ScanFileError, StoredScan, read_scan
+from .scan_store import RoiStaleness, ScanFileChanged, ScanFileError, ScanHeader, read_scan_header
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +59,11 @@ CHECK_DELAY_MS = 1500  # after the last change: a drag of a ROI or a slider make
 
 
 class ScanResultsModule(QObject):
-    results_changed = pyqtSignal()  # a different StoredScan (or none) is in place; a panel redraws and drops what it cached
+    results_changed = pyqtSignal()  # a different DisplayScan (or none) is in place; a panel redraws and drops what it cached
     staleness_changed = pyqtSignal()  # stale_cubes() / is_checking() / the message changed; cosmetic for the data, panels redraw
 
-    _loaded = pyqtSignal(int, object, object)  # generation, StoredScan | None, error text | None (from the loader thread)
-    _paired_ready = pyqtSignal(int, object, object)  # pairing generation, PairedScan | None, error text | None (from the pairing thread)
+    _loaded = pyqtSignal(int, object, object)  # generation, ScanHeader | None, error text | None (from the loader thread)
+    _paired_ready = pyqtSignal(int, object, object)  # pairing generation, DisplayScan | None, error text | None (from the thread that builds the view)
     _checked = pyqtSignal(int, object, object)  # generation, (stale set, reason) | None, error text | None
 
     def __init__(
@@ -77,11 +80,11 @@ class ScanResultsModule(QObject):
         self._scan_running = scan_running
         self._rois_source = rois
         self._path: Path | None = None
-        self._stored: StoredScan | None = None  # the file as it is: the staleness check compares with this
-        self._paired: PairedScan | None = None  # what the display sees (see the module docstring); None until the first pairing of a loaded file is done
+        self._file: ScanHeader | None = None  # the file's header and cell hashes: the staleness check compares with these
+        self._paired: DisplayScan | None = None  # what the display sees (see the module docstring); None until the first view of a loaded file is built
         self._passbands: Passbands | None = None  # the spectral correction (spectral_passband.py): the measured LCTF bands and the mode the user picked
         self._spectral_mode = "none"
-        self._shown: tuple[StoredScan, str, StoredScan] | None = None  # (paired scan, correction key, what the display sees): kept so the same object is handed out until one of them changes
+        self._shown: tuple[DisplayScan, str, DisplayScan] | None = None  # (paired scan, correction key, what the display sees): kept so the same object is handed out until one of them changes
         self._pair_generation = 0  # bumped by every pairing request and every invalidate: a pairing from an older one is dropped
         self._publish_after_pairing = False  # a new file waits for its pairing before the panels and the check hear of it (kept across a pairing that is replaced)
         self._stale: frozenset[int] | None = None
@@ -121,15 +124,15 @@ class ScanResultsModule(QObject):
 
     # -- query interface -----------------------------------------------------------------------------------------------------
 
-    def stored(self) -> StoredScan | None:
+    def stored(self) -> DisplayScan | None:
         """The scan as the display sees it: one row per sample ROI, each with its effective reference (module docstring). None: no scan, or the file
         is still being read and paired.
 
-        Under a spectral correction this is a copy of the paired scan that carries the correction (``StoredScan.spectral``); the arrays are shared. It is the same
-        object until the paired scan, the table or the mode changes, so the caches that key on its identity stay valid exactly that long."""
+        Under a spectral correction this is a copy of the view that carries the correction (``DisplayScan.spectral``); the arrays are shared. It is the same
+        object until the view, the table or the mode changes, so the caches that key on its identity stay valid exactly that long."""
         if self._paired is None:
             return None
-        base = self._paired.stored
+        base = self._paired
         if self._passbands is None or self._spectral_mode == "none":
             return base
         axis = correction_axis(self._passbands, base.wavelength_nm, self._spectral_mode)
@@ -176,7 +179,7 @@ class ScanResultsModule(QObject):
 
     def is_cube_current(self, cube: int, roi_ids: Collection[int] | None = None) -> bool | None:
         """True / False when known, None when not. ``roi_ids``: the ROIs asked about (None: any)."""
-        if self._stored is None or self._stale is None:
+        if self._file is None or self._stale is None:
             return None
         return int(cube) not in self.stale_cubes(roi_ids)
 
@@ -218,19 +221,19 @@ class ScanResultsModule(QObject):
         self._loading = self._checking = self._recheck = self._check_wanted = False
         self._pair_generation += 1  # a pairing still running is dropped when it arrives
         self._publish_after_pairing = False
-        had = self._stored is not None
-        self._stored, self._paired, self._stale, self._reason, self._message = None, None, None, "", ""
+        had = self._file is not None
+        self._file, self._paired, self._stale, self._reason, self._message = None, None, None, "", ""
         if had:
             self.results_changed.emit()
 
     def reload(self) -> None:
-        """Read the file again (a scan just wrote it). Runs on a plain thread; the old data stays until the new arrives."""
+        """Read the file again (a scan just wrote it). Runs on plain threads; the old view stays until the new one is built."""
         path = self._path
         if path is None or not path.exists():
-            if self._stored is not None:
+            if self._file is not None:
                 self._pair_generation += 1
                 self._publish_after_pairing = False
-                self._stored, self._paired, self._stale, self._reason = None, None, None, ""
+                self._file, self._paired, self._stale, self._reason = None, None, None, ""
                 self.results_changed.emit()
             return
         self._generation += 1
@@ -242,7 +245,7 @@ class ScanResultsModule(QObject):
 
     def request_check(self) -> None:
         """Something that can alter a stored number changed: look again at what is out of date, after a short pause."""
-        if self._stored is None:
+        if self._file is None:
             return
         if self._held():
             self._check_wanted = True
@@ -327,9 +330,10 @@ class ScanResultsModule(QObject):
         thread.start()
 
     def _load(self, generation: int, path: Path) -> None:
+        """The loader thread: the file's header (axes, cell hashes, records; no numbers). The view is built after it (`_pair`)."""
         started, cpu_started = time.perf_counter(), time.thread_time()
         try:
-            stored = read_scan(path)
+            header = read_scan_header(path)
         except ScanFileError as exc:
             self._loaded.emit(generation, None, str(exc))
             return
@@ -338,20 +342,20 @@ class ScanResultsModule(QObject):
             self._loaded.emit(generation, None, f"Could not read {path.name}: {exc}")
             return
         # cpu_ms far below ms = the thread waited (disk, or the interpreter lock held by another thread), not computed
-        log_event(logger, "analysis.scan_loaded", logging.INFO, file=path.name, cubes=len(stored.cube_indices), rois=len(stored.roi_ids),
+        log_event(logger, "analysis.scan_loaded", logging.INFO, file=path.name, cubes=len(header.cube_indices), rois=len(header.roi_ids),
                   ms=round((time.perf_counter() - started) * 1000), cpu_ms=round((time.thread_time() - cpu_started) * 1000))
         self._loaded_emitted_at = time.perf_counter()
-        self._loaded.emit(generation, stored, None)
+        self._loaded.emit(generation, header, None)
 
-    def _on_loaded(self, generation: int, stored: object, error: object) -> None:
+    def _on_loaded(self, generation: int, header: object, error: object) -> None:
         if generation != self._generation:
             return  # the session changed meanwhile
         self._loaded_applied_at = time.perf_counter()
         self._message = str(error) if error else ""
-        self._stored = stored if isinstance(stored, StoredScan) else None
+        self._file = header if isinstance(header, ScanHeader) else None
         self._stale = None  # unknown until the check below has run against this file
         self._reason = ""
-        if self._stored is None:
+        if self._file is None:
             self._loading = False
             self._paired = None
             self._publish_after_pairing = False
@@ -364,55 +368,64 @@ class ScanResultsModule(QObject):
     # -- pairing samples with their references -------------------------------------------------------------------------------------
 
     def request_pairing(self) -> None:
-        """The roles or links of the ROIs changed (a link, an unlink, a role change, a session restored): make the display's view of the scan again from
-        the numbers already stored. Nothing is read from the file and nothing is scanned. Without a loaded file there is nothing to do: the pairing is
-        made when one arrives."""
-        if self._stored is not None:
+        """The roles or links of the ROIs changed (a link, an unlink, a role change, a session restored): make the display's view of the scan again,
+        reading the file block by block (`display_scan`). Nothing is scanned; the old view stays until the new one is built. Without a loaded file there
+        is nothing to do: the view is made when one arrives."""
+        if self._file is not None:
             self._pair()
 
     def request_pairing_after_renumbering(self) -> None:
-        """ROIs were deleted or renumbered (`RoiToolbox.roi_ids_renumbered`): the file still holds the old numbers until the next Update, so the pairing is made
+        """ROIs were deleted or renumbered (`RoiToolbox.roi_ids_renumbered`): the file still holds the old numbers until the next Update, so the view is made
         again to leave out every ROI whose number now names another ROI (`scan_identity`, `reference_pairing.pair_scan`). Debounced: deleting several ROIs in a
-        row pairs once (a pairing of a large stripe scan takes ~15 s on a worker thread)."""
-        if self._stored is not None:
+        row builds it once."""
+        if self._file is not None:
             self._renumber_timer.start()
 
     def _snapshot_rois(self) -> list[AreaRoi]:
-        """The ROIs as they are now, copied (GUI thread: the toolbox hands out live objects, and the pairing runs on another thread)."""
+        """The ROIs as they are now, copied (GUI thread: the toolbox hands out live objects, and the view is built on another thread)."""
         return [copy.copy(roi) for roi in self._rois_source()] if self._rois_source is not None else []
 
     def _pair(self) -> None:
-        stored = self._stored
+        header = self._file
         rois = self._snapshot_rois()
         self._links = {int(r.area_roi_id): tuple(int(i) for i in r.reference_roi_ids) for r in rois if r.reference_roi_ids and not is_reference(r)}
         self._pair_generation += 1
         generation = self._pair_generation
-        if not any(is_reference(roi) or roi.reference_roi_ids for roi in rois):  # nothing to pair: the file's own object comes back, no copy, no thread
-            changed = ids_with_changed_identity(stored, rois)  # (a few ms: one layout read; nothing is copied unless a number changed)
-            self._on_paired(generation, pair_scan(stored, rois, changed), None)
-            return
-        self._start_thread(lambda: self._pair_work(generation, stored, rois), "scan-results-pair")
+        self._start_thread(lambda: self._pair_work(generation, header, rois), "scan-results-pair")
 
-    def _pair_work(self, generation: int, stored: StoredScan, rois: list[AreaRoi]) -> None:
+    def _pair_work(self, generation: int, header: ScanHeader, rois: list[AreaRoi]) -> None:
+        """The thread that builds the view: stops between two blocks when a newer request has replaced this one (another file, another pairing)."""
         started, cpu_started = time.perf_counter(), time.thread_time()
+        stages: dict[str, float] = {}
         try:
-            changed = ids_with_changed_identity(stored, rois)
-            paired = pair_scan(stored, rois, changed)
-        except BaseException as exc:  # nothing may escape a thread silently
-            logger.exception("Pairing the samples with their references failed")
-            self._paired_ready.emit(generation, None, f"Could not pair the samples with their references: {exc}")
+            changed = ids_with_changed_identity(header, rois)
+            display = build_display_scan(header, rois, changed, cancelled=lambda: generation != self._pair_generation, stages=stages)
+        except Cancelled:
+            return  # replaced by a newer request, which publishes its own view
+        except ScanFileChanged as exc:  # a scan replaced the file meanwhile: it reads the file again when it has finished
+            self._paired_ready.emit(generation, None, f"{exc}; it is read again when the scan has finished.")
             return
-        log_event(logger, "analysis.scan_paired", logging.INFO, rois=len(rois), rows=len(paired.stored.roi_ids), renumbered=len(changed),
-                  linked=sum(1 for s in paired.sources.values() if s == "linked"), ms=round((time.perf_counter() - started) * 1000),
-                  cpu_ms=round((time.thread_time() - cpu_started) * 1000))
-        self._paired_ready.emit(generation, paired, None)
+        except ScanFileError as exc:
+            self._paired_ready.emit(generation, None, str(exc))
+            return
+        except BaseException as exc:  # nothing may escape a thread silently
+            logger.exception("Reading the scan results failed")
+            self._paired_ready.emit(generation, None, f"Could not read the scan results: {exc}")
+            return
+        # read_ms / pair_ms: the file's blocks and their pairing; cpu_ms far below ms = the thread waited (disk, the file lock, another thread)
+        log_event(logger, "analysis.scan_paired", logging.INFO, rois=len(rois), rows=len(display.roi_ids), renumbered=len(changed),
+                  linked=sum(1 for s in display.sources.values() if s == SOURCE_LINKED), ms=round((time.perf_counter() - started) * 1000),
+                  cpu_ms=round((time.thread_time() - cpu_started) * 1000), **{k: round(v) for k, v in stages.items()},
+                  view_mb=round(sum(a.nbytes for a in (display.mean, display.has_pixels, display.sample_pixels, display.mask_touched, display.cell_hash)) / 1e6))
+        self._paired_ready.emit(generation, display, None)
 
     def _on_paired(self, generation: int, paired: object, error: object) -> None:
         if generation != self._pair_generation:
             return  # another pairing was asked for, or the file changed meanwhile
         self._loading = False
-        if isinstance(paired, PairedScan):
+        if isinstance(paired, DisplayScan):
             self._paired = paired
+            self._file = paired.file  # the cell hashes as read with the numbers shown
             if self._publish_after_pairing:  # a new file: its message starts empty (a rebuild after a link keeps what the check said)
                 self._message = ""
         else:  # said, never hidden: the panels show the message instead of numbers made without the pairing
@@ -422,13 +435,13 @@ class ScanResultsModule(QObject):
         if self._publish_after_pairing:
             self._publish_after_pairing = False
             self.staleness_changed.emit()
-            if self._stored is not None:
+            if self._file is not None:
                 QTimer.singleShot(0, self._start_check)  # (not self._timer.start(0): that would change the debounce interval for good)
 
     # -- staleness check ----------------------------------------------------------------------------------------------------------
 
     def _start_check(self) -> None:
-        if self._stored is None or self._path is None:
+        if self._file is None or self._path is None:
             return
         if self._held():
             self._check_wanted = True
@@ -453,7 +466,7 @@ class ScanResultsModule(QObject):
             self._message = str(exc)
             self.staleness_changed.emit()
             return
-        stored, generation = self._stored, self._generation
+        stored, generation = self._file, self._generation
         self._checking = True
         self.staleness_changed.emit()
         # GUI-thread part of a check, for the log: how long after the file was applied the check got its turn, and what the snapshot cost
@@ -465,7 +478,7 @@ class ScanResultsModule(QObject):
         self._loaded_applied_at = 0.0  # a later check (a ROI edit) is not "after the load"
         self._start_thread(lambda: self._check(generation, stored, snapshot, waits), "scan-results-check")
 
-    def _check(self, generation: int, stored: StoredScan, snapshot: ScanSnapshot, waits: dict[str, int | None] | None = None) -> None:
+    def _check(self, generation: int, stored: ScanHeader, snapshot: ScanSnapshot, waits: dict[str, int | None] | None = None) -> None:
         """The check thread: in the worker process when the app gave one (`use_check_process`: the work then never holds the window's
         interpreter lock), else here. Same function, same answer either way (`scan_check_process.check_staleness`)."""
         started, cpu_started = time.perf_counter(), time.thread_time()

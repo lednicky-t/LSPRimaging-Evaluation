@@ -67,7 +67,7 @@ from lspr_ui import get_active_theme
 from ...analysis.live_state import AnalysisLiveModule
 from ...analysis.query import FORMULA_KEYS
 from ...analysis.scan_results import ScanResultsModule
-from ...analysis.scan_store import StoredScan
+from ...analysis.display_scan import DisplayScan
 from ...analysis.order_quality import MAX_ROIS, OrderQuality, evaluate_order_quality
 from ...analysis.scan_trace import trace_input
 from ...analysis.scan_view import RoiSpectrum, SpectraRequest, compute_spectra
@@ -197,7 +197,7 @@ def _ignored_note(count: int) -> str:
 @dataclass(frozen=True)
 class _Job:
     generation: int  # a job from before a clear (dataset or scan changed) is dropped
-    stored: StoredScan
+    stored: DisplayScan
     request: SpectraRequest
     known: Mapping[int, RoiSpectrum] = dataclass_field(default_factory=dict)  # ROIs of the request already in the cache: only the others are computed
 
@@ -844,7 +844,7 @@ class SpectraPanel(QWidget):
         self._quality, self._quality_key, self._quality_pending = None, None, None
         self._order.apply_quality(None, None)
 
-    def _refresh_quality(self, stored: StoredScan, roi_ids: tuple[int, ...], request: SpectraRequest) -> None:
+    def _refresh_quality(self, stored: DisplayScan, roi_ids: tuple[int, ...], request: SpectraRequest) -> None:
         """Keep the order menu's colours right. A change of cube only colours the menu for that cube (a look-up, no work); a new selection, formula, fit window or scan starts the check
         on a worker thread (never on the GUI thread); other fit methods have no order, so nothing is judged."""
         if request.metric.fit_method != "polynomial":

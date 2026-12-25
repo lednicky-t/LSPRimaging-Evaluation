@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import QWidget
 
 from ...analysis.baseline_drift import uses_anchor_steps, window_step_regions
 from ...applog import StageTimer
-from ...analysis.scan_store import StoredScan
+from ...analysis.display_scan import DisplayScan
 from ...analysis.scan_trace import Series
 from ...analysis.settings_module import AnalysisSettingsModule
 from ...analysis.step_stats import StepMembership, membership_segments
@@ -67,7 +67,7 @@ logger = logging.getLogger(__name__)
 # a step edit that moves where a step starts or ends, or changes which steps exist (not its note, colour or role)
 _STEP_TIME_CHANGES = (REASON_BOUNDARY, REASON_RESET, REASON_RESTORED, REASON_DATASET, REASON_STRUCTURE)
 
-Drawn = tuple[StoredScan, list[Series]]  # the scan and the lines last drawn
+Drawn = tuple[DisplayScan, list[Series]]  # the scan and the lines last drawn
 
 
 class StepOverlays(QObject):
@@ -245,7 +245,7 @@ class StepOverlays(QObject):
         steps = () if self._plan is None else tuple(step.extent_key for step in self._plan.steps())
         return ([] if drawn is None else list(drawn[1])), steps, self._plot._axis_labels[1]
 
-    def step_inputs(self, stored: StoredScan) -> tuple[np.ndarray | None, StepMembership | None]:
+    def step_inputs(self, stored: DisplayScan) -> tuple[np.ndarray | None, StepMembership | None]:
         """What the request needs from the experiment steps: (the pieces to smooth on their own, one label per cube; which cubes belong to which step, for the numbers of the
         table). Each is None when not wanted (switch off, nothing smoothed, table off, no steps). One look at the steps and at the cube times serves both. Cheap (a few steps x the
         cubes), so it is made on every redraw and a dragged boundary is picked up."""
@@ -260,7 +260,7 @@ class StepOverlays(QObject):
         """The Range baseline has plan steps marked as its anchors."""
         return uses_anchor_steps(self._settings.statistics_settings())
 
-    def baseline_step_regions(self, stored: StoredScan) -> tuple[np.ndarray, ...] | None:
+    def baseline_step_regions(self, stored: DisplayScan) -> tuple[np.ndarray, ...] | None:
         """The Range baseline's marked anchor steps as cube regions for the request (`baseline_drift.window_step_regions`): None when none is marked
         (the window's mean), () when the dataset has no steps to place them on. Cheap, made on every redraw, so a moved boundary is picked up."""
         if not self.anchor_steps_marked():

@@ -20,6 +20,11 @@ hash, ``recipe_id`` and ``layout_id`` are written. A crash at any point leaves a
 hash can never sit on half-written values. The file is created under a temporary name and renamed, so a half-made file is never taken for a
 result. One writer at a time (the scan task's thread); readers open it read-only.
 
+**One opening at a time** (:func:`scan_file_access`). HDF5 refuses to open a file for writing while another handle of the same process has it
+open for reading ("file is already open for read-only"), so a reader of the display (`display_scan`: a block of cubes at start-up, one cube for
+the Spectra error bars) could make the scan's writer fail. Every opening of the scan file in the app, and every rename onto it, holds the
+file's lock for as long as the file is open; readers hold it for one short read, the writer for one batch.
+
 ``write_batch`` writes several cubes with one opening of the file, in the same order for the whole batch (all their hashes to 0,
 all values, all real hashes); ``ScanWriter`` runs it on a thread of its own so the collector of results never waits for the disk.
 ``write_cells`` refreshes only some ROI rows of a cube, in the same order (those hashes to 0, values flushed, real hashes last);
@@ -55,7 +60,8 @@ import os
 import queue
 import threading
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -106,9 +112,37 @@ class ScanFileError(Exception):
     """The file is not a scan file this version can read (unknown schema, newer major version, damaged)."""
 
 
+class ScanFileChanged(ScanFileError):
+    """The file no longer has the axes it had when it was first read (another scan replaced it meanwhile): what was read from it before does not
+    go with what it holds now. The reader drops what it has; the file is read again after the scan."""
+
+
+_FILE_LOCKS: dict[str, threading.RLock] = {}
+_FILE_LOCKS_GUARD = threading.Lock()
+
+
+@contextmanager
+def scan_file_access(path: Path) -> Iterator[None]:
+    """Hold the lock of the scan file at ``path`` (see "One opening at a time" in the module docstring). Re-entrant: a thread that holds it may
+    open the file again inside."""
+    key = os.path.normcase(os.path.abspath(path))
+    with _FILE_LOCKS_GUARD:
+        lock = _FILE_LOCKS.setdefault(key, threading.RLock())
+    with lock:
+        yield
+
+
+@contextmanager
+def _open(path: Path, mode: str, **kwargs) -> Iterator[h5py.File]:
+    """``h5py.File(path, mode)`` while holding :func:`scan_file_access`."""
+    with scan_file_access(path), h5py.File(path, mode, **kwargs) as f:
+        yield f
+
+
 @dataclass
 class StoredScan:
-    """A scan file read into memory."""
+    """A scan file, or a block of its cubes (:func:`read_scan_cubes`), read into memory. ``std`` and ``n_nominal`` are None when they were not
+    read (``spread=False``: the display view needs neither)."""
 
     path: Path
     attrs: dict[str, object]
@@ -117,9 +151,9 @@ class StoredScan:
     wavelength_nm: tuple[float, ...]
     acquired_at_unix_ms: np.ndarray
     values: dict[str, np.ndarray]
-    std: np.ndarray
+    std: np.ndarray | None
     n_valid: np.ndarray
-    n_nominal: np.ndarray
+    n_nominal: np.ndarray | None
     n_masked: np.ndarray
     cell_hash: np.ndarray
     recipe_id: np.ndarray
@@ -205,32 +239,95 @@ def _strings(group: h5py.Group) -> dict[int, str]:
     return {int(name): group[name].asstr()[()] for name in group}
 
 
-def _as_float64(dataset: h5py.Dataset) -> np.ndarray:
-    """A stored float array as float64, converted while it is read (no float32 copy of the whole array is held): everything after the file computes in float64."""
-    return dataset.astype(np.float64)[()]
+def _as_float64(dataset: h5py.Dataset, rows: slice) -> np.ndarray:
+    """Rows of a stored float array as float64, converted while they are read (no float32 copy is held): everything after the file computes in float64."""
+    return dataset.astype(np.float64)[rows]
+
+
+@dataclass(frozen=True, eq=False)
+class ScanHeader:
+    """Everything of a scan file but its numbers: the axes, the cell hashes, the layout of each cube and the readable records (a few MB at most).
+    What the staleness check (`scan_check_process.StoredHashes`) and the identity check (`scan_identity`) read, and what a block read
+    (:func:`read_scan_cubes`) is checked against. ``methods``: the stored reductions (``processed/scan/value``)."""
+
+    path: Path
+    attrs: dict[str, object]
+    cube_indices: tuple[int, ...]
+    roi_ids: tuple[int, ...]
+    wavelength_nm: tuple[float, ...]
+    methods: tuple[str, ...]
+    cell_hash: np.ndarray
+    recipe_id: np.ndarray
+    layout_id: np.ndarray
+    recipes: dict[int, str] = field(default_factory=dict)
+    layouts: dict[int, str] = field(default_factory=dict)
+
+
+def _header_of(f: h5py.File, path: Path) -> ScanHeader:
+    _read_identity(f)
+    scan = f["processed/scan"]
+    if "n_masked" not in scan:
+        raise ScanFileError(f"{Path(path).name} is from an older version (no mask counts): scan again to replace it")
+    return ScanHeader(
+        path=Path(path),
+        attrs={k: (v.item() if hasattr(v, "item") else v) for k, v in f.attrs.items()},
+        cube_indices=tuple(int(c) for c in f["axes/cube_index"][()]),
+        roi_ids=tuple(int(r) for r in f["axes/roi_id"][()]),
+        wavelength_nm=tuple(float(w) for w in f["axes/wavelength_nm"][()]),
+        methods=tuple(scan["value"]),
+        cell_hash=f["state/cell_hash"][()], recipe_id=f["state/recipe_id"][()], layout_id=f["state/layout_id"][()],
+        recipes=_strings(f["metadata/recipes"]), layouts=_strings(f["metadata/roi_layouts"]),
+    )
+
+
+def _cubes_of(f: h5py.File, header: ScanHeader, cubes: slice, methods: Collection[str] | None, spread: bool) -> StoredScan:
+    """The cube rows ``cubes`` of the open file ``f``, which must still have ``header``'s axes (else :class:`ScanFileChanged`). Its cell hashes,
+    layout and recipe ids are read with the numbers, so they always describe them (the header's may be older when a scan wrote meanwhile)."""
+    same_axes = (
+        tuple(int(c) for c in f["axes/cube_index"][()]) == header.cube_indices and tuple(int(r) for r in f["axes/roi_id"][()]) == header.roi_ids
+        and tuple(f["processed/scan/value"]) == header.methods and f["axes/wavelength_nm"].shape[0] == len(header.wavelength_nm)
+    )
+    if not same_axes:
+        raise ScanFileChanged(f"{header.path.name} was replaced while it was being read")
+    scan = f["processed/scan"]
+    names = header.methods if methods is None else tuple(m for m in header.methods if m in methods)
+    return StoredScan(
+        path=header.path, attrs=header.attrs, cube_indices=header.cube_indices[cubes], roi_ids=header.roi_ids, wavelength_nm=header.wavelength_nm,
+        acquired_at_unix_ms=f["axes/acquired_at_unix_ms"][cubes],
+        values={name: _as_float64(scan["value"][name], cubes) for name in names},
+        std=_as_float64(scan["std"], cubes) if spread else None, n_valid=scan["n_valid"][cubes],
+        n_nominal=scan["n_nominal"][cubes] if spread else None, n_masked=scan["n_masked"][cubes],
+        cell_hash=f["state/cell_hash"][cubes], recipe_id=f["state/recipe_id"][cubes], layout_id=f["state/layout_id"][cubes],
+        recipes=header.recipes, layouts=header.layouts,
+    )
+
+
+def read_scan_header(path: Path) -> ScanHeader:
+    """The file's :class:`ScanHeader` (no numbers: milliseconds even for a large file)."""
+    try:
+        with _open(path, "r") as f:
+            return _header_of(f, path)
+    except (OSError, KeyError) as exc:
+        raise ScanFileError(f"cannot read {path}: {exc}") from exc
+
+
+def read_scan_cubes(header: ScanHeader, cubes: slice, *, methods: Collection[str] | None = None, spread: bool = True) -> StoredScan:
+    """The cube rows ``cubes`` (a slice of the file's cube axis) of the file ``header`` was read from, as a :class:`StoredScan` of those cubes.
+    ``methods``: the stored reductions to read (None: all). ``spread`` False: ``std`` and ``n_nominal`` are not read (None). The file is open only
+    for this read, so a scan's writer can write between two blocks. Raises :class:`ScanFileChanged` when the file no longer has ``header``'s axes."""
+    try:
+        with _open(header.path, "r") as f:
+            return _cubes_of(f, header, cubes, methods, spread)
+    except (OSError, KeyError) as exc:
+        raise ScanFileError(f"cannot read {header.path}: {exc}") from exc
 
 
 def read_scan(path: Path) -> StoredScan:
-    """Read a whole scan file into memory (a few array reads; ~40 MB for 314 cubes x 160 ROIs)."""
+    """Read a whole scan file into memory (tests and tools; the app reads it block by block into the display view, `display_scan`)."""
     try:
-        with h5py.File(path, "r") as f:
-            _read_identity(f)
-            scan = f["processed/scan"]
-            if "n_masked" not in scan:
-                raise ScanFileError(f"{Path(path).name} is from an older version (no mask counts): scan again to replace it")
-            return StoredScan(
-                path=Path(path),
-                attrs={k: (v.item() if hasattr(v, "item") else v) for k, v in f.attrs.items()},
-                cube_indices=tuple(int(c) for c in f["axes/cube_index"][()]),
-                roi_ids=tuple(int(r) for r in f["axes/roi_id"][()]),
-                wavelength_nm=tuple(float(w) for w in f["axes/wavelength_nm"][()]),
-                acquired_at_unix_ms=f["axes/acquired_at_unix_ms"][()],
-                values={name: _as_float64(scan["value"][name]) for name in scan["value"]},
-                std=_as_float64(scan["std"]), n_valid=scan["n_valid"][()], n_nominal=scan["n_nominal"][()],
-                n_masked=scan["n_masked"][()],
-                cell_hash=f["state/cell_hash"][()], recipe_id=f["state/recipe_id"][()], layout_id=f["state/layout_id"][()],
-                recipes=_strings(f["metadata/recipes"]), layouts=_strings(f["metadata/roi_layouts"]),
-            )
+        with _open(path, "r") as f:
+            header = _header_of(f, path)
+            return _cubes_of(f, header, slice(None), None, True)
     except (OSError, KeyError) as exc:
         raise ScanFileError(f"cannot read {path}: {exc}") from exc
 
@@ -269,7 +366,7 @@ def read_file_facts(path: Path) -> ScanFileFacts | None:
     if not path.exists():
         return None
     try:
-        with h5py.File(path, "r") as f:
+        with _open(path, "r") as f:
             _read_identity(f)
             done = int((f["state/cell_hash"][()] != 0).all(axis=1).sum())
             n_cube, n_roi = f["state/cell_hash"].shape
@@ -331,7 +428,7 @@ class RoiStaleness:
         return frozenset(self.cube_indices[p] for p in np.flatnonzero(rows))
 
 
-def compare_staleness(stored: StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str, RoiStaleness]:
+def compare_staleness(stored: ScanHeader | StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str, RoiStaleness]:
     """:func:`stale_cube_indices` and the same answer ROI by ROI. When only the ROI list differs, every cube has something to scan (the file
     must be made again), but a ROI whose stored cell under its number is what its current inputs give is current (same hash => same numbers;
     its number and place in the list are part of the hash)."""
@@ -365,7 +462,7 @@ def compare_staleness(stored: StoredScan, plan: ScanPlan, hashes: np.ndarray) ->
     return marks.cubes(), "", marks
 
 
-def stale_cube_indices(stored: StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str]:
+def stale_cube_indices(stored: ScanHeader | StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str]:
     """Which cubes of ``plan`` hold results that are not current, as dataset cube indices, and why when the whole file is affected.
 
     ``hashes`` is ``scan_fingerprint.cell_hashes(plan)``. If the file's axes (ROI ids, wavelengths, cubes) differ from the plan's, every cube
@@ -491,6 +588,13 @@ class ScanStore:
         a Cancel there raises :class:`~..progress.Cancelled` with the original file untouched."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.replaced, self.carried_cells = False, 0
+        with scan_file_access(self.path):  # the whole preparation: no reader sees the file half replaced
+            return self._prepare(plan, dataset_label, hashes, progress, cancelled)
+
+    def _prepare(
+        self, plan: ScanPlan, dataset_label: str, hashes: np.ndarray | None,
+        progress: Callable[[float, str], None] | None, cancelled: Callable[[], bool] | None,
+    ) -> np.ndarray:
         if self.path.exists():
             compatible = self._compatible(plan)
             if hashes is not None:
@@ -512,12 +616,12 @@ class ScanStore:
             if job.rois.key not in layouts:
                 layouts[job.rois.key] = layout_json(job.rois)
         rows = [self._cube_row[int(c)] for c in plan.cube_indices]
-        with h5py.File(self.path, "r") as f:  # read-only first: a run with nothing to do must not touch the file
+        with _open(self.path, "r") as f:  # read-only first: a run with nothing to do must not touch the file
             self._recipe_id = self._find(f["metadata/recipes"], "digest", recipe_hex)
             self._layout_ids = {key: self._find(f["metadata/roi_layouts"], "key", key) for key in layouts}
             stored = f["state/cell_hash"][()][rows]
         if self._recipe_id is None or any(v is None for v in self._layout_ids.values()):
-            with h5py.File(self.path, "r+") as f:
+            with _open(self.path, "r+") as f:
                 if self._recipe_id is None:
                     self._recipe_id = self._add(f["metadata/recipes"], recipe_text, "digest", recipe_hex)
                 for key, rid in self._layout_ids.items():
@@ -527,7 +631,7 @@ class ScanStore:
 
     def _compatible(self, plan: ScanPlan) -> bool:
         try:
-            with h5py.File(self.path, "r") as f:
+            with _open(self.path, "r") as f:
                 return self._same_frames(f, plan) and tuple(int(r) for r in f["axes/roi_id"][()]) == tuple(plan.roi_ids)
         except (OSError, KeyError, ScanFileError) as exc:
             logger.warning("existing scan file cannot be used: %s", exc)
@@ -549,7 +653,7 @@ class ScanStore:
         ``bool [cube of plan, roi of plan]``, the cells that have numbers under their ROI number, and every ROI layout (JSON) it recorded.
         None: no file, or one whose axes other than the ROI list do not fit."""
         try:
-            with h5py.File(self.path, "r") as f:
+            with _open(self.path, "r") as f:
                 if not self._same_frames(f, plan):
                     return None
                 file_row = {int(c): i for i, c in enumerate(plan.dataset_cubes)}
@@ -574,7 +678,7 @@ class ScanStore:
         reassigned. Anything that goes wrong leaves the existing file untouched."""
         tmp = self.path.with_name(self.path.name + ".carry.tmp")
         try:
-            with h5py.File(self.path, "r") as old:
+            with _open(self.path, "r") as old:
                 if not self._same_frames(old, plan):
                     return
                 file_row = {int(c): i for i, c in enumerate(plan.dataset_cubes)}
@@ -705,7 +809,7 @@ class ScanStore:
 
     def _needs_conversion(self) -> bool:
         try:
-            with h5py.File(self.path, "r") as f:
+            with _open(self.path, "r") as f:
                 return not _in_current_layout(f)
         except (OSError, KeyError):
             return False  # unreadable: the other checks of `prepare` have already dealt with it
@@ -726,7 +830,7 @@ class ScanStore:
         swapped = False
         try:
             self._write_skeleton(plan, dataset_label, tmp)
-            with h5py.File(self.path, "r") as old, h5py.File(tmp, "r+") as new:
+            with _open(self.path, "r") as old, h5py.File(tmp, "r+") as new:
                 rows = sum(old[p].shape[0] for p in _array_paths(old) + list(_STATE_PATHS) if old[p].ndim and old[p].shape[0])
                 done = {"copy": 0, "compare": 0}
 
@@ -768,7 +872,8 @@ class ScanStore:
     def bytes_to_add(self, plan: ScanPlan) -> int:
         """At most the bytes the file grows by when the cubes of ``plan`` are written (`scan_disk_space.growth_bound_bytes`). Call after
         :meth:`prepare`, never while a writer has the file open."""
-        return growth_bound_bytes(self.path, [self._cube_row[int(c)] for c in plan.cube_indices])
+        with scan_file_access(self.path):
+            return growth_bound_bytes(self.path, [self._cube_row[int(c)] for c in plan.cube_indices])
 
     # -- writing ---------------------------------------------------------------------------------------------------------------
 
@@ -781,7 +886,7 @@ class ScanStore:
         if not positions:
             return 0
         entries = sorted((self._cube_row[int(plan.cube_indices[p])], p) for p in positions)
-        with h5py.File(self.path, "r+") as f:
+        with _open(self.path, "r+") as f:
             dataset = f["state/cell_hash"]
             start = 0
             while start < len(entries):
@@ -849,7 +954,7 @@ class ScanStore:
                         slab[row - lo, idx] = fresh[idx]
                 dataset[lo:hi] = slab
 
-        with h5py.File(self.path, "r+") as f:
+        with _open(self.path, "r+") as f:
             state, scan = f["state"], f["processed/scan"]
             hashes = {}  # row -> the hashes of the cube as they stand while its values are being written
             for a, b in runs:

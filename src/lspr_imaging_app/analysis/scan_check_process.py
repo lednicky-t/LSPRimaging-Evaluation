@@ -40,7 +40,7 @@ IDLE_CLOSE_S = 600.0  # no check for this long: the process is closed (the next 
 
 @dataclass(frozen=True)
 class StoredHashes:
-    """What the comparison reads from a :class:`scan_store.StoredScan` (its axes and cell hashes; not its values)."""
+    """What the comparison reads from the scan file's header (:class:`scan_store.ScanHeader`: its axes and cell hashes; not its values)."""
 
     cube_indices: tuple[int, ...]
     roi_ids: tuple[int, ...]

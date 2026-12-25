@@ -93,12 +93,12 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi], changed_identity: Col
     samples.sort(key=lambda r: file_row[int(r.area_roi_id)])  # the file's row order, as the display always saw it
     keep = np.array([file_row[int(r.area_roi_id)] for r in samples], dtype=np.intp)
 
-    def cut(a: np.ndarray) -> np.ndarray:  # the sample rows of an array whose second axis is the ROI
-        return a[:, keep]
+    def cut(a: np.ndarray | None) -> np.ndarray | None:  # the sample rows of an array whose second axis is the ROI (a new array: indexing by a list copies)
+        return None if a is None else a[:, keep]
 
-    values = {m: cut(v).copy() for m, v in stored.values.items()}
-    std, n_valid, n_nominal, n_masked = (cut(a).copy() for a in (stored.std, stored.n_valid, stored.n_nominal, stored.n_masked))
-    cell_hash = cut(stored.cell_hash).copy()
+    values = {m: cut(v) for m, v in stored.values.items()}
+    std, n_valid, n_nominal, n_masked = (cut(a) for a in (stored.std, stored.n_valid, stored.n_nominal, stored.n_masked))
+    cell_hash = cut(stored.cell_hash)
 
     single_at: list[int] = []  # positions (in the paired scan) of samples with exactly one linked reference, and its file row
     single_row: list[int] = []
@@ -124,7 +124,8 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi], changed_identity: Col
         for m, v in values.items():
             v[:, at, :, REFERENCE] = stored.values[m][:, src, :, SAMPLE]
         for out, source in ((std, stored.std), (n_valid, stored.n_valid), (n_nominal, stored.n_nominal), (n_masked, stored.n_masked)):
-            out[:, at, :, REFERENCE] = source[:, src, :, SAMPLE]
+            if out is not None:
+                out[:, at, :, REFERENCE] = source[:, src, :, SAMPLE]
         ok = stored.cell_hash[:, src] != 0
         cell_hash[:, at] = np.where(ok, cell_hash[:, at], cell_hash.dtype.type(0))
     if pooled:
@@ -143,9 +144,11 @@ def pair_scan(stored: StoredScan, rois: Sequence[AreaRoi], changed_identity: Col
 def _empty_reference(values, std, n_valid, n_nominal, n_masked, cell_hash, position: int) -> None:
     for v in values.values():
         v[:, position, :, REFERENCE] = np.nan
-    std[:, position, :, REFERENCE] = np.nan
+    if std is not None:
+        std[:, position, :, REFERENCE] = np.nan
     for counts in (n_valid, n_nominal, n_masked):
-        counts[:, position, :, REFERENCE] = 0
+        if counts is not None:
+            counts[:, position, :, REFERENCE] = 0
     cell_hash[:, position] = 0  # not complete until the scan includes the reference
 
 
@@ -182,29 +185,32 @@ def _pool_into(stored, values, std, n_valid, n_nominal, n_masked, cell_hash, poo
         summed = pool @ x.transpose(1, 0, 2).reshape(rois, cubes * wavelengths)
         return np.asarray(summed).reshape(len(pooled), cubes, wavelengths).transpose(1, 0, 2)
 
-    total_cubes, wavelengths = stored.cell_hash.shape[0], stored.std.shape[2]
+    total_cubes, wavelengths = stored.cell_hash.shape[0], stored.n_valid.shape[2]
     block = max(1, _POOL_BLOCK_CELLS // max(1, len(used) * wavelengths))
     for start in range(0, total_cubes, block):
         c = slice(start, min(start + block, total_cubes))
         # basic indexing first, then the rows: `a[c, used, :, SAMPLE]` would put the ROI axis first
         n = stored.n_valid[c, :, :, SAMPLE][:, used].astype(np.float64)
         mean = stored.values[POOLED_METHOD][c, :, :, SAMPLE][:, used]
-        s = stored.std[c, :, :, SAMPLE][:, used]
         has = (n > 0) & np.isfinite(mean)
         weight = np.where(has, n, 0.0)
         m = np.where(has, mean, 0.0)
-        squares = np.where(has & (n > 1) & np.isfinite(s), (n - 1.0) * s * s, 0.0) + weight * m * m
-        total, sum_x, sum_x2 = add_up(weight), add_up(weight * m), add_up(squares)
+        total, sum_x = add_up(weight), add_up(weight * m)
         with np.errstate(invalid="ignore", divide="ignore"):
             pooled_mean = np.where(total > 0, sum_x / total, np.nan)
-            spread = np.maximum(sum_x2 - total * np.where(total > 0, pooled_mean, 0.0) ** 2, 0.0)  # never below 0 by rounding
-            pooled_std = np.where(total > 1, np.sqrt(spread / (total - 1.0)), np.nan)
         for method, v in values.items():
             v[c, :, :, REFERENCE][:, at] = pooled_mean if method == POOLED_METHOD else np.nan
-        std[c, :, :, REFERENCE][:, at] = pooled_std
+        if std is not None:  # (not read for the display view: `display_scan` reads the spread of one cube when it is shown)
+            s = stored.std[c, :, :, SAMPLE][:, used]
+            squares = np.where(has & (n > 1) & np.isfinite(s), (n - 1.0) * s * s, 0.0) + weight * m * m
+            sum_x2 = add_up(squares)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                spread = np.maximum(sum_x2 - total * np.where(total > 0, pooled_mean, 0.0) ** 2, 0.0)  # never below 0 by rounding
+                std[c, :, :, REFERENCE][:, at] = np.where(total > 1, np.sqrt(spread / (total - 1.0)), np.nan)
         n_valid[c, :, :, REFERENCE][:, at] = total.astype(n_valid.dtype)
         for out, source in ((n_nominal, stored.n_nominal), (n_masked, stored.n_masked)):
-            out[c, :, :, REFERENCE][:, at] = add_up(source[c, :, :, SAMPLE][:, used].astype(np.float64)).astype(out.dtype)  # whole numbers: exact
+            if out is not None:
+                out[c, :, :, REFERENCE][:, at] = add_up(source[c, :, :, SAMPLE][:, used].astype(np.float64)).astype(out.dtype)  # whole numbers: exact
         never_scanned = (stored.cell_hash[c][:, used] == 0).astype(np.float64)  # [cube, reference ROI]
         complete = (pool @ never_scanned.T).T == 0  # [cube, sample]: every reference scanned on that cube
         cell_hash[c, at] = np.where(complete, cell_hash[c, at], cell_hash.dtype.type(0))  # a cube where a reference was never scanned is not complete

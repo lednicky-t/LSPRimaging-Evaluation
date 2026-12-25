@@ -25,7 +25,7 @@ from ..domain.roi_model import AreaRoi
 from .scan_store import layout_entry
 
 if TYPE_CHECKING:
-    from .scan_store import StoredScan
+    from .scan_store import ScanHeader, StoredScan
 
 
 def _geometry_key(entry: dict) -> str:
@@ -33,7 +33,7 @@ def _geometry_key(entry: dict) -> str:
     return json.dumps({k: v for k, v in entry.items() if k not in ("roi_id", "role")}, sort_keys=True, default=str)
 
 
-def ids_with_changed_identity(stored: StoredScan, rois: Sequence[AreaRoi]) -> frozenset[int]:
+def ids_with_changed_identity(stored: ScanHeader | StoredScan, rois: Sequence[AreaRoi]) -> frozenset[int]:
     """The numbers of ``rois`` (sample or reference) whose row in ``stored`` belongs to another ROI (see the module docstring). Empty when the file holds
     no layout record or nothing was renumbered."""
     if not stored.layouts:
