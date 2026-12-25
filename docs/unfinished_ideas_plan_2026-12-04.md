@@ -162,5 +162,15 @@ numbers. Fit per ROI: 1 exponential, cycle 3 .. two non-positive cycles in a row
 - Scripts, per-ROI results (`roi_fits.csv`, `bulk_lbl_roi_pairs.csv`) and plots: outside the repo, next to the exports, in
   `Desktop\Peter\template_shift\analysis_2026-12-24\` (README there).
 
+**Step 1 built (2026-12-25): the fit alone, no GUI.** Maintainer: start with S0 only, separate values (a two-gradient Signal map later), general
+fit options. `analysis/lbl_fit.py` (`fit_lbl`, `LblFitOptions`): fits the step means with their own SEMs (free offset B, so no shared cycle-0
+error), start cycle, end rule (falls in a row / last cycle / all), last-cycle cap, limits on tau and A, weighting, minimum points, flag thresholds;
+falling (energy) series are fitted on the rise and signed back; uncertainties with the Birge ratio as S_bulk; S0's uncertainty counts the A-tau
+correlation. Tests: `tests/unit/test_lspri_lbl_fit.py` (12, incl. S0 coverage). Before/after on the 2026-12-24 LbL export: 1687 ROIs, S0 median
+1.268 vs trial 1.267 nm/bilayer, per-ROI change median -0.01 % (none > 5 %), same end cycle on all, 2.6 ms per ROI. Flags with the default
+thresholds: not levelled off 181. A fixed poor-fit limit (chi2_red > 2) flagged 1419 of 1710 (chi2_red median 4.15, 90 % 11.2), so the maintainer
+chose a relative flag (`mark_poor_fits`): chi2_red > factor x the median of the ROIs fitted together; factor 2 / 3 / 4 / 5 flag 17 / 9 / 5 / 3 %,
+default 3. The fits are for characterising ROIs, not expected to match to the noise. Next: per-ROI fits in a process, ROI-table S0 column + status, Signal map Show, options in the session, curve on the LbL plot.
+
 Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
 J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).
