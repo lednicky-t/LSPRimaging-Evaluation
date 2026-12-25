@@ -7,7 +7,7 @@ What the display panels (Spectra now, Sensorgram later) read. It owns two facts 
   plan ``docs/roi_shapes_and_linking_plan_2026-11-18.md`` phase 1.2), holding only what the displays read for every cube (the spread and pixel
   counts of a cube are read when it is shown). The file is never held in memory: its header (axes, cell hashes, records) is read on a plain thread
   when the session opens and again when a scan finishes, then the view is built **from the file, block by block** on a thread of its own
-  (`display_scan.build_display_scan`: ~25 s for the 1.5 GB LbL file, 1,973 cubes x 3,754 ROIs). The view is made again the same way when
+  (`display_scan.build_display_scan`: ~45 s for the 1.5 GB LbL file, 1,973 cubes x 3,754 ROIs, measured in the app before the faster chunk reads of `scan_chunks`). The view is made again the same way when
   :meth:`request_pairing` is called (a link, an unlink, a role change, a restored session): nothing is scanned, and the old view stays until
   the new one is ready. The GUI thread never reads the file. The arrays are shared, read-only. The file's cell hashes, as read with the numbers,
   are what the staleness check compares with (``_file``).
@@ -16,7 +16,9 @@ What the display panels (Spectra now, Sensorgram later) read. It owns two facts 
   of date does not mark the others; without ``roi_ids`` the answer is for any ROI. A
   check (``scan_fingerprint.cell_hashes`` of the current inputs against the hashes in the file) is started after a change that can alter
   a stored number (geometry, mask, chromatic, background, ROIs, frame roles; the owner calls :meth:`request_check` from those signals) and
-  after a load. It is debounced, runs off the GUI thread (a snapshot of the app's inputs is taken on the GUI thread, ~0.1 s; decoding the
+  after a load. After a load it starts at once from the header, while the view is built (it needs only the cell hashes); its answer is
+  held until the view is shown, and is thrown away and asked again when the view's cell hashes are not the header's (a scan wrote
+  between the two reads). It is debounced, runs off the GUI thread (a snapshot of the app's inputs is taken on the GUI thread, ~0.1 s; decoding the
   masks and hashing happen on the thread, ~2-3 s on the real dataset) and never starts while a scan is running (a finished scan reloads
   the file and checks again). A check never changes the file.
 
@@ -36,6 +38,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ..applog.events import log_event
@@ -86,7 +89,8 @@ class ScanResultsModule(QObject):
         self._spectral_mode = "none"
         self._shown: tuple[DisplayScan, str, DisplayScan] | None = None  # (paired scan, correction key, what the display sees): kept so the same object is handed out until one of them changes
         self._pair_generation = 0  # bumped by every pairing request and every invalidate: a pairing from an older one is dropped
-        self._publish_after_pairing = False  # a new file waits for its pairing before the panels and the check hear of it (kept across a pairing that is replaced)
+        self._publish_after_pairing = False  # a new file waits for its pairing before the panels hear of it (kept across a pairing that is replaced)
+        self._pending_check: tuple[object, object] | None = None  # (result, error) of a check of a new file that finished before its view: shown with the view
         self._stale: frozenset[int] | None = None
         self._stale_rois: RoiStaleness | None = None  # `_stale` ROI by ROI; meaningful only while `_stale` is not None
         self._links: dict[int, tuple[int, ...]] = {}  # sample ROI -> its linked reference ROIs, as of the last pairing
@@ -221,6 +225,7 @@ class ScanResultsModule(QObject):
         self._loading = self._checking = self._recheck = self._check_wanted = False
         self._pair_generation += 1  # a pairing still running is dropped when it arrives
         self._publish_after_pairing = False
+        self._pending_check = None
         had = self._file is not None
         self._file, self._paired, self._stale, self._reason, self._message = None, None, None, "", ""
         if had:
@@ -241,6 +246,7 @@ class ScanResultsModule(QObject):
         self._loading = True
         self._pair_generation += 1  # a pairing of the old file is dropped
         self._checking = self._recheck = False  # a check of the old file is dropped when it arrives (older generation)
+        self._pending_check = None
         self._start_thread(lambda: self._load(generation, path), "scan-results-load")
 
     def request_check(self) -> None:
@@ -363,7 +369,11 @@ class ScanResultsModule(QObject):
             self.staleness_changed.emit()
             return
         self._publish_after_pairing = True
-        self._pair()  # publishes (results_changed, staleness_changed, the check) when the pairing is in place
+        self._pending_check = None
+        self._pair()  # publishes (results_changed, staleness_changed) when the view is in place
+        # The check needs only the header's cell hashes: it runs while the view is built (each ~45 s on the LbL session), its answer held
+        # until the view is shown (`_on_checked`), so that out-of-date marks never describe numbers not yet shown.
+        self._start_check()
 
     # -- pairing samples with their references -------------------------------------------------------------------------------------
 
@@ -423,8 +433,10 @@ class ScanResultsModule(QObject):
         if generation != self._pair_generation:
             return  # another pairing was asked for, or the file changed meanwhile
         self._loading = False
+        same_cells = True  # the view's cells are the ones the check compared (or will compare)
         if isinstance(paired, DisplayScan):
             self._paired = paired
+            same_cells = self._file is not None and np.array_equal(self._file.cell_hash, paired.file.cell_hash)
             self._file = paired.file  # the cell hashes as read with the numbers shown
             if self._publish_after_pairing:  # a new file: its message starts empty (a rebuild after a link keeps what the check said)
                 self._message = ""
@@ -434,8 +446,12 @@ class ScanResultsModule(QObject):
         self.results_changed.emit()
         if self._publish_after_pairing:
             self._publish_after_pairing = False
-            self.staleness_changed.emit()
-            if self._file is not None:
+            pending, self._pending_check = self._pending_check, None
+            if pending is not None and same_cells:
+                self._apply_check(*pending)
+            else:
+                self.staleness_changed.emit()
+            if not same_cells and self._file is not None:  # a scan wrote cells between the header and the view: compare the view's
                 QTimer.singleShot(0, self._start_check)  # (not self._timer.start(0): that would change the debounce interval for good)
 
     # -- staleness check ----------------------------------------------------------------------------------------------------------
@@ -509,6 +525,15 @@ class ScanResultsModule(QObject):
         if generation != self._generation:
             return
         self._checking = False
+        if self._publish_after_pairing:  # a new file whose view is still being built: the answer is shown with the view (`_on_paired`)
+            self._pending_check = (result, error)
+        else:
+            self._apply_check(result, error)
+        if self._recheck:
+            self._recheck = False
+            self._timer.start()
+
+    def _apply_check(self, result: object, error: object) -> None:
         if result is not None:
             self._stale, self._reason, self._stale_rois = result
             self._message = ""
@@ -516,6 +541,3 @@ class ScanResultsModule(QObject):
             self._stale, self._reason = None, ""
             self._message = str(error or "")
         self.staleness_changed.emit()
-        if self._recheck:
-            self._recheck = False
-            self._timer.start()

@@ -122,4 +122,19 @@ machine, so the pairing ran against the page file. Log: `logs/lspri-20261225-101
 - Time per 100 cubes: 1.4 s against 3.0 s (read ~0.9 s, pair ~0.5 s), so about 28 s for the whole file. One cube detail takes 45-69 ms.
 - `tests/unit/test_lspri_display_scan.py` checks that reading block by block equals reading all at once (with and without a link), the refusal of
   a rewritten cube, progress and cancel, and that a writer waits for a reader.
-- **Not yet measured:** start-up of the whole session in the app.
+- **In the app** (2026-12-25 13:35, log `logs/lspri-20261225-133554-14548.jsonl`): start-up 338 s -> **112 s**; header 5 s (was 82 s),
+  view 45 s (read 22 s, pair 23 s; the pairing was 197 s), `view_mb` 2,284. The Sensorgram's saved traces missed once (new key), as expected.
+
+## Step 3 (built 2026-12-25): the check alongside the view, faster chunk reads
+
+The 13:35 start-up showed what came next: the staleness check (48 s) started only after the view (45 s), one after the other.
+
+- **The check starts from the header** (`ScanResultsModule._on_loaded`): it needs only the axes and cell hashes, which the header has. Its answer
+  for a new file is held until the view is shown (`_pending_check`), so out-of-date marks never describe numbers not yet on screen (after an
+  Update the old view stays until the new one is built). When the view's cell hashes are not the header's (a scan wrote between the two reads),
+  the answer is thrown away and the check runs again on the view's hashes. Tests: `tests/integration/test_lspri_scan_check_hold.py`.
+- **Faster chunk reads** (`analysis/scan_chunks.py`): each cube's compressed chunk is taken from the file as stored and unpacked (zlib, then the
+  shuffle undone) on up to 4 threads (`pool_threads(4)`); anything not stored exactly so is read by h5py. On the real file (3 x 200 cubes, all four
+  arrays) the bytes are identical to h5py's and the reads are 1.3-2.8x faster (mostly ~2x), not the ~3x a first estimate gave. Tests:
+  `tests/unit/test_lspri_scan_chunks.py`.
+- Expected next start-up (not measured yet): the view ~35 s with the check beside it, the saved traces read again.

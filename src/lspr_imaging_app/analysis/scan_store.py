@@ -75,6 +75,7 @@ from ..progress import Cancelled
 from ..version import APP_NAME, APP_VERSION
 from .frame_reduce import RoiSet
 from .scan_carry import Carry, candidate_rows, find_carry
+from .scan_chunks import read_rows
 from .scan_disk_space import growth_bound_bytes
 from .scan_arrays import CubeNumbers
 from .scan_fingerprint import recipe_digest, recipe_json, recipe_of, stamped_by_previous_formula
@@ -240,8 +241,9 @@ def _strings(group: h5py.Group) -> dict[int, str]:
 
 
 def _as_float64(dataset: h5py.Dataset, rows: slice) -> np.ndarray:
-    """Rows of a stored float array as float64, converted while they are read (no float32 copy is held): everything after the file computes in float64."""
-    return dataset.astype(np.float64)[rows]
+    """Rows of a stored float array as float64 (everything after the file computes in float64; the cast is exact), decoded on a few threads
+    (`scan_chunks`)."""
+    return read_rows(dataset, rows, np.float64)
 
 
 @dataclass(frozen=True, eq=False)
@@ -295,8 +297,8 @@ def _cubes_of(f: h5py.File, header: ScanHeader, cubes: slice, methods: Collectio
         path=header.path, attrs=header.attrs, cube_indices=header.cube_indices[cubes], roi_ids=header.roi_ids, wavelength_nm=header.wavelength_nm,
         acquired_at_unix_ms=f["axes/acquired_at_unix_ms"][cubes],
         values={name: _as_float64(scan["value"][name], cubes) for name in names},
-        std=_as_float64(scan["std"], cubes) if spread else None, n_valid=scan["n_valid"][cubes],
-        n_nominal=scan["n_nominal"][cubes] if spread else None, n_masked=scan["n_masked"][cubes],
+        std=_as_float64(scan["std"], cubes) if spread else None, n_valid=read_rows(scan["n_valid"], cubes),
+        n_nominal=read_rows(scan["n_nominal"], cubes) if spread else None, n_masked=read_rows(scan["n_masked"], cubes),
         cell_hash=f["state/cell_hash"][cubes], recipe_id=f["state/recipe_id"][cubes], layout_id=f["state/layout_id"][cubes],
         recipes=header.recipes, layouts=header.layouts,
     )
