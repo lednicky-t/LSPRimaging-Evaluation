@@ -52,16 +52,18 @@ class CursorReadout:
         intensity - `_image_item.image` is exactly what is on screen
         (post crop/rotate/mask/CC/background, `_on_rendered`'s own float32
         array), so this reads no state this panel doesn't already own.
-        `None` off the image entirely, matching `CursorOverlay`'s "show
-        nothing" contract for an out-of-data cursor position."""
+        **A pointer outside the frame (but over the panel) reads the nearest edge pixel**: the crosshair keeps
+        following the pointer along the frame's edge instead of stopping where the last update before leaving
+        happened to land (updates are rate-limited, `READOUT_RATE_HZ`), as other image programs do. `None` only
+        while there is no image."""
         image = self._image_item.image
         if image is None:
             return None
-        col = int(np.floor(view_x))
-        row = int(np.floor(view_y))
         height, width = image.shape[:2]
-        if not (0 <= row < height and 0 <= col < width):
+        if height == 0 or width == 0 or not (np.isfinite(view_x) and np.isfinite(view_y)):
             return None
+        col = min(max(int(np.floor(view_x)), 0), width - 1)
+        row = min(max(int(np.floor(view_y)), 0), height - 1)
         value = float(image[row, col])
         self._value_changed(value if np.isfinite(value) else None)
         return col + 0.5, row + 0.5, f"({col}, {row}) = {format_pixel_value(value)}"

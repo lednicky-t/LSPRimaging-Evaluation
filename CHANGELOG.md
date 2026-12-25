@@ -16,7 +16,8 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
 - **Faster start-up with a large scan file, much less memory**: the app no longer holds the whole scan file in memory (twice: as read and as
   paired). It reads it in blocks and keeps only what the plots draw; the Spectra error bars are read for the cube shown. On the LbL session
   (1,973 cubes x 3,754 ROIs) that is ~2.3 GB instead of ~17 GB, and reading plus pairing goes from minutes (the machine was swapping) to
-  about half a minute. The numbers shown are the same bytes as before. The Sensorgram's saved traces (`sensorgram_traces.npz`) are made once
+  under a minute; the out-of-date check runs while the view is built instead of after it, and the file is unpacked on several cores.
+  Measured: start-up 5 min 38 s -> under 2 min. The numbers shown are the same bytes as before. The Sensorgram's saved traces (`sensorgram_traces.npz`) are made once
   more at the first start after the update. If a scan rewrites the cube that Spectra is showing, its error bars are left out until the
   rewrite has finished, with a note saying why.
 - **Faster pairing with several linked references**: a session whose samples are each linked to several reference ROIs (stripes) spent
@@ -39,6 +40,16 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
 
 ### Changed
 
+- **Background removal leaves out the image border that not every wavelength sees.** A short wavelength images a slightly smaller area,
+  so a long-wavelength frame has a border (all four sides, up to ~10 px at 720 nm) that the ignore mask cannot cover. With the chromatic
+  correction on and "Exclude mask" on, the background estimate now leaves that border out (2 px to spare); the image, the ROIs and the mask
+  are untouched. No switch: it follows the chromatic correction, shown by a λ icon in the Background tab (hover for what it does). Near-edge
+  ROIs change (up to 5.6 % at 720 nm on the LbL session, interior ROIs unchanged), so cells computed with "Exclude mask" on read as out of date
+  once. An export padded to the ROI grid counts its border from the first measured pixel, not from its no-data padding.
+- **The Image cursor follows the pointer outside the frame**: with the pointer beside the image (still over the panel) the crosshair stays on
+  the nearest edge pixel and reads it, instead of stopping a few pixels inside the edge.
+- **The background view no longer draws over the no-data border** of a padded export (it looked larger than the frame); the no-data checker
+  stays visible in that view and no longer stays hidden after leaving it.
 - **"Out of date" is shown per ROI.** Spectra dims and names only the affected ROIs, each Sensorgram line has its own grey diamonds, and the Update button answers for the selected ROIs (its tooltip says if others need scanning too).
 - **Adding, deleting or reordering ROIs keeps the results of the other ROIs** (before: everything was scanned again). Not possible when background removal leaves the ROIs out of its estimate: then every number depends on every ROI.
 - **A persistent mask starts at the frame you draw it on** (before: at the start of that cube), in recording order (image time stamps, otherwise ascending wavelength). A cube can hold several.
