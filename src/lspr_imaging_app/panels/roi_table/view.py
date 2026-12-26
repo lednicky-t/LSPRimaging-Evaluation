@@ -898,9 +898,10 @@ class RoiTreeView(QTreeView):
         return QRect(0, top, self.viewport().width(), bottom - top + 1)
 
     def dataChanged(self, top_left: QModelIndex, bottom_right: QModelIndex, roles=()) -> None:  # type: ignore[override]
-        if VALUES_ONLY_ROLE in roles:
-            # Only what the cells say changed: nothing to lay out again (Qt's handler asks the delegate for the size of every cell of the range), and only the rows named are drawn
-            # again (the whole viewport was: 70-320 ms with 161 step columns after moving one ROI).
+        if VALUES_ONLY_ROLE in roles or ALL_SELECTED_ROLE in roles:
+            # Only what the cells say, or how a group header looks, changed: nothing to lay out again (Qt's handler asks the delegate for the size of every cell of the range),
+            # and only the rows named are drawn again. Without this a selection change, which marks every group header, asked ~35,000 sizes: ~0.5 s at 136 groups and
+            # 243 step columns (`docs/roi_table_own_selection_plan_2026-12-26.md`, step 0); a value change after moving one ROI repainted the whole viewport (70-320 ms).
             rect = self.values_changed_rect(top_left, bottom_right)
             if not rect.isEmpty():
                 self.viewport().update(rect)

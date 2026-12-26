@@ -1,6 +1,7 @@
 # ROI table: the table keeps its own row selection (fix 2a)
 
-> **Status: open.** Plan approved 2026-12-26 with every proposal of D1-D5 as written; not built. Next: step 0 (baseline), then steps 1-2.
+> **Status: open.** Plan approved 2026-12-26 with every proposal of D1-D5 as written. Step 0 done 2026-12-27 (baseline, plus a separate per-click fix: see the end of
+> this doc). Next: step 1.
 
 ## Pick up here
 
@@ -160,3 +161,59 @@ Size: about 400-600 lines of new code (half of it tests), ~150 lines removed fro
   call, so the gain does not depend on the accessibility explanation; step 7 measures it.
 - **Drag and drop** start rules are the subtlest part of Qt's mouse handling (press on a selected row must not drop the other rows). Covered by tests in step 3.
 - **Two selections disagreeing** during step 2 only; step 3 removes Qt's.
+
+## Step 0 result: the baseline (2026-12-27)
+
+Tool: `tools/roi_table_selection_bench.py` (3,754 ROIs, 136 groups, 243 step columns, offscreen; run it unchanged after each step). Machine on mains power, other Python
+processes open (the editor's), so the numbers are ±10 %.
+
+Pixel hashes (845 x 1218), which the painting step must keep:
+
+| State | Hash |
+|---|---|
+| nothing selected | `b97015db34d6` |
+| some selected (two groups) | `a0b16e760b32` |
+| all selected | `a83502866d43` |
+| all selected, locked | `f49cc8e20b36` |
+| some selected, locked | `d8c38df960a5` |
+| two group headers picked | `ef45697d4ddf` |
+| some selected, scrolled sideways (frozen columns) | `5d6e71d15a2d` |
+| some selected, scrolled sideways and down | `c74d415d3469` |
+
+Timings (median of 5, paints of 9):
+
+| Operation | ms |
+|---|---|
+| select all (`SelectionModule` -> table), from none | 597 |
+| select 1, from all | 509 |
+| select 1, from 1 other | 488 |
+| select none, from all | 500 |
+| pick 2 group headers | 0.1 |
+| rebuild with view reset, all selected + locked | 3,212 (its `select_ms` stage: 76) |
+| paint, all selected + locked / nothing / some | 143 / 121 / 127 |
+
+**New finding: offscreen, a selection change does not spend its time in Qt's selection.** Selecting 1 ROI when 1 other was selected costs as much as selecting all
+3,754. cProfile of "select 1, from 1 other" (740 ms each under the profiler): `_apply_selection_to_view` (Qt's selection) 4 ms; `RoiTreeModel.set_selected_ids` 735 ms.
+That method sends one `dataChanged(ALL_SELECTED_ROLE)` per group header (137), and Qt's `QTreeView.dataChanged` handler then asks the delegate's `sizeHint` for every
+column of that row (254 per header, ~35,000 per selection change) to see whether the row height changed. `ALL_SELECTED_ROLE` changes only how a header looks, never its
+size. So every selection change on this session (a click in the image, in the table, Ctrl+A) pays ~0.5 s here, whatever its size. In the app it is probably the same or more.
+
+What this means for the plan: the in-app 12-18 s at start-up was measured in the rebuild's `select` stage, which is `_apply_selection_to_view` (Qt's selection, 76 ms
+here), so 2a is still the fix for that stall. The half second per click is a separate cost. Step 2 removes it anyway ("a selection change repaints the viewport, not
+`dataChanged` per header"), but it can also be fixed alone now: `RoiTreeView.dataChanged` handles `ALL_SELECTED_ROLE` as it already handles `VALUES_ONLY_ROLE`
+(repaint the rows, skip Qt's size checks). The rest of the 3.2 s view-reset rebuild is `expandAll` and the spans, not selection. It is outside this plan.
+
+**Fixed alone first (2026-12-27, maintainer's choice):** `RoiTreeView.dataChanged` treats `ALL_SELECTED_ROLE` like `VALUES_ONLY_ROLE`. All eight pixel hashes are the same.
+Pinned by `test_lspri_roi_table_performance.py::test_a_selection_change_asks_the_delegate_for_no_row_height`, which fails without the fix. The bench, same machine:
+
+| Operation | before ms | after ms |
+|---|---|---|
+| select all, from none | 597 | 104 |
+| select 1, from all | 509 | 23 |
+| select 1, from 1 other | 488 | 9 |
+| select none, from all | 500 | 21 |
+| rebuild with view reset (its `select_ms`) | 3,212 (76) | 2,772 (86) |
+| paints | 143 / 121 / 127 | 137 / 117 / 124 |
+
+These "after" numbers are the baseline the plan's step 7 compares with. The hashes come from `grab()`, which draws the whole table. That on screen only the rows named
+are drawn again (`values_changed_rect`, full width, so frozen columns too) is unseen by eye.
