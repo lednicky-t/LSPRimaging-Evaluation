@@ -25,7 +25,7 @@ from .curve_smoothing import smooth_run
 from .draw_order import back_to_front
 from .legend_order import SORT_VALUE, VALUE_MEAN, order_rows
 from .line_order_dialog import LineRow
-from .plot import _Legend
+from .plot import _Legend, fit_legend, legend_names_lines
 from .view_settings import LEGEND_HIDE, SensorgramViewSettings, UncertaintyLook, legend_text
 
 BAND_ALPHA = 45
@@ -92,8 +92,13 @@ def ordered_entries(entries: Sequence[LegendEntry], view: SensorgramViewSettings
 
 
 def fill_legend(legend: _Legend, entries: Sequence[LegendEntry], view: SensorgramViewSettings, *, step_known: bool) -> None:
-    """Write the entries into the (cleared, styled) legend in the order the view asks for, with one layout pass (`_Legend.add_entries`)."""
+    """Write the entries into the (cleared, styled) legend in the order the view asks for, with one layout pass (`_Legend.add_entries`). Auto follows the Sensorgram's rule, as the
+    Legend menu says: no names past `MAX_LEGEND_ENTRIES` lines (`legend_names_lines`), and a legend taller than half the plot is taken away (`fit_legend`); Show names every line."""
+    if not legend_names_lines(view.legend_mode, len(entries)):
+        return
     legend.add_entries([(pg.PlotCurveItem(pen=pg.mkPen(e.color, width=e.width)), e.text) for e in ordered_entries(entries, view, step_known=step_known)])
+    box = legend.parentItem()  # (the plot's view box: `make_legend`)
+    fit_legend(legend, len(entries), float(box.height()) if box is not None else 0.0, view.legend_mode)
 
 
 def stack_lines(

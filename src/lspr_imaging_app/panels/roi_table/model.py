@@ -75,7 +75,18 @@ from .rows import (
 from .column_keys import ColumnKey, column_key
 from .number_format import DEFAULT_DISPLAY, NORMAL, ColumnDisplay
 from .number_format import shown_decimals as _digits_shown
-from .step_columns import DEFAULT_DECIMALS, DISPLAY_BOTH, DISPLAY_MEAN, cell_tooltip, format_cell, is_excess, sort_value, table_decimals
+from .step_columns import (
+    DEFAULT_DECIMALS,
+    DISPLAY_BOTH,
+    DISPLAY_MEAN,
+    cell_tooltip,
+    decimals_from_spreads,
+    format_cell,
+    is_excess,
+    sort_value,
+    spread_is_sem,
+    table_decimals,
+)
 
 KIND_ROLE = Qt.ItemDataRole.UserRole + 1
 """``"group"`` or ``"roi"``."""
@@ -183,11 +194,20 @@ class _Node:
 
 
 class StepCells:
-    """What the model asks of whoever holds the step numbers (``StepTableModule``): the number of a ROI or a group in a step, or None."""
+    """What the model asks of whoever holds the step numbers (``StepTableModule``): the number of a ROI or a group in a step, or None; and the spreads of all cells at once,
+    for the common decimals. The `spreads` here is the reference, one cell at a time: a stand-in source (tests, the timing tool) inherits it; ``StepTableModule`` gives the same
+    values from its rows' arrays."""
 
     def roi_cell(self, roi_id: int, ref: object): ...  # pragma: no cover - interface
     def group_cell(self, key: str | None, members: Sequence[int], ref: object): ...  # pragma: no cover - interface
     def column_tooltip(self, column: StepColumn) -> str: ...  # pragma: no cover - interface; asked only for the S0 column (its tip changes with the fits)
+
+    def spreads(self, roi_ids: Sequence[int], groups: Mapping[str | None, Sequence[int]], refs: Sequence[object], *, sem: bool) -> list[float]:
+        cells = [
+            *(self.roi_cell(roi_id, ref) for ref in refs for roi_id in roi_ids),
+            *(self.group_cell(key, members, ref) for ref in refs for key, members in groups.items()),
+        ]
+        return [(cell.sem if sem else cell.sd) for cell in cells if cell is not None]
 
 
 class RoiTreeModel(QAbstractItemModel):
@@ -482,7 +502,7 @@ class RoiTreeModel(QAbstractItemModel):
                 yield self._cells.group_cell(key, sorted(members), column.ref)
 
     def _refresh_decimals(self) -> None:
-        """The one number of decimals of the step columns: the median spread of every step cell (`table_decimals`), about 42 000 cell lookups for 160 ROIs and 241 step columns. Worked out
+        """The one number of decimals of the step columns: the median spread of every step cell (`table_decimals`), ~415,000 cells for 1,710 ROIs and 243 step columns. Worked out
         again only when something it depends on may have changed: the numbers (`_numbers_version`: the step table's own signal, also while the panel is hidden, or a new set of
         step columns), what is shown (the display mode), or which cells there are (rows, groups, roles, the step columns). A ROI that only moved changes none of these."""
         key = (
@@ -490,8 +510,22 @@ class RoiTreeModel(QAbstractItemModel):
             tuple(column.ref for column in self._step_columns), tuple((row.roi_id, row.group_id, row.role) for row in self._rows),
         )
         if key != self._decimals_key:
-            self._decimals = table_decimals(self._all_cells(), self._display)
+            self._decimals = self._table_decimals()
             self._decimals_key = key
+
+    def _table_decimals(self) -> int:
+        """`table_decimals` of every step cell. Outside the excess modes from the spreads the step numbers give for all cells at once (`StepCells.spreads`); an excess mode
+        needs each cell's excess uncertainty, worked out cell by cell."""
+        if self._cells is None:
+            return DEFAULT_DECIMALS
+        if is_excess(self._display):
+            return table_decimals(self._all_cells(), self._display)
+        members_of = self._members_by_group() if self._grouped and not self._linked else {}
+        spreads = self._cells.spreads(
+            [row.roi_id for row in self._rows], {key: sorted(members) for key, members in members_of.items()}, [column.ref for column in self._step_columns],
+            sem=spread_is_sem(self._display),
+        )
+        return decimals_from_spreads(spreads)
 
     def column_mode(self, column: StepColumn) -> str:
         """What a column shows: the chosen display, except a column with no spread (signal to noise) which has only its value, whatever is chosen."""

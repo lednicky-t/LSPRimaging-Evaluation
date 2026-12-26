@@ -33,7 +33,7 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -227,6 +227,8 @@ class StepTableModule(QObject):
         self._rois: dict[int, _Row] = {}
         self._groups: dict[str | None, _Row] = {}
         self._base: tuple | None | object = _UNSET
+        self._stamps: tuple[object, dict] = (None, {})  # (base stamp, {(group, members): present stamp}): `_stamp`
+        self._current: dict[tuple[int, int], tuple] = {}  # (id row stamp, id present stamp) -> (row stamp, present stamp, equal): `_is_current`
         self._columns: tuple[StepColumn, ...] | None = None
         self._compare: tuple[CompareSpec, ...] = ()
         self._compare_uid = 0
@@ -534,7 +536,7 @@ class StepTableModule(QObject):
         if row is None:
             return None
         stamp = self._stamp(group=False, members=None)
-        return row.numbers, stamp is not None and row.stamp == stamp
+        return row.numbers, self._is_current(row, stamp)
 
     def roi_ids_with_numbers(self) -> tuple[int, ...]:
         """The ROIs that have a row of numbers (current or not)."""
@@ -546,7 +548,7 @@ class StepTableModule(QObject):
         if row is None:
             return None
         stamp = self._stamp(group=True, members=self._sample_members(members))
-        return row.numbers, stamp is not None and row.stamp == stamp
+        return row.numbers, self._is_current(row, stamp)
 
     def group_cell(self, key: str | None, members: Sequence[int], ref: object) -> CellValue | None:
         if self._is_lbl_ref(ref):
@@ -556,6 +558,22 @@ class StepTableModule(QObject):
             return None
         stamp = self._stamp(group=True, members=self._sample_members(members))
         return self._compare_cell(row, ref, stamp) if is_compare_ref(ref) else self._cell(row, ref, stamp)
+
+    def spreads(self, roi_ids: Sequence[int], groups: Mapping[str | None, Sequence[int]], refs: Sequence[object], *, sem: bool) -> list[float]:
+        """The SD (``sem``: the SEM) of every cell there is in the columns `refs` for these ROI rows and group rows (``{key: members}``), current or not: what the ROI
+        table's one number of decimals is worked out from. The values `roi_cell` / `group_cell` give, but a step column's are read from each row's arrays at once: one
+        cell at a time is ~450,000 cells for 1,700 ROIs and 240 steps, seconds on the GUI thread. A comparison or S0 column is asked cell by cell (a few columns)."""
+        cell_by_cell = [ref for ref in refs if is_compare_ref(ref)]  # (the S0 column is a comparison column too)
+        step_refs = [ref for ref in refs if not is_compare_ref(ref)]
+        parts = []
+        for row in [*(self._rois.get(int(roi_id)) for roi_id in roi_ids), *(self._groups.get(key) for key in groups)]:
+            if row is not None:
+                parts.append(row.numbers.spreads(step_refs, sem=sem))
+        found: list[float] = np.concatenate(parts).tolist() if parts else []
+        for ref in cell_by_cell:
+            cells = [*(self.roi_cell(roi_id, ref) for roi_id in roi_ids), *(self.group_cell(key, members, ref) for key, members in groups.items())]
+            found.extend((cell.sem if sem else cell.sd) for cell in cells if cell is not None)
+        return found
 
     def _compare_cell(self, row: _Row, ref: object, stamp: tuple | None) -> CellValue | None:
         """A comparison column's cell, worked out from the row's two step cells. None where the column's pair is not set or the row was calculated without one of its steps."""
@@ -567,21 +585,21 @@ class StepTableModule(QObject):
             if not points:
                 return None
             values = bulk_values(row.numbers, points, self._bulk_weighting)
-            return CellValue(values.n, values.slope, values.sd, current=stamp is not None and row.stamp == stamp, sem=values.sem, bulk=values)
+            return CellValue(values.n, values.slope, values.sd, current=self._is_current(row, stamp), sem=values.sem, bulk=values)
         base, signal = self._plan.baseline_step(spec.pair), self._plan.signal_step(spec.pair)
-        if base is None or signal is None or base.ref not in row.numbers.refs or signal.ref not in row.numbers.refs:
+        if base is None or signal is None or not row.numbers.has(base.ref) or not row.numbers.has(signal.ref):
             return None
         n, value, sd, sem = compare_values(spec.op, row.numbers.value_at(base.ref), row.numbers.value_at(signal.ref))
-        cell = CellValue(n, value, sd, current=stamp is not None and row.stamp == stamp, sem=sem)  # current exactly when the row's numbers are (they are all the cell is made of)
+        cell = CellValue(n, value, sd, current=self._is_current(row, stamp), sem=sem)  # current exactly when the row's numbers are (they are all the cell is made of)
         if spec.op == OP_DIFFERENCE and math.isfinite(value):
             return self._with_excess(cell, row, {signal.ref: 1.0, base.ref: -1.0})  # the shift beyond S_bulk * (RI_S - RI_B)
         return cell
 
     def _cell(self, row: _Row, ref: object, stamp: tuple | None) -> CellValue | None:
-        if ref not in row.numbers.refs:
+        if not row.numbers.has(ref):
             return None
         n, mean, sd = row.numbers.at(ref)
-        cell = CellValue(n, mean, sd, current=stamp is not None and row.stamp == stamp, sem=sem_of(n, sd))
+        cell = CellValue(n, mean, sd, current=self._is_current(row, stamp), sem=sem_of(n, sd))
         return self._with_excess(cell, row, {ref: 1.0}) if math.isfinite(mean) else cell
 
     # -- measured minus the bulk prediction -------------------------------------------------------------------------
@@ -627,18 +645,18 @@ class StepTableModule(QObject):
         """Everything a ROI row has in one step (n, mean, SD, noise) and whether it is current; None if the row has no numbers for that step. For a reader
         that combines steps itself (the signal map, `selection/signal_map_module.py`)."""
         row = self._rois.get(int(roi_id))
-        if row is None or ref not in row.numbers.refs:
+        if row is None or not row.numbers.has(ref):
             return None
         stamp = self._stamp(group=False, members=None)
-        return row.numbers.value_at(ref), stamp is not None and row.stamp == stamp
+        return row.numbers.value_at(ref), self._is_current(row, stamp)
 
     def group_step_value(self, key: str | None, members: Sequence[int], ref: object) -> tuple[StepValue, bool] | None:
         """As `roi_step_value`, for a group row (`members`: the group's ROI ids, which are part of what makes it current)."""
         row = self._groups.get(key)
-        if row is None or ref not in row.numbers.refs:
+        if row is None or not row.numbers.has(ref):
             return None
         stamp = self._stamp(group=True, members=self._sample_members(members))
-        return row.numbers.value_at(ref), stamp is not None and row.stamp == stamp
+        return row.numbers.value_at(ref), self._is_current(row, stamp)
 
     def roi_line(self, roi_id: int) -> tuple[np.ndarray, bool] | None:
         """The ROI's line as drawn (one value per scan position) and whether it is current; None if the ROI has no row yet."""
@@ -646,7 +664,7 @@ class StepTableModule(QObject):
         if row is None or row.numbers.line is None:
             return None
         stamp = self._stamp(group=False, members=None)
-        return row.numbers.line, stamp is not None and row.stamp == stamp
+        return row.numbers.line, self._is_current(row, stamp)
 
     def group_line(self, key: str | None, members: Sequence[int]) ->tuple[np.ndarray, bool] | None:
         """The group's averaged line as drawn and whether it is current; None if the group has no row yet."""
@@ -654,7 +672,7 @@ class StepTableModule(QObject):
         if row is None or row.numbers.line is None:
             return None
         stamp = self._stamp(group=True, members=self._sample_members(members))
-        return row.numbers.line, stamp is not None and row.stamp == stamp
+        return row.numbers.line, self._is_current(row, stamp)
 
     def scan_position(self, cube_index: int) -> int | None:
         """Where a cube of the dataset is in the scan's lines; None when there is no scan or the cube was not scanned."""
@@ -679,13 +697,13 @@ class StepTableModule(QObject):
         count = 0
         for roi_id in self._toolbox.sample_ids(roi_ids):  # a reference ROI has no numbers of its own, so it is never "not current"
             row = self._rois.get(int(roi_id))
-            count += row is None or roi_stamp is None or row.stamp != roi_stamp
+            count += row is None or not self._is_current(row, roi_stamp)
         for g in groups:
             if not self._sample_members(g.roi_ids):
                 continue  # a group of reference ROIs only has nothing to calculate
             row = self._groups.get(g.key)
             stamp = self._stamp(group=True, members=self._sample_members(g.roi_ids))
-            count += row is None or stamp is None or row.stamp != stamp
+            count += row is None or not self._is_current(row, stamp)
         return count
 
     def scan_note(self, roi_ids: Sequence[int] | None = None) -> str:
@@ -777,10 +795,34 @@ class StepTableModule(QObject):
         return self._base  # type: ignore[return-value]
 
     def _stamp(self, *, group: bool, members: tuple[int, ...] | None) -> tuple | None:
+        """The present stamp of a ROI row (``members`` None) or of a group row: one object per base stamp and members, so `_is_current` can remember its answers."""
         base = self._base_stamp()
         if base is None:
             return None
-        return (*base[:3], base[4] if group else base[3], members)
+        if self._stamps[0] is not base:
+            self._stamps = (base, {})
+        made = self._stamps[1]
+        key = (group, members)
+        stamp = made.get(key)
+        if stamp is None:
+            stamp = made[key] = (*base[:3], base[4] if group else base[3], members)
+        return stamp
+
+    def _is_current(self, row: _Row, stamp: tuple | None) -> bool:
+        """``row.stamp == stamp``, compared once per pair of stamp objects. The comparison walks every step's extent and the settings; the table asks it for every cell
+        (hundreds of thousands), while the rows of one calculation share one stamp object and the present stamp is one object (`_stamp`). The pairs are kept, so an id
+        is not reused while its entry lives."""
+        if stamp is None:
+            return False
+        if row.stamp is stamp:
+            return True
+        key = (id(row.stamp), id(stamp))
+        found = self._current.get(key)
+        if found is None:
+            if len(self._current) > 4096:
+                self._current.clear()
+            found = self._current[key] = (row.stamp, stamp, row.stamp == stamp)
+        return found[2]
 
     def _invalidate(self, *_args: object) -> None:
         self._base = _UNSET

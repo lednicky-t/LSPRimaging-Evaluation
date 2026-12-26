@@ -12,7 +12,7 @@ from __future__ import annotations
 import html
 import math
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 
 from ...analysis.lbl_fit import FLAG_AT_LIMIT, FLAG_NOT_LEVELLED, FLAG_POOR_FIT, LblFit
 from ...analysis.step_table import OP_LBL
@@ -150,8 +150,17 @@ OPERATION_TIPS = {
 def table_decimals(cells: Iterable[CellValue | None], mode: str = DISPLAY_BOTH) -> int:
     """One number of decimals for every cell of the table: two significant digits of the median spread of the numbers there are (`plan.stats_table.choose_decimals`) - the SEM
     where an SEM is shown (it is much smaller than the SD, and the mean is quoted to the precision of its uncertainty), the SD otherwise."""
-    present = [c for c in cells if c is not None]
-    return choose_decimals(spread_of(c, mode) for c in present) if present else DEFAULT_DECIMALS
+    return decimals_from_spreads([spread_of(c, mode) for c in cells if c is not None])
+
+
+def decimals_from_spreads(spreads: Sequence[float]) -> int:
+    """`table_decimals` from the spreads of the cells there are (one value per cell, NaN where it has none)."""
+    return choose_decimals(spreads) if len(spreads) else DEFAULT_DECIMALS
+
+
+def spread_is_sem(mode: str) -> bool:
+    """What `spread_of` reads outside the excess modes: the SEM (True) or the SD."""
+    return mode in _SEM_MODES
 
 
 def widest_text(texts: Iterable[str], advance: Callable[[str], int]) -> int:

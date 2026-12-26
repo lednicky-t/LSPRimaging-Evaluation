@@ -88,6 +88,23 @@ _Z_SPREAD = 0.9  # the lines' own stacking (the Draw order): the line at rank r 
 _ANCHOR_DRAG_TIME_S, _ANCHOR_MOVE_PX = 60.0, 12  # anchor edit: a press is a click unless the mouse moves more than 12 px (held time does not matter)
 
 
+def legend_names_lines(mode: str, count: int) -> bool:
+    """Whether a legend names `count` lines at all: "show" (the View tab / Legend menu) names them however many; otherwise up to `MAX_LEGEND_ENTRIES`. The one rule of every
+    plot with this legend (the Sensorgram, the LbL and S_bulk windows); a legend of 2,000 lines took seconds to build and covers the plot."""
+    return mode == LEGEND_SHOW or count <= MAX_LEGEND_ENTRIES
+
+
+def fit_legend(legend: "_Legend", count: int, view_height: float, mode: str) -> None:
+    """The second half of Auto: with more than `MAX_LEGEND_SERIES` lines the legend stays only while it takes at most `LEGEND_MAX_HEIGHT_FRACTION` of the plot height (`view_height`, px;
+    a taller plot holds more lines). Judged from the laid-out legend, so the font and the number of lines decide, not a guess. "show" keeps it whatever its height."""
+    if not legend.items or count <= MAX_LEGEND_SERIES or view_height <= 0.0 or mode == LEGEND_SHOW:
+        return
+    legend.layout.activate()
+    legend.updateSize()
+    if float(legend.height()) > LEGEND_MAX_HEIGHT_FRACTION * view_height:
+        legend.clear()
+
+
 def _line_pen(color: QColor, width: float = LINE_WIDTH) -> QPen:
     pen = pg.mkPen(color, width=width)
     pen.setCosmetic(True)
@@ -561,7 +578,7 @@ class SensorgramPlot(QWidget):
         count = max(len(series), 1)
         view = self._view
         # The legend names up to MAX_LEGEND_ENTRIES lines; "show" (the View tab) names them all, however many: the maintainer's choice overrides the guard against walls of text.
-        named = view.legend_mode == LEGEND_SHOW or len(series) <= MAX_LEGEND_ENTRIES
+        named = legend_names_lines(view.legend_mode, len(series))
         if named:
             if self._legend is None:
                 self._legend = _Legend(offset=_LEGEND_OFFSET_PX)
@@ -804,14 +821,9 @@ class SensorgramPlot(QWidget):
             label.updateMin()
 
     def _fit_legend(self, count: int) -> None:
-        """Up to `MAX_LEGEND_SERIES` lines the legend stays; with more it stays only while it takes at most `LEGEND_MAX_HEIGHT_FRACTION` of the plot height (a taller
-        panel holds more lines). Judged from the laid-out legend, so the font and the number of lines decide, not a guess."""
-        legend = self._legend
-        view_height = float(self._item.getViewBox().height())
-        if legend is None or not legend.items or count <= MAX_LEGEND_SERIES or view_height <= 0.0 or self._view.legend_mode == LEGEND_SHOW:
-            return  # "show" (the View tab) keeps the legend whatever its height
-        if self._legend_size()[1] > LEGEND_MAX_HEIGHT_FRACTION * view_height:
-            legend.clear()
+        """Auto's height rule (`fit_legend`)."""
+        if self._legend is not None:
+            fit_legend(self._legend, count, float(self._item.getViewBox().height()), self._view.legend_mode)
 
     def legend_corner_note(self) -> str:
         """What the Legend menu should say about its Corner row ("" = nothing): that the step table, while it is on, keeps the legend at its own edge."""

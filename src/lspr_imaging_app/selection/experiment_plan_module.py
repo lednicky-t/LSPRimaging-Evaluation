@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -76,6 +77,18 @@ REASON_RESTORED = "restored"
 REASON_DATASET = "dataset"
 
 
+@dataclass(frozen=True)
+class _StepLookup:
+    """The steps of one applied plan indexed by ``ref``, each with its RI, and the S_bulk steps: made once per applied plan and RI table (both are replaced, never changed
+    in place, so their identity says when to make it again). The step table asks for a step and its RI once per cell, ~450,000 times for 1,700 ROIs and 240 steps."""
+
+    applied: AppliedPlan
+    ri_table: ri.RiTable | None
+    by_ref: dict[StepRef, EffectiveStep]
+    ri_by_ref: dict[StepRef, ri.SolutionRi | None]
+    bulk: tuple[EffectiveStep, ...]
+
+
 class ExperimentPlanModule(QObject):
     steps_changed = pyqtSignal(str)  # reason, see the module docstring
     notice = pyqtSignal(str)  # a plain sentence for the user: a role was cleared, a step could not be added
@@ -90,6 +103,7 @@ class ExperimentPlanModule(QObject):
         self._cache: tuple[ImagingPlan | None, PlanEditsState, PlanClock | None, AppliedPlan] | None = None
         self._clock: tuple[object, PlanClock] | None = None  # (the metadata it was made from, the clock)
         self._ri_table: ri.RiTable | None = None
+        self._lookup: _StepLookup | None = None
         self._ri_file_changed = False
         self.ri_wavelength_nm: float | None = None
         """The refractometer's wavelength (Preferences; None: not given), stamped on a table when it is imported."""
@@ -108,7 +122,7 @@ class ExperimentPlanModule(QObject):
 
     def applied(self) -> AppliedPlan:
         plan, clock = self.measured_plan(), self.clock()
-        if self._cache is not None and self._cache[0] is plan and self._cache[1] == self._state and self._cache[2] is clock:
+        if self._cache is not None and self._cache[0] is plan and (self._cache[1] is self._state or self._cache[1] == self._state) and self._cache[2] is clock:
             return self._cache[3]
         applied = edits.apply_edits(plan, self._state, clock)
         self._cache = (plan, self._state, clock, applied)
@@ -176,7 +190,21 @@ class ExperimentPlanModule(QObject):
         """The step a reference names (None: no reference, or that step does not exist any more)."""
         if ref is None:
             return None
-        return next((step for step in self.steps() if step.ref == ref), None)
+        return self._step_lookup().by_ref.get(ref)
+
+    def _step_lookup(self) -> _StepLookup:
+        applied, table = self.applied(), self._ri_table
+        found = self._lookup
+        if found is not None and found.applied is applied and found.ri_table is table:
+            return found
+        by_ref: dict[StepRef, EffectiveStep] = {}
+        for step in applied.steps:
+            by_ref.setdefault(step.ref, step)  # (refs are unique; were one not, the first step in time order is the one named, as a search would find)
+        ri_by_ref = {ref: None if table is None else table.find_for_step(ref, step.label) for ref, step in by_ref.items()}
+        bulk_refs = set(self._state.bulk)
+        bulk = tuple(step for step in applied.steps if step.ref in bulk_refs)
+        self._lookup = _StepLookup(applied, table, by_ref, ri_by_ref, bulk)
+        return self._lookup
 
     def baseline_step(self, pair: int = 1) -> EffectiveStep | None:
         found = self._state.pair(pair)
@@ -188,8 +216,7 @@ class ExperimentPlanModule(QObject):
 
     def bulk_steps(self) -> tuple[EffectiveStep, ...]:
         """The steps of the S_bulk set that exist now, in time order (a reference whose step is gone is skipped)."""
-        refs = set(self._state.bulk)
-        return tuple(step for step in self.steps() if step.ref in refs)
+        return self._step_lookup().bulk
 
     def has_removed(self) -> bool:
         return bool(self._state.removed)
@@ -250,7 +277,13 @@ class ExperimentPlanModule(QObject):
 
     def ri_of_step(self, step: EffectiveStep) -> ri.SolutionRi | None:
         """The RI a step uses: the row the user assigned it to by hand, else the row named like its note's first name (None: none, or the row has no value yet)."""
-        return None if self._ri_table is None else self._ri_table.find_for_step(step.ref, step.label)
+        if self._ri_table is None:
+            return None
+        ref = step.ref
+        lookup = self._step_lookup()
+        if lookup.by_ref.get(ref) is step:  # one of the steps of now: its RI is worked out already (a step object from elsewhere, an older plan, is looked up afresh)
+            return lookup.ri_by_ref[ref]
+        return self._ri_table.find_for_step(ref, step.label)
 
     def ri_edited_values_used_by(self, steps: Sequence[EffectiveStep]) -> list[tuple[ri.SolutionRi, str]]:
         """The edited values (and what the import had, "" for an added row) that `steps` take their RI from: what a result built from these steps should say it used."""

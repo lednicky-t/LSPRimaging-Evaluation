@@ -1,0 +1,57 @@
+# Window not responding: GUI-thread stalls on the LbL session (2026-12-26)
+
+> **Status: open.** Fix 1 (decimals pass) and the plot-window legend built 2026-12-26 (uncommitted, unseen in the app); the selection restore and the 450 ms paints are open, see "Measured" at the end.
+
+Data: LbL OME-Zarr `images_1144x865_1973x27_c88FZ_u16.ome.zarr`, session `2026-12-23_163051` (3,754 ROIs, 136 groups, 1,996 Sensorgram lines, 240 plan steps, 243 step columns; **all 3,754 ROIs selected, selection locked**).
+Logs: `apps/LSPRi/eva/logs/lspri-20261225-{190701,212005,215141}-*.jsonl`. Every finding below repeats in all three runs. The `gui.stall` records come from the
+GUI-stall watchdog (`applog/gui_stall.py`): what the GUI thread was doing while it did not answer.
+
+## What blocks the window (run 21:51, start-up done at 94 s)
+
+| # | When | Stall | Where (stack) | Cause |
+|---|------|-------|---------------|-------|
+| 1 | after "statistics" are computed (step table done, 151 s) | **32 s** (42 s later in the same run, 5 s in others) | `StepTableModule._with_excess` -> `ExperimentPlanModule.step_by_ref` -> `EffectiveStep.ref` -> `plan.state.measured_ref` | `RoiTreeModel._refresh_decimals` asks for **every** step cell (1,710 rows + 136 groups x 243 columns = ~450,000 cells). Each cell calls `step_by_ref`, a linear search over 240 steps that builds a new ref tuple per step: ~100 million tuple builds. Also `row.stamp == stamp` compares settings dataclasses per cell (`analysis.settings.__eq__`). |
+| 2 | ROI table rebuild after the session loads (26 s) and again at 94 s | **18 s + 15 s** | `RoiTablePanel._apply_selection_to_view` -> `selectionModel().select(...)` (`select_ms` 11,500-17,500) | Re-applying the selection of 3,754 ROIs. Qt keeps one selection range per run of rows *under one parent*, so 136 groups give at least ~270 ranges; Qt's work on them calls our Python `parent()` / `index()` / `flags()` hundreds of thousands of times. |
+| 3 | every repaint of the ROI table, all session long | **~450 ms each** (median 476 ms, max 1.9 s; was ~170 ms before the grid move) | `RoiTreeView.drawRow` -> Qt `isSelected` -> `RoiTreeModel.parent`; `_draw_locked_selection_frame` | Qt answers "is this cell selected?" by testing every range, and each test calls `parent()` in Python twice. ~270 ranges x ~750 visible cells = ~400,000 Python calls per paint. During start-up the table repaints about every 0.5 s, so the window is blocked ~90 % of that time. |
+| 4 | Sensorgram's first draw (79 s) | **9 s** | `_Legend.add_entries` (legend of 1,996 lines); `prepare` 3.3 s, `steps_refresh` 1.5 s | A pyqtgraph legend row per line; the layout grows with every row (quadratic). 1,996 rows cannot be shown anyway. |
+| 5 | opening the LbL plot window (run 21:20) | **18 s, 61 s** | `LblPlotWindow.redraw` / `_draw_line` / `fill_legend` | Same legend cost plus one draw per line for 1,996 lines. |
+| 6 | out-of-date check result | 1-2 s | `RoiStaleness.cubes` | Smaller; look at after the above. |
+
+Not a stall: loading the scan, pairing and computing traces run on worker threads (`scan-results-*`, `sensorgram-compute`, `step-table-compute`).
+
+## Proposed fixes (engineering priority: 6, GUI responsiveness; none changes a computed or stored number)
+
+1. **Plan step lookup by dictionary.** `ExperimentPlanModule.step_by_ref` uses a `{ref: step}` index built once per applied plan (next to `applied()`'s cache). Also take the per-cell "is this row current" test out of the loop (once per row per stamp). Expect #1 to drop from ~30 s to roughly 1-3 s. Then decide whether the decimals pass (~450,000 cells on the GUI thread) should move into the step-table worker, which already has the numbers.
+2. **Selection without per-range cost (#2, #3).** Options, to decide:
+   - (a) The table paints "selected" from our own set of selected ROI ids (`SelectionModule`, O(1) per row) and Qt's selection model holds only the current row. Removes both costs at their root; touches how every table gesture (click, Shift, Ctrl, rubber band) reaches `SelectionModule`. Larger change.
+   - (b) Keep Qt's selection; skip re-applying it when it is unchanged, and cache `isSelected` answers per paint in our own drawing code. Cheaper, but Qt's own `drawRow` still pays per range, so #3 stays at roughly half.
+3. **Legend cap (#4, #5).** Above N lines (for example 50) the legend shows one row "1,996 lines" instead of one row each. A visible behaviour change: needs the maintainer's yes and a number.
+4. Find what repaints the ROI table every ~0.5 s during start-up (worth doing even after 2).
+
+## Measured and built (2026-12-26)
+
+Benchmarks are scratch scripts with the real classes at the session's size (1,710 ROI rows, 240 steps, 243 columns; 3,754 ROIs in 136 groups for the table).
+
+**Fix 1, built.** The decimals pass went from **51 s to 0.24 s** (no RI table, as this session) with **identical values**: every spread equal bit for bit to the cell-by-cell
+path, same decimals, in SD and SEM modes; pinned by `test_lspri_step_table.py` (unit `RowSpreadsTest`, integration `test_the_spreads_for_the_table_decimals_are_the_spreads_of_its_cells`).
+What changed:
+- `ExperimentPlanModule._step_lookup`: steps by `ref`, their RI and the S_bulk steps, made once per applied plan and RI table (`step_by_ref`, `ri_of_step`, `bulk_steps`).
+- `RowNumbers._positions` / `has` / `spreads`: a step's position by dictionary, and a row's SDs / SEMs as one array.
+- `StepTableModule._stamp` (one present stamp object) and `_is_current` (each row-stamp / present-stamp pair compared once).
+- `RoiTreeModel._table_decimals` asks `StepCells.spreads` for every cell at once outside the excess modes (the excess modes still go cell by cell: with an RI table and
+  S_bulk set ~135 µs a cell, a minute for this table; open). The comparison and S0 columns are read cell by cell: ~1.2 ms per row with an RI table.
+
+**Legend.** The Sensorgram's 9 s legend is the user's **Show** setting (`sensorgram/legend_mode = show`), which names every line on purpose: left as it is. The LbL and S_bulk windows
+ignored Auto's limit (their Auto named all 1,996 lines, against the Legend menu's own tip): they now follow the Sensorgram's rule (`plot.legend_names_lines`, `plot.fit_legend`).
+The LbL window's 61 s stall is mostly drawing 1,996 lines (`LblPlotWindow._draw_line`), not the legend: open.
+
+**Selection restore (finding 2): probably accessibility, not the selection's size.** Offscreen the same restore (3,754 ROIs, 137 ranges) takes **71 ms**; in the app 12-18 s. Qt's
+`QTreeView::selectionChanged` lists every selected *cell* (`QItemSelection::indexes()`: ~940,000 here, each through the Python `index` / `parent` / `flags`) to tell a screen reader,
+but only while Windows accessibility is active (any UI Automation client), never offscreen. The stall samples (`index` / `parent` / `flags` under `select`) fit. PyQt6 has no
+`QAccessible`, so this is inferred, not shown. A small fix: `RoiTreeView.selectionChanged` repaints the changed region itself instead of calling Qt's (a screen reader then hears no
+"selection added"). The maintainer chose the longer fix instead (2a): the table keeps its own selection and Qt's holds none. Plan:
+`roi_table_own_selection_plan_2026-12-26.md`; not built.
+
+**Paints (finding 3): not the selection.** Offscreen one paint is 125 ms with nothing selected, 145-173 ms with all 3,754 selected and locked: ordinary drawing (~560 cells
+through the delegate). The app's 450 ms has another cause not reproduced offscreen (candidates: frozen columns scrolled sideways, display scaling, accessibility). Next: a
+sampling profile of the running app (`py-spy` without `--native`). The repaint about every 0.5 s during start-up is not found either.

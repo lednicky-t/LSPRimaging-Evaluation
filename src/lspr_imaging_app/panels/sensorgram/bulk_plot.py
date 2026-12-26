@@ -326,14 +326,14 @@ class BulkPlotWindow(QWidget):
         steps of the same solution share one; their means are averaged). NaN when there are none."""
         values = []
         for step in self._steps:
-            if step.ref not in line.numbers.refs or (ri is not None and step.ri != ri):
+            if not line.numbers.has(step.ref) or (ri is not None and step.ri != ri):
                 continue
             values.append(line.numbers.value_at(step.ref).mean)
         return mean_of(values)
 
     def _scatter_of(self, line: BulkLine, fit) -> float:
         """How far a line's step means sit from its own fitted line (the median absolute residual): what "rough" means for the Auto draw order of this plot."""
-        pairs = [(step.ri, line.numbers.value_at(step.ref).mean) for step in self._steps if step.ref in line.numbers.refs]
+        pairs = [(step.ri, line.numbers.value_at(step.ref).mean) for step in self._steps if line.numbers.has(step.ref)]
         return median_abs_residual(pairs, fit.slope, fit.intercept)
 
     def _apply_order(self, entries: list[LegendEntry], view: SensorgramViewSettings, groups: dict[int, list]) -> None:
@@ -363,7 +363,7 @@ class BulkPlotWindow(QWidget):
         for in_set in (True, False):
             xs, ys, errs, x_errs, tips = [], [], [], [], []
             for step in self._steps:
-                if step.in_set != in_set or step.ref not in line.numbers.refs:
+                if step.in_set != in_set or not line.numbers.has(step.ref):
                     continue
                 value = line.numbers.value_at(step.ref)
                 if not math.isfinite(value.mean):
@@ -406,7 +406,7 @@ class BulkPlotWindow(QWidget):
         in_set_refs = [s.ref for s in self._steps if s.in_set]
         for line, values in self._fits:
             for step in self._steps:
-                if step.ref not in line.numbers.refs:
+                if not line.numbers.has(step.ref):
                     continue
                 value = line.numbers.value_at(step.ref)
                 excess = u = None

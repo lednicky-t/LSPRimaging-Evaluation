@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 
@@ -57,20 +58,48 @@ class RowNumbers:
     noise: np.ndarray | None = None  # SD about the straight line through the step: what a signal-to-noise column divides by
     line: np.ndarray | None = None  # the line itself as drawn, one value per scan position (`DisplayScan.cube_indices` order): the signal map's "cube signal" reads it
 
+    @cached_property
+    def _positions(self) -> dict[object, int]:
+        """Where each step is in ``refs``: the ROI table asks per cell, hundreds of thousands of times for a large table, so not by searching ``refs``. (`cached_property` writes the
+        instance's ``__dict__`` directly, which a frozen dataclass allows; it is not a field, so equality and the repr do not see it.)"""
+        positions: dict[object, int] = {}
+        for i, ref in enumerate(self.refs):
+            positions.setdefault(ref, i)  # (the first, as ``refs.index`` gives)
+        return positions
+
+    def has(self, ref: object) -> bool:
+        """This row was computed with the step named by `ref`."""
+        return ref in self._positions
+
     def at(self, ref: object) -> tuple[int, float, float]:
         """``(n, mean, sd)`` in the step named by `ref`; ``(0, NaN, NaN)`` if this row was computed without that step (the steps changed since)."""
-        try:
-            i = self.refs.index(ref)
-        except ValueError:
+        i = self._positions.get(ref)
+        if i is None:
             return 0, float("nan"), float("nan")
         return int(self.n[i]), float(self.mean[i]), float(self.sd[i])
+
+    def spreads(self, refs: Sequence[object], *, sem: bool) -> np.ndarray:
+        """The SD of this row in each of `refs` it was computed with (``sem``: the SEM, as `sem_of` gives it), in the order of `refs`; a step it was computed without is
+        left out. The same numbers as `at` + `sem_of` give one step at a time, for a whole row at once: the ROI table's common decimals are worked out from them."""
+        positions = self._positions
+        found = [i for ref in refs if (i := positions.get(ref)) is not None]
+        if not found:
+            return np.empty(0)
+        index = np.asarray(found, dtype=np.intp)
+        sd = np.asarray(self.sd, dtype=np.float64)[index]
+        if not sem:
+            return sd
+        n = np.asarray(self.n)[index].astype(np.int64).astype(np.float64)  # (`at` hands `sem_of` int(n))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.where((n >= 2) & np.isfinite(sd), sd / np.sqrt(n), np.nan)
 
     def value_at(self, ref: object) -> StepValue:
         """Everything this row has in one step, for a comparison; all NaN / 0 if the row was computed without that step."""
         n, mean, sd = self.at(ref)
         noise = float("nan")
-        if self.noise is not None and ref in self.refs:
-            noise = float(self.noise[self.refs.index(ref)])
+        i = self._positions.get(ref)
+        if self.noise is not None and i is not None:
+            noise = float(self.noise[i])
         return StepValue(n, mean, sd, noise)
 
 
@@ -162,7 +191,7 @@ def bulk_values(numbers: RowNumbers, points: Sequence[BulkPoint], weighting: str
     a little differently (1/SEM^2 = n/SD^2 also counts the cubes); the value shown is always the SEM one."""
     ri, ri_u, mean, sd, sem, keys = [], [], [], [], [], []
     for point in points:
-        if point.ref not in numbers.refs:
+        if not numbers.has(point.ref):
             continue
         keys.append(point.ref)
         value = numbers.value_at(point.ref)
@@ -181,7 +210,7 @@ def bulk_excess(numbers: RowNumbers, values: BulkValues, terms: Mapping[object, 
     (``{signal: (1, ...), baseline: (-1, ...)}``), with its uncertainty from the steps' SEMs (`bulk_sensitivity.excess`). None when the row has no slope or no number in
     one of the steps. The means are the row's numbers as the other columns show them (Subtract on or off: the line is fitted to the same means)."""
     fit = values.fit_sem
-    if not fit.ok or any(ref not in numbers.refs for ref in terms):
+    if not fit.ok or any(not numbers.has(ref) for ref in terms):
         return None
     points = {}
     for ref, (_c, ri, ri_u) in terms.items():
