@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QAbstractItemModel, QMimeData, QModelIndex, Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 
+from ...analysis.step_table import OP_LBL
 from ...applog import StageTimer
 from ...selection.step_table_module import StepColumn
 from ...domain.roi_model import AreaRoi, AreaRoiDetectionSettings, AreaRoiGroup
@@ -186,6 +187,7 @@ class StepCells:
 
     def roi_cell(self, roi_id: int, ref: object): ...  # pragma: no cover - interface
     def group_cell(self, key: str | None, members: Sequence[int], ref: object): ...  # pragma: no cover - interface
+    def column_tooltip(self, column: StepColumn) -> str: ...  # pragma: no cover - interface; asked only for the S0 column (its tip changes with the fits)
 
 
 class RoiTreeModel(QAbstractItemModel):
@@ -828,6 +830,8 @@ class RoiTreeModel(QAbstractItemModel):
             if role == Qt.ItemDataRole.DisplayRole:
                 return step.title
             if role == Qt.ItemDataRole.ToolTipRole:
+                if step.op == OP_LBL and self._cells is not None:
+                    return self._cells.column_tooltip(step)  # ends with the share of ROIs with each flag, which changes with every fit run
                 return step.tooltip
             if role == Qt.ItemDataRole.TextAlignmentRole:
                 return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)

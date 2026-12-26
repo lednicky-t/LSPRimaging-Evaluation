@@ -29,7 +29,7 @@ from ..colour_schemes import SCHEMES as ALL_SCHEMES
 from ..colour_schemes import Scheme
 from ..colour_schemes import scheme as colour_scheme
 from .export_tables import Table
-from .step_table import OP_BULK
+from .step_table import OP_BULK, OP_LBL
 
 SHOW_SHIFT = "shift"
 SHOW_SNR = "snr"
@@ -49,11 +49,15 @@ DEFAULT_SHOW = SHOW_SHIFT
 # table (`StepTableModule.roi_cell` / `group_cell`), never worked out again. A new such column: one entry here and its `compare_ref(op)` (docs/signal_map_and_table_pool_2026-12-19.md).
 # TODO(item 16, quantity catalogue): this hand-kept list and `TABLE_SHOW_OP` are replaced by one shared catalogue of the table's quantities (docs/signal_map_and_table_pool_2026-12-19.md).
 SHOW_BULK = "bulk"
+SHOW_LBL = "lbl_s0"
 TABLE_SHOWS: tuple[tuple[str, str, str], ...] = (
     (SHOW_BULK, "S_bulk", "The ROI table's S_bulk column: each ROI's bulk sensitivity, the slope of its step means against the refractive index of the steps' solutions (nm/RIU). "
      "Offered while the table has the S_bulk column."),
+    (SHOW_LBL, "S0 (LbL)", "The ROI table's S0 column: each ROI's shift per bilayer at the first fitted cycle, from its own LbL fit (nm/bilayer). By group: the mean of the "
+     "group's ROIs' S0. Flagged fits are coloured like the others (the table's cell says why). Offered while the table has the S0 column."),
 )
-TABLE_SHOW_OP: dict[str, str] = {SHOW_BULK: OP_BULK}  # the comparison column (`step_table.OP_*`) each of those reads
+TABLE_SHOW_OP: dict[str, str] = {SHOW_BULK: OP_BULK, SHOW_LBL: OP_LBL}  # the comparison column (`step_table.OP_*`) each of those reads
+TABLE_SHOW_NAME: dict[str, str] = {SHOW_BULK: "S_bulk", SHOW_LBL: "S0"}  # how the status line names the column
 
 PER_ROI = "roi"
 PER_GROUP = "group"

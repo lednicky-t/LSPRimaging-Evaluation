@@ -28,6 +28,7 @@ from ..selection import SelectionModule
 from ..selection.experiment_plan_module import ExperimentPlanModule
 from ..selection.frame_roles_module import FrameRolesModule
 from ..selection.module import keep_on_a_cube
+from ..selection.lbl_fit_module import LblFitSettings
 from ..selection.plot_axes_module import PlotAxesModule
 from ..selection.plot_line_order_module import PlotLineOrderModule
 from ..selection.spectral_correction_module import SpectralCorrectionModule
@@ -65,6 +66,7 @@ class SessionParts:
     line_order: PlotLineOrderModule | None = None  # the plots' manual stacking order (schema 1.16)
     plot_axes: PlotAxesModule | None = None  # the plots' tick spacing, display range and grid (schema 1.17)
     corrections: CorrectionsModule | None = None  # the applied position correction (schema 1.22)
+    lbl_fit: LblFitSettings | None = None  # the LbL fit options behind the ROI table's S0 column (schema 1.27)
 
 
 def carried_parts(parts: SessionParts) -> SessionParts:
@@ -113,6 +115,7 @@ def capture_session(parts: SessionParts, *, pixel_grid: PixelGrid | None = None)
         **({} if p.line_order is None else {"plot_line_order": p.line_order.state()}),
         **({} if p.plot_axes is None else {"plot_axes": p.plot_axes.state()}),
         **({} if p.corrections is None else {"position_correction": p.corrections.state()}),
+        **({} if p.lbl_fit is None else {"lbl_fit": p.lbl_fit.state()}),
         pixel_grid=pixel_grid,
     )
 
@@ -140,7 +143,7 @@ def apply_session(state: SessionState, parts: SessionParts) -> None:
 
 MODULE_PARTS = frozenset({
     "geometry", "background", "mask", "chromatic", "roi_toolbox", "analysis_settings", "frame_roles", "mask_pointers",
-    "experiment_plan", "spectral", "line_order", "plot_axes", "corrections",
+    "experiment_plan", "spectral", "line_order", "plot_axes", "corrections", "lbl_fit",
 })
 """The `SessionParts` fields whose module `apply_parts` restores from a `SessionState`. ``"selection"`` is not one: `apply_session` sets the
 whole selection itself; `apply_parts` with ``"selection"`` sets only the ROI selection (an import that replaced the ROIs)."""
@@ -179,6 +182,8 @@ def apply_parts(state: SessionState, parts: SessionParts, which: Collection[str]
         p.plot_axes.restore_state(state.plot_axes)  # the plots' tick spacing, display range and grid; a blank session has none
     if "corrections" in which and p.corrections is not None:
         p.corrections.restore_block(state.position_correction)  # the applied position correction; a blank session: off, no table
+    if "lbl_fit" in which and p.lbl_fit is not None:
+        p.lbl_fit.restore_state(state.lbl_fit)  # the LbL fit options; a blank session: the defaults
     if "selection" in which:
         p.selection.restore_roi_selection(set(state.selected_roi_ids))
 
@@ -258,6 +263,8 @@ def build_session_autosave(dataset: DatasetModule, parts: SessionParts) -> Sessi
         signals.append(p.plot_axes.changed)  # so are their axis options
     if p.corrections is not None:
         signals.append(p.corrections.transform_changed)  # the position correction's table and switch (the chromatic part is also in `chromatic_model_changed`)
+    if p.lbl_fit is not None:
+        signals.append(p.lbl_fit.changed)  # the LbL fit options
     for signal in signals:
         signal.connect(autosave.schedule)
 

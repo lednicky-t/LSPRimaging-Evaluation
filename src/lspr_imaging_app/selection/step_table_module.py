@@ -48,8 +48,10 @@ from ..analysis.bulk_sensitivity import WEIGHT_INVERSE_VARIANCE, WEIGHTINGS
 from ..analysis.step_table import (
     OP_BULK,
     OP_DIFFERENCE,
+    OP_LBL,
     OP_SNR,
     OPERATIONS,
+    SINGLE_COLUMN_OPS,
     BulkPoint,
     GroupMembers,
     RowNumbers,
@@ -77,6 +79,7 @@ if TYPE_CHECKING:  # only used in annotations
     from ..analysis.settings_module import AnalysisSettingsModule
     from ..dataset.module import DatasetModule
     from ..roi import RoiToolbox
+    from .lbl_fit_module import LblFitModule
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +136,8 @@ def compare_title(pair: int, op: str) -> str:
     ``S_bulk``."""
     if op == OP_BULK:
         return "S_bulk"
+    if op == OP_LBL:
+        return "S_0"
     shift = f"μ_S{pair} − μ_B{pair}"
     return f"({shift}) / σ_B{pair}" if op == OP_SNR else shift
 
@@ -153,6 +158,7 @@ class CellValue:
     excess_u: float = float("nan")  # its standard uncertainty (from the steps' SEMs, raised as S_bulk's u is)
     excess_note: str = ""  # why there is no excess where one could be ("NA ..."), shown as NA; empty where the column has none (S_bulk, S/N)
     predicted: float = float("nan")  # the prediction itself, for the tool tip
+    lbl: object | None = None  # the S0 column: a ROI's `analysis.lbl_fit.LblFit`, or a group's `lbl_fit_module.GroupS0` (for the tool tip and the flag mark)
 
 
 @dataclass(frozen=True)
@@ -225,6 +231,7 @@ class StepTableModule(QObject):
         self._compare: tuple[CompareSpec, ...] = ()
         self._compare_uid = 0
         self._bulk_weighting = WEIGHT_INVERSE_VARIANCE
+        self._lbl: LblFitModule | None = None
         self._bulk_cache: dict[int, tuple] = {}  # id(RowNumbers) -> (numbers, key, BulkValues): one fit per row, not per cell
         self._title_mode = MODE_WHOLE
         self._separators: tuple[str, ...] = DEFAULT_SEPARATORS
@@ -288,6 +295,94 @@ class StepTableModule(QObject):
         elif not shown and self.has_bulk():
             self._set_compare(tuple(c for c in self._compare if c.op != OP_BULK))
 
+    # -- the LbL S0 column (fitted by `LblFitModule`, which reads this module's numbers) --
+
+    def set_lbl_fits(self, fits: LblFitModule) -> None:
+        """The module that fits the LbL series (made after this one: it reads these rows). Its new fits repaint the table; it fits only while the S0 column is shown."""
+        self._lbl = fits
+        fits.fits_changed.connect(self._on_lbl_fits_changed)
+        fits.options_changed.connect(self._on_lbl_options_changed)
+        fits.set_active(self.has_lbl())
+
+    def lbl_fits(self) -> LblFitModule | None:
+        return self._lbl
+
+    def has_lbl(self) -> bool:
+        return any(c.op == OP_LBL for c in self._compare)
+
+    def has_lbl_series(self) -> bool:
+        """The plan has an LbL series of two cycles or more (what the S0 column needs)."""
+        return len(self._plan.lbl_steps()) >= 2
+
+    def set_lbl_shown(self, shown: bool) -> None:
+        """Add the S0 column (at the end) or take it away; one at most."""
+        if shown and not self.has_lbl():
+            self._set_compare((*self._compare, CompareSpec(self._next_uid(), 0, OP_LBL)))
+        elif not shown and self.has_lbl():
+            self._set_compare(tuple(c for c in self._compare if c.op != OP_LBL))
+
+    def _on_lbl_fits_changed(self) -> None:
+        if self.has_lbl():
+            self.numbers_changed.emit()
+
+    def _on_lbl_options_changed(self) -> None:
+        if self.has_lbl():  # the header's tool tip names the options
+            self._columns = None
+            self.columns_changed.emit()
+
+    def column_tooltip(self, column: StepColumn) -> str:
+        """A column header's tool tip now: the S0 column's ends with what share of the ROIs carries each flag (it changes with every fit run); every other is fixed."""
+        if column.op != OP_LBL or self._lbl is None:
+            return column.tooltip
+        s = self._lbl.summary()
+        total = s.fitted + s.no_fit
+        if s.running:
+            tail = "Fitting..."
+        elif total == 0:
+            tail = "No fits yet: the ROIs need their step numbers (the refresh button), and the plan an LbL series."
+        else:
+            lines = [f"{s.fitted} of {total} ROIs fitted" + (f", {s.no_fit} without a fit (hover a cell for why)" if s.no_fit else "") + "."]
+            for flag, count in s.flags.items():
+                lines.append(f"{flag}: {count} ({100.0 * count / max(s.fitted, 1):.1f} %)")
+            if math.isfinite(s.median_chi2):
+                lines.append(f"median reduced χ² {s.median_chi2:.2f} (poor fit = above {self._lbl.options().poor_fit_factor:g} × that)")
+            tail = "\n".join(lines)
+        return f"{column.tooltip}\n\n{tail}"
+
+    def _lbl_column(self, spec: CompareSpec) -> StepColumn:
+        steps = self._plan.lbl_steps()
+        lines = [
+            "S0: the shift per bilayer at the first fitted cycle, A / tau of y = B + A·(1 − exp(−n / tau)) fitted to each ROI's step means in the LbL steps "
+            "(the trace unit per bilayer).",
+            "A ROI: its own fit, ± the fit's uncertainty (shown as the SEM). A group: the mean of its ROIs' S0, ± the SD or SEM over those ROIs (never a fit of the group's curve).",
+            "⚑ in a cell: a flag (not levelled off, poor fit, at a limit); hover the cell for which.",
+        ]
+        if len(steps) < 2:
+            lines.append("No LbL series in the plan yet (Sensorgram > Experimental plan > LbL): the column stays empty.")
+        else:
+            lines.append(f"LbL steps: {len(steps)} cycles (0 to {len(steps) - 1}).")
+        if self._lbl is not None:
+            o = self._lbl.options()
+            lines.append(f"Fit: from cycle {o.start_cycle}, end rule '{o.end_rule}', weighting '{o.weighting}' (Sensorgram > LbL > Fit options).")
+        lines.append("Click the arrow in the header to remove the column.")
+        return StepColumn((COMPARE, spec.uid), 0, compare_title(0, OP_LBL), "\n".join(lines), (), None, "compare", "nm/bilayer", 2, "S0", True, "S0 (LbL)", OP_LBL, 0)
+
+    def _lbl_roi_cell(self, roi_id: int) -> CellValue | None:
+        found = None if self._lbl is None else self._lbl.roi_fit(roi_id)
+        if found is None:
+            return None
+        fit, current = found
+        return CellValue(fit.n_points, fit.s0, float("nan"), current=current, sem=fit.s0_u, lbl=fit)
+
+    def _lbl_group_cell(self, members: Sequence[int]) -> CellValue | None:
+        found = None if self._lbl is None else self._lbl.group_value(members)
+        if found is None:
+            return None
+        return CellValue(found.n_fitted, found.mean, found.sd, current=found.current, sem=found.sem, lbl=found)
+
+    def _is_lbl_ref(self, ref: object) -> bool:
+        return is_compare_ref(ref) and any(c.uid == ref[1] and c.op == OP_LBL for c in self._compare)  # type: ignore[index]
+
     def bulk_weighting(self) -> str:
         return self._bulk_weighting
 
@@ -326,15 +421,15 @@ class StepTableModule(QObject):
 
     def set_compare_op(self, uid: int, op: str) -> None:
         if op in OPERATIONS:
-            self._set_compare(tuple(CompareSpec(c.uid, c.pair, op) if c.uid == uid and c.op != OP_BULK else c for c in self._compare))
+            self._set_compare(tuple(CompareSpec(c.uid, c.pair, op) if c.uid == uid and c.op not in SINGLE_COLUMN_OPS else c for c in self._compare))
 
     def remove_compare(self, uid: int) -> None:
         self._set_compare(tuple(c for c in self._compare if c.uid != uid))
 
     def restore_compare(self, entries: Sequence[tuple[int, str]]) -> None:
         """The columns as remembered: `(pair, operation)` each. Anything unknown is left out."""
-        wanted = [(int(pair), op) for pair, op in entries if (op in OPERATIONS and int(pair) >= 1) or op == OP_BULK]
-        wanted = [entry for i, entry in enumerate(wanted) if entry[1] != OP_BULK or all(e[1] != OP_BULK for e in wanted[:i])]  # one S_bulk column at most
+        wanted = [(int(pair), op) for pair, op in entries if (op in OPERATIONS and int(pair) >= 1) or op in SINGLE_COLUMN_OPS]
+        wanted = [entry for i, entry in enumerate(wanted) if entry[1] not in SINGLE_COLUMN_OPS or all(e[1] != entry[1] for e in wanted[:i])]  # one S_bulk / S0 column at most
         if wanted != [(c.pair, c.op) for c in self._compare]:  # the same list again (the table restores it every time it is shown) changes nothing
             self._set_compare(tuple(CompareSpec(self._next_uid(), pair, op) for pair, op in wanted))
 
@@ -346,12 +441,16 @@ class StepTableModule(QObject):
         if specs != self._compare:
             self._compare = specs
             self._columns = None
+            if self._lbl is not None:
+                self._lbl.set_active(self.has_lbl())  # the fits run only while their column is shown
             self.columns_changed.emit()
 
     # TODO(item 16, quantity catalogue): title, unit, decimals and spread of a quantity come from the catalogue, not from here and `_bulk_column`.
     def _compare_column(self, spec: CompareSpec) -> StepColumn:
         if spec.op == OP_BULK:
             return self._bulk_column(spec)
+        if spec.op == OP_LBL:
+            return self._lbl_column(spec)
         base, signal = self._plan.baseline_step(spec.pair), self._plan.signal_step(spec.pair)
         s_name, b_name = f"S{spec.pair}", f"B{spec.pair}"
 
@@ -420,11 +519,26 @@ class StepTableModule(QObject):
 
     def roi_cell(self, roi_id: int, ref: object) -> CellValue | None:
         """The ROI's numbers in the step named by `ref`; None if the ROI has none (never calculated, or its row was calculated without that step)."""
+        if self._is_lbl_ref(ref):
+            return self._lbl_roi_cell(roi_id)
         row = self._rois.get(int(roi_id))
         if row is None:
             return None
         stamp = self._stamp(group=False, members=None)
         return self._compare_cell(row, ref, stamp) if is_compare_ref(ref) else self._cell(row, ref, stamp)
+
+    def roi_numbers(self, roi_id: int) -> tuple[RowNumbers, bool] | None:
+        """A ROI row's numbers in every step and whether they are current; None before it was calculated. For a reader that fits the steps itself (the LbL fit);
+        the same `RowNumbers` object comes back until the row is calculated again, so a reader can tie its own result to it."""
+        row = self._rois.get(int(roi_id))
+        if row is None:
+            return None
+        stamp = self._stamp(group=False, members=None)
+        return row.numbers, stamp is not None and row.stamp == stamp
+
+    def roi_ids_with_numbers(self) -> tuple[int, ...]:
+        """The ROIs that have a row of numbers (current or not)."""
+        return tuple(self._rois)
 
     def group_numbers(self, key: str | None, members: Sequence[int]) -> tuple[RowNumbers, bool] | None:
         """A group row's numbers in every step and whether they are current; None before it was calculated. For a reader that fits the steps itself (the S_bulk plot)."""
@@ -435,6 +549,8 @@ class StepTableModule(QObject):
         return row.numbers, stamp is not None and row.stamp == stamp
 
     def group_cell(self, key: str | None, members: Sequence[int], ref: object) -> CellValue | None:
+        if self._is_lbl_ref(ref):
+            return self._lbl_group_cell(members)
         row = self._groups.get(key)
         if row is None:
             return None
@@ -615,6 +731,7 @@ class StepTableModule(QObject):
                 for c in self.columns() if c.kind == "compare"
             ],
             **({"bulk_sensitivity": self._bulk_record()} if self.has_bulk() else {}),
+            **({"lbl_fit": self._lbl.record()} if self.has_lbl() and self._lbl is not None else {}),
             "what": (
                 "mean and sd over the cubes of each experiment step, of the line as the Sensorgram draws it (spike removal, smoothing, baseline subtraction as set). "
                 "A ROI row is the ROI's own line; a group row is the line made by averaging all the group's ROIs (the Sensorgram's Centre setting), so its sd is the "

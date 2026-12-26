@@ -51,6 +51,7 @@ from .selection.sensorgram_axis import SensorgramAxis
 from .selection.data_checks_module import DataChecksModule
 from .selection.position_check_module import PositionCheckModule
 from .selection.signal_map_module import SignalMapModule
+from .selection.lbl_fit_module import LblFitModule, LblFitSettings
 from .selection.step_table_module import StepTableModule
 from .analysis.trace_store import TraceStore
 from .analysis.scan_pool import MODE_PERFORMANCE
@@ -342,10 +343,11 @@ def _build_modules() -> AppModules:
     # folder derived data is allowed to be written into, so a session never
     # lands inside a raw TIFF/OME-Zarr folder it doesn't own (see
     # ImageDataset.home).
+    lbl_fit_settings = LblFitSettings()  # the LbL fit options (a session value); the fit module that reads them is made with the step table below
     session_parts = SessionParts(
         geometry=geometry, mask=mask, chromatic=chromatic, background=background, roi_toolbox=roi_toolbox, selection=selection,
         analysis_settings=analysis_settings, frame_roles=frame_roles, mask_pointers=mask_pointers, experiment_plan=experiment_plan,
-        spectral=spectral, line_order=line_order, plot_axes=plot_axes, corrections=corrections,
+        spectral=spectral, line_order=line_order, plot_axes=plot_axes, corrections=corrections, lbl_fit=lbl_fit_settings,
     )
     session_autosave = build_session_autosave(dataset, session_parts)
     session_load = SessionLoadTask()
@@ -398,6 +400,8 @@ def _build_modules() -> AppModules:
     trace_store = TraceStore(scan_results)  # shut down after the panels (build_main_window), which may still be fitting
     sensorgram_axis = SensorgramAxis.of(scan_results, dataset, cube_display, analysis_settings)
     step_table = StepTableModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store, sensorgram_axis)
+    lbl_fit = LblFitModule(step_table, experiment_plan, roi_toolbox, trace_store, lbl_fit_settings)  # the LbL fit of every ROI: the table's S0 column and the Signal map
+    step_table.set_lbl_fits(lbl_fit)
     data_checks = DataChecksModule(scan_results, roi_toolbox, dataset, analysis_settings, experiment_plan, trace_store)
     position_check = PositionCheckModule(dataset, experiment_plan, geometry, reference_frame, session_coordinator)
     if app is not None:
@@ -426,7 +430,7 @@ def _build_modules() -> AppModules:
         line_order=line_order,
         plot_axes=plot_axes,
         cube_display=cube_display,
-        trace_store=trace_store, sensorgram_axis=sensorgram_axis, step_table=step_table, data_checks=data_checks, position_check=position_check,
+        trace_store=trace_store, sensorgram_axis=sensorgram_axis, step_table=step_table, lbl_fit=lbl_fit, data_checks=data_checks, position_check=position_check,
         signal_map=SignalMapModule(step_table, roi_toolbox, experiment_plan),
         session_parts=session_parts,
         session_wiring=session_wiring,
@@ -1062,7 +1066,7 @@ def build_main_window(
         "roi_toolbox": m.roi_toolbox, "experiment_plan": m.experiment_plan, "step_table": m.step_table, "line_order": m.line_order, "plot_axes": m.plot_axes,
     }
     window.bulk_plot = wire_bulk_plot(window, sensorgram_panel, ui_state, plot_export_args, **plot_modules)  # (kept for tests)
-    window.lbl_plot = wire_lbl_plot(window, sensorgram_panel, ui_state, plot_export_args, **plot_modules)
+    window.lbl_plot = wire_lbl_plot(window, sensorgram_panel, ui_state, plot_export_args, fits=m.lbl_fit, **plot_modules)
     window.column_plot = wire_column_plot(window, roi_table_panel, m.selection, m.step_table, m.line_order, m.plot_axes, ui_state, plot_export_args)  # the ROI table's selected columns as a graph
     # Qt's default dock options include AllowTabbedDocks, which is what let
     # a plain drag of one panel's title bar onto another's create a tab

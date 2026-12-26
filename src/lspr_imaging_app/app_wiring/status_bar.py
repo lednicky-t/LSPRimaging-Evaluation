@@ -27,6 +27,7 @@ from ..panels.sensorgram import SensorgramPanel
 from ..panels.sensorgram.panel import TASK_ID as SENSORGRAM_TASK_ID
 from ..panels.spectra import SpectraPanel
 from ..panels.spectra.panel import TASK_ID as SPECTRA_TASK_ID
+from ..panels.panel_task import PanelTask
 from ..panels.task_indicator import TaskIndicator
 from ..selection.reference_auto_task import TASK_ID as REFERENCE_TASK_ID
 from ..selection.ri_file_look_task import TASK_ID as RI_FILE_LOOK_TASK_ID
@@ -35,6 +36,8 @@ from ..storage.session_carry_task import TASK_ID as SESSION_CARRY_TASK_ID
 from ..storage.session_load_task import TASK_ID as SESSION_LOAD_TASK_ID
 from ..storage.session_parts_task import TASK_ID as SESSION_PARTS_TASK_ID
 from .modules import AppModules
+
+LBL_FIT_TASK_ID = "lbl_fit"
 
 
 def build_status_bar(
@@ -108,6 +111,12 @@ def build_status_bar(
     QApplication.instance().aboutToQuit.connect(session_parts.importer.task.shutdown)
     roi_table_panel.task.task_progress.connect(task_indicator.report)  # the ROI table's step columns being calculated (fitting many ROIs)
     roi_table_panel.task.task_finished.connect(task_indicator.finish)
+    lbl_task = PanelTask(LBL_FIT_TASK_ID, "LbL fit", window)  # the S0 column's fits (by themselves, in the background, while the column is shown)
+    m.lbl_fit.started.connect(lbl_task.begin)
+    m.lbl_fit.progress.connect(lbl_task.update)
+    m.lbl_fit.finished.connect(lbl_task.end)
+    lbl_task.task_progress.connect(task_indicator.report)
+    lbl_task.task_finished.connect(task_indicator.finish)
     spectra_panel.task.task_progress.connect(task_indicator.report)  # a Spectra recompute that lasts (metric, fit, formula)
     spectra_panel.task.task_finished.connect(task_indicator.finish)
     sensorgram_panel.task.task_progress.connect(task_indicator.report)  # a Sensorgram recompute that lasts (fitting many ROIs)
@@ -122,6 +131,7 @@ def build_status_bar(
         SPECTRA_TASK_ID: spectra_panel.cancel,
         SENSORGRAM_TASK_ID: sensorgram_panel.cancel,
         ROI_TABLE_TASK_ID: roi_table_panel.cancel,
+        LBL_FIT_TASK_ID: m.lbl_fit.cancel,
         SESSION_LOAD_TASK_ID: m.session_load.cancel,
         RI_FILE_LOOK_TASK_ID: m.experiment_plan.ri_look.cancel,
         SESSION_SEARCH_TASK_ID: session_search.cancel,

@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QWidget
 from lspr_ui import get_active_theme, load_tabler_icon
 
 from ...analysis.export_tables import roi_step_table
-from ...analysis.step_table import OP_BULK, OPERATIONS, GroupMembers
+from ...analysis.step_table import OPERATIONS, SINGLE_COLUMN_OPS, GroupMembers
 from ...applog import timed
 from ...selection.step_table_module import StepTableModule, compare_title
 from ...storage.ui_state_keys import ROI_TABLE_COMPARE_COLUMNS, ROI_TABLE_STEP_DISPLAY, ROI_TABLE_STEP_WIDTH_MANUAL, ROI_TABLE_STEPS_SHOWN
@@ -39,7 +39,7 @@ from ..icon_button_style import style_general_icon_button
 from ..menu_icons import give_icon, give_persistent_icon
 from ..plot_export_button import ExportData, PlotExportButton
 from ..ribbon_icon_size import ICON_SIZE
-from ..sensorgram.plan_icons import bulk_picture, evaluation_picture
+from ..sensorgram.plan_icons import bulk_picture, evaluation_picture, lbl_picture
 from ..sensorgram.stat_icons import subtract_icon
 from ..spectra.pick_menu import PickMenu, equation_picture
 from ..spectra.view_menu import IconToggle
@@ -147,10 +147,16 @@ class StepColumnControls(QObject):
             "from the steps of the S_bulk set (Sensorgram > Experimental plan > Evaluation > S_bulk, or right-click a step > Use for S_bulk). Click again to remove the column."
         )
         self.bulk_button.clicked.connect(lambda _checked=False: self._toggle_bulk())
+        self.lbl_button = self._icon_button(panel, "", checkable=True)  # (a painted icon, `plan_icons.lbl_picture`, as the Sensorgram's LbL button)
+        self.lbl_button.setToolTip(
+            "S0 column: the LbL fit of every ROI, the shift per bilayer at the first fitted cycle (A / tau of a saturating exponential through its step means in the LbL steps); "
+            "a group shows the mean of its ROIs' S0. Needs an LbL series (Sensorgram > Experimental plan > LbL); fits by itself in the background. Click again to remove the column."
+        )
+        self.lbl_button.clicked.connect(lambda _checked=False: self._toggle_lbl())
         self.refresh_button = self._icon_button(panel, "refresh")
         self.refresh_button.clicked.connect(lambda _checked=False: self.recalculate())
         self.export_button = PlotExportButton("roi_table_steps", None, self.export_data, panel)  # the app gives it the folder to save in, like the plots' buttons
-        self._dependents = (self.display_pick, self.subtract, self.add_compare_button, self.bulk_button, self.refresh_button, self.export_button)
+        self._dependents = (self.display_pick, self.subtract, self.add_compare_button, self.bulk_button, self.lbl_button, self.refresh_button, self.export_button)
         self.columns_button.setVisible(step_table is not None)
         self.separator.setVisible(step_table is not None)
         for widget in self._dependents:
@@ -199,6 +205,12 @@ class StepColumnControls(QObject):
         self.bulk_button.setChecked(bulk_on)
         self.bulk_button.blockSignals(False)
         self.bulk_button.setIcon(QIcon(bulk_picture()(theme.accent_blue if bulk_on else theme.text_secondary)))
+        style_general_icon_button(self.lbl_button)
+        lbl_on = self._steps is not None and self._steps.has_lbl()
+        self.lbl_button.blockSignals(True)
+        self.lbl_button.setChecked(lbl_on)
+        self.lbl_button.blockSignals(False)
+        self.lbl_button.setIcon(QIcon(lbl_picture()(theme.accent_blue if lbl_on else theme.text_secondary)))
         for widget in (self.display_pick, self.subtract, self.export_button):
             widget.refresh_theme()
         self.update_state()
@@ -220,7 +232,7 @@ class StepColumnControls(QObject):
         if isinstance(compare, list):
             entries = [
                 (int(item[0]), str(item[1])) for item in compare
-                if isinstance(item, list) and len(item) == 2 and isinstance(item[0], int) and not isinstance(item[0], bool) and (item[1] in OPERATIONS or item[1] == OP_BULK)
+                if isinstance(item, list) and len(item) == 2 and isinstance(item[0], int) and not isinstance(item[0], bool) and (item[1] in OPERATIONS or item[1] in SINGLE_COLUMN_OPS)
             ]
             self._steps.restore_compare(entries)
         if store.get(ROI_TABLE_STEPS_SHOWN) is True:
@@ -379,6 +391,13 @@ class StepColumnControls(QObject):
                 "Put steps into the S_bulk set (Sensorgram > Experimental plan > Evaluation > S_bulk) and import the refractive indices to fill the S_bulk column.", error=False
             )
 
+    def _toggle_lbl(self) -> None:
+        if self._steps is None or not self._on:
+            return
+        self._steps.set_lbl_shown(not self._steps.has_lbl())
+        if self._steps.has_lbl() and not self._steps.has_lbl_series():
+            self._host.notice("Set an LbL series (Sensorgram > Experimental plan > LbL: the start step and the steps per cycle) to fill the S0 column.", error=False)
+
     def _save_compare(self) -> None:
         store = self._host.store()
         if store is not None and self._steps is not None and self._restored:
@@ -401,7 +420,7 @@ class StepColumnControls(QObject):
             return
         column = columns[index]
         uid = column.ref[1]  # type: ignore[index]
-        if column.op == OP_BULK:  # nothing to choose: the column is the S_bulk set's slope
+        if column.op in SINGLE_COLUMN_OPS:  # nothing to choose: the column is the S_bulk set's slope, or the LbL fit's S0
             menu = QMenu(self._tree)
             give_icon(menu.addAction("Sort by this column"), "sort_column").triggered.connect(lambda _checked=False: self._host.sort_by(section))
             give_icon(menu.addAction("Remove this column"), "delete").triggered.connect(lambda _checked=False: self.remove_compare(uid))

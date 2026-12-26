@@ -170,7 +170,31 @@ correlation. Tests: `tests/unit/test_lspri_lbl_fit.py` (12, incl. S0 coverage). 
 1.268 vs trial 1.267 nm/bilayer, per-ROI change median -0.01 % (none > 5 %), same end cycle on all, 2.6 ms per ROI. Flags with the default
 thresholds: not levelled off 181. A fixed poor-fit limit (chi2_red > 2) flagged 1419 of 1710 (chi2_red median 4.15, 90 % 11.2), so the maintainer
 chose a relative flag (`mark_poor_fits`): chi2_red > factor x the median of the ROIs fitted together; factor 2 / 3 / 4 / 5 flag 17 / 9 / 5 / 3 %,
-default 3. The fits are for characterising ROIs, not expected to match to the noise. Next: per-ROI fits in a process, ROI-table S0 column + status, Signal map Show, options in the session, curve on the LbL plot.
+default 3. The fits are for characterising ROIs, not expected to match to the noise.
+
+**Wiring decisions (maintainer, 2026-12-25).** Not like S_bulk (a straight line, worked out per cell on demand): a nonlinear fit, ~5 s for 2000 ROIs,
+so its own module (`LblFitModule`) fitting off the GUI thread in the trace helper process. Fit options in the session **and** recorded in every
+export; fits run automatically while the S0 column is shown and the step numbers change (derived, cancellable); flags as a mark in the S0 cell with
+the reasons in the hover, and the column header's hover summarises the share of ROIs with each flag; flagged ROIs are coloured normally on the
+Signal map. A group row shows the mean of its member ROIs' S0 (never a fit of the group curve); the LbL plot draws the fitted curve for ROI lines only.
+
+**Step 2 built (2026-12-25, uncommitted at writing).** `TracePool.run_batches` (one function over batches in the warm helper, thread fallback with a
+WARNING); `selection/lbl_fit_module.py`: `LblFitSettings` (the options, session block "lbl_fit", schema 1.27, written only when not the defaults) and
+`LblFitModule` (fits while the S0 column is shown, debounced, newest run wins, each fit tied to its `RowNumbers` object, relative poor-fit flag over the
+sample ROIs, group = mean of member S0, status-bar task "LbL fit" with Cancel). ROI table: `OP_LBL` column ("S_0", nm/bilayer, button with the LbL picture
+next to S_bulk), flag mark ⚑ in the cell, cell hover with S0 / A / tau / chi2 / window / flags, header hover with the share of each flag (asked live,
+`StepCells.column_tooltip`); a ROI's S0 uncertainty is shown as its SEM (no SD). Signal map Show "S0 (LbL)". Export: `lbl_fit` record (options, LbL steps,
+median chi2) beside the table.
+
+**Step 3 built (2026-12-25, uncommitted at writing).** The options are not a window but a **Fitting** menu in the LbL plot window's ribbon (maintainer's
+choice: "the same ribbon where is settings for plot ... a separate section"), `panels/sensorgram/lbl_fit_controls.py` on the shared `GroupMenuButton`:
+fit window (first cycle, end rule, falls in a row, last cycle), limits (tau, A; blank A max = none), weighting, minimum points, the two flag factors, the
+Fitted curves toggle, a summary line and Reset. Options that cannot be used are said in red and not applied; each accepted change is one undo step
+(`LblFitSettings.set_options` pushes a snapshot `FunctionCommand`; a session load is not a step). Fitted curves: dashed, in the line's colour, over the fit
+window, for **ROI lines only** (`BulkLine.roi_id`, set for a one-ROI Sensorgram line); Accumulated = model less the line's cycle-0 mean, Per cycle =
+f(x) - f(x-1). A ROI line's numbers and the table's are the same by construction (`step_table.py`), so the curve is that ROI's S0 fit. The fits now run
+while anything shows them (`LblFitModule.set_active(on, who)`: "table", "plot"). The plot's Save data adds `lbl_fits` (one row per ROI line with a fit)
+and the module's record. Not yet: A / tau / status columns in the ROI-table CSV, the options in Session Parts import.
 
 Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
 J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).

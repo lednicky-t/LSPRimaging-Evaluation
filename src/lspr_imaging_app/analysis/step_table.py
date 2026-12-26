@@ -98,6 +98,8 @@ OP_DIFFERENCE = "difference"
 OP_SNR = "snr"
 OPERATIONS = (OP_DIFFERENCE, OP_SNR)  # the operations of an evaluation pair's column (its header menu)
 OP_BULK = "bulk"  # the S_bulk column: not a pair's operation; one column at most, added by its own button
+OP_LBL = "lbl_s0"  # the LbL S0 column (`lbl_fit.py`, fitted by `selection/lbl_fit_module.py`): one column at most, added by its own button
+SINGLE_COLUMN_OPS = (OP_BULK, OP_LBL)  # columns of no pair, one of each at most
 
 
 def compare_values(op: str, baseline: StepValue, signal: StepValue) -> tuple[int, float, float, float]:

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ...analysis.step_table import OP_BULK, OP_SNR, GroupMembers
+from ...analysis.step_table import OP_BULK, OP_LBL, OP_SNR, GroupMembers
 from ...selection.step_table_module import StepColumn, StepTableModule
 from .column_keys import ColumnKey, column_key
 from .model import RoiTreeModel
@@ -163,6 +163,8 @@ def step_quantity(column: StepColumn, mode: str, subtract: bool) -> str:
         return f"{'SEM' if mode == DISPLAY_SEM else 'SD'}{unit}"
     if column.op == OP_BULK:
         return f"S_bulk{unit}"
+    if column.op == OP_LBL:
+        return f"S0 (LbL){unit}"
     if column.kind == "compare" or subtract:
         return f"Shift{unit}"
     return f"Peak position{unit}"

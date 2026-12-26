@@ -16,6 +16,7 @@ from ...analysis.step_table import GroupMembers
 from ...plan.refractive_index import solution_of
 from ...roi import RoiToolbox
 from ...selection.experiment_plan_module import ExperimentPlanModule
+from ...selection.lbl_fit_module import LblFitModule
 from ...selection.plot_axes_module import PlotAxesModule
 from ...selection.plot_line_order_module import PlotLineOrderModule
 from ...selection.step_table_module import StepTableModule
@@ -138,9 +139,10 @@ def wire_lbl_plot(
     step_table: StepTableModule,
     line_order: PlotLineOrderModule,
     plot_axes: PlotAxesModule,
+    fits: LblFitModule | None = None,
 ) -> LblPlotWindow:
-    """The floating LbL plot: the shift of the lines at each cycle of the LbL series."""
-    plot = LblPlotWindow(window, line_order=line_order, plot_axes=plot_axes)
+    """The floating LbL plot: the shift of the lines at each cycle of the LbL series; `fits`: the per-ROI LbL fits (its Fitting menu and the fitted curves)."""
+    plot = LblPlotWindow(window, line_order=line_order, plot_axes=plot_axes, fits=fits)
     overlays, controls, plan = sensorgram_panel.bulk_overlays(), sensorgram_panel.lbl_controls(), experiment_plan
 
     def update(*_args: object) -> None:

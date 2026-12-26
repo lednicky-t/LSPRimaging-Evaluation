@@ -5,9 +5,12 @@
 - ``bars_picture`` / ``band_picture``: the Bars / Band choice, the same three dots with a bar at each, or with a shaded band along them.
 - ``accumulated_picture``: the Accumulated shift: a dashed baseline at the start level and, from it, a gold stroke up to every dot (each longer than the one before: the total from the start).
 - ``cycle_picture``: the Shift per cycle: three dots on a staircase, a gold stroke between each dot and the level of the one before (the step from the previous cycle alone).
+- ``fit_menu_icon``: the LbL plot's Fitting menu: four dots of a growth that levels off, the fitted curve through them.
 """
 
 from __future__ import annotations
+
+import math
 
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath
@@ -126,6 +129,44 @@ def cycle_picture() -> PictureFor:
             painter.drawEllipse(QPointF(x, y), _DOT_RADIUS, _DOT_RADIUS)
 
     return _picture(draw_into)
+
+
+_FIT_DOTS = ((3.0, 15.0), (7.5, 9.6), (12.0, 7.2), (17.0, 5.8))  # four cycles of a growth that levels off
+
+
+def fit_menu_icon(color: str) -> QIcon:
+    """The LbL plot's Fitting menu: four dots of a growth that levels off and, through them, the fitted curve B + A(1 - exp(-n/τ)) in the gold accent."""
+
+    def draw_into(painter: QPainter, ink: QColor, theme) -> None:
+        _draw_fit(painter, ink, QColor(theme.accent_gold), _DOT_RADIUS, _LINE_WIDTH)
+
+    return QIcon(_picture(draw_into)(color))
+
+
+def _draw_fit(painter: QPainter, dots: QColor, line: QColor, radius: float, width: float) -> None:
+    painter.setPen(_pen(line, width))
+    curve = QPainterPath(QPointF(1.5, 17.0))
+    for step in range(1, 37):
+        x = 1.5 + step * 0.5
+        curve.lineTo(QPointF(x, 17.0 - 11.8 * (1.0 - math.exp(-(x - 1.5) / 4.2))))
+    painter.drawPath(curve)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(dots)
+    for x, y in _FIT_DOTS:
+        painter.drawEllipse(QPointF(x, y), radius, radius)
+
+
+def fit_curves_toggle_icon(on: bool, off_color: str, on_color: str) -> QIcon:
+    """The Fitting menu's Fitted curves toggle: the fit picture (dots in the text colour, the curve gold); both dim and crossed out when off."""
+
+    def draw_into(painter: QPainter, ink: QColor, theme) -> None:
+        dots, line = (QColor(theme.text_primary), QColor(theme.accent_gold)) if on else (ink, ink)
+        _draw_fit(painter, dots, line, _TOGGLE_DOT_RADIUS, _TOGGLE_LINE_WIDTH * 0.8)
+        if not on:
+            painter.setPen(_pen(ink, _TOGGLE_LINE_WIDTH))
+            painter.drawLine(*_SLASH)
+
+    return QIcon(_picture(draw_into)(off_color))
 
 
 def show_plot_icon(on: bool, off_color: str, on_color: str) -> QIcon:

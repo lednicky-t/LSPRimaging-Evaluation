@@ -27,6 +27,7 @@ from ..selection import AreaSelectionModule, CubeDisplayModule, HighlightRangeMo
 from ..selection.data_checks_module import DataChecksModule
 from ..selection.experiment_plan_module import ExperimentPlanModule
 from ..selection.frame_roles_module import FrameRolesModule
+from ..selection.lbl_fit_module import LblFitModule
 from ..selection.plot_axes_module import PlotAxesModule
 from ..selection.plot_line_order_module import PlotLineOrderModule
 from ..selection.position_check_module import PositionCheckModule
@@ -81,6 +82,7 @@ class AppModules:
     trace_store: TraceStore  # the fitted metric traces and the helper process, shared by the Sensorgram and the ROI table's step columns
     sensorgram_axis: SensorgramAxis  # the Sensorgram's x axis and Subtract switch, shared with the same table
     step_table: StepTableModule  # the numbers of the ROI table's step columns
+    lbl_fit: LblFitModule  # the LbL fit of every ROI (the table's S0 column, the Signal map); its options are a session value
     data_checks: DataChecksModule  # the Sensorgram's data-quality checks (report, run, whether it is current)
     position_check: PositionCheckModule  # the Image panel's position check
     signal_map: SignalMapModule  # the Image panel's signal map (ROIs coloured by the step table's numbers)

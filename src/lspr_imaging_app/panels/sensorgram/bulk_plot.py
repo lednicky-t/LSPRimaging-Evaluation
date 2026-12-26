@@ -79,6 +79,7 @@ class BulkLine:
     numbers: RowNumbers
     current: bool = True
     short_label: str = ""  # the label without the number of ROIs ("Group A" for "Group A (n=12)"), for the legend's ROI-count option
+    roi_id: int | None = None  # the ROI of a one-ROI line (the Sensorgram's individual line); None for an average or a group (the LbL plot's fitted curves are per ROI)
 
 
 @dataclass(frozen=True)
@@ -494,5 +495,7 @@ def lines_from_series(series: Sequence[object], steps: Sequence[tuple]) -> list[
             mean=np.array([np.nan if v is None else v.mean for v in current], dtype=np.float64),
             sd=np.array([np.nan if v is None else v.sd for v in current], dtype=np.float64),
         )
-        out.append(BulkLine(s.label, s.color, numbers, short_label=getattr(s, "short_label", "")))
+        members = tuple(getattr(s, "member_ids", ()) or ())
+        roi_id = int(members[0]) if len(members) == 1 and getattr(s, "n_members", 1) == 1 else None
+        out.append(BulkLine(s.label, s.color, numbers, short_label=getattr(s, "short_label", ""), roi_id=roi_id))
     return out

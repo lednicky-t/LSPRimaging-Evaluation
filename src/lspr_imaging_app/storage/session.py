@@ -140,7 +140,11 @@ from ..roi.view_filter import clean_types
 logger = logging.getLogger(__name__)
 
 SESSION_SCHEMA_NAME = "lspri_rewrite_session"
-SESSION_SCHEMA_VERSION = "1.26"
+SESSION_SCHEMA_VERSION = "1.27"
+# 1.27 (2026-12-25): optional top-level "lbl_fit": {"options": {"start_cycle", "end_rule", "falls_in_row", "last_cycle", "weighting", "tau_min", "tau_max", "a_min",
+# "a_max", "min_points", "levelled_factor", "poor_fit_factor"}} - the options of the LbL fit behind the ROI table's S0 column (selection/lbl_fit_module.py,
+# analysis/lbl_fit.py; None for last_cycle = no cap, for a_max = no upper limit). Written only when the options differ from the defaults, so a session that never
+# changed them is written exactly as before; a 1.26 file opens with the defaults. A field that cannot be read keeps its default (logged).
 # 1.26 (2026-12-25): top-level "pixel_grid": {"x", "y", "width", "height"} - the window of the dataset's stored planes the session's positions
 # are counted in (`pixel_grid.py`; an OME-Zarr export padded to align its chunks with the ROIs is read without its padding). A file without it
 # (before 1.26) was made in the whole stored plane; a session made in another window than the dataset's is moved once when opened
@@ -576,6 +580,7 @@ class SessionState:
     plot_line_order: dict | None = None  # the "plot_line_order" block as plain data (schema 1.16): {plot: [names]}, first = in front; None: none set
     plot_axes: dict | None = None  # the "plot_axes" block as plain data (schema 1.17), see `PlotAxesModule.state`; None: none set
     position_correction: dict | None = None  # the "position_correction" block as plain data (schema 1.22), see `CorrectionsModule.state`; None: off, no table
+    lbl_fit: dict | None = None  # the "lbl_fit" block as plain data (schema 1.27), see `LblFitModule.state`: {"options": {...}}; None: the defaults
     pixel_grid: PixelGrid | None = None
     """The window of the dataset's stored planes every position of the session is counted in (schema 1.26, `pixel_grid.py`). None: not
     known - a file from before 1.26 (made in the whole stored plane) or a state built by hand. Saving stamps the loaded dataset's grid."""
@@ -982,6 +987,7 @@ def prepare_session(state: SessionState, naming: FrameNamingScheme) -> PreparedS
         **({} if state.refractive_index is None else {"refractive_index": state.refractive_index.to_payload()}),
         **({} if state.spectral_correction is None else {"spectral_correction": dict(state.spectral_correction)}),
         **({} if not state.plot_line_order else {"plot_line_order": {plot: list(names) for plot, names in state.plot_line_order.items()}}),
+        **({} if not state.lbl_fit else {"lbl_fit": dict(state.lbl_fit)}),
         **({} if not state.plot_axes else {"plot_axes": copy.deepcopy(state.plot_axes)}),
         **({} if not state.position_correction else {"position_correction": copy.deepcopy(state.position_correction)}),
         **({} if state.pixel_grid is None else {"pixel_grid": state.pixel_grid.to_payload()}),
@@ -1119,6 +1125,7 @@ def _decode_payload(
         refractive_index=_decode_ri_table(payload.get("refractive_index")),
         spectral_correction=_decode_spectral_block(payload.get("spectral_correction")),
         plot_line_order=_decode_line_order(payload.get("plot_line_order")),
+        lbl_fit=_decode_lbl_fit(payload.get("lbl_fit")),
         plot_axes=payload.get("plot_axes") if isinstance(payload.get("plot_axes"), dict) else None,  # the module reads it leniently and says what it left out
         position_correction=payload.get("position_correction") if isinstance(payload.get("position_correction"), dict) else None,  # read leniently by the module
         # Not lenient: without it every position could be read in the wrong window. A block that cannot be read fails the load (the file is kept).
@@ -1196,6 +1203,15 @@ def _decode_line_order(raw: object) -> dict | None:
     for plot in raw.keys() - kept.keys():
         logger.warning("The line order of the %s plot in the session file could not be read; it was left out", plot)
     return kept or None
+
+
+def _decode_lbl_fit(raw: object) -> dict | None:
+    """Lenient: anything but {"options": {...}} is dropped with a WARNING (the defaults are used); the fields themselves are checked by `LblFitModule.restore_state`."""
+    if isinstance(raw, dict) and isinstance(raw.get("options"), dict):
+        return {"options": dict(raw["options"])}
+    if raw is not None:
+        logger.warning("The session's lbl_fit block could not be read; the LbL fit uses its default options")
+    return None
 
 
 def _decode_spectral_block(raw: object) -> dict | None:

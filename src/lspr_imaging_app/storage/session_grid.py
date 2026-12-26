@@ -71,6 +71,7 @@ UNMOVED_FIELDS = (
     "spectral_correction",
     "plot_line_order",
     "plot_axes",
+    "lbl_fit",
     "file_version",
     "load_notes",
 )

@@ -231,6 +231,12 @@ def fit_lbl(means: Sequence[float], sems: Sequence[float], options: LblFitOption
     )
 
 
+def fit_many(series: Sequence[tuple[object, Sequence[float], Sequence[float]]], options: LblFitOptions) -> list[tuple[object, LblFit]]:
+    """`fit_lbl` for each ``(key, means, sems)``: ``[(key, fit)]`` in the same order. One task of the helper process (`TracePool.run_batches`); each ROI is fitted
+    on its own, so the results do not depend on how the ROIs are cut into tasks. The poor-fit flag needs all ROIs together: the caller adds it (`mark_poor_fits`)."""
+    return [(key, fit_lbl(means, sems, options)) for key, means, sems in series]
+
+
 def mark_poor_fits(fits: Sequence[LblFit], options: LblFitOptions | None = None) -> tuple[list[LblFit], float]:
     """`fits` with ``FLAG_POOR_FIT`` added where ``chi2_red > poor_fit_factor * median``, and that median (NaN when no fit has a chi2_red: unweighted or none
     fitted). The median is over the fits given: the caller passes the ROIs fitted together (one session's sample ROIs), and shows the median with the flag."""

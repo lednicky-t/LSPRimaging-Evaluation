@@ -31,6 +31,7 @@ from ..analysis.signal_map import (
     SHOW_CUBE,
     SHOW_SNR,
     SHOW_STEP,
+    TABLE_SHOW_NAME,
     TABLE_SHOW_OP,
     RANGE_AUTO,
     SignalMapView,
@@ -38,7 +39,7 @@ from ..analysis.signal_map import (
     full_range,
     value_range,
 )
-from ..analysis.step_table import OP_BULK, OP_DIFFERENCE, OP_SNR, UNGROUPED, GroupMembers, compare_values
+from ..analysis.step_table import OP_BULK, OP_DIFFERENCE, OP_LBL, OP_SNR, UNGROUPED, GroupMembers, compare_values
 
 if TYPE_CHECKING:  # only used in annotations
     from ..roi import RoiToolbox
@@ -227,7 +228,10 @@ class SignalMapModule(QObject):
         """Why a table column cannot be shown now: the table has no such column, or (S_bulk) no step of its set has a refractive index. Empty when it can."""
         op = TABLE_SHOW_OP[self._show]
         if self._steps.compare_ref(op) is None:
-            return "Signal map: the ROI table has no S_bulk column. Add it with the S_bulk button above the ROI table (or choose another Show)."
+            name = TABLE_SHOW_NAME[self._show]
+            return f"Signal map: the ROI table has no {name} column. Add it with the {name} button above the ROI table (or choose another Show)."
+        if op == OP_LBL and not self._steps.has_lbl_series():
+            return "Signal map: S0 needs an LbL series in the plan (Sensorgram > Experimental plan > LbL: the start step and the steps per cycle)."
         if op == OP_BULK and not self._steps.bulk_points():
             return (
                 "Signal map: S_bulk needs steps in the S_bulk set that have a refractive index (Sensorgram > Experimental plan tab > Evaluation > S_bulk; "
@@ -383,7 +387,12 @@ class SignalMapModule(QObject):
                 return None if got is None else (got.mean, got.sd, got.current)
 
             title = (column.export_label or column.title) if column else "Table column"
-            return title, column.unit if column else "", read_column, "the fit needs at least two steps of the S_bulk set with a refractive index and a number in this row"
+            why = (
+                "no LbL fit for this row yet (its step numbers are not calculated, or the fit is running), or the fit gave none (hover its S0 cell in the table)"
+                if TABLE_SHOW_OP[self._show] == OP_LBL
+                else "the fit needs at least two steps of the S_bulk set with a refractive index and a number in this row"
+            )
+            return title, column.unit if column else "", read_column, why
         base, signal = self._plan.baseline_step(pair), self._plan.signal_step(pair)
         op = OP_SNR if self._show == SHOW_SNR else OP_DIFFERENCE
         title = f"(S{pair} − B{pair}) / σ_B{pair}" if op == OP_SNR else f"Shift S{pair} − B{pair}"

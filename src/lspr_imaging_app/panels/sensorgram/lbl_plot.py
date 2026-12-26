@@ -6,7 +6,7 @@ not a panel (as the S_bulk plot: a rare check), opened and closed from the Senso
 
 Layout::
 
-    [Lines: (individual) (groups)] | [Shift: (accumulated) (per cycle)] | [Points & lines] [Uncertainty] [Legend] [Calculate groups] [save]
+    [Lines: (individual) (groups)] | [Shift: (accumulated) (per cycle)] | [Points & lines] [Uncertainty] [Legend] [Plot] [Guides] | [Fitting] [save]
     +----------------------------------------------------------+
     |  y: accumulated shift (nm)   or   shift per cycle (nm)     |   per line (its Sensorgram colour / the group colour):
     |      ●──●──●──●  points joined by a line, bars = the           |   one point per cycle, vertical bar = the two step SEMs
@@ -22,6 +22,11 @@ group rows (`StepTableModule.group_numbers`); the arithmetic is `analysis/lbl_se
 Accumulated, a staircase with a stroke between neighbouring dots for Per cycle). Points & lines, Uncertainty and Legend are the same menus as the Sensorgram's View tab and the S_bulk
 window (`plot_look.py`, one definition for every plot; **each plot keeps its own values**): points and lines on / off, size, width, Straight / Spline, the legend, and the bars or band of the points (SEM or SD of
 the steps).
+
+**Fitting** (`lbl_fit_controls.py`): the options of the per-ROI fit y = B + A(1 - exp(-n/τ)) behind the ROI table's S0 column (the session's, one undo step each), its summary, and the
+Fitted curves toggle: each ROI line's fitted curve, dashed, over its fit window (Accumulated: the model less the line's cycle-0 mean; Per cycle: the model's change from the cycle
+before). Group lines get none: a group's S0 is the mean of its ROIs' own fits. The fits are made from the ROI table's numbers, the same as an individual line's by construction
+(`analysis/step_table.py`); they run while this window shows the curves or the table shows the S0 column.
 """
 
 from __future__ import annotations
@@ -61,7 +66,10 @@ from .plot_window_draw import (
     stack_lines,
     style_legend,
 )
+from ...analysis.lbl_fit import LblFit
+from ...selection.lbl_fit_module import LblFitModule
 from ...selection.plot_axes_module import PlotAxesModule
+from .lbl_fit_controls import LblFitControls
 from ...selection.plot_line_order_module import PLOT_LBL, PlotLineOrderModule
 from .axis_apply import AxisStyler
 from .axis_controls import AxisControls
@@ -105,8 +113,12 @@ class LblPlotWindow(QWidget):
     lines_mode_changed = pyqtSignal(str)
     closed = pyqtSignal()
 
-    def __init__(self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None, fits: LblFitModule | None = None,
+    ) -> None:
+        """`fits`: the per-ROI LbL fits (the Fitting menu's options and summary, the fitted curves); None = a private set of options and no curves."""
         super().__init__(parent, Qt.WindowType.Window)
+        self._fits = fits
         self.setWindowTitle("LbL series")
         trace_window(self, "lbl")  # shown / hidden / closed in the app log
         self.resize(640, 440)
@@ -151,6 +163,9 @@ class LblPlotWindow(QWidget):
         bar.addWidget(_separator(self))
         for menu in (self.look.lines_menu, self.uncertainty.menu, self.look.legend_menu, self.axes.menu, self.guides.menu):
             bar.addWidget(menu)
+        bar.addWidget(_separator(self))
+        self.fitting = LblFitControls(self, fits.settings() if fits is not None else None, fits.summary if fits is not None else None)
+        bar.addWidget(self.fitting.menu)
         bar.addStretch(1)
         self.export_button = PlotExportButton("lbl_series", lambda: self._plot.getPlotItem(), self.export_data, self)
         bar.addWidget(self.export_button)
@@ -171,6 +186,9 @@ class LblPlotWindow(QWidget):
         self.look.settings_changed.connect(self._look_changed)
         self.uncertainty.settings_changed.connect(self._look_changed)
         self.axes.axes_changed.connect(self._axes_changed)
+        self.fitting.curves_changed.connect(self._curves_changed)
+        if fits is not None:
+            fits.fits_changed.connect(self._fits_changed)
         self.refresh_theme()
 
     # -- what it shows ------------------------------------------------------------------------------------------------------------
@@ -226,6 +244,47 @@ class LblPlotWindow(QWidget):
         style_legend(self._legend, view)
         self._state = state.reordered(view, self._cursor.x())
         self._apply_order(self._state.entries, view, state.groups)
+
+    # -- fitted curves -------------------------------------------------------------------------------------------------------------
+
+    def _sync_fit_wanted(self) -> None:
+        """The fits run for this window while it is shown with the Fitted curves on (`LblFitModule.set_active(..., "plot")`)."""
+        if self._fits is not None:
+            self._fits.set_active(self.isVisible() and self.fitting.curves_shown(), "plot")
+
+    def _curves_changed(self) -> None:
+        self._sync_fit_wanted()
+        if self.isVisible():
+            self.redraw()
+
+    def _fits_changed(self) -> None:
+        """New fits (or none, after an option change): the summary at once; the curves drawn again when they are shown."""
+        self.fitting.refresh_note()
+        if self.isVisible() and self.fitting.curves_shown():
+            self.redraw()
+
+    def _fit_of(self, line: BulkLine) -> LblFit | None:
+        if self._fits is None or line.roi_id is None:
+            return None
+        found = self._fits.roi_fit(line.roi_id)
+        return found[0] if found is not None and found[0].ok else None
+
+    def _draw_fit(self, item, line: BulkLine, fit: LblFit, mode: str, view: SensorgramViewSettings) -> bool:
+        """The fitted curve of a ROI line over its window, dashed in the line's colour: B + A(1 - exp(-n/τ)) less the line's cycle-0 mean (Accumulated), or the model's
+        change from one cycle to the next, f(x) - f(x - 1) (Per cycle). False when it cannot be placed (no cycle-0 mean for the Accumulated view)."""
+        start = fit.origin_cycle if mode == SHIFT_ACCUMULATED else fit.origin_cycle + 1
+        if fit.end_cycle < fit.origin_cycle + 1:  # no cycle after the origin: nothing to draw
+            return False
+        x = np.linspace(start, fit.end_cycle, max(2, 20 * (fit.end_cycle - start) + 1))
+        if mode == SHIFT_ACCUMULATED:
+            base = float(line.numbers.mean[0]) if len(line.numbers.mean) else math.nan
+            if not math.isfinite(base):
+                return False
+            y = fit.curve(x) - base
+        else:
+            y = fit.curve(x) - fit.curve(x - 1.0)
+        item.addItem(pg.PlotCurveItem(x, y, pen=pg.mkPen(line.color, width=max(1.0, view.line_width), style=Qt.PenStyle.DashLine), antialias=True))
+        return True
 
     def set_steps(self, steps: Sequence[LblStep]) -> None:
         self._steps = list(steps)
@@ -283,6 +342,8 @@ class LblPlotWindow(QWidget):
         if len(self._steps) < 2:
             notes.append("Set the start step and the steps per cycle in the LbL pop-up: the series needs at least two cycles inside the plan.")
         refs = [s.ref for s in self._steps]
+        curves = self.fitting.curves_shown() and self._fits is not None
+        roi_lines = fitted = 0
         for line in self._lines:
             points = lbl_points(line.numbers, refs, unc.kind) if refs else []
             self._drawn.append((line, points))
@@ -290,13 +351,31 @@ class LblPlotWindow(QWidget):
             first = len(item.items)
             entry = self._draw_line(item, line, points, mode, view, unc, suffix, index=len(entries))
             if entry is not None:
+                if curves and line.roi_id is not None:
+                    roi_lines += 1
+                    fit = self._fit_of(line)
+                    fitted += bool(fit is not None and self._draw_fit(item, line, fit, mode, view))
                 entries.append(entry)
-                groups[entry.index] = list(item.items[first:])
+                groups[entry.index] = list(item.items[first:])  # the curve with its line: the draw order stacks them together
+        if curves:
+            notes.append(self._curves_note(roi_lines, fitted))
         self._apply_order(entries, view, groups)
         self._state = DrawnState(view, unc, entries, groups)
         self.status.setText(" ".join(notes))
         self._guide_lines.set_guides(self.axes.axes().y.guides, self.axes.axes().y.guide_decimals)
         self._styler.pin_ranges(autoscale_first=True)  # the Plot menu's display range replaces the autoscale
+
+    def _curves_note(self, roi_lines: int, fitted: int) -> str:
+        """What the status line says about the fitted curves: how many ROI lines have one, and why the others do not."""
+        if not self._lines:
+            return ""
+        if not roi_lines:
+            return "Fitted curves are drawn for ROI lines only (a group's S0 is the mean of its ROIs' own fits): show individual ROIs on the Sensorgram."
+        if fitted == roi_lines:
+            return f"Fitted curves (dashed): {fitted} ROI line{'s' if fitted != 1 else ''}."
+        summary = self._fits.summary() if self._fits is not None else None
+        why = "fitting..." if summary is not None and summary.running else "no fit: the ROI table's step numbers are not calculated, or the ROI's series is too short (its S0 cell says why)"
+        return f"Fitted curves (dashed): {fitted} of {roi_lines} ROI lines; the others {why}."
 
     def _apply_order(self, entries: list[LegendEntry], view: SensorgramViewSettings, groups: dict[int, list]) -> None:
         """The legend rows in the order the Legend menu asks for, which line lies over which (the Draw order), and the step cursor (drawn only while the order reads the value at a step)."""
@@ -367,7 +446,19 @@ class LblPlotWindow(QWidget):
                 ("line", "cycle", "step", "solution", "mean", "sem", "sd", "n", "accumulated_shift", "accumulated_u", "cycle_shift", "cycle_shift_u"), tuple(rows),
             ),
         }
-        return ExportData(tables, {"y": self._y_label, "lines": self.lines_mode(), "shift_shown": self.shift_mode(), "uncertainty": self.uncertainty.settings().kind, "cycles": len(self._steps)})
+        info = {"y": self._y_label, "lines": self.lines_mode(), "shift_shown": self.shift_mode(), "uncertainty": self.uncertainty.settings().kind, "cycles": len(self._steps)}
+        if self.fitting.curves_shown() and self._fits is not None:
+            fit_rows = []
+            for line, _points in self._drawn:
+                fit = self._fit_of(line)
+                if fit is not None:
+                    fit_rows.append((line.label, line.roi_id, fit.s0, fit.s0_u, fit.a, fit.a_u, fit.tau, fit.tau_u, fit.offset, fit.chi2_red, fit.origin_cycle, fit.end_cycle,
+                                     fit.n_points, "; ".join(fit.flags)))
+            tables["lbl_fits"] = Table(
+                ("line", "roi_id", "s0", "s0_u", "a", "a_u", "tau", "tau_u", "offset", "chi2_red", "origin_cycle", "end_cycle", "n_points", "flags"), tuple(fit_rows),
+            )
+            info["lbl_fit"] = self._fits.record()  # the options, the steps and what the numbers are
+        return ExportData(tables, info)
 
     # -- window -------------------------------------------------------------------------------------------------------------------
 
@@ -387,6 +478,7 @@ class LblPlotWindow(QWidget):
         self.uncertainty.refresh_theme()
         self._lines_pick.refresh_theme()
         self._shift_pick.refresh_theme()
+        self.fitting.refresh_theme()
         if self.isVisible():
             self.redraw()
 
@@ -395,6 +487,7 @@ class LblPlotWindow(QWidget):
         self.look.restore_ui_state(store)
         self.uncertainty.restore_ui_state(store)
         self._cursor.restore_ui_state(store)
+        self.fitting.restore_ui_state(store)
         restore_pick(store, LINES_KEY, self._lines_pick)
         restore_pick(store, SHIFT_KEY, self._shift_pick)
         geometry = store.get(GEOMETRY_KEY)
@@ -410,7 +503,12 @@ class LblPlotWindow(QWidget):
 
     def showEvent(self, event) -> None:  # type: ignore[override]
         super().showEvent(event)
+        self._sync_fit_wanted()
         self.redraw()
+
+    def hideEvent(self, event) -> None:  # type: ignore[override]
+        super().hideEvent(event)
+        self._sync_fit_wanted()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
         self._remember_geometry()

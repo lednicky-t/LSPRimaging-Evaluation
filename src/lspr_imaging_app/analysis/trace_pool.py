@@ -529,6 +529,72 @@ class TracePool:
             )
         return fit_spectra(jobs, metric)
 
+    # -- other fits: one function over batches (the LbL fit) ----------------------------------------------------------------------
+
+    def run_batches(
+        self,
+        fn: Callable,
+        batches: list[tuple],
+        cancelled: Callable[[], bool] | None = None,
+        progress: Callable[[int, int], None] | None = None,
+        *,
+        event: str = "pool.batches",
+    ) -> tuple[list, bool]:
+        """``[fn(*batch) for batch in batches]`` in the helper process, one batch after the other on the one warm process (no fan-out: a fit that needs more
+        gets its own tuned run, as the traces do): ``(results in batch order, cancelled before the end)``; a cancelled run returns the batches finished so far.
+        `fn` must be a module-level function (it is pickled by name). ``cancelled()`` is looked at every 50 ms; ``progress(batches done, total)`` after each.
+        If the process cannot start or dies, the rest runs in the calling thread (same numbers) with a WARNING (``<event>_fallback``); an error inside `fn` is
+        raised to the caller."""
+        results: list = []
+        if not batches:
+            return results, False
+        t0 = time.perf_counter()
+        where = "process"
+        with self._lock:
+            self._trace_runs += 1  # (the idle shrink and the Spectra fits wait for it, as for a trace run)
+            if self._shrink_timer is not None:
+                self._shrink_timer.cancel()
+                self._shrink_timer = None
+        try:
+            try:
+                executor = self._get()
+                if executor is None:
+                    raise BrokenExecutor("the helper process is not available in this session")
+                for batch in batches[len(results):]:
+                    future = executor.submit(fn, *batch)
+                    while True:
+                        if cancelled is not None and cancelled():
+                            future.cancel()
+                            return results, True
+                        try:
+                            results.append(future.result(timeout=_POLL_SECONDS))  # an error inside `fn` is raised here, to the caller
+                            break
+                        except TimeoutError:
+                            continue
+                    if progress is not None:
+                        progress(len(results), len(batches))
+            except (BrokenExecutor, OSError, EOFError) as exc:  # could not start, or died: the numbers are the same in this thread
+                self._failures += 1
+                exit_report = self._exit_report(self._executor)
+                self._discard()
+                where = "thread"
+                log_event(
+                    logger, f"{event}_fallback", logging.WARNING, reason=f"{type(exc).__name__}: {exc}", failures=self._failures,
+                    finished=len(results), total=len(batches), after_ms=round((time.perf_counter() - t0) * 1e3, 1), **exit_report,
+                )
+                for batch in batches[len(results):]:
+                    if cancelled is not None and cancelled():
+                        return results, True
+                    results.append(fn(*batch))
+                    if progress is not None:
+                        progress(len(results), len(batches))
+            return results, False
+        finally:
+            with self._lock:
+                self._trace_runs -= 1
+            log_event(logger, event, logging.DEBUG, where=where, batches=len(batches), finished=len(results), wall_ms=round((time.perf_counter() - t0) * 1e3, 1))
+            self._schedule_shrink()
+
     # -- running ---------------------------------------------------------------------------------------------------------------------
 
     def run(

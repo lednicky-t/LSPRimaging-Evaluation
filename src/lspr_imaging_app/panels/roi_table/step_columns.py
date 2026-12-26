@@ -14,6 +14,9 @@ import math
 import re
 from collections.abc import Callable, Iterable
 
+from ...analysis.lbl_fit import FLAG_AT_LIMIT, FLAG_NOT_LEVELLED, FLAG_POOR_FIT, LblFit
+from ...analysis.step_table import OP_LBL
+from ...selection.lbl_fit_module import GroupS0
 from ...selection.step_table_module import CellValue, StepColumn
 from ...plan.stats_table import PLUS_MINUS, choose_decimals
 from .number_format import ColumnDisplay, format_value
@@ -159,11 +162,22 @@ def widest_text(texts: Iterable[str], advance: Callable[[str], int]) -> int:
     return max((advance(text) for text in longest), default=0)
 
 
+FLAG_MARK = "⚑"  # after an S0 cell whose fit carries a flag (the reasons are in the cell's tool tip)
+
+
 def format_cell(value: CellValue | None, mode: str, decimals: int, display: ColumnDisplay | None = None) -> str:
     """The text of a cell; empty for a row with no number in the step. ``mean ± spread`` falls back to the mean alone where there is no spread (a single cube, a single ROI).
-    `decimals` is the column's own number (or the table's); `display` is what the user chose for this column, if anything (`number_format`)."""
+    `decimals` is the column's own number (or the table's); `display` is what the user chose for this column, if anything (`number_format`). An S0 cell whose fit has a
+    flag ends with `FLAG_MARK`."""
     if value is None:
         return ""
+    if isinstance(value.lbl, LblFit) and value.lbl.flags:
+        text = _plain_cell(value, mode, decimals, display)
+        return f"{text} {FLAG_MARK}" if text else text
+    return _plain_cell(value, mode, decimals, display)
+
+
+def _plain_cell(value: CellValue, mode: str, decimals: int, display: ColumnDisplay | None) -> str:
     if is_excess(mode):
         return _excess_text(value, mode, decimals, display)
     spread = spread_of(value, mode)
@@ -246,12 +260,50 @@ def _bulk_tooltip(head: str, column: StepColumn, value: CellValue | None) -> str
     return "\n".join(lines)
 
 
+_FLAG_MEANINGS = {
+    FLAG_NOT_LEVELLED: "the series stops before the curve levels off: A and tau are poorly defined, S0 still holds",
+    FLAG_POOR_FIT: "this ROI follows the curve much worse than the others (reduced χ² above the factor × the median): another shape, e.g. a second, faster component",
+    FLAG_AT_LIMIT: "tau or A ended on one of its limits (Fit options): the limit set it, not the data",
+}
+
+
+def _lbl_tooltip(head: str, column: StepColumn, value: CellValue | None, *, is_group: bool) -> str:
+    """An S0 cell: a ROI's fit (S0, A, tau, chi2, the cycles used, the flags), or a group's mean over its ROIs."""
+    unit = column.unit
+    if value is None:
+        return (f"{head}\nNo value: the row is not calculated yet (refresh button), the plan has no LbL series, or the fit is still running."
+                + (" A group needs at least one of its ROIs fitted." if is_group else ""))
+    if is_group:
+        members = value.lbl.n_members if isinstance(value.lbl, GroupS0) else value.n
+        lines = [head, f"S0 {value.mean:.3f} {unit}: the mean over {value.n} of its {members} ROIs' own fits"]
+        if math.isfinite(value.sd):
+            lines.append(f"SD {value.sd:.3f} {unit} between the ROIs; SEM {value.sem:.3f} {unit}")
+        if not value.current:
+            lines.append("Not every ROI of the group is fitted with current numbers: refresh the rows, or wait for the fit.")
+        return "\n".join(lines)
+    fit = value.lbl
+    if not isinstance(fit, LblFit):
+        return head
+    if not fit.ok:
+        return f"{head}\nNo fit: {fit.reason}."
+    lines = [head, f"S0 {fit.s0:.3f} {PLUS_MINUS} {fit.s0_u:.3f} {unit}"]
+    lines.append(f"A {fit.a:.3f} {PLUS_MINUS} {fit.a_u:.3f} nm, tau {fit.tau:.2f} {PLUS_MINUS} {fit.tau_u:.2f} bilayers")
+    lines.append(f"cycles {fit.origin_cycle} to {fit.end_cycle} ({fit.n_points} points)" + (f", reduced χ² {fit.chi2_red:.2f}" if math.isfinite(fit.chi2_red) else ""))
+    for flag in fit.flags:
+        lines.append(f"{FLAG_MARK} {flag}: {_FLAG_MEANINGS.get(flag, '')}")
+    if not value.current:
+        lines.append("Out of date: something changed since the steps were calculated. Use the refresh button.")
+    return "\n".join(lines)
+
+
 def cell_tooltip(row_text: str, column: StepColumn, value: CellValue | None, *, is_group: bool) -> str:
     """The full numbers of one cell and what they mean."""
     compare = column.kind == "compare"
     head = f"{row_text} - {plain_title(column.title) if compare else column.title}"  # (a tool tip cannot draw the title's subscripts)
     if compare and column.op == "bulk":
         return _bulk_tooltip(head, column, value)
+    if compare and column.op == OP_LBL:
+        return _lbl_tooltip(head, column, value, is_group=is_group)
     if value is None:
         if compare:
             return f"{head}\nNo value: the row is not calculated yet (refresh button), or the baseline or signal step of this pair is not set."
