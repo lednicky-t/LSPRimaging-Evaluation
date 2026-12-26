@@ -1,7 +1,7 @@
 # ROI table: the table keeps its own row selection (fix 2a)
 
 > **Status: open.** Plan approved 2026-12-26 with every proposal of D1-D5 as written. Step 0 done 2026-12-27 (baseline, plus a separate per-click fix: see the end of
-> this doc). Next: step 1.
+> this doc). Step 1 built 2026-12-27. Next: step 2.
 
 ## Pick up here
 
@@ -217,3 +217,14 @@ Pinned by `test_lspri_roi_table_performance.py::test_a_selection_change_asks_the
 
 These "after" numbers are the baseline the plan's step 7 compares with. The hashes come from `grab()`, which draws the whole table. That on screen only the rows named
 are drawn again (`values_changed_rect`, full width, so frozen columns too) is unseen by eye.
+
+## Step 1 result: `RowSelection` (2026-12-27)
+
+`panels/roi_table/row_selection.py` (pure) and `tests/unit/test_lspri_roi_table_row_selection.py` (24 tests). Two points that differ from §1 as written:
+
+- **A row is `(header key, ROI id)`, not `("roi", id)`.** In the Linked view a reference ROI is listed under every sample it is linked to, so the id alone does not say
+  which row was clicked (the anchor, the end of a range). The header key is the one the collapsed set already uses (`RoiTablePanel._group_key_of`). A header row is
+  `(key, None)`. Every listing of a selected ROI is drawn selected.
+- **Ctrl+click on a member of a picked group takes that ROI out and un-picks the header.** In Qt the member row was not itself selected (only the header was), so
+  Ctrl+click *added* the row, and the selection did not change at all. This case is not in the gesture table. The new rule is the one the gesture table's "Ctrl+click: add or
+  remove that row" implies.
