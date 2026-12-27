@@ -22,6 +22,7 @@ order the maintainer picks. Update the status column when an item moves; keep th
 | 16 | One shared catalogue of table quantities (ROI table columns = Signal map Show = plot values), option B (2026-12-19) | **planned**, decided "stay on A now, B later"; nothing built | search the code for `TODO(item 16, quantity catalogue)`; analysis in `signal_map_and_table_pool_2026-12-19.md` |
 | 17 | LbL fit: exponential saturation fit per ROI, as ROI-table columns and Signal map Show (2026-12-22) | open, design below, awaiting Q1-Q4, nothing built | today the LbL series has only accumulated / per-cycle shifts, no fit and no table column; see "Item 17" |
 | 18 | Smaller scan files: float32 mean / std + shuffle + gzip 1 + persisted free space, ~31 % of the size (2026-12-23) | **built** 2026-12-24 (schema 1.2, old files converted once; C and D not built, maintainer's choice); unseen in the app | `scan_file_compression_2026-12-23.md` (real-data sizes, float32 before / after); readers need HDF5 >= 1.10 (MATLAB R2021b or later), accepted |
+| 19 | Performance campaign: the app should not feel sluggish (2026-12-27) | 5 fixes **pushed** 2026-12-27, unseen in the app; candidates and decisions open | see "Item 19" |
 | S1 | Dark-current subtraction | design first | scientific discussion of exposure-time scaling; questions in `dark_frame_wavelength_zero_policy.md` |
 | S2 | End-to-end accuracy test | later | bulk-sensitivity run, first 60 cubes (baseline step, then signal step) |
 
@@ -198,3 +199,37 @@ and the module's record. Not yet: A / tau / status columns in the ROI-table CSV,
 
 Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
 J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).
+
+## Item 19: performance campaign (2026-12-27)
+
+Plan: 1 cross-run timing report, 2 timing of user input, 3 the maintainer's own timed run, 4 a scripted perf tour, 5 triage and fixes, each with a
+before / after measurement. Phases 1-3 done; the timed run is `logs/lspri-20261227-150045-10164.jsonl` (10.4 min). How to record and read a run:
+`lspri-panels-wiring.md` "Logging details" (VS Code task "LSPRi Evaluation with timing", `python -m lspr_imaging_app.applog report logs/`).
+
+**Pushed 2026-12-27, not yet checked in the app by eye:**
+
+| Fix | Before -> after | Doc |
+|-----|-----------------|-----|
+| Spectra above 50 ROIs drawn one item per colour; SVG export no longer quadratic | 2,000 ROIs first draw 11.7 -> 0.5 s; SVG 500 ROIs 72 -> 3.9 s | `spectra_merged_drawing_2026-12-27.md` |
+| Out-of-date marks answered from lookups | `stale_rois` for 2,000 ROIs 0.7-2.3 s -> ~1 ms | `roi_staleness_lookups_2026-12-27.md` |
+| ROI table scrolling draws only what comes into view; Ctrl+A keeps the LbL steps | wheel notch 45-55 -> ~18 ms; LbL steps 418 -> 16 ms | `roi_table_scroll_paint_2026-12-27.md` |
+| App settings file written off the GUI thread | launch stalls 0.4-1.0 s -> none on the GUI thread | `settings_write_off_gui_thread_2026-12-27.md` |
+
+**To do:**
+
+- [ ] Check the four fixes above in the app (Spectra with ~2,000 ROIs, ROI table wheel and Ctrl+A, no pause ~2 s after launch, settings kept after quit).
+- [ ] A new timed run after these fixes, then `applog report --split` to compare with the run of 2026-12-27.
+- [ ] ROI labels on / off: 1.75 s (`RoiLabelItem._bitmap`). Not investigated.
+- [ ] Image zoom with the mouse wheel: ~260 ms per step (median). Not investigated.
+- [ ] `measured_ref` after Refresh: 1.6-1.8 s. Not investigated.
+- [ ] Spectra cursor step still repaints every curve (2,000 ROIs: 147 ms); idea: cache the curve layer. Not proposed in detail.
+- [ ] Spectra SVG export of ~2,000 ROIs: ~23 s on the GUI thread. Not investigated.
+- [ ] ROI table cell painting: ~200 us per cell (~2 ms per row, Python delegate); what is left after the scroll fix.
+- [ ] Re-measure the start-up reference pairing (197 s in the app on 2026-12-25 under memory pressure; the scan-memory changes pushed since may have fixed it).
+
+**Decisions open:**
+
+- Phase 4, a scripted perf tour (the app driven in-process through a fixed list of actions, timed): not decided, needs approval.
+- The input-timing recorder always on or only with `LSPR_EVENT_TIMING=1` (cost ~5 us per Qt event): not decided.
+- Lock button (2026-12-27): left as it is (maintainer's choice). Noted: one unlock was busy 1.5 s with no stall record (many short events);
+  a recorder that tallies what a long busy stretch held was offered and not chosen.

@@ -101,7 +101,7 @@ from ..analysis.provenance import (
     persist_mask_snapshot_with_status,
 )
 from ..analysis.settings import LEGACY_METRIC_DEFAULTS, MetricSettings, StatisticsSettings
-from ..applog import timed
+from ..applog.events import timed  # the events module, not the package: `applog.setup` imports Qt (pure-science contract, .importlinter)
 from ..atomic_files import write_bytes_atomic, write_json_atomic
 from ..frame_naming import FrameNamingScheme
 from ..pixel_grid import PixelGrid

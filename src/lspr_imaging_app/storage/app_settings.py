@@ -39,7 +39,7 @@ from pathlib import Path
 
 from platformdirs import user_config_dir
 
-from ..applog import log_event
+from ..applog.events import log_event  # the events module, not the package: `applog.setup` imports Qt
 from ..atomic_files import write_bytes_atomic
 from .ui_state_keys import migrate_legacy_fields
 
