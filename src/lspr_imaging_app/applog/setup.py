@@ -7,7 +7,7 @@ never get hooks or files). Idempotent: a second call returns the same
 What it sets up, in this order:
 
 1. the session id, the log folder (`<app>/logs`, git-ignored), and cleanup of old
-   sessions (newest `KEEP_SESSIONS` kept);
+   sessions (newest `KEEP_SESSIONS` kept, at most `KEEP_BYTES` together);
 2. the root logger at the *capture level* (DEBUG by default; the Log panel can
    change it at run time - it really gates record creation everywhere);
 3. handlers: `RingBufferHandler` (panel), the background JSONL file, and a console
@@ -44,7 +44,8 @@ from .gc_trace import GcTrace
 from .gui_stall import GuiStallWatchdog
 from .handlers import CONSOLE_DATE_FORMAT, CONSOLE_FORMAT, RingBufferHandler, build_file_pipeline
 
-KEEP_SESSIONS = 20
+KEEP_SESSIONS = 100  # enough runs to compare before / after a change (`python -m lspr_imaging_app.applog report logs/`)
+KEEP_BYTES = 500 * 1024 * 1024  # ... within this much disk: one session may take up to 120 MB (`handlers.FILE_MAX_BYTES` x 6)
 NOISY_LOGGERS = ("PIL", "matplotlib", "numcodecs", "asyncio", "zarr", "urllib3", "numba", "fsspec", "blib2to3")
 UNHANDLED_LOGGER = "lspr_imaging_app.unhandled"
 
@@ -120,11 +121,32 @@ def _new_session_id() -> str:
     return f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
 
 
-def _cleanup_old_sessions(log_dir: Path, keep: int) -> None:
+def _session_files(log_dir: Path, log: Path) -> list[Path]:
+    """A session's files: its log, the log's rotated parts (``.jsonl.1`` ...) and its fault log."""
+    stem = log.name[: -len(".jsonl")]
+    return [log, *log_dir.glob(f"{log.name}.*"), log_dir / f"{stem}.fault.log"]
+
+
+def _size(paths: list[Path]) -> int:
+    total = 0
+    for path in paths:
+        try:
+            total += path.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def _cleanup_old_sessions(log_dir: Path, keep: int, max_bytes: int = KEEP_BYTES) -> None:
+    """Keep the newest `keep` sessions while together they stay within `max_bytes`; delete every older one (oldest first to go)."""
     sessions = sorted(log_dir.glob("lspri-*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
-    for old in sessions[keep:]:
-        stem = old.name[: -len(".jsonl")]
-        for victim in [old, *log_dir.glob(f"{old.name}.*"), log_dir / f"{stem}.fault.log"]:
+    total = 0
+    for index, log in enumerate(sessions):
+        files = _session_files(log_dir, log)
+        total += _size(files)
+        if index < keep and total <= max_bytes:
+            continue
+        for victim in files:
             try:
                 victim.unlink()
             except OSError:

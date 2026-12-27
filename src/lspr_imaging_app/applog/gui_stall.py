@@ -18,7 +18,8 @@ also notes where every *other* thread is (``threads``: the busiest ones, each wi
 an event, a queue, a socket or a pipe are left out), and the record says how long the watching thread itself had to wait between two
 looks (``watch_gap_ms``): about ``POLL_S`` when it could run freely; far more means something held the interpreter lock (or the CPU)
 that long. Seeing a thread somewhere does not prove it held the lock (a thread in a file read or a numpy call usually lets it go); the
-two fields together point at the candidates.
+two fields together point at the candidates. ``last_input`` names the user's last click / key / wheel turn before the stall and how
+long before it (`last_input.py`; ``-`` unless the input timing is on, ``LSPR_EVENT_TIMING=1``).
 
 **Cost.** Ten wake-ups per second on a thread that does a dictionary lookup; no wake-up needs more than a few microseconds of the
 interpreter lock. Only while a stall lasts does a look walk the stacks of the other threads too (the app's ~50 threads: well under a
@@ -37,6 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import FrameType
 
+from . import last_input
 from .events import log_event
 
 logger = logging.getLogger(__name__)
@@ -188,6 +190,7 @@ class GuiStallWatchdog:
             others=" | ".join(f"{place} x{count}" for place, count in top[1:]) or "-",
             stack=" < ".join(stall.stacks[where]),
             watch_gap_ms=round(stall.watch_gap * 1000.0), threads=stall.threads_text(),
+            last_input=last_input.describe(stall.started),  # what the user had just done (only with the input timing on, else "-")
         )
 
     def start(self) -> None:

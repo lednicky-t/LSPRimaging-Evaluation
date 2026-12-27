@@ -35,7 +35,10 @@ efficient, useful for diagnosis, easy to analyse by tools (machine-readable) and
 | `filters.py` | no | `EntryFilter`: level, text, logger-prefix exclusions, "timed only", "since mark". |
 | `export.py` | no | entries -> JSONL / CSV / plain text. |
 | `setup.py` | no | `configure_logging()` (idempotent): ring + file + console, noisy-library levels, session id, old-file cleanup, exception / Qt / faulthandler hooks. Called once from `main()`; tests never call it. |
-| `__main__.py` | no | `python -m lspr_imaging_app.applog summary|grep FILE.jsonl` for analysing a saved log without the app. |
+| `__main__.py` | no | `python -m lspr_imaging_app.applog summary|grep FILE.jsonl` for analysing a saved log without the app; `report logs/` for many. |
+| `report.py` | no | Many runs at once: `gui.interaction` by input and target (ranked by time over 100 ms), `gui.drag` by target, `gui.stall` grouped by function (sleep of the computer left out), `gui.slow_event` by event / widget class / sender and matched with the Python stall it overlaps, timed sections; `--split` gives time per run before / after a session id. |
+| `input_timing.py` | no | With `LSPR_EVENT_TIMING=1` (fed by `event_timing.py`'s filter): one `gui.interaction` per click / key / wheel (input -> window done: `response_ms`, `settled_ms`, `busy_ms`), one `gui.drag` per drag (`moves_per_s`, move waits, `drop_ms`). Typed text is never logged. Cost of the whole filter ~5 us per Qt event (~1 % of a core at 2,000 events/s), the input part 0.7 us. VS Code task "LSPRi Evaluation with timing". |
+| `last_input.py` | no | The user's last input, named in `gui.stall` and `gui.slow_event` (`last_input`, "-" without the input timing). |
 | `panels/log/` | yes | the Log panel (Section 4) + `LogBridge` timer that pulls from the ring. |
 
 ### Record schema (JSON Lines, `lspri-log/1`)

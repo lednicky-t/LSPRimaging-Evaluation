@@ -52,7 +52,7 @@ def start_gui_stall_watchdog(app: QApplication, system: LogSystem) -> None:
     beat_timer.start()
     watchdog.start()
     app.aboutToQuit.connect(watchdog.stop)
-    install_event_timing(app)  # only with LSPR_EVENT_TIMING=1: which Qt event a stall was in (`event_timing.py`)
+    install_event_timing(app)  # only with LSPR_EVENT_TIMING=1: slow Qt events and each user input's time to answer (`event_timing.py`)
 
 
 def hide_windows_when_quitting(app: QApplication) -> None:

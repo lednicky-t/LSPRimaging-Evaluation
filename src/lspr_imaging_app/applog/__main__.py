@@ -3,11 +3,13 @@
     python -m lspr_imaging_app.applog summary logs/lspri-20261014-101500-4242.jsonl
     python -m lspr_imaging_app.applog grep logs/lspri-....jsonl --level WARNING --text "reference"
     python -m lspr_imaging_app.applog grep logs/lspri-....jsonl --event render.frame --csv
+    python -m lspr_imaging_app.applog report logs/ --last 10 --details
 
 ``summary``: record counts per level, the first errors / warnings, and a timing
 table (count, mean, p50, p95, max, total per event). ``grep``: filtered records as
 text (or ``--jsonl`` / ``--csv``). The file is plain JSON Lines, so ``jq`` and
-pandas read it directly too.
+pandas read it directly too. ``report``: many runs at once, stalls / slow Qt events / timings ranked
+across them, optionally before / after a fix (`report.py`).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from . import report as report_module
 from .aggregate import TimingAggregator
 from .entry import LogEntry
 from .export import entries_to_csv, entries_to_jsonl, entries_to_text
@@ -78,6 +81,12 @@ def main(argv: list[str] | None = None) -> int:
     summary = commands.add_parser("summary", help="counts, first problems and a timing table")
     summary.add_argument("file", type=Path)
     summary.add_argument("--top", type=int, default=25)
+    report = commands.add_parser("report", help="stalls, slow Qt events and timings of many runs, ranked (applog/report.py)")
+    report.add_argument("paths", type=Path, nargs="+", help="log files, or folders (every lspri-*.jsonl in them)")
+    report.add_argument("--last", type=int, default=0, help="only the newest N runs")
+    report.add_argument("--top", type=int, default=15, help="rows per section")
+    report.add_argument("--details", action="store_true", help="the stack / caller of each group's longest record")
+    report.add_argument("--split", default="", help="session id prefix (YYYYMMDD-HHMM): compare runs before / after it")
     grep = commands.add_parser("grep", help="print the records that match")
     grep.add_argument("file", type=Path)
     grep.add_argument("--level", default="DEBUG")
@@ -90,6 +99,16 @@ def main(argv: list[str] | None = None) -> int:
     format_group.add_argument("--csv", action="store_true")
     args = parser.parse_args(argv)
 
+    if args.command == "report":
+        files = report_module.log_files(args.paths)
+        if args.last > 0:
+            files = files[-args.last:]
+        if not files:
+            print("no log files found")
+            return 1
+        runs = [report_module.make_run(path, *read_entries(path)) for path in files]
+        print(report_module.report_text(runs, top=args.top, details=args.details, split=args.split))
+        return 0
     header, entries = read_entries(args.file)
     if args.command == "summary":
         print(summary_text(header, entries, args.top))
