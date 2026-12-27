@@ -89,6 +89,7 @@ class PlotExportButton(QToolButton):
         svg_parts: Callable[[], list[SvgPart]] | None = None,
         figure_scope: Callable[[], AbstractContextManager[None]] | None = None,
         frame_area: FrameArea | None = None,
+        svg_scope: Callable[[], AbstractContextManager[None]] | None = None,
     ) -> None:
         """``name``: the start of the suggested file name and the record's ``plot`` (e.g. "sensorgram"). ``plot_item``: the plot to draw.
         ``data``: the tables of what is drawn now (None: nothing to export); None for a plot with figures only. ``style``: how the button looks
@@ -96,10 +97,13 @@ class PlotExportButton(QToolButton):
         layers of an SVG (``svg_layers.py``; without it every item is named by its kind). ``plot_item`` None: a table with no figure (the ROI / Groups
         table's step columns), the button then offers "Save data" only. ``figure_scope``: a context manager made around every drawing of the figure
         (the Image plot paints its ROI overlay from kept pictures; the scope switches that off while the figure is drawn). ``frame_area``: offers the
-        "Image frame only" switch; while it is on, every figure is drawn inside ``frame_area()`` and only its rectangle is kept."""
+        "Image frame only" switch; while it is on, every figure is drawn inside ``frame_area()`` and only its rectangle is kept. ``svg_scope``: a
+        context manager made around the drawing of an SVG only, inside ``figure_scope`` and before ``svg_parts`` is asked (the Spectra plot draws
+        one item per ROI there, so the SVG has one object per ROI, where the screen and a PNG draw one item per colour)."""
         super().__init__(parent)
         self._svg_parts = svg_parts
         self._figure_scope = figure_scope
+        self._svg_scope = svg_scope
         self._frame_area = frame_area
         self._style = style or style_general_icon_button
         self._name = name
@@ -196,7 +200,8 @@ class PlotExportButton(QToolButton):
         item = self._plot_item()
         with self._scope(), self._area() as area:
             if path.suffix.lower() == ".svg":
-                write_layered_svg(item, path, self._svg_parts() if self._svg_parts is not None else (), title=path.stem, area=area)
+                with self._svg_scope() if self._svg_scope is not None else nullcontext():
+                    write_layered_svg(item, path, self._svg_parts() if self._svg_parts is not None else (), title=path.stem, area=area)
             else:
                 if path.suffix.lower() != ".png":
                     path = path.with_suffix(".png")

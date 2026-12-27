@@ -13,7 +13,10 @@ many 100-300 ms answers that make the app feel sluggish without ever "stalling".
 - ``busy_ms``: the GUI thread's time in the counted stretches; ``stretches`` their number, ``longest_ms`` the longest one.
 
 An input ends (``ended``) when `SETTLE_S` passes without a follow-up (``settled``), when the next input comes (``next input``: the
-user did not wait), or `MAX_S` after it began (``capped``: something keeps the thread busy, Play or a running task). Key auto-repeat
+user did not wait), or `MAX_S` after it began (``capped``: something keeps the thread busy, Play or a running task).
+``busy_before`` counts the stretches (over `BUSY_FLOOR_S`) in the `BUSY_BEFORE_S` before the input: Play makes ~20 a second. An input
+made while the app was already busy has no "done" moment of its own (Play's frames count as its follow-ups), so the report judges it by
+its first answer and its longest stretch (`report.py`). Key auto-repeat
 and a run of wheel turns on one widget are one input (``count``). Work that is not the input's but happens to start in its window (a
 scan result arriving) is counted too: the numbers are an upper bound, read them with the target.
 
@@ -30,6 +33,7 @@ No Qt here: the event filter in `event_timing.py` calls `event` for every event,
 from __future__ import annotations
 
 import logging
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -42,6 +46,7 @@ logger = logging.getLogger(__name__)
 SETTLE_S = 0.3
 MAX_S = 10.0
 BUSY_FLOOR_S = 0.002
+BUSY_BEFORE_S = 1.0
 
 PRESS = "press"
 DOUBLE_CLICK = "double-click"
@@ -56,6 +61,7 @@ class _Open:
     started: float
     last_end: float  # end of the last counted stretch (the input itself at first)
     count: int = 1
+    busy_before: int = 0
     first_idle: float | None = None
     busy: float = 0.0
     stretches: int = 0
@@ -87,6 +93,7 @@ class InputTiming:
         self._open: _Open | None = None
         self._press: tuple[str, float] | None = None  # (target, time) of the button press a drag would start from
         self._drag: _Drag | None = None
+        self._recent: deque[float] = deque(maxlen=64)  # end times of the latest stretches over the floor (for ``busy_before``)
 
     # -- every event / every wait -------------------------------------------------------------------------------------------------
     def event(self, now: float) -> None:
@@ -100,6 +107,8 @@ class InputTiming:
         """The event loop is about to wait: the busy stretch ends."""
         start = self._stretch_start if self._stretch_start is not None else now
         self._stretch_start = None
+        if now - start >= self._floor:
+            self._recent.append(now)
         current = self._open
         if current is not None:
             if current.first_idle is None:
@@ -129,7 +138,8 @@ class InputTiming:
             return
         if current is not None:
             self._close("next input")
-        self._open = _Open(kind=kind, target=target, started=now, last_end=now)
+        busy_before = sum(1 for end in self._recent if now - end <= BUSY_BEFORE_S)
+        self._open = _Open(kind=kind, target=target, started=now, last_end=now, busy_before=busy_before)
         last_input.note(f"{kind} {target}", now)
 
     def press(self, target: str, now: float) -> None:
@@ -187,7 +197,7 @@ class InputTiming:
             "gui.interaction", kind=current.kind, target=current.target, count=current.count,
             response_ms=_ms((current.first_idle if current.first_idle is not None else end) - current.started),
             settled_ms=_ms(end - current.started), busy_ms=_ms(current.busy), stretches=current.stretches,
-            longest_ms=_ms(current.longest), ended=ended,
+            longest_ms=_ms(current.longest), ended=ended, busy_before=current.busy_before,
         )
 
     def _report_drag(self, drag: _Drag, now: float) -> None:

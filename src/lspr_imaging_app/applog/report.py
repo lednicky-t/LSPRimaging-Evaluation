@@ -20,7 +20,10 @@ the three kinds of timing record of many runs side by side, each grouped and ran
   typically a handler that set a tooltip and then went on computing).
 - **Interactions** (``gui.interaction``, `input_timing.py`, same runs): each click / key / wheel turn, grouped by kind and target, with
   the time until the window was done (``settled_ms``) and its first answer (``response_ms``). Ranked by the time over
-  `TARGET_MS` (100 ms, where an answer stops feeling instant), so a frequent slow click outranks a rare one.
+  `TARGET_MS` (100 ms, where an answer stops feeling instant), so a frequent slow click outranks a rare one. An input made **during
+  continuous work** (Play, a task that keeps posting progress: `during_continuous_work`) has no "done" moment of its own, since the
+  work's own redraws count as its follow-ups until the 10 s cap. Those are listed apart and judged by their worst single wait: the first
+  answer or the longest stretch, whichever is longer.
 - **Drags** (``gui.drag``): per target, the moves per second the user saw and how long a move waited (p95), and the drop.
 - **Timed sections** (records with ``dur_ms``): the app's own stage timings, as in ``summary``.
 
@@ -50,6 +53,11 @@ ASLEEP_MAX_LOOKS_PER_S = 0.1
 # A stall's start is the last beat before it (beats every 50 ms) and its record is written up to a watchdog look (100 ms) after it ends.
 _OVERLAP_SLACK_S = 0.15
 TARGET_MS = 100.0  # an answer within this feels instant
+# An input is "during continuous work" when the GUI thread was already busy before it (Play: ~20 stretches a second), when its
+# measurement ran to the cap, or when its follow-ups came as a steady stream (records without ``busy_before``, a task's progress).
+CONTINUOUS_BEFORE = 5  # busy_before: stretches in the second before the input
+CONTINUOUS_RATE_PER_S = 5.0  # stretches per second over ... (Play ran at 7-9; a slow click's own follow-ups at up to ~4)
+CONTINUOUS_MIN_MS = 1000.0  # ... a settled time at least this long
 _LINE = re.compile(r":\d+$")
 _KEY_WIDTH = 62
 
@@ -120,6 +128,7 @@ class Report:
     asleep: list[tuple[str, float]]  # (session, ms) of stall records left out: the computer was asleep (`is_asleep`)
     interactions: dict[str, Group] = field(default_factory=dict)
     drags: dict[str, Group] = field(default_factory=dict)
+    busy_interactions: dict[str, Group] = field(default_factory=dict)  # inputs during continuous work; times = worst single wait
 
 
 # -- reading ----------------------------------------------------------------------------------------------------------------------
@@ -186,6 +195,18 @@ def _overlapping_place(spans: Sequence[tuple[float, float, str]], start: float, 
     return best
 
 
+def during_continuous_work(fields: dict) -> bool:
+    """A ``gui.interaction`` made while something kept the GUI thread busy anyway (see `CONTINUOUS_BEFORE`)."""
+    before = _number(fields.get("busy_before"))
+    if before is not None and before >= CONTINUOUS_BEFORE:
+        return True
+    if fields.get("ended") == "capped":
+        return True
+    settled = _number(fields.get("settled_ms")) or 0.0
+    stretches = _number(fields.get("stretches")) or 0.0
+    return settled >= CONTINUOUS_MIN_MS and stretches / (settled / 1000.0) >= CONTINUOUS_RATE_PER_S
+
+
 def build_report(runs: Sequence[Run]) -> Report:
     stalls: dict[str, Group] = {}
     slow: dict[str, Group] = {}
@@ -193,6 +214,7 @@ def build_report(runs: Sequence[Run]) -> Report:
     asleep: list[tuple[str, float]] = []
     interactions: dict[str, Group] = {}
     drags: dict[str, Group] = {}
+    busy_interactions: dict[str, Group] = {}
     for run in runs:
         python_stalls = _python_stalls(run.entries)
         for entry in run.entries:
@@ -227,9 +249,15 @@ def build_report(runs: Sequence[Run]) -> Report:
                 key = f"{fields.get('kind', '?')} {fields.get('target', '?')}"
                 detail = (f"response {fields.get('response_ms')} ms, busy {fields.get('busy_ms')} ms in {fields.get('stretches')} stretch(es), "
                           f"longest {fields.get('longest_ms')} ms, ended: {fields.get('ended')}")
-                group = interactions.setdefault(key, Group(key))
-                group.add(run.session, ms, detail)
-                group.second.append(_number(fields.get("response_ms")) or 0.0)
+                response = _number(fields.get("response_ms")) or 0.0
+                if during_continuous_work(fields):
+                    worst = max(response, _number(fields.get("longest_ms")) or 0.0)
+                    group = busy_interactions.setdefault(key, Group(key))
+                    group.add(run.session, worst, detail)
+                else:
+                    group = interactions.setdefault(key, Group(key))
+                    group.add(run.session, ms, detail)
+                group.second.append(response)
             elif entry.event == "gui.drag":
                 ms = _number(fields.get("move_p95_ms"))
                 if ms is None:
@@ -242,7 +270,7 @@ def build_report(runs: Sequence[Run]) -> Report:
                 group.third.append(_number(fields.get("drop_ms")) or 0.0)
             elif entry.dur_ms is not None and entry.event:
                 timings.setdefault(entry.event, Group(entry.event)).add(run.session, float(entry.dur_ms))
-    return Report(list(runs), stalls, slow, timings, asleep, interactions, drags)
+    return Report(list(runs), stalls, slow, timings, asleep, interactions, drags, busy_interactions)
 
 
 # -- text -------------------------------------------------------------------------------------------------------------------------
@@ -317,6 +345,21 @@ def _interactions_text(report: Report, top: int, details: bool) -> list[str]:
     return lines
 
 
+def _busy_interactions_text(report: Report, top: int, details: bool) -> list[str]:
+    lines = ["INPUTS DURING CONTINUOUS WORK (Play, a running task): worst single wait = first answer or longest stretch, ranked by time over "
+             f"{TARGET_MS:.0f} ms"]
+    if not report.busy_interactions:
+        return lines + ["  none recorded"]
+    lines.append(f"  {'input':<{_KEY_WIDTH}}{'n':>5}{'runs':>6}{'over s':>8}{'p50 ms':>8}{'max ms':>8}{'first p50':>10}")
+    for group in sorted(report.busy_interactions.values(), key=lambda group: -group.over_target)[:top]:
+        first = _percentile(sorted(group.second), 0.5)
+        lines.append(f"  {_short(group.key):<{_KEY_WIDTH}}{len(group.times):>5}{len(group.sessions):>6}{group.over_target / 1000:>8.1f}"
+                     f"{group.percentile(0.5):>8.0f}{max(group.times):>8.0f}{first:>10.0f}")
+        if details:
+            lines.append("      worst: " + group.detail)
+    return lines
+
+
 def _drags_text(report: Report, top: int, details: bool) -> list[str]:
     lines = ["DRAGS (mouse moved with a button held), by target, slowest moves first"]
     if not report.drags:
@@ -380,7 +423,7 @@ def _cost(group: Group | None, runs: int) -> float:
 
 def report_text(runs: Sequence[Run], *, top: int = 15, details: bool = False, split: str = "") -> str:
     report = build_report(runs)
-    sections = [_runs_text(report), _interactions_text(report, top, details), _drags_text(report, top, details),
+    sections = [_runs_text(report), _interactions_text(report, top, details), _busy_interactions_text(report, top, details), _drags_text(report, top, details),
                 _stalls_text(report, top, details), _slow_text(report, top, details), _timings_text(report, top)]
     if split:
         sections.append(split_text(runs, split, top))

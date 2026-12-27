@@ -190,21 +190,25 @@ def write_layered_svg(plot_item: pg.PlotItem, path: Path, parts: Sequence[SvgPar
         fragments: list[tuple[int, str, str, bool, list[ET.Element]]] = []
         part_items = set(owner)
         view_box = plot_item.getViewBox()
-        for part in all_parts:
-            keep = [i for i in _subtree(part.item) if owner.get(id(i)) == id(part.item)]
-            first = min((order.get(id(i), len(order)) for i in keep), default=len(order))
-            ancestors = _ancestors(part.item)
-            inside = any(a is view_box for a in ancestors)  # drawn in the plot area: clipped to it (below)
-            undo = part.setup() if part.setup is not None else None
-            try:
-                elements = _render_part(scene, rect, width, height, painted, keep, ancestors)
-            finally:
-                if undo is not None:
-                    undo()
-            fragments.append((first, part.layer, part.name, inside, elements))
-        # Whatever no part draws (frames of the plot, items without a name): one more fragment, the named parts transparent.
-        others_hidden = [i for i in painted if id(i) in part_items]
-        fragments.append((len(order), "Other", "Other", False, _render_part(scene, rect, width, height, painted, None, [], hide=others_hidden)))
+        # Every painted item is made transparent once; each part then gives back the opacity of its own items and their parents only, so the
+        # cost grows with the parts, not parts x items (thousands of parts for a Spectra plot of many ROIs).
+        opacities = {id(i): (i, i.opacity()) for i in painted}
+        for item in painted:
+            item.setOpacity(0.0)
+        try:
+            for part in all_parts:
+                keep = [i for i in _subtree(part.item) if owner.get(id(i)) == id(part.item)]
+                first = min((order.get(id(i), len(order)) for i in keep), default=len(order))
+                ancestors = _ancestors(part.item)
+                inside = any(a is view_box for a in ancestors)  # drawn in the plot area: clipped to it (below)
+                elements = _render_part(scene, rect, width, height, opacities, keep, ancestors, part.setup)
+                fragments.append((first, part.layer, part.name, inside, elements))
+            # Whatever no part draws (frames of the plot, items without a name): one more fragment, the named parts transparent.
+            others = [i for i in painted if id(i) not in part_items]
+            fragments.append((len(order), "Other", "Other", False, _render_part(scene, rect, width, height, opacities, others, [])))
+        finally:
+            for item, opacity in opacities.values():
+                item.setOpacity(opacity)
     finally:
         helper.setExportMode(False)
         for item, mode in caches:
@@ -283,26 +287,28 @@ def _unique_id(text: str, used: set[str]) -> str:
     return candidate
 
 
-def _render_part(scene, rect: QRectF, width: int, height: int, painted: list[QGraphicsItem], keep: list[QGraphicsItem] | None,
-                 ancestors: list[QGraphicsItem], hide: list[QGraphicsItem] | None = None) -> list[ET.Element]:
-    """The SVG elements of one part: ``keep`` drawn (its ``ancestors`` not painting themselves), every other painted item transparent; or with
-    ``keep`` None, everything but ``hide`` drawn. Restores what it changed."""
-    keep_ids = None if keep is None else {id(i) for i in keep}
-    ancestor_ids = {id(i) for i in ancestors}
-    hide_ids = {id(i) for i in (hide or [])}
-    opacities, flags = [], []
-    for item in painted:
-        if keep_ids is not None and id(item) in keep_ids:
+def _render_part(scene, rect: QRectF, width: int, height: int, opacities: dict[int, tuple[QGraphicsItem, float]], keep: list[QGraphicsItem],
+                 ancestors: list[QGraphicsItem], setup: Callable[[], Callable[[], None]] | None = None) -> list[ET.Element]:
+    """The SVG elements of one part. Every painted item (the keys of ``opacities``: id -> (item, its own opacity)) is transparent on entry;
+    ``keep`` is drawn with its own opacity, its ``ancestors`` too but not painting themselves. ``setup`` (the part's own, `SvgPart.setup`)
+    runs after that, so what it changes wins (an axis drawn as its grid only makes its title transparent), and is undone before the return.
+    Leaves everything as it found it."""
+    keep_ids = {id(i) for i in keep}
+    shown, flags = [], []
+    for item in keep:
+        if id(item) in opacities:
+            shown.append(item)
+    for item in ancestors:
+        if id(item) not in opacities or id(item) in keep_ids:
             continue
-        if id(item) in ancestor_ids:
-            # A parent that clips its children (the view box: a curve beyond the visible range is cut at the frame) must stay as it is: Qt
-            # ignores the clip of an item with no contents, and the parts came out uncut (seen 2026-11-03). Such parents draw nothing themselves.
-            if not item.flags() & QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape:
-                flags.append((item, bool(item.flags() & QGraphicsItem.GraphicsItemFlag.ItemHasNoContents)))
-                item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, True)
-        elif keep_ids is not None or id(item) in hide_ids:
-            opacities.append((item, item.opacity()))
-            item.setOpacity(0.0)
+        shown.append(item)
+        # A parent that clips its children (the view box: a curve beyond the visible range is cut at the frame) must stay as it is: Qt
+        # ignores the clip of an item with no contents, and the parts came out uncut (seen 2026-11-03). Such parents draw nothing themselves.
+        if not item.flags() & QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape:
+            flags.append((item, bool(item.flags() & QGraphicsItem.GraphicsItemFlag.ItemHasNoContents)))
+            item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, True)
+    for item in shown:
+        item.setOpacity(opacities[id(item)][1])
     buffer = QBuffer()
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
     generator = QSvgGenerator()
@@ -310,13 +316,19 @@ def _render_part(scene, rect: QRectF, width: int, height: int, painted: list[QGr
     generator.setOutputDevice(buffer)
     generator.setSize(QSize(width, height))
     generator.setViewBox(QRectF(0.0, 0.0, width, height))
-    painter = QPainter(generator)
+    undo = None
     try:
-        scene.render(painter, QRectF(0.0, 0.0, width, height), rect)
+        undo = setup() if setup is not None else None
+        painter = QPainter(generator)
+        try:
+            scene.render(painter, QRectF(0.0, 0.0, width, height), rect)
+        finally:
+            painter.end()
     finally:
-        painter.end()
-        for item, opacity in opacities:
-            item.setOpacity(opacity)
+        if undo is not None:
+            undo()
+        for item in shown:
+            item.setOpacity(0.0)
         for item, had in flags:
             item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, had)
     data: QByteArray = buffer.data()

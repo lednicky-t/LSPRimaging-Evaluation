@@ -432,7 +432,10 @@ class SpectraPanel(QWidget):
         self._ribbon.add_group("Fit", self._fit, self._order, self._window_mode)
         self._ribbon.add_group("Metric", self._metric, self._metric_range)
         self._ribbon.add_group("View", self._view_menu)
-        self.export_button = PlotExportButton("spectra", lambda: self._plot.plot_item(), self._export_data, self, svg_parts=self._plot.export_parts)
+        self.export_button = PlotExportButton(
+            "spectra", lambda: self._plot.plot_item(), self._export_data, self,
+            svg_parts=self._plot.export_parts, svg_scope=self._plot.drawn_per_roi,  # an SVG has one object per ROI, also when the screen merges them
+        )
         self._ribbon.add_group("Export", self.export_button)
         self._ribbon.add_stretch()
         self._ribbon_drawer = rolled_ribbon(self._ribbon, "Show the spectra controls.", self)

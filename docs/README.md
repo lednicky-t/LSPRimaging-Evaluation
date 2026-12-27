@@ -277,6 +277,7 @@ Measurements of where time or memory went.
 - [`play_pixmap_cache_2026-11-11.md`](play_pixmap_cache_2026-11-11.md): Play at 4-5 fps: Qt pixmap cache too small (2026-11-11)
 - [`reorder_redraw_cost_2026-11-22.md`](reorder_redraw_cost_2026-11-22.md): Cost of re-ordering the plots (legend order, draw order, legend corner), 2026-11-22
 - [`snapshot_source_cost_2026-11-23.md`](snapshot_source_cost_2026-11-23.md): The freeze after "Add selection to the mask" (2026-11-23)
+- [`spectra_merged_drawing_2026-12-27.md`](spectra_merged_drawing_2026-12-27.md): Spectra above 50 ROIs drawn one item per colour (2,000 ROIs: 11.7 s -> 0.5 s), SVG still one object per ROI, layered SVG writer no longer quadratic (2026-12-27)
 - [`spectra_sensorgram_draw_cost_2026-11-02.md`](spectra_sensorgram_draw_cost_2026-11-02.md): Spectra / Sensorgram draw cost, and what is left in the Image panel (2026-11-02)
 - [`startup_time_2026-11-11.md`](startup_time_2026-11-11.md): Startup time, 2026-11-11: where it goes, two fixes
 - [`voigt_fit_and_analysis_speedups_2026-11-02.md`](voigt_fit_and_analysis_speedups_2026-11-02.md): Voigt fit and analysis speed-ups (2026-11-02/03)

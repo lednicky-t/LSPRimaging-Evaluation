@@ -12,13 +12,14 @@ display only. Everything the panel hands over and gets back stays in nm (spectra
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
 
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QGraphicsItem, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGraphicsItem, QGraphicsRectItem, QLabel, QVBoxLayout, QWidget
 
 from lspr_ui import get_active_theme
 
@@ -39,6 +40,7 @@ X_UNITS = ("nm", "ev")
 X_LABELS = {"nm": "Wavelength (nm)", "ev": "Photon energy (eV)"}
 _LABEL_HIT_MARGIN = 4.0  # pixels around the x axis label that still count as a double-click on it
 MAX_LEGEND_ROIS = 6
+MERGE_ABOVE_ROIS = 50  # more ROIs than this: the screen draws one item per colour (`SpectraPlot._draw_merged`); never below MAX_LEGEND_ROIS
 _DIM_ALPHA = 90
 _WINDOW_BRUSH = (120, 160, 255, 40)
 LINE_STYLES = ("solid", "dash", "dot", "dashdot")  # the styles of the line that joins the measured points (the View menu's picker)
@@ -51,6 +53,38 @@ FIT_WIDE_MAX_ROIS = 10  # with more ROIs the fitted curves are 1 px antialiased:
 DEFAULT_POINT_SIZE = 6
 POINT_SIZE_RANGE = (2, 20)
 
+
+def _fit_width(roi_count: int) -> float:
+    return FIT_WIDTH if roi_count <= FIT_WIDE_MAX_ROIS else 1.0
+
+
+class _ItemsUnder:
+    """New items hung from ``container`` (`SpectraPlot.drawn_per_roi`): the ``take`` of `PlotItemPool` for items that live for one export,
+    outside pyqtgraph's own lists of the plot (so they leave with their container, in one step)."""
+
+    def __init__(self, container: QGraphicsItem) -> None:
+        self._container = container
+
+    def take(self, _kind: str, factory, *, z: float | None = None) -> pg.GraphicsObject:
+        item = factory()
+        if z is not None:
+            item.setZValue(z)
+        item.setParentItem(self._container)
+        return item
+
+
+def _end_to_end(curves: Sequence[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
+    """x and y of several curves one after the other with a NaN between two: drawn with ``connect="finite"``, no line joins them."""
+    gap = np.array([np.nan])
+    xs: list[np.ndarray] = []
+    ys: list[np.ndarray] = []
+    for x, y in curves:
+        if xs:
+            xs.append(gap)
+            ys.append(gap)
+        xs.append(np.asarray(x, dtype=np.float64))
+        ys.append(np.asarray(y, dtype=np.float64))
+    return (np.concatenate(xs), np.concatenate(ys)) if xs else (np.empty(0), np.empty(0))
 
 
 def _marker_pens(alphas: list[int]):
@@ -118,6 +152,8 @@ class SpectraPlot(QWidget):
         self._item.setLabel("left", Y_LABELS["absorbance"])
         self._legend: pg.LegendItem | None = None
         self._pool = PlotItemPool(self._item)
+        self._merged = False  # the last draw put one item per colour (more than MERGE_ABOVE_ROIS ROIs), not one per ROI
+        self._marker: pg.ScatterPlotItem | None = None  # the item with every metric marker, while one is drawn
         self._show_points, self._point_size = True, DEFAULT_POINT_SIZE
         self._show_lines, self._line_style = True, "solid"
         self._window = pg.LinearRegionItem(values=(0.0, 1.0), brush=pg.mkBrush(*_WINDOW_BRUSH), pen=pg.mkPen(120, 160, 255, 160), movable=True)
@@ -143,8 +179,9 @@ class SpectraPlot(QWidget):
     # -- theme -----------------------------------------------------------------------------------------------------------------
 
     def export_parts(self) -> list[SvgPart]:
-        """What each drawn item is, for a layered SVG (`svg_layers.py`): per ROI its spectrum, error bars and fitted curve; the metric markers, the
-        fit window and the wavelength cursor. Axes and legend are named there."""
+        """What each drawn item is, for a layered SVG (`svg_layers.py`): per ROI its spectrum, error bars and fitted curve (inside
+        `drawn_per_roi`, which the SVG export opens; per colour outside it above `MERGE_ABOVE_ROIS` ROIs); the metric markers, the fit window and
+        the wavelength cursor. Axes and legend are named there."""
         parts = list(getattr(self, "_svg_parts", []))
         parts += [SvgPart("Cursor", "Wavelength cursor line", self._axis_cursor.line), SvgPart("Cursor", "Wavelength cursor handle", self._axis_cursor.handle)]
         if self._window_in_scene:
@@ -170,7 +207,8 @@ class SpectraPlot(QWidget):
 
     @property
     def _items(self) -> list[pg.GraphicsObject]:
-        """The items drawn now: per ROI the points (and line), the error bars and the fitted curve (each when drawn), then one item with every metric marker."""
+        """The items drawn now: per ROI (per colour above `MERGE_ABOVE_ROIS` ROIs) the points (and line), the error bars and the fitted curve
+        (each when drawn), then one item with every metric marker."""
         return self._pool.drawn
 
     # -- the x unit ------------------------------------------------------------------------------------------------------------------
@@ -281,18 +319,77 @@ class SpectraPlot(QWidget):
         self, entries: Sequence[tuple[str, str, RoiSpectrum]], *, error_bars: bool, dimmed: Collection[int] = frozenset()
     ) -> None:
         """``entries``: (legend name, colour hex, spectrum) per ROI. ``dimmed``: the ROI ids whose results are out of date (drawn faint, still
-        readable).
+        readable). The view then fits what is drawn.
 
         The items are reused between redraws (`PlotItemPool`): creating and adding ~4 items per ROI took ~2 s on the GUI thread for 160 ROIs
-        (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``)."""
+        (``docs/spectra_sensorgram_draw_cost_2026-11-02.md``). With more than `MERGE_ABOVE_ROIS` ROIs the screen draws one item per colour
+        instead (`_draw_merged`); an export draws one item per ROI again (`drawn_per_roi`)."""
         self._last_draw = (entries, error_bars, dimmed)
+        self._draw(merged=len(entries) > MERGE_ABOVE_ROIS)
+        self._autoscale()
+
+    @contextmanager
+    def drawn_per_roi(self) -> Iterator[None]:
+        """Around an SVG export (`PlotExportButton` ``svg_scope``): inside it every ROI is drawn by its own items, so the layered SVG holds
+        one named object per ROI (in the shared "Spectra" / "Fits" / "Error bars" layers); afterwards the screen's drawing comes back. The
+        view is not touched: the figure shows what the screen showed. The per-ROI items exist only inside: they hang from one container item,
+        taken out of the plot in one step at the end (one by one, pyqtgraph took ~15 s for 2,000 ROIs, and hidden items left in the plot slow
+        every zoom). Making them takes ~5 s for 2,000 ROIs. A PNG or a copy draws what the screen draws."""
+        if not self._merged or self._last_draw is None:
+            yield
+            return
+        entries, error_bars, dimmed = self._last_draw
+        screen_items = [item for item in self._pool.drawn if item is not self._marker]  # the per-colour items (the markers stay as they are)
+        screen_parts = self._svg_parts
+        container = QGraphicsRectItem()  # draws nothing itself; stacked where the per-colour items are
+        container.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, True)
+        container.setParentItem(self._item.getViewBox().childGroup)
+        if screen_items:
+            container.stackBefore(screen_items[0])
+        try:
+            for item in screen_items:
+                item.setVisible(False)
+            self._svg_parts = []
+            self._draw_per_roi(entries, error_bars, dimmed, _fit_width(len(entries)), [], _ItemsUnder(container))
+            self._svg_parts += [part for part in screen_parts if part.layer == "Metric markers"]
+            yield
+        finally:
+            scene = container.scene()
+            if scene is not None:
+                scene.removeItem(container)
+            for item in screen_items:
+                item.setVisible(True)
+            self._svg_parts = screen_parts
+
+    def _draw(self, *, merged: bool) -> None:
+        """Draw `_last_draw` (one item per ROI, or per colour when `merged`) without touching the view."""
+        assert self._last_draw is not None
+        entries, error_bars, dimmed = self._last_draw
+        self._merged = merged
         self._svg_parts: list[SvgPart] = []  # names for a layered SVG export (svg_layers.py)
         pool = self._pool
         pool.begin()
         if self._legend is not None:
             self._legend.clear()
-        fit_width = FIT_WIDTH if len(entries) <= FIT_WIDE_MAX_ROIS else 1.0
+        fit_width = _fit_width(len(entries))
         markers: list[tuple[float, float, object, int, int]] = []  # (x, y, brush, alpha, ROI id)
+        if merged:
+            self._draw_merged(entries, error_bars, dimmed, fit_width, markers)
+        else:
+            self._draw_per_roi(entries, error_bars, dimmed, fit_width, markers, pool)
+        self._marker = None
+        if markers:  # one item for every ROI's marker, on top (one item per ROI cost ~0.4 ms each in pyqtgraph's bookkeeping)
+            marker = self._marker = pool.take("marker", self._new_marker_item, z=1.0)
+            self._svg_parts.append(SvgPart("Metric markers", "Markers", marker))
+            marker.setData(
+                [m[0] for m in markers], [m[1] for m in markers], symbol="d", size=11, brush=[m[2] for m in markers],
+                pen=_marker_pens([m[3] for m in markers]), data=[m[4] for m in markers],  # each point remembers its ROI: a click selects it
+            )
+        pool.end()
+
+    def _draw_per_roi(self, entries, error_bars: bool, dimmed: Collection[int], fit_width: float, markers: list, pool) -> None:
+        """Per ROI: the points (and the line joining them), the error bars and the fitted curve, each its own item taken from ``pool`` (the
+        plot's `PlotItemPool`, or `_ItemsUnder` for an export), with a legend up to `MAX_LEGEND_ROIS` ROIs."""
         if len(entries) <= MAX_LEGEND_ROIS and self._legend is None:
             self._legend = self._item.addLegend(offset=(8, 8))
         for name, color_hex, spectrum in entries:
@@ -331,15 +428,57 @@ class SpectraPlot(QWidget):
                     self._legend.addItem(fit, legend_name)
             if spectrum.metric_wavelength_nm is not None and spectrum.metric_value is not None:
                 markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, pg.mkBrush(color), alpha, int(spectrum.roi_id)))
-        if markers:  # one item for every ROI's marker, on top (one item per ROI cost ~0.4 ms each in pyqtgraph's bookkeeping)
-            marker = pool.take("marker", self._new_marker_item, z=1.0)
-            self._svg_parts.append(SvgPart("Metric markers", "Markers", marker))
-            marker.setData(
-                [m[0] for m in markers], [m[1] for m in markers], symbol="d", size=11, brush=[m[2] for m in markers],
-                pen=_marker_pens([m[3] for m in markers]), data=[m[4] for m in markers],  # each point remembers its ROI: a click selects it
-            )
-        pool.end()
-        self._autoscale()
+
+    def _draw_merged(self, entries, error_bars: bool, dimmed: Collection[int], fit_width: float, markers: list) -> None:
+        """One item per colour (and dimming) for the points and lines, one for the error bars and one for the fitted curves, instead of one per
+        ROI: 2,000 ROIs took ~12 s on the GUI thread to show the first time and ~2.5 s per redraw, ~0.55 s and ~0.33 s this way
+        (`docs/spectra_merged_drawing_2026-12-27.md`). Every ROI keeps its colour, points and curve; the ROIs of one colour are put end to end
+        with a NaN between two, and ``connect="finite"`` leaves the gap undrawn (as it does at a missing value inside one spectrum, which is
+        what pyqtgraph's own "auto" does for a single ROI). What differs from `_draw_per_roi`: where lines cross, the order is by colour, not
+        by ROI. No legend (it is shown up to `MAX_LEGEND_ROIS` ROIs only)."""
+        pool = self._pool
+        groups: dict[tuple[str, int], list[RoiSpectrum]] = {}  # (colour, alpha) -> its ROIs, in the order given
+        brushes: dict[tuple[str, int], object] = {}  # one brush per colour: the marker item then styles its points by colour, not by ROI
+        for _name, color_hex, spectrum in entries:
+            if spectrum.values.size == 0:
+                continue
+            alpha = _DIM_ALPHA if spectrum.roi_id in dimmed else 255
+            groups.setdefault((color_hex, alpha), []).append(spectrum)
+            if spectrum.metric_wavelength_nm is not None and spectrum.metric_value is not None:
+                brush = brushes.get((color_hex, alpha))
+                if brush is None:
+                    color = QColor(color_hex)
+                    color.setAlpha(alpha)
+                    brush = brushes[(color_hex, alpha)] = pg.mkBrush(color)
+                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, brush, alpha, int(spectrum.roi_id)))
+        for (color_hex, alpha), spectra in groups.items():
+            color = QColor(color_hex)
+            color.setAlpha(alpha)
+            line = QColor(color)
+            line.setAlpha(min(alpha, 150))
+            name = f"{len(spectra)} ROIs in {color_hex}" + (" (out of date)" if alpha != 255 else "")
+            if self._show_points or self._show_lines:
+                x, y = _end_to_end([(s.wavelengths_nm, s.values) for s in spectra])
+                pen = pg.mkPen(line, width=_LINE_WIDTH[self._line_style], style=_PEN_STYLES[self._line_style]) if self._show_lines else pg.mkPen(None)
+                points = pool.take("points of a colour", pg.PlotDataItem)
+                points.setData(
+                    self._axis(x), y, connect="finite", pen=pen, symbol="o" if self._show_points else None, symbolSize=self._point_size,
+                    symbolBrush=pg.mkBrush(color), symbolPen=None,
+                )
+                self._svg_parts.append(SvgPart("Spectra", name, points))
+            if error_bars:
+                x = np.concatenate([np.asarray(s.wavelengths_nm, dtype=np.float64) for s in spectra])
+                y = np.concatenate([np.asarray(s.values, dtype=np.float64) for s in spectra])
+                errors = np.concatenate([np.asarray(s.errors, dtype=np.float64) for s in spectra])
+                bars = pool.take("error bars of a colour", lambda: pg.ErrorBarItem(x=np.empty(0), y=np.empty(0), beam=0.0))
+                bars.setData(x=self._axis(x), y=y, height=2.0 * np.where(np.isfinite(errors), errors, 0.0), beam=0.0, pen=pg.mkPen(color, width=1))
+                self._svg_parts.append(SvgPart("Error bars", name, bars))
+            fitted = [(s.fit_wavelengths_nm, s.fit_values) for s in spectra if s.fit_values is not None]
+            if fitted:
+                x, y = _end_to_end(fitted)
+                fit = pool.take("fits of a colour", pg.PlotCurveItem)
+                fit.setData(self._axis(x), y, connect="finite", pen=pg.mkPen(color, width=fit_width), antialias=fit_width <= 1.0)
+                self._svg_parts.append(SvgPart("Fits", name, fit))
 
     def _new_marker_item(self) -> pg.ScatterPlotItem:
         """The one item that draws every metric marker; made once (the pool reuses it), so the click is connected once."""
