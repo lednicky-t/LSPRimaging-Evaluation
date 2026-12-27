@@ -1,7 +1,8 @@
 # ROI table: the table keeps its own row selection (fix 2a)
 
 > **Status: open.** Plan approved 2026-12-26 with every proposal of D1-D5 as written. Step 0 done 2026-12-27 (baseline, plus a separate per-click fix: see the end of
-> this doc). Step 1 built 2026-12-27. Next: step 2.
+> this doc). Steps 1-7 built 2026-12-27 (results at the end). Left: the maintainer tries the table by hand (gesture table), and the next real start-up of the LbL
+> session shows the in-app `select_ms`.
 
 ## Pick up here
 
@@ -228,3 +229,42 @@ are drawn again (`values_changed_rect`, full width, so frozen columns too) is un
 - **Ctrl+click on a member of a picked group takes that ROI out and un-picks the header.** In Qt the member row was not itself selected (only the header was), so
   Ctrl+click *added* the row, and the selection did not change at all. This case is not in the gesture table. The new rule is the one the gesture table's "Ctrl+click: add or
   remove that row" implies.
+
+## Steps 2-7 result (2026-12-27)
+
+Steps 2 to 5 are one change: step 2 alone (painting from the table's set while Qt still selected) cannot be checked, since Qt's own selection would paint the rows anyway.
+
+- **View** (`view.py`): selection mode `NoSelection`; `RowSelection` held by the view; `drawRow` adds `State_Selected` before Qt draws the row (Qt starts each cell from
+  the state it is handed: confirmed by the hashes below); the pinned cells, label focus, locked frame, cell picking and wheel steps ask `is_row_selected`. Mouse press /
+  move / release, keys (navigation, Ctrl+A, Ctrl+Space, Space) and `startDrag` as in the gesture table. Model helpers: `header_key`, `row_key`, `header_members`,
+  `index_of_row`; `roi_index_runs` (only for Qt's ranges) removed.
+- **Panel**: `row_selection_wiring.py` keeps the view and `SelectionModule` in step (no `_syncing`, no bounce-back); `_view_selection`, `_view_selected_ids`,
+  `_select_group_headers`, `_on_view_selection_changed`, `_apply_selection_to_view` removed. "Only group headers picked" (`headers_only`) replaces "no ROI row selected".
+  Fill down takes table order (D3). `panel.py` 1,531 -> 1,422 lines.
+- **Shortcuts**: rows for Ctrl+A, Ctrl+Space, Space, the arrow keys, the row clicks and the drag of selected rows.
+- **Tests**: 6 files moved off Qt's selection model to `select_rows` / `row_selection()`; new `test_lspri_roi_table_row_gestures.py` (19 tests, real `QTest` clicks,
+  drags and keys, every one ending with the tripwire "Qt's selection model holds nothing"). The planned speed test is the structural one instead (no `sizeHint` on a
+  selection change, no Qt selection): a time bound offscreen would be flaky on CI.
+- **Docs**: `.claude/rules/lspri-roi-table.md`, the view's docstring, `TESTING.md` (D1, screen readers), `gui_stalls_lbl_session_2026-12-26.md` finding 2.
+
+**One visible change, not in the gesture table:** clicking a group header now also highlights its member rows. Qt's selection held only the header row, so the members
+of a clicked header were not drawn selected, though `SelectionModule` held them (and a selection made on the image did draw them). Now the table draws what the module holds,
+however it was selected.
+
+**Step 7, the after numbers** (`tools/roi_table_selection_bench.py`, same machine, median):
+
+| Operation | before (step 0) | after the per-click fix | after 2a |
+|---|---|---|---|
+| select all, from none | 597 | 104 | 19 |
+| select 1, from all | 509 | 23 | 9 |
+| select 1, from 1 other | 488 | 9 | 10 |
+| select none, from all | 500 | 21 | 9 |
+| pick 2 group headers | (Qt only) | (Qt only) | 10 |
+| rebuild's `select_ms` (view reset, all selected + locked) | 76 | 86 | 9 |
+| paints | 143 / 121 / 127 | 137 / 117 / 124 | 127 / 122 / 121 |
+
+Pixel hashes: seven of eight identical to step 0. The eighth, "two group headers picked", is now `a83502866d43`, the same as "all selected": the two groups' members
+are drawn selected too (above), and with two full groups on screen every row on screen is selected. The bench's header pick goes through `select_rows` now (the line its
+docstring said would change).
+
+The rest of a view-reset rebuild (2.8 s here) is `expandAll` and the spans: outside this plan.

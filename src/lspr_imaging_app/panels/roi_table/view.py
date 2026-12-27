@@ -6,6 +6,10 @@ chevron (`delegate.py`), a click on it toggles the group, and a double-click
 renames. Keyboard: Delete asks to delete, Alt+Up / Alt+Down ask to move. While #/ROIs is hidden a group header has no chevron, chip or count and no click zone for them
 (`delegate.first_column_collapsed`); the colour shows as a wash behind the label.
 
+**Selected rows** are the view's own (`RowSelection`, `row_selection.py`), not Qt's: the selection mode is `NoSelection`, so Qt's selection model holds only the current
+cell. The mouse and key handlers below turn each gesture into a proposal (`row_selection_requested`); the panel hands it to `SelectionModule` and gives back what that holds
+(`set_row_selection`). `drawRow` marks a selected row before Qt draws it, and `startDrag` drags the selected ROIs (Qt's own versions read the empty selection model).
+
 **Frozen columns**. `QTreeView` cannot hold columns at the left edge while the rest scrolls sideways, so this view does it by painting: after Qt has drawn a row
 (scrolled as usual), the frozen cells are painted again at their unscrolled places over the left of the row, with the same delegate; the header does the same with its
 sections. The columns that are frozen are always the first ones (in screen order) up to a chosen one: ``set_frozen_upto``. Because the frozen cells are *drawn* somewhere
@@ -24,7 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from PyQt6.QtCore import QModelIndex, QPoint, QPointF, QRect, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QFont, QFontMetrics, QIcon, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPalette, QPen, QPolygonF, QWheelEvent
+from PyQt6.QtGui import QColor, QCursor, QDrag, QFont, QFontMetrics, QIcon, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPalette, QPen, QPolygonF, QWheelEvent
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QHeaderView, QStyle, QStyleOptionFocusRect, QStyleOptionHeader, QStyleOptionViewItem, QTreeView, QWidget
 
 from lspr_ui import get_active_theme
@@ -38,6 +42,7 @@ from .column_keys import column_key as key_of_step_column
 from .column_selection_controller import ColumnSelectionController
 from .delegate import CELL_ROOM, CHEVRON_ZONE, CHIP_SIZE, COLUMN_FRAME_WIDTH, GROUP_INDENT, STRIP_WIDTH, RoiTableDelegate, first_column_collapsed, group_label_edge, tinted_text_color
 from .model import ALL_SELECTED_ROLE, COLUMN_KIND_ROLE, DEPTH_ROLE, KIND_ROLE, STEP_TINT_ROLE, VALUES_ONLY_ROLE
+from .row_selection import Members, RowKey, RowSelection, click, ctrl_click, extend_to, select_all
 from .rows import (
     COLUMN_ANGLE,
     COLUMN_AREA,
@@ -75,6 +80,27 @@ class _RangeDrag:
     position: dict[int, int]  # ROI id -> its place in `order`
     selected: frozenset[int]  # the selected ROIs: only these can be in a range
     last_id: int  # the ROI the range reached last (kept while the pointer is over a group header)
+
+
+@dataclass
+class _RowPress:
+    """A left press on a row, until the button goes up (rows selected by a drag are measured from it). Taken once at the press: nothing changes the rows while the button
+    is down."""
+
+    row: RowKey
+    position: QPoint
+    base: RowSelection  # the selection when the button went down
+    anchor: RowKey  # where a drag's range starts: the row pressed, or with Shift the selection's anchor
+    add: bool  # Ctrl held: a drag's range is added to `base`
+    pending: bool  # pressed on a selected row with no key held: decided on release (a click selects only it), or a drag moves the selected ROIs
+    order: list[RowKey]  # the rows on screen, top to bottom
+    members: Members
+    selecting: bool = False  # the pointer has moved far enough: rows are being selected by dragging
+    last: RowKey | None = None  # the row the drag reached last
+
+
+_NAVIGATION_KEYS = frozenset({Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown, Qt.Key.Key_Home, Qt.Key.Key_End})
+"""Keys that move the current row (Qt moves it); the selection then follows as `keyPressEvent` says."""
 _ARROW_ZONE = 20  # px at the left end of a comparison column's header: the arrow that opens its operation menu
 _SORT_ZONE = _ARROW_ZONE  # px at the end of every other header that is opposite its title's alignment (`SubscriptHeader.sort_zone_on_right`): a click there sorts; a click on the rest of the header selects the column (side 2026-11-27)
 _COLUMN_SELECTED_ALPHA = 40  # the accent wash over a selected column's header (the cells have a fainter one: `delegate.py`)
@@ -498,9 +524,14 @@ class RoiTreeView(QTreeView):
     """Ctrl+C / Ctrl+V / Ctrl+D on the current cell (the panel decides what they do)."""
     step_requested = pyqtSignal(QModelIndex, int, bool)
     """A turn of the wheel over a cell that steps (see `wheelEvent`): index, direction (+1 / -1), large step."""
+    row_selection_requested = pyqtSignal(object)
+    """A click, key or drag asks for this `RowSelection`. The panel hands its ROIs to `SelectionModule` (which may refuse or drop some) and gives the view what it holds
+    (`set_row_selection`)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._rows = RowSelection()  # the selected rows: Qt's selection model holds none (`row_selection.py`; only the current cell is Qt's)
+        self._press: _RowPress | None = None
         self.column_selection = ColumnSelectionController(self)  # the selected columns, by key (a click on a header: `SubscriptHeader.column_clicked`)
         self._frozen_upto = -1  # the last frozen column (a logical column number); -1 = nothing frozen
         self._selection_locked = False  # True: the ROI selection is locked; a selected row is framed, not tinted (`set_selection_locked`)
@@ -530,7 +561,9 @@ class RoiTreeView(QTreeView):
         self.setUniformRowHeights(False)
         self.setAllColumnsShowFocus(True)
         self.setAlternatingRowColors(False)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        # Qt selects nothing: the table keeps its own row selection (`_rows`), and the gestures below set it. Qt's selection model handed every change to its per-cell
+        # bookkeeping (12-18 s to put 3,754 selected ROIs back at start-up). It still holds the current cell, which the editors, copy and fill down use.
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed
@@ -788,6 +821,11 @@ class RoiTreeView(QTreeView):
         return rect
 
     def drawRow(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:  # type: ignore[override]
+        if self.is_row_selected(index):
+            # Qt adds "selected" to each cell's option only from its own selection model, which holds none here; it starts every cell from the state handed in, so a row
+            # marked here is drawn selected in every cell: the row background, the delegate, and the frozen copies below.
+            option = QStyleOptionViewItem(option)
+            option.state |= QStyle.StateFlag.State_Selected
         super().drawRow(painter, option, index)
         if self._frozen_upto >= 0 and self.header().offset() > 0:
             columns = self.pinned_columns()
@@ -801,8 +839,7 @@ class RoiTreeView(QTreeView):
     def _draw_locked_selection_frame(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
         """While the selection is locked a selected row (a group header too when all of its ROIs are selected) has a frame in the highlight colour and no tint: round the label cells
         when only the label is highlighted, else round the row."""
-        selection = self.selectionModel()
-        if not ((selection is not None and selection.isSelected(index)) or index.data(ALL_SELECTED_ROLE)):
+        if not (self.is_row_selected(index) or index.data(ALL_SELECTED_ROLE)):
             return
         if self._label_only_highlight:
             rect = self.label_focus_rect(index, option.rect.top(), option.rect.height())
@@ -842,8 +879,7 @@ class RoiTreeView(QTreeView):
         focus.initFrom(self)
         focus.state |= QStyle.StateFlag.State_KeyboardFocusChange  # (Fusion draws the frame only for a focus that came from the keyboard)
         focus.rect = self.label_focus_rect(index, option.rect.top(), option.rect.height())
-        selection = self.selectionModel()
-        focus.backgroundColor = self.palette().color(QPalette.ColorRole.Highlight if selection is not None and selection.isSelected(current) else QPalette.ColorRole.Window)
+        focus.backgroundColor = self.palette().color(QPalette.ColorRole.Highlight if self.is_row_selected(current) else QPalette.ColorRole.Window)
         QApplication.style().drawPrimitive(QStyle.PrimitiveElement.PE_FrameFocusRect, focus, painter, self)
 
     def _draw_pinned_cells(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex, columns: list[int]) -> None:
@@ -859,11 +895,10 @@ class RoiTreeView(QTreeView):
             cells = [(index, QRect(self.columnViewportPosition(self.header().logicalIndex(0)), top, self.header().length(), height))]
         else:
             cells = [(index.siblingAtColumn(c), QRect(self.columnViewportPosition(c), top, self.columnWidth(c), height)) for c in columns]
-        selection = self.selectionModel()
+        selected = self.is_row_selected(index)  # (the whole row is selected or not)
         for cell, rect in cells:
             cell_option = QStyleOptionViewItem(option)
             cell_option.rect = rect
-            selected = selection is not None and selection.isSelected(cell)
             cell_option.state = (cell_option.state & ~QStyle.StateFlag.State_Selected) | (QStyle.StateFlag.State_Selected if selected else QStyle.StateFlag(0))
             self.itemDelegateForIndex(cell).paint(painter, cell_option, cell)
         current = self.currentIndex()
@@ -874,7 +909,7 @@ class RoiTreeView(QTreeView):
             focus.initFrom(self)
             focus.state |= QStyle.StateFlag.State_KeyboardFocusChange  # (Fusion draws the frame only for a focus that came from the keyboard)
             focus.rect = QRect(self.columnViewportPosition(self.header().logicalIndex(0)), top, self.header().length(), height)
-            focus.backgroundColor = self.palette().color(QPalette.ColorRole.Highlight if selection is not None and selection.isSelected(current) else QPalette.ColorRole.Window)
+            focus.backgroundColor = self.palette().color(QPalette.ColorRole.Highlight if selected else QPalette.ColorRole.Window)
             QApplication.style().drawPrimitive(QStyle.PrimitiveElement.PE_FrameFocusRect, focus, painter, self)  # (the view's own style is wrapped by its stylesheet, whose "outline: none" draws nothing here)
         painter.restore()
 
@@ -946,6 +981,23 @@ class RoiTreeView(QTreeView):
             self._extend_range(event.position().toPoint())
             event.accept()
             return
+        press = self._press
+        if press is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            position = event.position().toPoint()
+            if not press.selecting:
+                if (position - press.position).manhattanLength() < QApplication.startDragDistance():
+                    event.accept()
+                    return
+                if press.pending and self._can_drag_rows(press.row):
+                    self._press = None  # a press on a selected ROI row, then a drag: the selected ROIs are moved (dropped on a group or between rows)
+                    self.startDrag(self.model().supportedDragActions())
+                    event.accept()
+                    return
+                press.selecting = True
+                self._autoscroll.start()
+            self._drag_rows_to(position)
+            event.accept()
+            return
         self._set_hover(self.indexAt(event.position().toPoint()))
         super().mouseMoveEvent(event)
 
@@ -956,8 +1008,8 @@ class RoiTreeView(QTreeView):
     # -- group header: chevron click toggles ------------------------------------------
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
+        index = self.indexAt(event.position().toPoint())
         if event.button() == Qt.MouseButton.LeftButton:
-            index = self.indexAt(event.position().toPoint())
             # (while #/ROIs is hidden there is no chevron: a group is opened and closed from its right-click menu or with the Right / Left arrow key)
             if index.isValid() and index.data(KIND_ROLE) == "group" and event.position().x() < CHEVRON_ZONE - 4 and not first_column_collapsed(self):
                 self.setExpanded(index, not self.isExpanded(index))
@@ -966,14 +1018,137 @@ class RoiTreeView(QTreeView):
             if self._begin_cell_range(event, index):
                 return
             self._set_range(None)  # a click anywhere else lets go of the picked cells (a right-click does not: its menu acts on them)
-        super().mousePressEvent(event)
+        super().mousePressEvent(event)  # (Qt moves the current cell and starts what a double-click needs; it selects nothing: `_select_on_press` does)
+        self._select_on_press(event, index)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
         if self._range_drag is not None and event.button() == Qt.MouseButton.LeftButton:
             self._end_range_drag()
             event.accept()
             return
+        press = self._press
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press = None
+            self._autoscroll.stop()
         super().mouseReleaseEvent(event)
+        if press is not None and press.pending and not press.selecting and event.button() == Qt.MouseButton.LeftButton:
+            if self.model().row_key(self.indexAt(event.position().toPoint())) == press.row:
+                self._request(click(press.row, press.members))  # a click on a row that was selected, with no drag: only that row (Qt's rule)
+
+    # -- selecting rows (`row_selection.py`; the plan's gesture table: `docs/roi_table_own_selection_plan_2026-12-26.md`) -----------
+
+    def row_selection(self) -> RowSelection:
+        return self._rows
+
+    def set_row_selection(self, state: RowSelection) -> None:
+        """Show this selection (what `SelectionModule` holds, as the panel settled it). Repaints the viewport only when it changed."""
+        if state != self._rows:
+            self._rows = state
+            self.viewport().update()
+
+    def is_row_selected(self, index: QModelIndex) -> bool:
+        """Is the row of ``index`` drawn as selected: a ROI row whose ROI is selected, or a picked group header. Two set lookups: the painting asks for every row."""
+        if not index.isValid():
+            return False
+        model = self.model()
+        roi_id = model.roi_id(index)
+        if roi_id is not None:
+            return roi_id in self._rows.rois
+        return model.header_key(index) in self._rows.headers
+
+    def select_rows(self, indexes, *, add: bool = False) -> None:
+        """Ask for these rows to be selected (a group header: the group), as Ctrl+clicking each would, in place of the selection or (``add``) added to it."""
+        members = self.model().header_members()
+        state = self._rows if add else RowSelection()
+        for index in indexes:
+            row = self.model().row_key(index)
+            if row is not None and not state.is_row_selected(row):
+                state = ctrl_click(state, row, members)
+        self._request(state)
+
+    def shown_rows(self) -> list[RowKey]:
+        """The rows on screen, top to bottom: group headers, and the ROI rows of the groups that are open (or of the flat list)."""
+        model = self.model()
+        rows: list[RowKey] = []
+        for position in range(model.rowCount()):
+            top = model.index(position, 0)
+            rows.append(model.row_key(top))
+            if model.is_group(top) and self.isExpanded(top):
+                rows.extend(model.row_key(model.index(child, 0, top)) for child in range(model.rowCount(top)))
+        return rows
+
+    def _request(self, proposal: RowSelection) -> None:
+        self.row_selection_requested.emit(proposal)
+
+    def _select_on_press(self, event: QMouseEvent, index: QModelIndex) -> None:
+        """What a press does to the selected rows (the gesture table): a plain click selects the row; Ctrl adds or removes it; Shift (Ctrl+Shift) selects (adds) the rows
+        from the anchor; a press on a row that is selected already waits for the release (a drag then moves the selected ROIs). A right-click selects a row that is not
+        selected (its menu then acts on it). A left click on the empty part of the table lets go of the selection."""
+        self._press = None
+        modifiers = event.modifiers()
+        ctrl, shift = bool(modifiers & Qt.KeyboardModifier.ControlModifier), bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+        model = self.model()
+        row = model.row_key(index)
+        if row is None:
+            if event.button() == Qt.MouseButton.LeftButton and not (ctrl or shift):
+                self._request(RowSelection())
+            return
+        state = self._rows
+        if event.button() == Qt.MouseButton.RightButton:
+            if not (ctrl or shift) and not state.is_row_selected(row):
+                self._request(click(row, model.header_members()))
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        members, order = model.header_members(), self.shown_rows()
+        if shift:
+            proposal: RowSelection | None = extend_to(state, state.anchor, row, order, members, add=ctrl)
+        elif ctrl:
+            proposal = ctrl_click(state, row, members)
+        elif state.is_row_selected(row):
+            proposal = None
+        else:
+            proposal = click(row, members)
+        anchor = state.anchor if shift and state.anchor is not None else row
+        self._press = _RowPress(row, event.position().toPoint(), state, anchor, ctrl, proposal is None, order, members)
+        if proposal is not None:
+            self._request(proposal)
+
+    def _can_drag_rows(self, row: RowKey) -> bool:
+        """A drag from this row moves the selected ROIs: a ROI row that can be dragged (not in the Linked view, which is read-only)."""
+        if row[1] is None:
+            return False
+        index = self.model().index_of_row(row)
+        return index.isValid() and bool(index.flags() & Qt.ItemFlag.ItemIsDragEnabled)
+
+    def _row_under(self, pos: QPoint, order: list[RowKey]) -> RowKey | None:
+        """The row under ``pos`` (viewport coordinates) while rows are dragged over: above or below the table, the edge row; below the last row, the last one."""
+        area = self.viewport().rect()
+        point = QPoint(max(0, min(pos.x(), area.width() - 1)), max(0, min(pos.y(), area.height() - 1)))
+        row = self.model().row_key(self.indexAt(point))
+        if row is None and order:
+            return order[-1]  # (the empty part below the last row)
+        return row
+
+    def _drag_rows_to(self, pos: QPoint) -> None:
+        press = self._press
+        if press is None:
+            return
+        row = self._row_under(pos, press.order)
+        if row is None or row == press.last:
+            return
+        press.last = row
+        self._request(extend_to(press.base, press.anchor, row, press.order, press.members, add=press.add))
+
+    def startDrag(self, supportedActions) -> None:  # type: ignore[override]
+        """Drag the selected ROIs that the table lists. Qt's own start reads its selection model, which holds nothing here."""
+        model = self.model()
+        indexes = model.roi_indexes(self._rows.rois)
+        if not indexes:
+            return
+        drag = QDrag(self)
+        drag.setMimeData(model.mimeData(indexes))
+        drag.exec(supportedActions, self.defaultDropAction())
 
     # -- picking cells: click a selected row's number again and drag --------------------------------------------------------------
 
@@ -982,12 +1157,12 @@ class RoiTreeView(QTreeView):
         rows selected); a press anywhere else is the usual row click. Qt's own press runs too, so a double-click still opens the editor; its drag and drop is stopped here."""
         if event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.AltModifier):
             return False
-        if not (index.isValid() and index.data(KIND_ROLE) == "roi" and index.column() in NUMERIC_COLUMNS and self.selectionModel().isSelected(index)):
+        if not (index.isValid() and index.data(KIND_ROLE) == "roi" and index.column() in NUMERIC_COLUMNS and self.is_row_selected(index)):
             return False
         model = self.model()
         roi_id = model.roi_id(index)
         order = self._shown_roi_ids()
-        selected = frozenset(i for i in (model.roi_id(row) for row in self.selectionModel().selectedRows()) if i is not None)
+        selected = self._rows.rois
         super().mousePressEvent(event)  # (it sets what a double-click needs; the selection does not change: the row is selected already)
         self.setState(QAbstractItemView.State.NoState)  # (and no drag and drop of the row: we own the drag until the button goes up)
         self._range_drag = _RangeDrag(roi_id, index.column(), order, {r: i for i, r in reversed(list(enumerate(order)))}, selected, roi_id)
@@ -1055,8 +1230,9 @@ class RoiTreeView(QTreeView):
         return max(shown, key=self.header().visualIndex) if shown else -1
 
     def _autoscroll_tick(self) -> None:
-        """While the button is down and the pointer is at or past the edge of the table, scroll that way (and let the range follow)."""
-        if self._range_drag is None:
+        """While the button is down and the pointer is at or past the edge of the table, scroll that way (and let the picked cells, or the rows being selected, follow)."""
+        selecting_rows = self._press is not None and self._press.selecting
+        if self._range_drag is None and not selecting_rows:
             self._autoscroll.stop()
             return
         pos = self.viewport().mapFromGlobal(QCursor.pos())
@@ -1071,7 +1247,10 @@ class RoiTreeView(QTreeView):
             side.setValue(side.value() - 10)
         elif pos.x() > area.width() - AUTOSCROLL_EDGE:
             side.setValue(side.value() + 10)
-        self._extend_range(pos)
+        if self._range_drag is not None:
+            self._extend_range(pos)
+        else:
+            self._drag_rows_to(pos)
 
     # -- the marks: the picked range and the copied block (`cell_marks.py`) -------------------------------------------------------
 
@@ -1204,7 +1383,7 @@ class RoiTreeView(QTreeView):
         wheel scrolls the table as usual (a group header, a blank cell, a row that is not selected, the label)."""
         return (
             index.isValid() and index.data(KIND_ROLE) == "roi" and index.column() in NUMERIC_COLUMNS
-            and bool(index.flags() & Qt.ItemFlag.ItemIsEditable) and self.selectionModel().isSelected(index)
+            and bool(index.flags() & Qt.ItemFlag.ItemIsEditable) and self.is_row_selected(index)
         )
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # type: ignore[override]
@@ -1233,7 +1412,11 @@ class RoiTreeView(QTreeView):
     # -- keyboard -------------------------------------------------------------------------
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # type: ignore[override]
-        if self.state() != QAbstractItemView.State.EditingState:
+        editing = self.state() == QAbstractItemView.State.EditingState
+        if not editing:
+            if self._select_by_key(event):
+                event.accept()
+                return
             if matches(event, "roi_table.copy"):
                 self.copy_requested.emit()
                 event.accept()
@@ -1258,4 +1441,37 @@ class RoiTreeView(QTreeView):
                 self.move_requested.emit(-1 if event.key() == Qt.Key.Key_Up else 1)
                 event.accept()
                 return
-        super().keyPressEvent(event)
+        model = self.model()
+        before = model.row_key(self.currentIndex()) if model is not None else None
+        super().keyPressEvent(event)  # (Qt moves the current row, opens and closes groups, finds a row by its first letters; it selects nothing)
+        if not editing and event.key() in _NAVIGATION_KEYS and model is not None:
+            self._follow_current_row(before, event.modifiers())
+
+    def _select_by_key(self, event: QKeyEvent) -> bool:
+        """Ctrl+A: every ROI the table lists (decision D2). Ctrl+Space: the current row in or out of the selection. Space: the current row added."""
+        model = self.model()
+        if model is None:
+            return False
+        if matches(event, "roi_table.select_all"):
+            self._request(select_all(self._rows, model.ordered_roi_ids()))
+            return True
+        toggle = matches(event, "roi_table.toggle_row")
+        if not (toggle or matches(event, "roi_table.add_row")):
+            return False
+        row = model.row_key(self.currentIndex())
+        if row is not None and (toggle or not self._rows.is_row_selected(row)):
+            self._request(ctrl_click(self._rows, row, model.header_members()))
+        return True
+
+    def _follow_current_row(self, before: RowKey | None, modifiers) -> None:
+        """The current row moved by a key: it becomes the only selected row; with Shift the rows from the anchor to it are selected; with Ctrl only the current row moves
+        (Qt's rules). Typing letters moves the current row without selecting (decision D4): it is no navigation key."""
+        model = self.model()
+        after = model.row_key(self.currentIndex())
+        if after is None or after == before or modifiers & Qt.KeyboardModifier.AltModifier:
+            return
+        if modifiers & Qt.KeyboardModifier.ShiftModifier:
+            state = self._rows
+            self._request(extend_to(state, state.anchor or before, after, self.shown_rows(), model.header_members(), add=False))
+        elif not modifiers & Qt.KeyboardModifier.ControlModifier:
+            self._request(click(after, model.header_members()))

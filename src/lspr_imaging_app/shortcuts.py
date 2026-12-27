@@ -177,6 +177,15 @@ BINDINGS: tuple[Binding, ...] = (
         "roi_table.move", "ROI table", "Move the selected ROIs (or groups) up / down; they are renumbered",
         keys=("Alt+Up", "Alt+Down"), scope=_ROI_TABLE,
     ),
+    Binding("roi_table.select_all", "ROI table", "Select every ROI the table lists (not the types the Show filter hides)", keys=("Ctrl+A",), scope=_ROI_TABLE),
+    Binding("roi_table.toggle_row", "ROI table", "Add the current row to the selection, or take it out", keys=("Ctrl+Space",), scope=_ROI_TABLE),
+    Binding("roi_table.add_row", "ROI table", "Add the current row to the selection", keys=("Space",), scope=_ROI_TABLE),
+    Binding(
+        "roi_table.select_by_keys", "ROI table",
+        "Arrow keys, Page Up / Down, Home, End: the current row moves and is the only one selected. With Shift: the rows from the anchor are selected. With Ctrl: only the "
+        "current row moves. Typing a label's first letters moves the current row only",
+        gesture="Arrow keys", scope=_ROI_TABLE,
+    ),
     Binding(
         "roi_table.cell_step", "ROI table", "While editing a number: step it up / down", keys=("Up", "Down"), scope=_ROI_TABLE,
     ),
@@ -195,6 +204,17 @@ BINDINGS: tuple[Binding, ...] = (
     ),
     Binding(
         "mouse.roi_table.step_any", "Mouse: ROI table", "The same over the number of any ROI, selected or not", gesture="Ctrl+wheel", scope=_ROI_TABLE,
+    ),
+    Binding(
+        "mouse.roi_table.select_rows", "Mouse: ROI table",
+        "Select a row (a group header: the whole group). Ctrl+click adds or removes one; Shift+click selects the rows from the last one clicked (Ctrl+Shift adds them); "
+        "drag to select the rows passed over. A right-click on a row that is not selected selects it. A click below the last row lets go of the selection",
+        gesture="Click, Ctrl / Shift+click, drag", scope=_ROI_TABLE,
+    ),
+    Binding(
+        "mouse.roi_table.drag_rois", "Mouse: ROI table",
+        "Move the selected ROIs into a group (drop on its header) or to another place in the list (drop between rows)",
+        gesture="Drag a selected row", scope=_ROI_TABLE,
     ),
     Binding(
         "mouse.roi_table.pick_cells", "Mouse: ROI table",

@@ -74,6 +74,7 @@ from .rows import (
 )
 from .column_keys import ColumnKey, column_key
 from .number_format import DEFAULT_DISPLAY, NORMAL, ColumnDisplay
+from .row_selection import RowKey
 from .number_format import shown_decimals as _digits_shown
 from .step_columns import (
     DEFAULT_DECIMALS,
@@ -141,7 +142,7 @@ class DropTarget:
 _NUMERIC_COLUMNS = NUMERIC_COLUMNS
 _ITEM = Qt.ItemFlag
 _BASE_FLAGS = _ITEM.ItemIsEnabled | _ITEM.ItemIsSelectable
-_ROI_FLAGS = {  # (linked view, editable): the flags of a ROI row's cell. Made once: `flags` is asked for every cell of every selected row by `QItemSelectionModel.selectedRows`, for every cell Qt paints, ...
+_ROI_FLAGS = {  # (linked view, editable): the flags of a ROI row's cell. Made once: `flags` is asked for every cell Qt paints, ...
     (linked, editable): _BASE_FLAGS | (_ITEM.NoItemFlags if linked else _ITEM.ItemIsDragEnabled) | (_ITEM.ItemIsEditable if editable else _ITEM.NoItemFlags)  # ROI rows are not drop targets: a drop lands between rows (nothing is dragged in the Linked view)
     for linked in (False, True)
     for editable in (False, True)
@@ -191,6 +192,15 @@ class _Node:
         self.section = section
         self.row = row
         self.members: tuple[int, ...] = tuple(sorted(r.roi_id for r in section.rows)) if section is not None else ()  # a group's ROI ids, canonical order
+
+
+UNGROUPED_KEY = "__ungrouped__"
+"""The header key (`RoiTreeModel.header_key`) of "Ungrouped", which has no group id."""
+
+
+def _header_key(node: _Node) -> str:
+    group = node.section.group
+    return group.collapse_key or (UNGROUPED_KEY if group.group_id is None else group.group_id)
 
 
 class StepCells:
@@ -558,12 +568,44 @@ class RoiTreeModel(QAbstractItemModel):
             self._linked = bool(linked)
             self._rebuild()
 
-    def collapse_key(self, index: QModelIndex) -> str | None:
-        """What the remembered collapsed set holds for a group header: its group id (``"Ungrouped"``'s key for the synthetic one), or the key of a Linked header."""
+    # -- naming rows: the remembered collapsed set and the table's own selection (`row_selection.py`) -------------------------------
+
+    def header_key(self, index: QModelIndex) -> str | None:
+        """A group header's key: its group id, `UNGROUPED_KEY` for "Ungrouped", or a Linked header's own key. What the remembered collapsed set holds, and what names a
+        header row in the selection. None for a ROI row."""
         node = index.internalPointer() if index.isValid() else None
-        if node is None or node.kind != "group":
+        return _header_key(node) if node is not None and node.kind == "group" else None
+
+    def row_key(self, index: QModelIndex) -> RowKey | None:
+        """The row an index is on, as `row_selection.py` names it: ``(header key, None)`` for a group header, ``(the key of the header above it, ROI id)`` for a ROI row
+        (``None`` for the header key in a table without groups)."""
+        node = index.internalPointer() if index.isValid() else None
+        if node is None:
             return None
-        return node.section.group.collapse_key
+        if node.kind == "group":
+            return (_header_key(node), None)
+        parent = node.parent
+        return (_header_key(parent) if parent is not None and parent.kind == "group" else None, node.row.roi_id)
+
+    def header_members(self) -> dict[str, tuple[int, ...]]:
+        """Every header's key -> the ROIs listed under it (also when the group is collapsed; not the ones the Show filter hides). An empty group has an empty tuple."""
+        return {_header_key(node): tuple(child.row.roi_id for child in node.children) for node in self._root.children if node.kind == "group"}
+
+    def index_of_row(self, row: RowKey) -> QModelIndex:
+        """The column-0 index of a row named by `row_key`, or an invalid index when the table does not list it (now)."""
+        key, roi_id = row
+        for node in self._root.children:
+            if node.kind == "group":
+                if _header_key(node) != key:
+                    continue
+                if roi_id is None:
+                    return self.createIndex(node.position, 0, node)
+                child = next((c for c in node.children if c.row.roi_id == roi_id), None)
+                return self.createIndex(child.position, 0, child) if child is not None else QModelIndex()
+            if key is None and node.row.roi_id == roi_id:
+                return self.createIndex(node.position, 0, node)
+        return QModelIndex()
+
     def unit(self) -> LengthUnit:
         return self._unit
 
@@ -775,24 +817,6 @@ class RoiTreeModel(QAbstractItemModel):
         wanted = set(roi_ids)
         return [self.createIndex(node.position, 0, node) for node in self._iter_roi_nodes() if node.row.roi_id in wanted]
 
-    def roi_index_runs(self, roi_ids: Collection[int]) -> list[tuple[QModelIndex, QModelIndex]]:
-        """The ROIs in ``roi_ids`` that are shown, as runs of rows that follow each other under one parent: ``(first, last)`` column-0 indexes of each run, in table order. Selecting
-        a run is one range for Qt; selecting the ROIs one by one made 160 ranges to merge for 160 ROIs (50 ms; 16 runs of a grouped table: 5 ms)."""
-        wanted = set(roi_ids)
-        runs: list[tuple[QModelIndex, QModelIndex]] = []
-        first = last = None
-        for node in self._iter_roi_nodes():
-            if node.row.roi_id not in wanted:
-                continue
-            if last is not None and node.parent is last.parent and node.position == last.position + 1:
-                last = node
-                continue
-            if first is not None:
-                runs.append((self.createIndex(first.position, 0, first), self.createIndex(last.position, 0, last)))
-            first = last = node
-        if first is not None:
-            runs.append((self.createIndex(first.position, 0, first), self.createIndex(last.position, 0, last)))
-        return runs
 
     def group_index(self, group_id: str | None) -> QModelIndex:
         for node in self._root.children:

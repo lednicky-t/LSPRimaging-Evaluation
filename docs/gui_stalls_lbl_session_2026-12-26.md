@@ -1,6 +1,7 @@
 # Window not responding: GUI-thread stalls on the LbL session (2026-12-26)
 
-> **Status: open.** Fix 1 (decimals pass) and the plot-window legend built 2026-12-26 (uncommitted, unseen in the app); the selection restore and the 450 ms paints are open, see "Measured" at the end.
+> **Status: open.** Fix 1 (decimals pass) and the plot-window legend built 2026-12-26 (unseen in the app); the selection restore built 2026-12-27 (own row selection, in-app
+> start-up not measured yet); the 450 ms paints are open, see "Measured" at the end.
 
 Data: LbL OME-Zarr `images_1144x865_1973x27_c88FZ_u16.ome.zarr`, session `2026-12-23_163051` (3,754 ROIs, 136 groups, 1,996 Sensorgram lines, 240 plan steps, 243 step columns; **all 3,754 ROIs selected, selection locked**).
 Logs: `apps/LSPRi/eva/logs/lspri-20261225-{190701,212005,215141}-*.jsonl`. Every finding below repeats in all three runs. The `gui.stall` records come from the
@@ -50,7 +51,8 @@ The LbL window's 61 s stall is mostly drawing 1,996 lines (`LblPlotWindow._draw_
 but only while Windows accessibility is active (any UI Automation client), never offscreen. The stall samples (`index` / `parent` / `flags` under `select`) fit. PyQt6 has no
 `QAccessible`, so this is inferred, not shown. A small fix: `RoiTreeView.selectionChanged` repaints the changed region itself instead of calling Qt's (a screen reader then hears no
 "selection added"). The maintainer chose the longer fix instead (2a): the table keeps its own selection and Qt's holds none. Plan:
-`roi_table_own_selection_plan_2026-12-26.md`; not built.
+`roi_table_own_selection_plan_2026-12-26.md`. **Built 2026-12-27**: the rebuild's `select_ms` offscreen 76 -> 9 ms, a selection change 488 -> 9 ms (numbers in the plan's
+step 7). Whether the in-app 12-18 s are gone is shown only by the next real start-up's `roi_table.rebuild` record.
 
 **Paints (finding 3): not the selection.** Offscreen one paint is 125 ms with nothing selected, 145-173 ms with all 3,754 selected and locked: ordinary drawing (~560 cells
 through the delegate). The app's 450 ms has another cause not reproduced offscreen (candidates: frozen columns scrolled sideways, display scaling, accessibility). Next: a

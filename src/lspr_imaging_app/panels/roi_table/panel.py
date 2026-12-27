@@ -49,10 +49,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from PyQt6.QtCore import QItemSelection, QItemSelectionModel, QMimeData, QModelIndex, QPersistentModelIndex, QPoint, QRect, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QItemSelectionModel, QMimeData, QModelIndex, QPersistentModelIndex, QPoint, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QColorDialog,
     QHBoxLayout,
@@ -106,6 +105,7 @@ from .hide_columns import HideColumns
 from .ignore_menu import add_ignore_entries
 from .view_filter_menu import RoiViewFilterControl
 from .model import DropTarget, RoiTreeModel
+from .row_selection_wiring import RowSelectionWiring
 from .rows import (
     COLUMN_ANGLE,
     COLUMN_COUNT,
@@ -154,13 +154,8 @@ _REDRAW_COALESCE_MS = 100  # sketch §8
 _NOTICE_MS = 8000
 _ERROR_NOTICE_MS = 15000
 _PASTE_TIP_MS = 4000  # how long the tip at the pointer stays when a paste cannot be done
-_UNGROUPED_KEY = "__ungrouped__"
 _RENDER_SIZE = ICON_SIZE * 2  # icons are drawn at twice the size and scaled down, as the ribbon does
 _STROKE_WIDTH = 2.1
-
-
-def _group_key(group_id: str | None) -> str:
-    return _UNGROUPED_KEY if group_id is None else group_id
 
 
 def _message(exc: Exception) -> str:
@@ -200,7 +195,6 @@ class RoiTablePanel(QWidget):
         self._geometry = geometry
         self._collapsed: set[str] = set()
         self._group_only = False  # every group stays collapsed; `_collapsed` (what the user left open) is kept for the way back
-        self._syncing = False  # the view and SelectionModule are being brought into line
         self._restoring_view = False
         self._store: UiStateStore | None = None
 
@@ -270,6 +264,9 @@ class RoiTablePanel(QWidget):
         self._model = RoiTreeModel(self)
         self._tree = RoiTreeView(self)
         self._tree.setModel(self._model)
+        self._rows = RowSelectionWiring(
+            self._tree, self._model, self._selection, self._toolbox, lambda: (self._update_toolbar_state(), self._show_counts()), group_only=lambda: self._group_only
+        )  # the table's own row selection and `SelectionModule`, kept in step
         self._tree.setItemDelegate(RoiTableDelegate(self._tree))
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._tree.apply_default_column_widths()
@@ -386,7 +383,6 @@ class RoiTablePanel(QWidget):
         self._selection.roi_selection_changed.connect(self._on_selection_changed_elsewhere)
         self._model.cell_edited.connect(self._on_cell_edited)
         self._model.roi_dropped.connect(self._on_roi_dropped)
-        self._tree.selectionModel().selectionChanged.connect(self._on_view_selection_changed)
         self._tree.expanded.connect(lambda index: self._on_expansion_changed(index, True))
         self._tree.collapsed.connect(lambda index: self._on_expansion_changed(index, False))
         self._tree.header().sort_requested.connect(self._on_header_clicked)  # (the left end of a header sorts; the rest selects the column: `view.py`)
@@ -572,15 +568,11 @@ class RoiTablePanel(QWidget):
         )
         if reset:
             bar.setValue(scroll)
-        ids = self._selection.selected_roi_ids()
-        self._model.set_selected_ids(ids)
         keep_groups, self._reselect_groups = self._reselect_groups, None
         if keep_groups:
-            self._select_group_headers(keep_groups)  # after moving groups: keep the headers selected, nothing expands
-        elif reset:
-            self._apply_selection_to_view(ids, reveal=reveal)
-        elif self._view_selected_ids() != set(ids):
-            self._apply_selection_to_view(ids, reveal=False)  # (no scrolling after a value changed: nothing moved)
+            self._rows.pick_headers(keep_groups)  # after moving groups: keep the headers picked, nothing expands
+        else:
+            self._rows.follow(self._selection.selected_roi_ids(), reveal=reset and reveal)  # (no scrolling after a value changed: nothing moved)
         stages.mark("select")
         self._update_toolbar_state()
         self._show_counts()
@@ -598,118 +590,20 @@ class RoiTablePanel(QWidget):
 
     # -- selection ------------------------------------------------------------------------
 
-    def _view_selection(self) -> tuple[list[int], list[QModelIndex]]:
-        """``(ROI ids selected as rows, group headers selected)``.
-
-        Read from the selection's ranges, not from `QItemSelectionModel.selectedRows`: that asks the model for the flags of every cell of every selected row (1,900 Python calls
-        to select 160 ROIs, 70 ms; this is 1 ms). The view selects whole rows, so a row is selected when a range holds its first column."""
-        rois: list[int] = []
-        headers: list[QModelIndex] = []
-        model = self._model
-        for selected in self._tree.selectionModel().selection():
-            if selected.left() > 0 or selected.right() < 0:
-                continue  # the first column is not in this range
-            parent = selected.parent()
-            for row in range(selected.top(), selected.bottom() + 1):
-                index = model.index(row, 0, parent)
-                if model.is_group(index):
-                    headers.append(index)
-                else:
-                    roi_id = model.roi_id(index)
-                    if roi_id is not None:
-                        rois.append(roi_id)
-        return rois, headers
-
-    def _view_selected_ids(self) -> set[int]:
-        """The ROIs the view shows as selected: the selected rows and every member of a selected group header."""
-        rois, headers = self._view_selection()
-        ids = set(rois)
-        for header in headers:
-            ids.update(self._model.member_ids(header))
-        return ids
-
     _reselect_groups: list[str] | None = None
-    """Set by a group move: the next rebuild re-selects these headers instead of their members."""
-
-    def _select_group_headers(self, group_ids: list[str]) -> None:
-        selection = QItemSelection()
-        for group_id in group_ids:
-            index = self._model.group_index(group_id)
-            if index.isValid():
-                selection.select(index, index)
-        self._syncing = True
-        try:
-            self._tree.selectionModel().select(
-                selection, QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows
-            )
-        finally:
-            self._syncing = False
+    """Set by a group move: the next rebuild picks these headers again instead of their members."""
 
     def _selected_group_ids(self) -> list[str]:
-        """Real groups whose header is selected ("Ungrouped" is no group), in the groups' display order."""
-        return self._group_ids_of(self._view_selection()[1])
-
-    def _group_ids_of(self, headers: list[QModelIndex]) -> list[str]:
-        """The real groups among the selected group ``headers``, in the groups' display order."""
-        picked = {self._model.group_id(header) for header in headers}
-        return [group.group_id for group in self._toolbox.groups() if group.group_id in picked]
-
-    def _on_view_selection_changed(self, *_args: object) -> None:
-        if self._syncing:
-            return
-        rois, headers = self._view_selection()
-        ids = set(rois)
-        for header in headers:
-            ids.update(self._model.member_ids(header))
-        self._syncing = True
-        try:
-            self._selection.set_roi_selection(ids)
-        finally:
-            self._syncing = False
-        shown = self._selection.selected_roi_ids()
-        self._model.set_selected_ids(shown)
-        self._tree.restrict_cell_range(shown)  # picked cells stay only on rows that are still selected
-        if self._selection.roi_selection_locked() and set(shown) != ids:
-            # A locked selection does not follow a click: the module refused (and said so); put the view back on the locked rows.
-            self._apply_selection_to_view(shown, reveal=False)
-            self._update_toolbar_state()
-        else:
-            self._update_toolbar_state((rois, headers))  # the view's selection is what it was a moment ago: not read again
-        self._show_counts()
+        """Real groups whose header is picked ("Ungrouped" is no group), in the groups' display order."""
+        return self._rows.picked_group_ids()
 
     def _on_selection_changed_elsewhere(self, ids: object) -> None:
-        """The shared selection changed (a click on the image, a delete that
-        renumbered...). When the change came from this table the view already
-        shows it."""
-        self._model.set_selected_ids(ids)  # type: ignore[arg-type]
-        self._tree.restrict_cell_range(ids)  # type: ignore[arg-type]
-        if not self._syncing:
-            self._apply_selection_to_view(ids, reveal=True)  # type: ignore[arg-type]
+        """The shared selection changed (a click on the image, a delete that renumbered...). A change this table asked for is shown by `RowSelectionWiring.on_requested`."""
+        if self._rows.is_requesting():
+            return
+        self._rows.follow(ids, reveal=True)  # type: ignore[arg-type]
         self._update_toolbar_state()
         self._show_counts()
-
-    def _apply_selection_to_view(self, roi_ids: object, *, reveal: bool) -> None:
-        indexes = self._model.roi_indexes(roi_ids)  # type: ignore[arg-type]
-        selection = QItemSelection()
-        for first, last in self._model.roi_index_runs(roi_ids):  # type: ignore[arg-type]
-            selection.select(first, last)  # (a run of rows is one range for Qt: see `roi_index_runs`)
-        self._syncing = True
-        try:
-            self._tree.selectionModel().select(
-                selection,
-                QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows,
-            )
-        finally:
-            self._syncing = False
-        if reveal and indexes:
-            first = min(indexes, key=lambda index: self._model.roi_id(index) or 0)
-            if self._group_only:  # scrolling to a row inside a collapsed group would open it: show its header instead
-                parent = self._model.parent(first)
-                self._tree.scrollTo(parent if parent.isValid() else first, QAbstractItemView.ScrollHint.EnsureVisible)
-                return
-            if self._model.parent(first).isValid() and not self._tree.isExpanded(self._model.parent(first)):
-                self._tree.expand(self._model.parent(first))
-            self._tree.scrollTo(first, QAbstractItemView.ScrollHint.EnsureVisible)
 
     def _selected_ids(self) -> list[int]:
         return sorted(self._selection.selected_roi_ids())
@@ -791,7 +685,7 @@ class RoiTablePanel(QWidget):
 
     def _group_key_of(self, header: QModelIndex) -> str:
         """What the remembered collapsed set holds for a header: a group's id, "Ungrouped"'s key, or a Linked header's own key."""
-        return self._model.collapse_key(header) or _group_key(self._model.group_id(header))
+        return self._model.header_key(header) or ""
 
     def _on_linked_toggled(self, on: bool) -> None:
         self._rebuild(lambda: self._model.set_linked_view(bool(on)), reveal=False)
@@ -896,16 +790,14 @@ class RoiTablePanel(QWidget):
 
     # -- toolbar state ----------------------------------------------------------------------
 
-    def _update_toolbar_state(self, view_selection: tuple[list[int], list[QModelIndex]] | None = None) -> None:
-        """Enable and explain the toolbar buttons for the selection. ``view_selection``: what `_view_selection` says, when the caller has it already (it is the costly part)."""
+    def _update_toolbar_state(self) -> None:
+        """Enable and explain the toolbar buttons for the selection."""
         ids = self._selected_ids()
-        _rois, headers = view_selection if view_selection is not None else self._view_selection()
         rows = self._model.rows()
         scope = movement_scope(ids, rows, grouped=self._model.is_grouped_view()) if ids else None
         sorted_by_number = self._model.sort_state() == (COLUMN_ID, False)
         movable = scope is not None and sorted_by_number
-        selected_groups = self._group_ids_of(headers)
-        group_ids = selected_groups if not _rois else []
+        group_ids = self._selected_group_ids() if self._rows.headers_only() else []
         moving_groups = bool(group_ids) and self._model.is_grouped_view()
 
         for button, word, step in ((self._up_button, "up", -1), (self._down_button, "down", 1)):
@@ -1100,13 +992,13 @@ class RoiTablePanel(QWidget):
             self._show_notice("Fill down works on the x, y, size and angle columns.")
             return
         column = cell[0].column()
-        rows = [r for r in self._tree.selectionModel().selectedRows() if self._model.roi_id(r) is not None]
-        if len(rows) < 2:
+        selected = self._selection.selected_roi_ids()
+        ids = [roi_id for roi_id in self._model.ordered_roi_ids() if roi_id in selected]  # in table order (decision D3: also inside a collapsed group)
+        if len(ids) < 2:
             self._show_notice("Select two or more ROIs to fill down.")
             return
-        rows.sort(key=lambda r: self._tree.visualRect(r).top())
-        text = str(rows[0].siblingAtColumn(column).data(Qt.ItemDataRole.EditRole) or "")
-        self._set_numeric_cells([self._model.roi_id(r) for r in rows[1:]], column, text)  # type: ignore[misc]
+        text = str(self._model.roi_index(ids[0], column).data(Qt.ItemDataRole.EditRole) or "")
+        self._set_numeric_cells(ids[1:], column, text)
 
     def _step_cell(self, index: QModelIndex, direction: int, large: bool) -> None:
         """One notch of the mouse wheel over a number (a plain wheel on a selected row, Ctrl+wheel on any row): the number steps, on every selected ROI if the row is selected.
@@ -1171,8 +1063,7 @@ class RoiTablePanel(QWidget):
             self._guarded("Ungroup", lambda: self._toolbox.remove_rois_from_groups(ids))
 
     def _color_selected(self) -> None:
-        rois, headers = self._view_selection()
-        if headers and not rois:
+        if self._rows.headers_only():
             real = self._selected_group_ids()
             if real:
                 self._recolor_groups(real)
@@ -1249,9 +1140,8 @@ class RoiTablePanel(QWidget):
         self._guarded("Reorder", lambda: self._toolbox.move_in_order(ids, target, scope_ids=scope))
 
     def _move_selected(self, direction: int) -> None:
-        rois, _headers = self._view_selection()
         group_ids = self._selected_group_ids()
-        if group_ids and not rois and self._model.is_grouped_view():
+        if group_ids and self._rows.headers_only() and self._model.is_grouped_view():
             self._move_groups(group_ids, direction)  # only group headers are selected: move the groups themselves
             return
         self._reorder(lambda scope, ids: step_target_index(scope, ids, direction))
@@ -1473,7 +1363,7 @@ class RoiTablePanel(QWidget):
         group_id = self._model.group_id(index)
         selected = self._selected_group_ids()
         targets = selected if group_id in selected else ([group_id] if group_id is not None else [])
-        _rois, headers = self._view_selection()
+        headers = self._rows.picked_header_indexes()
         shown = headers if any(header == index for header in headers) else [index]  # the headers this menu acts on
         if not self._group_only:
             give_icon(menu.addAction("Expand", lambda: self._set_groups_expanded(shown, True)), "expand")

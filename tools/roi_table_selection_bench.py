@@ -83,10 +83,8 @@ group_ids = [group.group_id for group in toolbox.groups()]
 
 
 def pick_headers(wanted: list[str]) -> None:
-    """Pick group header rows, as a click on a header does. The one line here that names a panel internal: when the plan's step 4 removes it, change this line to the
-    table's own call and nothing else (the hashes must stay the same)."""
-    panel._select_group_headers(wanted)
-    app.processEvents()
+    """Pick group header rows, as clicking the headers does (their members are selected too)."""
+    tree.select_rows([model.group_index(group_id) for group_id in wanted])  # (the repaint follows, outside the timing: as for the other operations)
 
 
 class _KeepRebuild(logging.Handler):
