@@ -12,8 +12,17 @@ more than ``threshold_s`` late (300 ms), the GUI thread is *stalled*: the thread
 call stack of one sample in it. The stack names Python functions only; a stall inside a native call (Qt painting, a numpy call) shows the
 Python line that made the call.
 
+**Who else was running.** A stall is not always the GUI thread's own work: another thread that keeps Python's interpreter lock (a C call
+that does not release it, a garbage collection) stops the GUI thread from running any Python, and the watching thread too. So each look
+also notes where every *other* thread is (``threads``: the busiest ones, each with its commonest place; threads that only wait on a lock,
+an event, a queue, a socket or a pipe are left out), and the record says how long the watching thread itself had to wait between two
+looks (``watch_gap_ms``): about ``POLL_S`` when it could run freely; far more means something held the interpreter lock (or the CPU)
+that long. Seeing a thread somewhere does not prove it held the lock (a thread in a file read or a numpy call usually lets it go); the
+two fields together point at the candidates.
+
 **Cost.** Ten wake-ups per second on a thread that does a dictionary lookup; no wake-up needs more than a few microseconds of the
-interpreter lock. A stall is logged after it ends, so a freeze that never ends is not reported here (`faulthandler` is for that).
+interpreter lock. Only while a stall lasts does a look walk the stacks of the other threads too (the app's ~50 threads: well under a
+millisecond). A stall is logged after it ends, so a freeze that never ends is not reported here (`faulthandler` is for that).
 Installed by the app only (`app_rewrite.main`); tests never get it.
 """
 
@@ -39,6 +48,12 @@ _PACKAGE = "lspr_imaging_app"
 _MAX_DEPTH = 60  # frames walked per sample
 _STACK_FRAMES = 10  # application frames in the logged stack
 _TOP_PLACES = 3
+_TOP_THREADS = 4  # other threads named in a record
+_WAIT_MODULES = frozenset({
+    "threading", "queue", "selectors", "socket", "subprocess", "multiprocessing.connection", "multiprocessing.queues",
+    "multiprocessing.synchronize", "concurrent.futures._base", "concurrent.futures.thread", "asyncio.base_events",
+    "asyncio.windows_events", "logging.handlers",
+})  # a thread whose innermost Python frame is in one of these is waiting, not working
 
 
 def _label(frame: FrameType) -> str:
@@ -46,6 +61,27 @@ def _label(frame: FrameType) -> str:
     module = frame.f_globals.get("__name__", "?")
     short = module.split(f"{_PACKAGE}.", 1)[-1] if _PACKAGE in module else module
     return f"{short}.{getattr(code, 'co_qualname', code.co_name)}:{frame.f_lineno}"
+
+
+def _thread_names() -> dict[int, str]:
+    return {thread.ident: thread.name for thread in threading.enumerate() if thread.ident is not None}
+
+
+def describe_other(frame: FrameType) -> str | None:
+    """Where another thread is, in one short text: its innermost application frame, and the innermost frame of any kind when that is
+    elsewhere (``analysis.scan_store.read:88 [in h5py._hl.dataset.__getitem__:758]``); None when it only waits (`_WAIT_MODULES`)."""
+    if str(frame.f_globals.get("__name__", "")) in _WAIT_MODULES:
+        return None
+    innermost = _label(frame)
+    walk: FrameType | None = frame
+    depth = 0
+    while walk is not None and depth < _MAX_DEPTH:
+        if _PACKAGE in str(walk.f_globals.get("__name__", "")):
+            own = _label(walk)
+            return own if own == innermost else f"{own} [in {innermost}]"
+        walk = walk.f_back
+        depth += 1
+    return innermost
 
 
 def describe_stack(frame: FrameType | None) -> tuple[str, list[str]]:
@@ -71,10 +107,19 @@ class _Stall:
     started: float  # the last beat before the stall: the stall began somewhere after it
     places: Counter = field(default_factory=Counter)
     stacks: dict[str, list[str]] = field(default_factory=dict)  # one sample's stack per place
+    others: dict[str, Counter] = field(default_factory=dict)  # thread name -> its places, one count per look it was seen working
+    watch_gap: float = 0.0  # the longest time between two looks of the watching thread while the stall lasted
 
     def sample(self, where: str, stack: list[str]) -> None:
         self.places[where] += 1
         self.stacks[where] = stack
+
+    def sample_other(self, thread: str, where: str) -> None:
+        self.others.setdefault(thread, Counter())[where] += 1
+
+    def threads_text(self) -> str:
+        busiest = sorted(self.others.items(), key=lambda item: -sum(item[1].values()))[:_TOP_THREADS]
+        return " | ".join(f"{name}: {places.most_common(1)[0][0]} x{sum(places.values())}" for name, places in busiest) or "-"
 
 
 class GuiStallWatchdog:
@@ -84,15 +129,19 @@ class GuiStallWatchdog:
         *,
         clock: Callable[[], float] = time.perf_counter,
         frames: Callable[[], dict[int, FrameType]] = sys._current_frames,
+        names: Callable[[], dict[int, str]] = _thread_names,
         threshold_s: float = THRESHOLD_S,
         poll_s: float = POLL_S,
     ) -> None:
         self._main_ident = main_ident if main_ident is not None else threading.main_thread().ident
         self._clock = clock
         self._frames = frames
+        self._names = names
         self._threshold = threshold_s
         self._poll = poll_s
         self._last_beat = clock()
+        self._last_look: float | None = None
+        self._watch_ident: int | None = None  # the watching thread's own (left out of ``threads``)
         self._stall: _Stall | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -106,12 +155,25 @@ class GuiStallWatchdog:
     def check(self) -> None:
         """One look (the watching thread calls it every ``poll_s``; tests call it directly with a fake clock)."""
         last_beat = self._last_beat
-        late = self._clock() - last_beat
+        now = self._clock()
+        gap = 0.0 if self._last_look is None else now - self._last_look
+        self._last_look = now
+        late = now - last_beat
         if late >= self._threshold:
             if self._stall is None:
                 self._stall = _Stall(started=last_beat)
-            where, stack = describe_stack(self._frames().get(self._main_ident))
-            self._stall.sample(where, stack)
+            stall = self._stall
+            stall.watch_gap = max(stall.watch_gap, gap)
+            frames = self._frames()
+            where, stack = describe_stack(frames.get(self._main_ident))
+            stall.sample(where, stack)
+            names = self._names()
+            for ident, frame in frames.items():
+                if ident in (self._main_ident, self._watch_ident):
+                    continue
+                place = describe_other(frame)
+                if place is not None:
+                    stall.sample_other(names.get(ident, f"thread {ident}"), place)
         elif self._stall is not None:
             stall, self._stall = self._stall, None
             self._report(stall, ended=last_beat)
@@ -125,6 +187,7 @@ class GuiStallWatchdog:
             dur_ms=round((ended - stall.started) * 1000.0), samples=total, where=where,
             others=" | ".join(f"{place} x{count}" for place, count in top[1:]) or "-",
             stack=" < ".join(stall.stacks[where]),
+            watch_gap_ms=round(stall.watch_gap * 1000.0), threads=stall.threads_text(),
         )
 
     def start(self) -> None:
@@ -138,6 +201,7 @@ class GuiStallWatchdog:
         self._stop.set()
 
     def _run(self) -> None:
+        self._watch_ident = threading.get_ident()
         while not self._stop.wait(self._poll):
             try:
                 self.check()

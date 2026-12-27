@@ -109,3 +109,11 @@ morning run). What was found:
 
 Next: let the watchdog name the other threads too (`sys._current_frames()` gives every thread's stack at each sample; the `gui.stall` record would carry the
 commonest place of each busy thread), so the next stall says who held the lock.
+
+**The watchdog now names the other threads (built 2026-12-27).** Each `gui.stall` record carries `threads` (the busiest other threads, each with its
+commonest place; waiting threads left out) and `watch_gap_ms` (the watching thread's longest wait between two looks: ~100 ms = it ran freely). First run
+(`lspri-20261227-124855-3140.jsonl`): the restore-time stall of 1,205 ms had **`watch_gap_ms` 671**: something held the interpreter lock ~0.7 s in one
+go. Working then: `scan-results-load` in h5py reading the scan header (`scan_store._header_of:280`, x2) and `scan-file-line` in `Path.exists` (x3). Read
+alone, that header (`state/cell_hash` 59 MB + `state/recipe_id` 30 MB, uncompressed, one chunk per cube) takes 79 + 46 ms and lets a 10 ms ticker thread
+run (longest wait 11 ms; the file was probably in the disk cache): so not proven. The other stalls of that run had `watch_gap_ms` ~100: the GUI thread's own
+work (table rebuild, Sensorgram plan bars, staleness, decimals). Next start-ups will show whether the 0.7 s hold repeats with the same threads.
