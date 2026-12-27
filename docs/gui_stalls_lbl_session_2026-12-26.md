@@ -148,3 +148,9 @@ The other slow events of those runs are the GUI thread's own Python work, named 
 from `_on_plan_changed` (204-331 ms), `StepOverlays.refresh` from the Sensorgram's `_draw_last` (219-295 ms), `PointsToggle.set_capped` via
 `set_line_count` (469 ms), `TaskIndicator._show_result` (328-375 ms). The span runs from the named line until the next event, so the work can lie
 after it in the same callers.
+
+**Fixed: the marks are Tabler icons (2026-12-27).** `DatasetInfoBar`'s Time / Plan marks are now `CheckMark` widgets (icon + word; `check` vendored
+into `lspr_ui`, `x` was there). Two start-ups each, before -> after: restore (`restore_started` -> `restore_applied`) 1,263 / 1,280 -> 635 / 660 ms;
+the stall around it 1,357 / 1,602 -> 752 / 962 ms; the watchdog's longest wait (`watch_gap_ms`) 621-691 -> 114-182 ms, so the rest is ordinary
+Python work the sampler can name (`StepColumnControls.update_state`, Sensorgram `BulkControls.set_available`). Logs `lspri-20261227-134{426,604}-*.jsonl`.
+The Transforms settings' Auto crop tooltip still writes ✓ / ✗: drawn only when that tooltip first shows (one 0.5 s wait then), not at start-up.
