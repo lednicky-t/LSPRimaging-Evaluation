@@ -128,7 +128,7 @@ from .selection import (
 )
 from .selection.frame_roles_module import FrameRolesModule
 from .selection.reference_auto_task import ReferenceAutoFind
-from .storage.app_settings import AppSettings, SettingsWriter, load_app_settings, save_app_settings
+from .storage.app_settings import AppSettings, BackgroundSettingsFile, SettingsWriter, load_app_settings
 from .storage.ui_state_keys import (
     CHECKS_WINDOW_NUMBERS,
     CHECKS_WINDOW_SIZE,
@@ -1174,7 +1174,9 @@ def main(app: QApplication | None = None, splash: LaunchSplash | None = None) ->
     initial_settings = load_app_settings()
     runtime = install_perf_runtime(initial_settings.ui_state)  # learned worker counts + saved choices; never in tests (perf_setup.py)
     log_event(logger, "perf.machine", logging.INFO, machine=runtime.probe().describe(), fingerprint=runtime.last_system().fingerprint())
-    window = build_main_window(initial_settings, on_settings_changed=save_app_settings, progress=splash.show if splash is not None else None)
+    settings_file = BackgroundSettingsFile()  # the settings file is written on a thread of its own (storage/app_settings.py)
+    window = build_main_window(initial_settings, on_settings_changed=settings_file.save, progress=splash.show if splash is not None else None)
+    app.aboutToQuit.connect(settings_file.close)  # after the window's own quit slots, which hand over the last settings
     window.long_lived_objects.switch_on()  # never in tests (gc_freeze.py)
     window.scan_results_module.use_check_process(CheckProcess())  # the scan file's check in a process of its own; tests keep it on a thread
     # Scan workers kept ready between scans (the only mode, analysis/scan_pool.py); started once the app has loaded

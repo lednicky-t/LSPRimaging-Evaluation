@@ -31,13 +31,16 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 from platformdirs import user_config_dir
 
-from ..atomic_files import write_json_atomic
+from ..applog import log_event
+from ..atomic_files import write_bytes_atomic
 from .ui_state_keys import migrate_legacy_fields
 
 logger = logging.getLogger(__name__)
@@ -133,22 +136,127 @@ def load_app_settings(path: Path | None = None) -> AppSettings:
     return _decode(payload)
 
 
-def save_app_settings(state: AppSettings, path: Path | None = None) -> Path:
-    path = path if path is not None else default_settings_path()
+def settings_file_bytes(state: AppSettings) -> bytes:
+    """The settings file's contents for ``state``. `asdict` copies every nested dict and list, so the bytes never change
+    when ``state`` does afterwards."""
     payload = {
         "schema_name": APP_SETTINGS_SCHEMA_NAME,
         "schema_version": APP_SETTINGS_SCHEMA_VERSION,
         **asdict(state),
     }
-    write_json_atomic(path, payload)
+    return json.dumps(payload, indent=2).encode("utf-8")
+
+
+def save_app_settings(state: AppSettings, path: Path | None = None) -> Path:
+    """Write the settings now, on the calling thread (tests, tools). The running app writes through `BackgroundSettingsFile`."""
+    path = path if path is not None else default_settings_path()
+    write_bytes_atomic(path, settings_file_bytes(state))
     return path
+
+
+SAVE_AT_QUIT_TIMEOUT_S = 5.0
+"""How long `BackgroundSettingsFile.close()` (quit) waits for the last write. The file is ~20 KB and is written in a few ms on a quiet
+disk; this only bounds a disk that has stopped answering, so the app still closes."""
+
+
+class BackgroundSettingsFile:
+    """Writes the app settings file on a background thread, so the GUI thread never waits for the disk.
+
+    **Why:** the file is written ~0.4 s after any remembered control changes (`panels/ui_state.py`). On a quiet disk that takes ~4 ms,
+    but while the disk is busy (the last dataset reopening at launch reads thousands of zarr files) every step of the write (temporary
+    file, write, fsync, rename) waited, and the window froze for 0.4-1.0 s (`docs/settings_write_off_gui_thread_2026-12-27.md`).
+
+    - `save(state)` runs on the caller's thread and only turns ``state`` into bytes (`settings_file_bytes`, under 1 ms): the live
+      settings are read there and nowhere else. The bytes go to one plain `threading.Thread`, which writes them with
+      `atomic_files.write_bytes_atomic` (temporary file, fsync, rename: unchanged).
+    - **Newest wins:** one waiting slot. A save made while a write runs replaces the one waiting behind it; every save holds the whole
+      file, so the newest one includes the older ones' changes. One thread, so writes never overlap and the file ends with the newest.
+    - **A failed write** (disk full, file locked) is logged as a WARNING with the reason; the settings in memory are kept, and the next
+      save writes them all again.
+    - `close()` (quit, after the last `save`) waits up to `SAVE_AT_QUIT_TIMEOUT_S` for the waiting and running writes. A save after
+      `close()` is written at once on the caller's thread, so nothing handed over late is lost.
+
+    Qt-free: a test drives it with plain calls and a ``write`` of its own."""
+
+    def __init__(self, path: Path | None = None, write: Callable[[Path, bytes], object] = write_bytes_atomic) -> None:
+        self._path = path if path is not None else default_settings_path()
+        self._write = write
+        self._cond = threading.Condition()
+        self._pending: bytes | None = None
+        self._writing = False
+        self._closed = False
+        self._thread: threading.Thread | None = None
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def save(self, state: AppSettings) -> None:
+        data = settings_file_bytes(state)
+        with self._cond:
+            if not self._closed:
+                self._pending = data
+                if self._thread is None:
+                    self._thread = threading.Thread(target=self._run, name="app-settings-writer", daemon=True)
+                    self._thread.start()
+                self._cond.notify_all()
+                return
+        self._write_logged(data)  # after close(): the worker is gone, so write here
+
+    def wait_idle(self, timeout_s: float | None = None) -> bool:
+        """Block until nothing waits or is being written. ``False`` on timeout."""
+        with self._cond:
+            return self._cond.wait_for(lambda: self._pending is None and not self._writing, timeout_s)
+
+    def close(self, timeout_s: float = SAVE_AT_QUIT_TIMEOUT_S) -> bool:
+        """Finish the waiting and running writes, then stop the thread. ``False`` (and a WARNING) when they did not finish in time;
+        the thread is a daemon, so a disk that has stopped answering cannot keep the app from closing."""
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+            thread = self._thread
+        if thread is None:
+            return True
+        thread.join(timeout_s)
+        if thread.is_alive():
+            logger.warning(
+                "The app settings were still being written to %s after %.0f s at quit; the latest changes may not be saved",
+                self._path, timeout_s,
+            )
+            return False
+        return True
+
+    def _run(self) -> None:
+        while True:
+            with self._cond:
+                self._cond.wait_for(lambda: self._pending is not None or self._closed)
+                data = self._pending
+                if data is None:
+                    return  # closed, and nothing left to write
+                self._pending = None
+                self._writing = True
+            try:
+                self._write_logged(data)
+            finally:
+                with self._cond:
+                    self._writing = False
+                    self._cond.notify_all()
+
+    def _write_logged(self, data: bytes) -> None:
+        start = time.perf_counter()
+        try:
+            self._write(self._path, data)
+        except Exception:  # noqa: BLE001 - the writer thread must survive it; reported, and the next save tries again
+            logger.warning("Could not save the app settings to %s; they are kept in memory and saved with the next change", self._path, exc_info=True)
+            return
+        log_event(logger, "app_settings.write", logging.DEBUG, write_ms=round((time.perf_counter() - start) * 1000.0, 1), bytes=len(data))
 
 
 class SettingsWriter:
     """The one write path into `AppSettings` for app-level state (last dataset, theme, window and dock layout, Preferences). Everything
     a panel's controls change goes through the `UiStateStore` instead (`panels/ui_state.py`), which batches its own writes.
 
-    `on_settings_changed` writes the settings out (the app passes `save_app_settings`); None keeps them in memory only (tests)."""
+    `on_settings_changed` writes the settings out (the app passes `BackgroundSettingsFile.save`, which writes off the GUI thread); None keeps them in memory only (tests)."""
 
     def __init__(self, settings: AppSettings, on_settings_changed: Callable[[AppSettings], None] | None) -> None:
         self.settings = settings
