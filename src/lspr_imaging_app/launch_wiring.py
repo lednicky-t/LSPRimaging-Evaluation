@@ -1,6 +1,6 @@
 """Small pieces of launch wiring that would not fit into `app_rewrite.py` (its size budget, `test_lspri_panel_size_budget.py`).
 
-* `start_gui_stall_watchdog`: the GUI-thread stall recorder (`applog/gui_stall.py`).
+* `start_gui_stall_watchdog`: the GUI-thread stall recorder (`applog/gui_stall.py`), and the per-event timing when asked (`event_timing.py`).
 * `wire_file_stats_after_startup`: the dataset's size label (remembered between launches, counted after the start-up).
 * `hide_windows_when_quitting`: no window is on screen while the process tears itself down (a ghost frame was left on screen).
 
@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import QApplication
 
 from .applog import LogSystem, log_event
 from .applog.gui_stall import BEAT_MS
+from .event_timing import install_if_requested as install_event_timing
 from .storage.ui_state_keys import FILE_STATS, read_file_stats, with_file_stats
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ def start_gui_stall_watchdog(app: QApplication, system: LogSystem) -> None:
     beat_timer.start()
     watchdog.start()
     app.aboutToQuit.connect(watchdog.stop)
+    install_event_timing(app)  # only with LSPR_EVENT_TIMING=1: which Qt event a stall was in (`event_timing.py`)
 
 
 def hide_windows_when_quitting(app: QApplication) -> None:

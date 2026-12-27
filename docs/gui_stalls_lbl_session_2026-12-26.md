@@ -117,3 +117,34 @@ go. Working then: `scan-results-load` in h5py reading the scan header (`scan_sto
 alone, that header (`state/cell_hash` 59 MB + `state/recipe_id` 30 MB, uncompressed, one chunk per cube) takes 79 + 46 ms and lets a 10 ms ticker thread
 run (longest wait 11 ms; the file was probably in the disk cache): so not proven. The other stalls of that run had `watch_gap_ms` ~100: the GUI thread's own
 work (table rebuild, Sensorgram plan bars, staleness, decimals). Next start-ups will show whether the 0.7 s hold repeats with the same threads.
+
+**Three more start-ups with the new fields (2026-12-27, `lspri-20261227-12{5613,5749,5942}-*.jsonl`).** The restore-time stall repeats: 1,255 / 1,672 /
+1,436 ms with `watch_gap_ms` **693 / 807 / 606** (every other stall: 100-150, the GUI thread's own work). The same threads work in all three:
+`scan-results-load` in h5py reading the scan header (`_header_of:280`, x2-x3), `scan-file-line` waiting on the scan file's lock (`scan_file_access:132`:
+it waits for the load, it does not work), `export-shape-probe`, `session-load` (decoding ROIs, or inside a garbage collection). Garbage collection in those
+5 s: ~216 collections, 394-487 ms in all, the longest 110-130 ms (one full collection, on the dataset thread): part of it, not a 0.6-0.8 s hold alone.
+Ruled out: the editing pause (`SessionPrompts._gate`, `setEnabled` on the docks; inside the restore records' `start_load` 22 ms / `loading_off` 6 ms).
+Open: which one holds the lock 0.6-0.8 s. A test outside the GUI could settle it: the same background loads run together in a script with a 10 ms ticker
+thread, then each left out in turn.
+
+**Bisection outside the GUI (2026-12-27, scratch script `gil_bisect.py`).** The four background loads of that moment (scan header, export probe, session
+decode, scan facts) run together on their own threads, with ~1 million live objects as ballast, against a 10 ms ticker thread: the longest wait is
+**56-75 ms**, never near 0.6 s. Only the session decode holds the lock noticeably (55-75 ms: its one-call JSON parse, 54 ms); without it 20 ms; the h5py header
+read alone 11-15 ms; the ballast changes nothing. **The background loads do not explain the 0.6-0.8 s hold**: most likely the GUI thread itself, inside a Qt
+call (PyQt keeps the lock during it), not proven.
+
+**A/B in the app: the editing pause is not it.** With `SessionPrompts._gate` disabled for two start-ups (a local change, reverted after), the restore-time
+stall stayed: 1,121 / 1,576 ms, `watch_gap_ms` 580 / 845 (logs `lspri-20261227-13{2141,2319}-*.jsonl`).
+
+**Found: the ✓ in the dataset info bar (2026-12-27, `event_timing.py`, `LSPR_EVENT_TIMING=1`).** The event timing names, in all four start-ups, a
+`ChildAdded` to a `QTextDocument` sent from `DatasetInfoBar.refresh` (`label.setVisible(True)` of the Time / Plan marks): 513-748 ms, of which
+438-703 ms the GUI thread's own CPU. A script outside the app (scratch `richtext_first_show*.py`, Windows platform) pins it on the **✓ (U+2713) glyph**:
+the first label in a process showing ✓ costs 425-630 ms (plain or rich text alike), rich text without it 1-3 ms, the second ✓ label 0.5-4 ms. Segoe UI
+has no ✓, so Qt searches the system fonts for one that does, once per process, in C++ with the interpreter lock held: hence `watch_gap_ms` 0.6-0.8 s and
+every other thread waiting. Alternatives measured: a Tabler icon pixmap 3 ms; the ✓ in an explicit `Segoe UI Symbol` span 2-12 ms (and a later ✓ in the
+default font still costs 500 ms: the cost is the fallback search). Logs `lspri-20261227-13{3555,3733}-*.jsonl`.
+
+The other slow events of those runs are the GUI thread's own Python work, named by `caller` (each `cpu_ms` ≈ `gap_ms`): `StepColumnControls.update_state`
+from `_on_plan_changed` (204-331 ms), `StepOverlays.refresh` from the Sensorgram's `_draw_last` (219-295 ms), `PointsToggle.set_capped` via
+`set_line_count` (469 ms), `TaskIndicator._show_result` (328-375 ms). The span runs from the named line until the next event, so the work can lie
+after it in the same callers.
