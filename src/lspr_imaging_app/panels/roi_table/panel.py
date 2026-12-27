@@ -526,12 +526,13 @@ class RoiTablePanel(QWidget):
         return PIXELS
 
     def _expand_all(self) -> None:
-        """Open every group and lay the rows out. Qt asks the columns from the first one on screen to the last for each row's height (44 000 asks with 241 step columns at the left
-        edge, ~1 s), so the model answers for one of them only (`RoiTreeModel.layout_pass`). Safety net: should the row heights still come out 0 (the one column named was not one
-        Qt asks) the table would be blank, so it is laid out again with every column answering, slow but right, and a WARNING says so."""
+        """Open every group and lay the rows out. Qt asks the columns from the first one on screen to the last for each row's height, so the step columns but the first one shown
+        are set aside (hidden: Qt skips them before asking, `RoiTreeView.step_columns_set_aside`) and the model answers for that one only (`RoiTreeModel.layout_pass`). Safety
+        net: should the row heights still come out 0 (the one column named was not one Qt asks) the table would be blank, so it is laid out again with every column answering,
+        slow but right, and a WARNING says so."""
         header = self._tree.header()
         first_shown = header.logicalIndex(max(header.visualIndexAt(0), 0))
-        with self._model.layout_pass(first_shown):
+        with self._tree.step_columns_set_aside(first_shown), self._model.layout_pass(first_shown):
             self._tree.expandAll()
         rows = self._model.rowCount()
         if rows and self._tree.visualRect(self._model.index(0, 0)).height() <= 0:
@@ -649,7 +650,8 @@ class RoiTablePanel(QWidget):
 
     def _on_section_resized(self, column: int, _old: int, new: int) -> None:
         if column >= COLUMN_COUNT:  # the step columns share one width, or each fits its content
-            if not self._tree.header().in_double_click():  # (a double-click on an edge makes Qt fit that one column; the controls then fit them all: not a drag)
+            if not self._tree.header().in_double_click() and not self._tree.is_laying_out():
+                # Neither is a drag: a double-click on an edge makes Qt fit that one column (the controls then fit them all); a column the layout set aside comes back at its width.
                 self._step_controls.section_resized(new)
             return
         if new > 0 and not self._tree.isColumnHidden(column):

@@ -24,7 +24,7 @@ import logging
 import math
 import time
 from collections.abc import Callable
-
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PyQt6.QtCore import QModelIndex, QPoint, QPointF, QRect, Qt, QTimer, pyqtSignal
@@ -539,6 +539,7 @@ class RoiTreeView(QTreeView):
         self._mode_columns: frozenset[int] = frozenset(range(COLUMN_COUNT))  # the fixed columns the view mode shows (`set_view_mode`)
         self._hidden_keys: frozenset = frozenset()  # the columns the user hid, by key (`column_keys.py`)
         self._first_width = 0  # the width #/ROIs had before it was hidden (collapsed to nothing, see `refresh_column_visibility`); 0 = not known yet
+        self._laying_out = False  # True inside `step_columns_set_aside`: a step column hidden or shown again there is not the user's doing
         self._wheel_turn = 0  # wheel units turned so far that are not a whole notch yet (`wheelEvent`)
         self._marks = CellMarks()  # the picked cell range and the copied cells (`cell_marks.py`)
         self._range_drag: _RangeDrag | None = None
@@ -698,6 +699,37 @@ class RoiTreeView(QTreeView):
             self.restrict_cell_range(self._marks.range_rows)  # a column that is not shown any more leaves the picked cells
         if self.column_selection.has_keys():
             self.column_selection.refresh()  # the step columns may have been renumbered, or the column hidden / shown
+
+    @contextmanager
+    def step_columns_set_aside(self, keep: int):
+        """Hide every shown step column but ``keep`` (a logical column) for the block, then show the same ones again; the only other code that hides columns, and only around
+        `expandAll` (`RoiTablePanel._expand_all`). Qt works out each row's height by asking the model for an index of every shown column from the first one on screen to the
+        last; it skips hidden columns before asking. With 3,754 ROIs and 243 step columns that is ~990,000 calls into Python, ~3 s; with them hidden ~43,000, ~0.6 s
+        (`docs/gui_stalls_lbl_session_2026-12-26.md`). What it must not change, and does not: the sideways scroll (put back once the scroll range follows the header again),
+        the columns the user hid (never touched), the step columns' widths and fit-to-content mode (`is_laying_out` tells the panel the resizes are not a drag)."""
+        header = self.header()
+        model = self.model()
+        aside = [c for c in range(COLUMN_COUNT, model.columnCount() if model is not None else 0) if c != keep and not header.isSectionHidden(c)]
+        bar = self.horizontalScrollBar()
+        scroll = bar.value()
+        self._laying_out = True
+        try:
+            bar.setValue(0)  # before the table narrows: else the scroll is clamped to the narrow range in the middle of the layout, and that scroll asks every row again
+            for column in aside:
+                header.setSectionHidden(column, True)
+            yield
+        finally:
+            try:
+                for column in aside:
+                    header.setSectionHidden(column, False)
+                self.updateGeometries()  # the scroll range follows the header only here; without it the old value is clamped to the narrow table's range
+                bar.setValue(scroll)
+            finally:
+                self._laying_out = False
+
+    def is_laying_out(self) -> bool:
+        """True while `step_columns_set_aside` hides or shows step columns."""
+        return self._laying_out
 
     # -- selected columns (`column_selection_controller.py`) ----------------------------------------------------------------------
 

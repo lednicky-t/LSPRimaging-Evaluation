@@ -1,7 +1,7 @@
 # Window not responding: GUI-thread stalls on the LbL session (2026-12-26)
 
-> **Status: open.** Fix 1 (decimals pass) and the plot-window legend built 2026-12-26 (unseen in the app); the selection restore built 2026-12-27 (own row selection, in-app
-> start-up not measured yet); the 450 ms paints are open, see "Measured" at the end.
+> **Status: open.** Fix 1 (decimals pass) and the plot-window legend built 2026-12-26 (unseen in the app); the selection restore built 2026-12-27 (own row selection: in
+> the app 12-18 s -> 29 ms); opening the groups 3 s -> 0.6 s built 2026-12-27 (offscreen; in-app unmeasured); the 450 ms paints are open, see the last two sections.
 
 Data: LbL OME-Zarr `images_1144x865_1973x27_c88FZ_u16.ome.zarr`, session `2026-12-23_163051` (3,754 ROIs, 136 groups, 1,996 Sensorgram lines, 240 plan steps, 243 step columns; **all 3,754 ROIs selected, selection locked**).
 Logs: `apps/LSPRi/eva/logs/lspri-20261225-{190701,212005,215141}-*.jsonl`. Every finding below repeats in all three runs. The `gui.stall` records come from the
@@ -57,3 +57,33 @@ step 7). Whether the in-app 12-18 s are gone is shown only by the next real star
 **Paints (finding 3): not the selection.** Offscreen one paint is 125 ms with nothing selected, 145-173 ms with all 3,754 selected and locked: ordinary drawing (~560 cells
 through the delegate). The app's 450 ms has another cause not reproduced offscreen (candidates: frozen columns scrolled sideways, display scaling, accessibility). Next: a
 sampling profile of the running app (`py-spy` without `--native`). The repaint about every 0.5 s during start-up is not found either.
+
+## In-app start-up after the own selection (2026-12-27)
+
+Log `apps/LSPRi/eva/logs/lspri-20261227-102103-14908.jsonl` (start-up done at 47 s). The selection restore is gone: the rebuild's `select_ms` is **29 ms** (was 12-18 s).
+The GUI-thread stalls left, longest first:
+
+| Stall | When | Where | Status |
+|-------|------|-------|--------|
+| 3.5 s | 11-14.7 s | `RoiTablePanel._expand_all` -> Qt `expandAll` -> `RoiTreeModel.index` (rebuild `view_ms` 2,934) | **built**, below |
+| 4.1 s | 6.6-10.8 s | session restore (plan, step columns, export tab); 4 samples in different places, no single owner | open: needs a sampling profile |
+| 0.9 s, twice | 51 s, 107 s | `RoiStaleness.cubes` | open (finding 6) |
+| 0.5-0.8 s, several | | `sensorgram.draw` (`prepare` 0.46 s, plan bars 0.2 s) | open |
+
+Not on the GUI thread but long: scan pairing 30 s, out-of-date check 32 s, step table 27 s, dataset file statistics 29 s.
+
+**Opening the groups (built 2026-12-27).** Qt works out each row's height by asking the model for an index of every *shown* column from the first one on screen to
+the last; `layout_pass` already made the delegate answer for one step column only, but Qt still called the Python `index()` ~990,000 times (3,754 rows x ~250 columns,
+~3 µs each). Qt skips a hidden column before it asks, so `RoiTreeView.step_columns_set_aside` hides the shown step columns but the first one on screen around `expandAll`
+and shows the same ones again. Offscreen at this session's size (3,754 ROIs, 136 groups, 243 step columns):
+
+| Table | Before | After | `index()` calls |
+|-------|--------|-------|-----------------|
+| at the left edge | 2,982-3,380 ms | 590-630 ms | 988,453 -> 42,940 |
+| scrolled halfway sideways | ~1,470 ms | ~660 ms | 509,860 -> 47,341 |
+
+Same picture (pixel hash), row heights, sideways scroll, column widths and shown / hidden state, and fit-to-content mode as before. The trial caught two things a picture
+does not show, both handled: (1) the sideways scroll was clamped to the narrowed table (the scroll goes to the left edge before the columns are hidden and is put back
+after `updateGeometries`); (2) a column shown again comes back as a `sectionResized`, which the step controls took as the user's drag: fit-to-content switched off and a
+manual width was saved (the panel ignores those while `is_laying_out()`). Pinned by `test_lspri_roi_table_performance.py` `LayoutPassTest` (fails with either fix taken
+out). The ~0.6 s left: Qt's own layout 0.24 s, ~35,000 delegate `sizeHint` calls for the fixed columns 0.4 s.
