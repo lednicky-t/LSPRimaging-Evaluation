@@ -405,29 +405,68 @@ def stale_cube_positions(stored: np.ndarray, current: np.ndarray) -> list[int]:
     return [int(p) for p in np.flatnonzero(stale_cell_matrix(stored, current).any(axis=1))]
 
 
+@dataclass(frozen=True)
+class _StaleIndex:
+    """Lookups that make :class:`RoiStaleness` answers cost what is asked, not the setup's size. ``stale_by_roi`` holds only the ROIs with
+    an out-of-date cell, one contiguous row each, so picking them is a copy of rows rather than a gather of columns. Building it transposes
+    the cells (~90 ms at 2,921 cubes x 3,374 ROIs all out of date, ~5 ms with none), so it is built with the answer, where the check runs."""
+
+    column: dict[int, int]  # ROI id -> its column in `RoiStaleness.cells`
+    row_of_cube: dict[int, int]  # dataset cube -> its row in `RoiStaleness.cells`
+    stale_row: dict[int, int]  # ROI id with any out-of-date cell -> its row in `stale_by_roi`
+    stale_by_roi: np.ndarray  # bool [ROI with any out-of-date cell, cube]
+
+    @classmethod
+    def of(cls, cube_indices: tuple[int, ...], roi_ids: tuple[int, ...], cells: np.ndarray) -> _StaleIndex:
+        stale_columns = np.flatnonzero(cells.any(axis=0))
+        return cls(
+            column={roi_id: k for k, roi_id in enumerate(roi_ids)},
+            row_of_cube={cube: p for p, cube in enumerate(cube_indices)},
+            stale_row={roi_ids[k]: n for n, k in enumerate(stale_columns)},
+            stale_by_roi=np.ascontiguousarray(cells[:, stale_columns].T),
+        )
+
+
 @dataclass(frozen=True, eq=False)
 class RoiStaleness:
     """Which ROIs' cells are not current, cube by cube (a display judges only the ROIs it shows). Plain data: it travels back
-    from the check process. ``roi_ids`` are the ROIs of the current setup; empty when the whole file cannot be compared."""
+    from the check process, its lookups (`_StaleIndex`) with it. ``roi_ids`` are the ROIs of the current setup; empty when the whole file
+    cannot be compared."""
 
     cube_indices: tuple[int, ...]  # the dataset cubes of the rows
     roi_ids: tuple[int, ...]  # the ROIs of the columns
     cells: np.ndarray  # bool [cube, roi]: the stored cell is not what the current inputs would give
     every_cube: frozenset[int]  # the answer for a ROI that is not among the columns (deleted since, or nothing can be compared)
+    _index: _StaleIndex = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_index", _StaleIndex.of(self.cube_indices, self.roi_ids, self.cells))
 
     def cubes(self, roi_ids: Collection[int] | None = None) -> frozenset[int]:
-        """The cubes where any of ``roi_ids`` (None: any ROI of the setup) is out of date."""
+        """The cubes where any of ``roi_ids`` (None: any ROI of the setup) is out of date. Time grows with the ROIs asked about, not with
+        the setup's (`_StaleIndex`): displays ask once per line or per ROI shown."""
         if roi_ids is None:
             if not self.roi_ids:
                 return self.every_cube
             rows = self.cells.any(axis=1)
-        else:
-            wanted = {int(i) for i in roi_ids}
-            columns = [k for k, roi_id in enumerate(self.roi_ids) if roi_id in wanted]
-            if len(columns) < len(wanted):
-                return self.every_cube
-            rows = self.cells[:, columns].any(axis=1)
+            return frozenset(self.cube_indices[p] for p in np.flatnonzero(rows))
+        wanted = {int(i) for i in roi_ids}
+        index = self._index
+        if not wanted <= index.column.keys():
+            return self.every_cube
+        picked = [index.stale_row[i] for i in wanted if i in index.stale_row]
+        if not picked:
+            return frozenset()
+        rows = index.stale_by_roi[picked].any(axis=0)
         return frozenset(self.cube_indices[p] for p in np.flatnonzero(rows))
+
+    def out_of_date_in(self, cube: int, roi_ids: Collection[int]) -> frozenset[int]:
+        """Those of ``roi_ids`` whose own cell in ``cube`` is out of date: ``{i for i in roi_ids if cube in self.cubes((i,))}`` in one pass."""
+        index = self._index
+        row = index.row_of_cube.get(int(cube))
+        stale_here = set() if row is None else {self.roi_ids[k] for k in np.flatnonzero(self.cells[row])}
+        unknown_counts = int(cube) in self.every_cube  # a ROI not among the columns is out of date in every cube of `every_cube`
+        return frozenset(i for i in (int(r) for r in roi_ids) if i in stale_here or (unknown_counts and i not in index.column))
 
 
 def compare_staleness(stored: ScanHeader | StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str, RoiStaleness]:

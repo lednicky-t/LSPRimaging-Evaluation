@@ -188,8 +188,16 @@ class ScanResultsModule(QObject):
         return int(cube) not in self.stale_cubes(roi_ids)
 
     def stale_rois(self, cube: int, roi_ids: Collection[int]) -> tuple[int, ...]:
-        """Those of ``roi_ids`` whose results in ``cube`` are known to be out of date."""
-        return tuple(int(i) for i in roi_ids if self.is_cube_current(cube, (i,)) is False)
+        """Those of ``roi_ids`` whose results in ``cube`` are known to be out of date (a sample also through its linked reference ROIs): the
+        same as asking :meth:`is_cube_current` about each one alone, in one pass."""
+        ids = [int(i) for i in roi_ids]
+        if self._file is None or self._stale is None:
+            return ()
+        if self._stale_rois is None:
+            return tuple(ids) if int(cube) in self._stale else ()
+        asked = {i: self._with_references((i,)) for i in ids}
+        bad = self._stale_rois.out_of_date_in(cube, set().union(*asked.values()))
+        return tuple(i for i in ids if not asked[i].isdisjoint(bad))
 
     def _with_references(self, roi_ids: Collection[int]) -> set[int]:
         """``roi_ids`` and the reference ROIs they are linked to: a sample's numbers are made from theirs."""
