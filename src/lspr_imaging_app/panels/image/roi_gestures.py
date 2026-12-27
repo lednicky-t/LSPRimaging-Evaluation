@@ -100,6 +100,17 @@ class SelectedApertures:
     # per selected ROI, ``None`` unless it is a rectangle whose border band can be dragged (it has a border, is not a reference ROI, and the reference rings are
     # shown): ``border(x, y, tolerance)`` -> ``(zone, distance from that band edge, distance from the rectangle's own edge)`` or ``None`` (`rectangle_border_zone`)
     borders: tuple[Callable[[float, float, float], tuple[str, float, float] | None] | None, ...] | None = None
+    # per selected ROI, reference px: the radius about its centre that holds its region and its rim band (`reach_radius` / `border_reach_radius`). The hit test
+    # asks ``body`` / ``handles`` / ``borders`` only of the ROIs within this (plus the handles' grab margin) of the point; ``None`` = ask every one.
+    reach: np.ndarray | None = None
+
+
+def _grab_margin(linear: np.ndarray, tolerance: float, knob: float) -> float:
+    """How far (reference px) beyond a ROI's reach a handle, rim-band edge or the rotation knob can still be grabbed (`shape_hits.rectangle_handle_zone`:
+    corners ``1.5 x tolerance``, edges ``tolerance`` each way, knob ``knob`` beyond the edge plus ``1.3 x tolerance``), turned into reference px through the
+    affine's smallest stretch, plus a pixel for a mask's pixel lookup."""
+    smallest = float(np.min(np.linalg.svd(np.asarray(linear, dtype=np.float64)[:2, :2], compute_uv=False)))
+    return (1.5 * float(tolerance) + float(knob)) / max(smallest, 1e-9) + 1.0
 
 
 @dataclass(frozen=True)
@@ -149,10 +160,12 @@ def hit_test(
         return RoiHit(
             int(selected.ids[index]), zones[int(zone_index)], (float(selected.centers[index, 0]), float(selected.centers[index, 1]))
         )
+    # The per-ROI tests below cost ~0.1 ms each (~0.2 s a pointer move with a few thousand selected): only the ROIs that can be under the point are asked.
+    near = np.flatnonzero(distance <= selected.reach + _grab_margin(linear, tolerance, knob)) if selected.reach is not None else range(len(selected.ids))
     if selected.handles is not None or selected.borders is not None:
         # A selected rectangle's knob, edges, corners and border band (after the circles' borders). The knob wins outright; between the rectangle's own edge
         # and an edge of its border band the nearer one wins (as the nearest border wins for a circle), so a thin gap does not hide the band.
-        for index in range(len(selected.ids)):
+        for index in near:
             handle = None if selected.handles is None else selected.handles[index]
             border = None if selected.borders is None else selected.borders[index]
             zone = None if handle is None else handle(x, y, tolerance, knob)
@@ -164,7 +177,8 @@ def hit_test(
                 return RoiHit(int(selected.ids[index]), zone, (float(selected.centers[index, 0]), float(selected.centers[index, 1])))
     inside = distance <= radius
     if selected.body is not None:
-        for index, test in enumerate(selected.body):
+        for index in near:
+            test = selected.body[index]
             if test is not None:
                 inside[index] = bool(test(x, y))
     if inside.any():

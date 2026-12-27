@@ -225,7 +225,25 @@ before / after measurement. Phases 1-3 done; the timed run is `logs/lspri-202612
 - [ ] Spectra cursor step still repaints every curve (2,000 ROIs: 147 ms); idea: cache the curve layer. Not proposed in detail.
 - [ ] Spectra SVG export of ~2,000 ROIs: ~23 s on the GUI thread. Not investigated.
 - [ ] ROI table cell painting: ~200 us per cell (~2 ms per row, Python delegate); what is left after the scroll fix.
-- [ ] Re-measure the start-up reference pairing (197 s in the app on 2026-12-25 under memory pressure; the scan-memory changes pushed since may have fixed it).
+- [ ] Start-up reference pairing: re-measured in the 2026-12-27 run, 24.5 s of the 27.6 s start-up (`analysis.scan_paired`: read 9.2 s, pair 15.1 s CPU;
+  was 197 s on 2026-12-25). Idea: keep the pairing result keyed by what it was made from, so a reopen skips it (a derived-data store: needs a decision).
+
+Found on 2026-12-27 by reading the same run again (not investigated beyond the log and a first look at the code):
+
+- [ ] Step columns with groups: `step_table.compute` 27.5 s with 136 groups (fit 1.8 s, the second time 0.3 ms), 3.1 s with no groups. `compute_step_numbers`
+  (`analysis/step_table.py`) calls `build_series` once per group (~180 ms each): a cost per call, not per ROI. Runs on a thread (Python-heavy).
+- [ ] Wavelength Play drops from ~9 fps (cubes) to ~3 fps: ~250 ms of GUI-thread work per frame (`deliver_ms`), the ROI overlay redrawn every frame
+  (`set_fill_outlines`: one `QPolygonF` per shape in Python; `RoiOverlay._draw_links`). The mask cache is **not** the cause (looked at 2026-12-27:
+  `hit_test_reach_prefilter_2026-12-27.md`, last section).
+- [x] Image click / hover hit test: exact region test only within reach (roi_at 519 -> 8 ms, hit_test 209 -> 1.8 ms; `hit_test_reach_prefilter_2026-12-27.md`).
+- [ ] Hover still builds `selected_apertures` on every pointer move (48 ms with 3,754 selected): cache it; needs a "ROIs changed" key `RoiToolbox` lacks.
+- [ ] Spectra compute 22.2 s for 1,996 ROIs, of which the fit in the process is 7.4 s: ~15 s on the `spectra-compute` thread outside the fit.
+- [ ] Sensorgram draw on the GUI thread: `prepare_ms` ~470 ms and `steps_refresh_ms` up to 656 ms for 136 lines; `LblPlotWindow._draw_line` up to 1.06 s.
+- [ ] Image toolbar toggles (background, chromatic on / off, references, landmarks, group labels): 0.3-0.7 s each; probably the same full ROI-overlay rebuild.
+- [ ] Show filter (References) 0.9-1.2 s: `RoiTableDelegate.sizeHint` 913 ms inside `_expand_all`, `hidden_roi_ids` 379 ms.
+- [ ] `load_session_index` read on the GUI thread at start-up: 436-617 ms stalls (disk shared with the scan-results load).
+- [ ] `BrokenAxisItem.tickValues` 625-661 ms stalls with no worker running: unexplained (pyqtgraph's tick maths should be ~ms).
+- [ ] Cube Play ~9 fps is set by the render thread's `prep_ms` ~96 ms per frame (not the GUI thread).
 
 **Decisions open:**
 

@@ -15,7 +15,7 @@ import numpy as np
 from ...image_tools.corrections.module import CorrectionsModule
 from ...roi import RoiToolbox
 from ...domain.roi_links import is_reference
-from ...domain.roi_shapes import NO_BORDER, Circle, MaskShape, Rectangle, effective_border, reach_radius, ring_diameters
+from ...domain.roi_shapes import NO_BORDER, Circle, MaskShape, Rectangle, border_reach_radius, effective_border, reach_radius, ring_diameters
 from ...roi.overlay_geometry import CELL_OFFSET
 from ...roi.rasterize import rasterize_reference, rasterize_sample, rasterize_sample_for_patch
 from ...roi.shape_hits import FrameMap, display_point_in_region, rectangle_border_zone, rectangle_handle_zone
@@ -30,6 +30,15 @@ def _border_zone_finder(roi, centre, frame: FrameMap, default_border):
     if not isinstance(roi.shape, Rectangle) or is_reference(roi) or not border.enabled or border.thickness_px <= 0.0:
         return None
     return lambda x, y, tolerance: rectangle_border_zone(roi.shape, centre, frame, x, y, border, tolerance)
+
+
+def _reach_with_rim(roi, default_border) -> float:
+    """How far (the ROI's own px) from its centre the ROI's region or its rim band can lie: what the hit test may skip a selected ROI beyond."""
+    reach = reach_radius(roi.shape, roi.center_x, roi.center_y)
+    border = effective_border(roi.border, default_border)
+    if border.enabled:
+        reach = max(reach, border_reach_radius(roi.shape, roi.center_x, roi.center_y, border))
+    return reach
 
 
 def _stretch(linear: np.ndarray) -> float:
@@ -85,12 +94,14 @@ class RoiQueries:
         within = distances <= radii
         if not all(isinstance(roi.shape, Circle) for roi in rois):
             # A rectangle or a mask is hit only inside its own region (phase 2.4): the reach circle (stretched by the affine, plus a cell) only
-            # says where to look, and the exact test is the one the scan's pixels are made with.
+            # says where to look, and the exact test is the one the scan's pixels are made with. Only the ROIs whose reach holds the point get the
+            # exact test (as in `rois_touching`): it costs ~0.25 ms each, ~0.5 s a click when run for every one of a few thousand.
             frame_map = FrameMap.of(affine)
+            may_hold = distances <= radii * _stretch(frame_map.linear) + 2.0
             for index, roi in enumerate(rois):
                 if isinstance(roi.shape, Circle):
                     continue
-                within[index] = display_point_in_region(roi, "sample", NO_BORDER, centers[index], frame_map, x, y)
+                within[index] = bool(may_hold[index]) and display_point_in_region(roi, "sample", NO_BORDER, centers[index], frame_map, x, y)
         distances = np.where(within, distances, np.inf)
         nearest = int(np.argmin(distances))  # first of equal distances wins, as before
         return rois[nearest].area_roi_id if np.isfinite(distances[nearest]) else None
@@ -120,6 +131,7 @@ class RoiQueries:
         centers = self.view_centers(frame, affine)
         distances = np.hypot(x - centers[:, 0], y - centers[:, 1])
         frame_map = FrameMap.of(affine)
+        stretch = _stretch(frame_map.linear)
         best: tuple[float, int] | None = None
         for index, roi in enumerate(rois):
             border = effective_border(roi.border, default_border)
@@ -128,8 +140,9 @@ class RoiQueries:
             if isinstance(roi.shape, Circle):  # a circle's border is a ring, found by distance
                 inner, outer = ring_diameters(roi.shape, border)
                 found = outer > inner and inner / 2.0 <= distances[index] <= outer / 2.0
-            else:  # any other shape: the band at gap .. gap + thickness from its edge, by the scan's own region test
-                found = display_point_in_region(roi, "border", border, centers[index], frame_map, x, y)
+            else:  # any other shape: the band at gap .. gap + thickness from its edge, by the scan's own region test (only where the band can reach)
+                reach = border_reach_radius(roi.shape, roi.center_x, roi.center_y, border) * stretch + 2.0
+                found = distances[index] <= reach and display_point_in_region(roi, "border", border, centers[index], frame_map, x, y)
             if found and (best is None or distances[index] < best[0]):
                 best = (float(distances[index]), index)
         if best is None:
@@ -254,6 +267,7 @@ class RoiQueries:
             body=body,
             handles=handles,
             borders=borders,
+            reach=np.fromiter((_reach_with_rim(roi, default_border) for roi in chosen), dtype=np.float64, count=len(chosen)),
         )
 
     def current_affine(self) -> np.ndarray:
