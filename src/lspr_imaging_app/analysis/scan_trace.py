@@ -280,12 +280,61 @@ def build_series(request: SensorgramRequest, traces: Mapping[int, np.ndarray], d
     With a ``step_membership`` every line also carries its mean +/- SD in each experiment step (`Series.step_values`): of the line **as drawn** (the ROI's processed curve,
     or the centre line of an average), so the numbers follow the smoothing, the baseline and the spike removal exactly as the curve does (maintainer's choice;
     the spread *between* the ROIs of a group, which smoothing cannot change, is `step_stats.group_statistics`)."""
-    series = _build_lines(request, traces, display_mode, center, band)
-    if request.step_membership is not None and series:
-        stats = step_statistics(list(range(len(series))), np.vstack([line.y for line in series]), request.step_membership)  # rows are the lines, not ROI ids
-        for index, line in enumerate(series):
+    return series_from(request, process_traces(request, traces), display_mode, center, band)
+
+
+@dataclass(frozen=True)
+class ProcessedTraces:
+    """Each ROI's trace after spike rejection, smoothing and its own baseline (`process_traces`): what every display mode combines. A ROI's entry does not
+    depend on the other ROIs processed with it, so one `ProcessedTraces` of many ROIs serves any request for some of them (`series_from`)."""
+
+    lines: dict[int, tuple[np.ndarray, float]]  # ROI id -> (processed trace, baseline value)
+    fits: dict[int, DriftFit]  # ROI id -> its drift fit, for the ROIs whose baseline is a curve through anchors
+
+
+def process_traces(request: SensorgramRequest, traces: Mapping[int, np.ndarray]) -> ProcessedTraces:
+    """Spike rejection + smoothing for all ROIs of the request in one batch (one Savitzky-Golay call per plan step, not per step per ROI: 21 s -> well under 1 s
+    for 160 ROIs on a 240-step plan), then each ROI's own baseline. Same numbers as `apply_statistics_with_fit` per ROI (pinned by test_lspri_analysis_scan_trace).
+    The batch's cost is mostly per call (~3 ms per plan step), so a caller wanting lines of many ROI subsets processes their union once."""
+    x = np.asarray(request.x, dtype=np.float64)
+    stats = request.statistics
+    anchors = anchor_regions_for(request)
+    processed: dict[int, tuple[np.ndarray, float]] = {}
+    fits: dict[int, DriftFit] = {}
+    ids = list(request.roi_ids)
+    filtered = filter_traces(np.vstack([np.asarray(traces[r], dtype=np.float64) for r in ids]), stats, request.segments) if ids else np.empty((0, x.size))
+    for row, roi_id in enumerate(ids):
+        trace, value, fit = apply_baseline_with_fit(x, filtered[row], stats, None if anchors is None else anchors.get(roi_id))
+        processed[roi_id] = (trace, value)
+        if fit is not None:
+            fits[roi_id] = fit
+    return ProcessedTraces(processed, fits)
+
+
+def series_from(
+    request: SensorgramRequest, processed: ProcessedTraces, display_mode: str, center: str, band: str, *, step_values: bool = True,
+) -> list[Series]:
+    """The lines of `request` from processed traces holding (at least) its ROIs, made with the same request's statistics, x, segments and anchors
+    (`process_traces`). ``step_values``: give each line its `Series.step_values` here (one `step_statistics` over this request's lines); False leaves them
+    to the caller (`add_step_values`), which may batch the lines of several requests."""
+    lines = _combine(request, {r: processed.lines[r] for r in request.roi_ids}, display_mode, center, band)
+    if processed.fits:
+        for line in lines:
+            member_fits = [processed.fits[r] for r in line.member_ids if r in processed.fits]
+            if member_fits:
+                _attach_drift(line, member_fits, center)
+    if step_values:
+        add_step_values(lines, request.step_membership)
+    return lines
+
+
+def add_step_values(lines: Sequence[Series], membership: StepMembership | None) -> None:
+    """Each line's mean +/- SD per step (`Series.step_values`), in one `step_statistics` call over all of them (rows are the lines, not ROI ids). The values of
+    a line do not depend on the others in the call beyond the last digit (summation order: <= 1e-15)."""
+    if membership is not None and lines:
+        stats = step_statistics(list(range(len(lines))), np.vstack([line.y for line in lines]), membership)
+        for index, line in enumerate(lines):
             line.step_values = line_step_values(stats, (index,), between_rois=False)
-    return series
 
 
 def anchor_regions_for(request: SensorgramRequest) -> dict[int, tuple[np.ndarray, ...]] | None:
@@ -300,28 +349,6 @@ def anchor_regions_for(request: SensorgramRequest) -> dict[int, tuple[np.ndarray
     if stats.baseline_method != METHOD_ANCHORS or request.cube_numbers is None:
         return None
     return regions_by_roi(request.roi_ids, request.cube_numbers, stats.baseline_anchor_points, stats.baseline_point_halfwidth)
-
-
-def _build_lines(request: SensorgramRequest, traces: Mapping[int, np.ndarray], display_mode: str, center: str, band: str) -> list[Series]:
-    x = np.asarray(request.x, dtype=np.float64)
-    stats = request.statistics
-    anchors = anchor_regions_for(request)
-    processed: dict[int, tuple[np.ndarray, float]] = {}
-    fits: dict[int, DriftFit] = {}
-    # Spike rejection + smoothing for all ROIs in one batch (one Savitzky-Golay call per plan step, not per step per ROI: 21 s -> well under 1 s for 160 ROIs on a
-    # 240-step plan), then each ROI's own baseline. Same numbers as `apply_statistics_with_fit` per ROI (pinned by test_lspri_analysis_scan_trace).
-    ids = list(request.roi_ids)
-    filtered = filter_traces(np.vstack([np.asarray(traces[r], dtype=np.float64) for r in ids]), stats, request.segments) if ids else np.empty((0, x.size))
-    for row, roi_id in enumerate(ids):
-        trace, value, fit = apply_baseline_with_fit(x, filtered[row], stats, None if anchors is None else anchors.get(roi_id))
-        processed[roi_id] = (trace, value)
-        if fit is not None:
-            fits[roi_id] = fit
-    lines = _combine(request, processed, display_mode, center, band)
-    if fits:
-        for line in lines:
-            _attach_drift(line, [fits[r] for r in line.member_ids if r in fits], center)
-    return lines
 
 
 def _attach_drift(line: Series, member_fits: list[DriftFit], center: str) -> None:

@@ -65,6 +65,8 @@ class RoiQueries:
         self._current_cube = current_cube
         self._current_wavelength = current_wavelength
         self._reference_visible = reference_visible
+        # `selected_apertures` as last built: (the ROI objects it was made from, the rest of what it depends on, the result). Hovering asks on every pointer move.
+        self._apertures: tuple[tuple, tuple, SelectedApertures | None] | None = None
 
     def view_centers(self, frame: tuple[int, float], affine: np.ndarray) -> np.ndarray:
         """Where every ROI's centre is **on the canvas** at ``frame``: an (N, 2) array in ``rois()`` order, in the view's coordinates (the pointer's and the
@@ -206,19 +208,30 @@ class RoiQueries:
         return hits
 
     def selected_apertures(self) -> SelectedApertures | None:
-        """The selected ROIs' display centres and diameters, for the border/inside hit test; `None` with no selection."""
+        """The selected ROIs' display centres and diameters, for the border/inside hit test; `None` with no selection. Shared between calls (do not modify
+        its arrays): kept while the ROI objects (frozen; any change replaces one), the selection, the frame, its affine, the default rim, the reference
+        switch and the selection lock are the same. Hovering asks on every pointer move (~48 ms to build with 3,754 ROIs selected)."""
         selected = self._selection.selected_roi_ids()
         rois = self._roi_toolbox.rois_at(self._current_cube())
         if not selected or not rois:
             return None
+        frame = (self._current_cube(), self._current_wavelength())
+        affine = np.asarray(self._chromatic.affine_for(frame), dtype=np.float64)
+        default_border = self._roi_toolbox.detection_settings().default_border()
+        key = (frozenset(selected), frame, affine.tobytes(), default_border, bool(self._reference_visible()), bool(self._selection.roi_selection_locked()))
+        kept = self._apertures
+        if kept is not None and kept[1] == key and len(kept[0]) == len(rois) and all(a is b for a, b in zip(kept[0], rois)):
+            return kept[2]
+        result = self._build_selected_apertures(rois, selected, frame, affine, default_border)
+        self._apertures = (tuple(rois), key, result)  # holding the ROI objects keeps their identity meaningful
+        return result
+
+    def _build_selected_apertures(self, rois, selected, frame, affine, default_border) -> SelectedApertures | None:
         keep = np.fromiter((roi.area_roi_id in selected for roi in rois), dtype=bool, count=len(rois))
         if not keep.any():
             return None
-        frame = (self._current_cube(), self._current_wavelength())
-        centers = self.view_centers(frame, self._chromatic.affine_for(frame))[keep]
+        centers = self.view_centers(frame, affine)[keep]
         chosen = [roi for roi, hit in zip(rois, keep, strict=True) if hit]
-        detection = self._roi_toolbox.detection_settings()
-        default_border = detection.default_border()
         rings = np.array(
             [
                 ring_diameters(roi.shape, effective_border(roi.border, default_border)) if isinstance(roi.shape, Circle) else (0.0, 0.0)
@@ -231,7 +244,7 @@ class RoiQueries:
         handles = None
         borders = None
         if any(isinstance(roi.shape, Rectangle) for roi in chosen):
-            frame_for_handles = FrameMap.of(self.current_affine())
+            frame_for_handles = FrameMap.of(affine)
             if self._reference_visible():  # an invisible border must not be grabbable (as for a circle's ring)
                 found = tuple(
                     _border_zone_finder(roi, centre, frame_for_handles, default_border) for roi, centre in zip(chosen, centers, strict=True)
@@ -250,7 +263,7 @@ class RoiQueries:
         if not resizable.all():
             # Inside a rectangle or a pixel map means inside its region (a map: on one of its pixels, a hole is not inside), so the selection can be moved by it. No edge
             # handles for either: a map has no size to drag, and a drag that starts anywhere else is a rubber band, as before.
-            frame_map = FrameMap.of(self.current_affine())
+            frame_map = FrameMap.of(affine)
             body = tuple(
                 None if not isinstance(roi.shape, (Rectangle, MaskShape))
                 else (lambda x, y, roi=roi, centre=centre: display_point_in_region(roi, "sample", NO_BORDER, centre, frame_map, x, y))

@@ -3,8 +3,8 @@
 Screen purpose: for every ROI and every group, the mean and the SD in each experiment step, so the user can see which group does best at a step and sort by it. This
 file computes those numbers; ``step_table_module.py`` decides when, and ``panels/roi_table`` shows them.
 
-**The numbers are the Sensorgram's numbers, by construction.** They are not recomputed by a second formula: every row goes through `scan_trace.build_series`, the code
-that makes the lines the Sensorgram draws, and takes the ``step_values`` the line carries (mean and SD over the cubes of the step, of the line *as drawn*: after spike
+**The numbers are the Sensorgram's numbers, by construction.** They are not recomputed by a second formula: every row goes through the code that makes the lines the
+Sensorgram draws (`scan_trace.process_traces` once for every ROI needed, then `series_from` per row kind and group, which is `build_series` in two parts), and takes the ``step_values`` the line carries (mean and SD over the cubes of the step, of the line *as drawn*: after spike
 removal, smoothing - inside each step when that switch is on - and baseline subtraction, `step_stats.step_statistics`). A ROI row is the Sensorgram's "Individual" line of that
 ROI. A group row is its "Average by group" line: the member ROIs are each processed alone, combined at every cube (mean or median, the Sensorgram's Centre setting) and the
 mean and SD are those of that combined line over the step. So the SD is the *temporal* SD of the group's line, not the spread between its ROIs
@@ -33,7 +33,9 @@ from .scan_trace import (
     GroupSpec,
     SensorgramRequest,
     Series,
-    build_series,
+    add_step_values,
+    process_traces,
+    series_from,
 )
 from .baseline_drift import window_step_regions
 from .bulk_sensitivity import WEIGHT_INVERSE_VARIANCE, BulkFit, Excess, excess, fit_bulk
@@ -288,10 +290,18 @@ def compute_step_numbers(
     n_steps = len(refs)
     rois: dict[int, RowNumbers] = {}
     groups: dict[str | None, RowNumbers] = {}
+    centre, band = statistics.sensorgram_aggregation, statistics.sensorgram_band
+    # Every ROI's trace is processed (spikes, smoothing, baseline) once, for the ROI rows and every group together: the processing costs ~0.3 s a call on a
+    # 90-step plan whatever the number of ROIs, and a call per group took 27 s for 136 groups. A ROI's processed trace does not depend on the others.
+    needed = list(dict.fromkeys([*roi_rows, *(r for g in group_rows for r in g.roi_ids)]))
+    if not needed:
+        return StepTableNumbers(rois, groups)
+    processed = process_traces(_request(needed, (), x, statistics, segments, membership, cube_numbers), traces)
     if roi_rows:
-        lines = build_series(_request(roi_rows, (), x, statistics, segments, membership, cube_numbers), traces, DISPLAY_INDIVIDUAL, statistics.sensorgram_aggregation, statistics.sensorgram_band)
-        for roi_id, line in zip(roi_rows, lines):  # `build_series` keeps the order of the request in individual mode
+        lines = series_from(_request(roi_rows, (), x, statistics, segments, membership, cube_numbers), processed, DISPLAY_INDIVIDUAL, centre, band)
+        for roi_id, line in zip(roi_rows, lines):  # individual mode keeps the order of the request
             rois[int(roi_id)] = _numbers(line, refs, n_steps)
+    found: list[tuple[str | None, Series]] = []
     for g in group_rows:
         if not g.roi_ids:
             continue
@@ -299,8 +309,13 @@ def compute_step_numbers(
         # "group:<name>" (the id stands in for the name); the ROIs of the request that no group claims form its "Ungrouped" line, which is what the Ungrouped row is.
         spec = () if g.key is UNGROUPED else (GroupSpec(str(g.key), "", tuple(g.roi_ids)),)
         wanted = _UNGROUPED_SERIES_KEY if g.key is UNGROUPED else f"group:{g.key}"
-        lines = build_series(_request(g.roi_ids, spec, x, statistics, segments, membership, cube_numbers), traces, DISPLAY_BY_GROUP, statistics.sensorgram_aggregation, statistics.sensorgram_band)
+        lines = series_from(_request(g.roi_ids, spec, x, statistics, segments, membership, cube_numbers), processed, DISPLAY_BY_GROUP, centre, band, step_values=False)
         line = next((ln for ln in lines if ln.key == wanted), None)
         if line is not None:
-            groups[g.key] = _numbers(line, refs, n_steps)
+            found.append((g.key, line))
+    # The groups' per-step numbers in one `step_statistics` call (its cost is per plan step, ~50 ms a call): a group's values then differ from those computed
+    # alone in the last digit at most (<= 1e-15; approved by the maintainer 2026-12-27).
+    add_step_values([line for _key, line in found], membership)
+    for key, line in found:
+        groups[key] = _numbers(line, refs, n_steps)
     return StepTableNumbers(rois, groups)

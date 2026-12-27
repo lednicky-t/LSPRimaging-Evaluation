@@ -79,22 +79,28 @@ def add_fill(plot: pg.PlotItem, below: pg.PlotDataItem) -> QGraphicsPathItem:
 
 def set_fill_outlines(item: QGraphicsPathItem, xs: np.ndarray, ys: np.ndarray, shape_points: int) -> None:
     """Fill the shapes in ``xs``/``ys`` (the arrays the outline curve gets):
-    ``shape_points`` vertices each, one NaN between shapes. One `QPolygonF` per
-    shape, filled straight from the array - pyqtgraph's `arrayToQPath` splits
-    the arrays in Python and took ~17 ms per call at 800 ROIs, which made a
-    ROI drag choppy."""
+    ``shape_points`` vertices each, one NaN between shapes. Every vertex goes into
+    one `QPolygonF` in a single array copy, and each shape is added as a slice of it
+    (`QPolygonF.mid`, made in C++): one polygon built per shape in Python took ~81 ms at
+    3,754 ROIs, this ~38 ms for the same polygons. pyqtgraph's `arrayToQPath` gives the
+    same path too but is slower (~110 ms)."""
     path = QPainterPath()
     path.setFillRule(Qt.FillRule.WindingFill)
     if len(xs):
         stride = shape_points + 1
         shapes_x = np.append(xs, np.nan).reshape(-1, stride)[:, :shape_points]
         shapes_y = np.append(ys, np.nan).reshape(-1, stride)[:, :shape_points]
-        for row_x, row_y in zip(shapes_x, shapes_y, strict=True):
-            polygon = pg.functions.create_qpolygonf(shape_points)
-            vertices = pg.functions.ndarray_from_qpolygonf(polygon)
-            vertices[:, 0] = row_x
-            vertices[:, 1] = row_y
-            path.addPolygon(polygon)  # an open polygon fills as if closed
+        # A shape with no extent (every point on one spot: a ROI with no ring, e.g. a reference ROI) or with no position fills nothing: left out
+        # (half the shapes of a session with linked references).
+        extent = (np.ptp(shapes_x, axis=1) > 0) | (np.ptp(shapes_y, axis=1) > 0)
+        shapes_x, shapes_y = shapes_x[extent], shapes_y[extent]
+        total = shapes_x.size
+        polygon = pg.functions.create_qpolygonf(total)
+        vertices = pg.functions.ndarray_from_qpolygonf(polygon)
+        vertices[:, 0] = shapes_x.ravel()
+        vertices[:, 1] = shapes_y.ravel()
+        for start in range(0, total, shape_points):
+            path.addPolygon(polygon.mid(start, shape_points))  # an open polygon fills as if closed
     item.setPath(path)
 
 
@@ -147,17 +153,24 @@ def _flat_outlines(xs: np.ndarray, ys: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return np.hstack((xs, gap)).ravel()[:-1], np.hstack((ys, gap)).ravel()[:-1]
 
 
-def _degenerate_rows(centers: np.ndarray, points: int) -> tuple[np.ndarray, np.ndarray]:
-    """Rows that sit on the centre: what a ROI with nothing to draw in a given part leaves in the arrays (as a circle of diameter 0 does)."""
-    return np.repeat(centers[:, 0:1], points, axis=1), np.repeat(centers[:, 1:2], points, axis=1)
+def _degenerate_rows(centers: np.ndarray, points: int, drawn: Sequence[int] = ()) -> tuple[np.ndarray, np.ndarray]:
+    """``(N, points)`` rows; those not in ``drawn`` sit on the centre: what a ROI with nothing to draw in a given part leaves in the arrays (as a circle of diameter 0
+    does). The ``drawn`` rows are left unset for the caller to fill (filling every row first and overwriting most cost ~10 ms a redraw at 3,754 ROIs)."""
+    count = len(centers)
+    xs, ys = np.empty((count, points)), np.empty((count, points))
+    rest = np.ones(count, dtype=bool)
+    rest[list(drawn)] = False
+    xs[rest] = centers[rest, 0:1]
+    ys[rest] = centers[rest, 1:2]
+    return xs, ys
 
 
 def sample_rows(rois: Sequence[AreaRoi], centers: np.ndarray, affine_matrix: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """``(N, CIRCLE_POINTS)`` closed outline rows of every ROI's own region: circles and rectangles as their outline, a mask as a row on its centre
     (a mask is drawn from its traced pixels, `ShapePathsItem`). Pure."""
-    xs, ys = _degenerate_rows(centers, CIRCLE_POINTS)
     circles = [i for i, roi in enumerate(rois) if isinstance(roi.shape, Circle)]
     rectangles = [i for i, roi in enumerate(rois) if isinstance(roi.shape, Rectangle)]
+    xs, ys = _degenerate_rows(centers, CIRCLE_POINTS, circles + rectangles)
     if circles:
         diameters = np.array([rois[i].shape.diameter_px for i in circles], dtype=np.float64)
         xs[circles], ys[circles] = circle_points(centers[circles], diameters, affine_matrix, n_points=CIRCLE_POINTS)
@@ -176,8 +189,6 @@ def border_rows(
     """``((inner_x, inner_y), (outer_x, outer_y))``, each ``(N, CIRCLE_POINTS)``: the two edges of every ROI's border band. A circle's are its ring; a
     rectangle's are the outlines at distance gap and gap + thickness from its edge (the outer one with rounded corners); a mask, a ROI without a
     border and a reference ROI leave rows on their centre (a mask's band is drawn from its traced pixels). Pure."""
-    inner_x, inner_y = _degenerate_rows(centers, CIRCLE_POINTS)
-    outer_x, outer_y = inner_x.copy(), inner_y.copy()
     circles, rectangles = [], []
     for i, roi in enumerate(rois):
         if is_reference(roi) or not effective_border(roi.border, default_border).enabled:
@@ -186,6 +197,8 @@ def border_rows(
             circles.append(i)
         elif isinstance(roi.shape, Rectangle):
             rectangles.append(i)
+    inner_x, inner_y = _degenerate_rows(centers, CIRCLE_POINTS, circles + rectangles)
+    outer_x, outer_y = inner_x.copy(), inner_y.copy()
     if circles:
         sizes = np.array([ring_diameters(rois[i].shape, effective_border(rois[i].border, default_border)) for i in circles], dtype=np.float64)
         inner_x[circles], inner_y[circles] = circle_points(centers[circles], sizes[:, 0], affine_matrix, n_points=CIRCLE_POINTS)
@@ -243,6 +256,7 @@ class RoiOverlay:
         self.links_visible = True
         self.link_curve = add_curve(plot, DEFAULT_REFERENCE_COLOR, width=LINK_WIDTH, dashed=True)
         self._style_curve(self.link_curve, self.reference.color, self.reference.alpha, LINK_WIDTH, dashed=True)
+        self._link_pairs: tuple[tuple, np.ndarray] | None = None  # (the ROI ids and links they were made from, (K, 2) sample / reference rows): `_draw_links`
         self.selection_curve = add_curve(plot, SELECTED_COLOR, width=SELECTED_WIDTH)
         self.mask_selection = ShapePathsItem(SELECTED_WIDTH, filled=False)
         plot.addItem(self.mask_selection)
@@ -372,19 +386,23 @@ class RoiOverlay:
         if not self.links_visible or not any(roi.reference_roi_ids for roi in rois):
             self.link_curve.clear()
             return
-        index_of = {roi.area_roi_id: i for i, roi in enumerate(rois)}
-        xs: list[float] = []
-        ys: list[float] = []
-        for i, roi in enumerate(rois):
-            for reference_id in roi.reference_roi_ids:
-                j = index_of.get(reference_id)
-                if j is not None:
-                    xs += [float(centers[i, 0]), float(centers[j, 0]), np.nan]
-                    ys += [float(centers[i, 1]), float(centers[j, 1]), np.nan]
-        if xs:
-            self.link_curve.setData(np.array(xs[:-1]), np.array(ys[:-1]))
-        else:
+        # The pairs (sample row, reference row) depend only on the ROI list and its links, not on the frame: kept while those hold (a wavelength step of Play
+        # moves only the centres). The coordinates are one array step: growing Python lists of floats per link cost ~140 ms a redraw at 24,863 links.
+        key = tuple((roi.area_roi_id, roi.reference_roi_ids) for roi in rois)
+        if self._link_pairs is None or self._link_pairs[0] != key:
+            index_of = {roi.area_roi_id: i for i, roi in enumerate(rois)}
+            pairs = [(i, j) for i, roi in enumerate(rois) for j in (index_of.get(reference_id) for reference_id in roi.reference_roi_ids) if j is not None]
+            self._link_pairs = (key, np.array(pairs, dtype=np.intp).reshape(-1, 2))
+        pairs = self._link_pairs[1]
+        if not len(pairs):
             self.link_curve.clear()
+            return
+        sample_row, reference_row = pairs[:, 0], pairs[:, 1]
+        line = np.full((len(pairs), 3, 2), np.nan)  # per link: sample centre, reference centre, NaN (the break between lines)
+        line[:, 0] = centers[sample_row]
+        line[:, 1] = centers[reference_row]
+        flat = line.reshape(-1, 2)[:-1]
+        self.link_curve.setData(flat[:, 0].copy(), flat[:, 1].copy())
 
     def set_links_visible(self, shown: bool) -> None:
         """The Links switch. The caller redraws (it needs the ROIs and their display centres)."""

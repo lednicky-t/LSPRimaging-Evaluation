@@ -36,7 +36,9 @@ Benchmark of 3,754 ROIs (1,996 turned rectangles with rims, 1,758 pixel-map refe
 | `selected_apertures` (built on every pointer move) | 21 ms | 48 ms |
 
 Hover with every ROI selected: ~230 -> ~50 ms per move. What is left is `selected_apertures` being built again on every move (per-ROI Python, now incl.
-the reach). Caching it needs a key for "the ROIs changed" that `RoiToolbox` does not have (no revision counter); proposed, not built.
+the reach). It is now kept (`RoiQueries._apertures`) until the selection, frame, affine, default rim, reference visibility or lock change, or any ROI
+object is replaced (the ROIs are frozen, so an edit makes a new object; compared by identity, no revision counter needed): a hover move ~1.7 ms.
+Pinned by `test_the_selected_apertures_are_kept_until_what_they_are_made_from_changes`.
 
 ## The mask cache (looked at, not changed)
 
