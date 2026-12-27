@@ -66,7 +66,7 @@ The GUI-thread stalls left, longest first:
 | Stall | When | Where | Status |
 |-------|------|-------|--------|
 | 3.5 s | 11-14.7 s | `RoiTablePanel._expand_all` -> Qt `expandAll` -> `RoiTreeModel.index` (rebuild `view_ms` 2,934) | **built**, below |
-| 4.1 s | 6.6-10.8 s | session restore (plan, step columns, export tab); 4 samples in different places, no single owner | open: needs a sampling profile |
+| 4.1 s | 6.6-10.8 s | session restore (plan, step columns, export tab); 4 samples in different places, no single owner | open: **not the restore itself**, see the next section |
 | 0.9 s, twice | 51 s, 107 s | `RoiStaleness.cubes` | open (finding 6) |
 | 0.5-0.8 s, several | | `sensorgram.draw` (`prepare` 0.46 s, plan bars 0.2 s) | open |
 
@@ -87,3 +87,25 @@ does not show, both handled: (1) the sideways scroll was clamped to the narrowed
 after `updateGeometries`); (2) a column shown again comes back as a `sectionResized`, which the step controls took as the user's drag: fit-to-content switched off and a
 manual width was saved (the panel ignores those while `is_laying_out()`). Pinned by `test_lspri_roi_table_performance.py` `LayoutPassTest` (fails with either fix taken
 out). The ~0.6 s left: Qt's own layout 0.24 s, ~35,000 delegate `sizeHint` calls for the fixed columns 0.4 s.
+
+## The "session-restore" stall is not the restore (2026-12-27)
+
+Four more start-ups (logs `lspri-20261227-12{2305,2536,3149,3605}-*.jsonl`): the stall right after the dataset opens lasted 4.95, 1.2, 1.27 and 1.2 s (4.1 s in the
+morning run). What was found:
+
+- **The restore's own work is small.** New DEBUG records `session.restore_started` and `session.restore_applied` (`app_wiring/session.py`, one stage per module
+  and per step) on the 12:36 run: **81 ms** before the load (lock file 12 ms, the plan 29 ms) and **153 ms** after it (the plan 68 ms, ROIs 23 ms, ROI selection
+  14 ms). The 1.2 s stall (7.0-8.2 s) lies *between* the two, while `session-load` reads the session on its thread.
+- **The session file is not it:** `session.json` is 3.9 MB, `json.loads` 54 ms.
+- **The GUI thread cannot run Python then, nor can the stall watchdog.** The watchdog samples every 100 ms when it gets the interpreter lock: in the 3.5 s
+  `expandAll` stall (Python on the GUI thread, the lock handed over every 5 ms) it took 29 samples; in the restore-time stalls 4 samples in 4.1 s, 4 in 4.95 s,
+  4 in 1.27 s, 4 in 1.2 s. Something holds the interpreter lock for long stretches. Candidates running then: `Thread-2` (dataset), `export-shape-probe`,
+  `scan-results` (reads `scan.h5` through h5py, which keeps the lock while it reads), `session-load`, the Sensorgram pool start, and garbage collection
+  (215 collections in those 5 s, 429 ms, the longest 141 ms; `gc.freeze` then froze 1,023,087 objects). Not shown which.
+- **py-spy cannot time this app on Windows.** Attached to the one process it fell 35-47 s behind (about 50 threads); with `--subprocesses` it leaves a hole when
+  the worker pool starts; `--gil` mode's chrometrace merges samples across gaps (2.1 s of lock time for 1.2 s of work in a test) and its time stamps were off by
+  ~10 s. Its stacks within a stretch are still right: the GUI thread's own share during a 1.2 s run was Qt work (`dataset_info_bar.refresh` making labels
+  visible re-lays the window, 0.5 s; style-sheet refreshes; setting the step columns), plus `session_index.json` and the session lock file read on the GUI thread.
+
+Next: let the watchdog name the other threads too (`sys._current_frames()` gives every thread's stack at each sample; the `gui.stall` record would carry the
+commonest place of each busy thread), so the next stall says who held the lock.

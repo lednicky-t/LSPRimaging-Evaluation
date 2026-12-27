@@ -17,6 +17,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer
 
 from ..analysis import AnalysisSettingsModule
+from ..applog import StageTimer
 from ..dataset import DatasetModule
 from ..frame_naming import FrameNamingScheme
 from ..image_tools import BackgroundModule, ChromaticModule, GeometryModule, MaskModule
@@ -120,7 +121,7 @@ def capture_session(parts: SessionParts, *, pixel_grid: PixelGrid | None = None)
     )
 
 
-def apply_session(state: SessionState, parts: SessionParts) -> None:
+def apply_session(state: SessionState, parts: SessionParts, stages: StageTimer | None = None) -> None:
     """Push a loaded :class:`SessionState` into every module.
 
     Uses each module's ``restore_*`` method rather than its command API: those replace state wholesale, push nothing onto the undo
@@ -129,16 +130,25 @@ def apply_session(state: SessionState, parts: SessionParts) -> None:
     half-restored state that never existed.
 
     Selection is applied last, through its ordinary setters: it is not undo-tracked in the first place (see ``selection/module.py``),
-    and setting it after the ROIs exist means the selected ids are real."""
-    apply_parts(state, parts, MODULE_PARTS)
+    and setting it after the ROIs exist means the selected ids are real.
+
+    ``stages``: each module's restore is marked on it (its name, as in `MODULE_PARTS`), then the selection's steps; each time includes
+    what the panels do at once in answer to the module's signals (the caller logs the record)."""
+    stages = stages if stages is not None else StageTimer()
+    apply_parts(state, parts, MODULE_PARTS, stages)
     p = parts
     p.selection.set_cube(state.selected_cube)
     p.selection.set_wavelength(state.selected_wavelength)
+    stages.mark("cube_and_wavelength")
     p.selection.restore_hidden_roi_types(state.hidden_roi_types)  # the table's Show filter (schema 1.25); a blank session shows every ROI
+    stages.mark("show_filter")
     p.selection.restore_roi_selection(set(state.selected_roi_ids))  # a session load passes the ROI selection lock (see SelectionModule)
+    stages.mark("roi_selection")
     p.selection.set_roi_selection_locked(state.selection_locked)  # and brings its own: a blank session is unlocked
+    stages.mark("selection_lock")
 
     undo_manager.clear()
+    stages.mark("undo_clear")
 
 
 MODULE_PARTS = frozenset({
@@ -149,43 +159,59 @@ MODULE_PARTS = frozenset({
 whole selection itself; `apply_parts` with ``"selection"`` sets only the ROI selection (an import that replaced the ROIs)."""
 
 
-def apply_parts(state: SessionState, parts: SessionParts, which: Collection[str]) -> None:
+def apply_parts(state: SessionState, parts: SessionParts, which: Collection[str], stages: StageTimer | None = None) -> None:
     """Restore only the modules named in ``which`` (`SessionParts` field names) from ``state``, through their ``restore_*`` methods: they
     replace state wholesale, push nothing onto the undo stack and still emit, so panels redraw. Does **not** clear the undo stack: the
     session-parts import pushes its own step around this (`app_wiring/session_parts_import.py`). Order as a session load: geometry first,
-    the ROIs after the image tools they sit on."""
+    the ROIs after the image tools they sit on. ``stages``: each restored module is marked on it by its field name."""
     p = parts
+    stages = stages if stages is not None else StageTimer()
     if "geometry" in which:
         p.geometry.restore_settings(state.geometry)
+        stages.mark("geometry")
     if "background" in which:
         p.background.restore_settings(state.background)
+        stages.mark("background")
     if "mask" in which:
         p.mask.restore_state(state.mask_settings, state.mask_changes)
+        stages.mark("mask")
     if "chromatic" in which:
         p.chromatic.restore_state(state.chromatic_settings, state.chromatic_models, state.chromatic_landmarks)
+        stages.mark("chromatic")
     if "roi_toolbox" in which:
         p.roi_toolbox.restore_state(state.detection_settings, state.rois, state.groups, state.arrays)
+        stages.mark("roi_toolbox")
     if "analysis_settings" in which:
         p.analysis_settings.restore_state(state.metric_settings, state.statistics_settings)
+        stages.mark("analysis_settings")
     if "frame_roles" in which and p.frame_roles is not None:
         p.frame_roles.restore_state(state.frame_roles)
+        stages.mark("frame_roles")
     if "mask_pointers" in which and p.mask_pointers is not None:
         p.mask_pointers.restore_state(state.mask_pointers)
+        stages.mark("mask_pointers")
     if "experiment_plan" in which and p.experiment_plan is not None:
         p.experiment_plan.restore_state(state.plan_edits)
         p.experiment_plan.restore_ri_table(state.refractive_index)
+        stages.mark("experiment_plan")
     if "spectral" in which and p.spectral is not None:
         p.spectral.restore_state(state.spectral_correction)  # reads its table back on a thread; the display has no correction until it is there
+        stages.mark("spectral")
     if "line_order" in which and p.line_order is not None:
         p.line_order.restore_state(state.plot_line_order)  # the plots' manual stacking order; a blank session has none
+        stages.mark("line_order")
     if "plot_axes" in which and p.plot_axes is not None:
         p.plot_axes.restore_state(state.plot_axes)  # the plots' tick spacing, display range and grid; a blank session has none
+        stages.mark("plot_axes")
     if "corrections" in which and p.corrections is not None:
         p.corrections.restore_block(state.position_correction)  # the applied position correction; a blank session: off, no table
+        stages.mark("corrections")
     if "lbl_fit" in which and p.lbl_fit is not None:
         p.lbl_fit.restore_state(state.lbl_fit)  # the LbL fit options; a blank session: the defaults
+        stages.mark("lbl_fit")
     if "selection" in which:
         p.selection.restore_roi_selection(set(state.selected_roi_ids))
+        stages.mark("selection")
 
 
 def frame_naming(dataset: DatasetModule) -> FrameNamingScheme:
@@ -371,7 +397,7 @@ class SessionRestore(QObject):
         if self._on_loading is not None and was_loading != (root is not None):
             self._on_loading(root is not None)
 
-    def _apply(self, state: SessionState | None, root: Path | None) -> None:
+    def _apply(self, state: SessionState | None, root: Path | None, stages: StageTimer | None = None) -> None:
         # `state or SessionState()`, never skipped on `None`: a session with no `session.json` yet is not only the harmless "first ever
         # load" case (modules already start out empty then) - it is also what a brand-new session created via
         # `SessionCoordinator.create_new()` looks like *while switching away from a session that had real in-memory state*. Skipping
@@ -380,12 +406,16 @@ class SessionRestore(QObject):
         # Restoring emits from every module it touches; without the `suspended()` guard the restore would schedule a save of what was
         # just loaded/reset.
         parts = self._parts
+        stages = stages if stages is not None else StageTimer()
         if parts.spectral is not None:
             parts.spectral.set_root(root)  # before the restore: its table is read from (and an import written into) this session's folder
+        stages.mark("spectral_root")
         with self._autosave.suspended():
-            apply_session(state or SessionState(), parts)
+            apply_session(state or SessionState(), parts, stages)
             cubes = () if self._dataset_cubes is None else self._dataset_cubes()
             keep_on_a_cube(parts.selection, cubes)  # an exported part may not start at cube 0
+            stages.mark("keep_on_a_cube")
+        stages.mark("autosave_resume")
 
     def _claim(self, root: Path) -> str | None:
         """Take the session's lock. None: go on and load it. Otherwise what the user chose instead (`LOCKED_NEW`, `LOCKED_READ_ONLY`)."""
@@ -405,40 +435,56 @@ class SessionRestore(QObject):
         return choice
 
     def _restore(self, root: Path | None) -> None:
+        """The active session changed: leave the previous one, then show the new one blank while it loads (or blank for good). One
+        DEBUG record `session.restore_started` with each step's time (``outcome``: what was done), so a slow switch says where it went."""
+        stages = StageTimer()
+        outcome = self._leave_and_start(root, stages)
+        stages.emit(logger, "session.restore_started", outcome=outcome, session=root.name if root is not None else "-")
+
+    def _leave_and_start(self, root: Path | None, stages: StageTimer) -> str:
         # A load still running belongs to the session being left: stop it, and drop its result if it arrives anyway.
         self._session_load.discard()
         if self._parts.experiment_plan is not None:
             self._parts.experiment_plan.stop_ri_file_look()  # the same for the look for RIs.txt (`selection/ri_file_look_task.py`)
         self._set_loading(None)
+        stages.mark("stop_previous")
         # Flush whatever the *previous* session still had pending first, while its root is still the current one (a late-arriving
         # write must land in the session it belongs to, not the new one).
         self._autosave.set_root(None)
         if self._locked is not None and self._locked != root:
             self.release_lock()  # after the flush was handed over: a write still running only needs the folder, not the lock
+        stages.mark("flush_previous")
         if root is None:
-            self._apply(None, None)  # no session: nothing of the previous one may stay in the modules (B1)
-            return
+            self._apply(None, None, stages)  # no session: nothing of the previous one may stay in the modules (B1)
+            return "no_session"
         # The flush above is written in the background. Reading `root` back before a write *to that same root* has landed (reloading
         # the session just edited) would restore the previous save; for any other root this returns at once.
         self._autosave.wait_until_written(root)
+        stages.mark("wait_written")
         self._read_only.pop(root, None)  # opened again: the lock is asked again
         choice = self._claim(root)
+        stages.mark("lock")
         if choice == LOCKED_NEW:
-            self._apply(None, None)
+            self._apply(None, None, stages)
             # After this signal has been handled: creating the session emits `active_session_changed` again, which restores into it.
             QTimer.singleShot(0, self._coordinator.create_new)
-            return
+            return "locked_new"
         if not session_path(root).is_file():
             # Nothing to read (a fresh dataset, a brand-new session): blank, and saving may start now.
-            self._apply(None, root)
+            stages.mark("look_for_file")
+            self._apply(None, root, stages)
             self._start_saving(root, None)
-            return
+            stages.mark("start_saving")
+            return "blank"
+        stages.mark("look_for_file")
         # Reading the session takes seconds when it holds hundreds of masks, so it happens off the GUI thread
         # (`storage/session_load_task.py`): the modules are blank for now, autosave stays OFF for this root (a blank state must never be
         # written over the saved one), editing is paused, and `_loaded` fills everything in and switches autosave on.
-        self._apply(None, root)
+        self._apply(None, root, stages)
         self._set_loading(root)
         self._session_load.load(root, None if self._dataset_grid is None else self._dataset_grid())
+        stages.mark("start_load")
+        return "loading"
 
     def _start_saving(self, root: Path, state: SessionState | None) -> None:
         reason = self._read_only.get(root, "")
@@ -453,19 +499,27 @@ class SessionRestore(QObject):
     def _loaded(self, result: LoadedSession) -> None:
         if result.root != self._wanted:  # the session was left meanwhile (the task drops those itself; belt and braces)
             return
+        stages = StageTimer()  # one DEBUG record `session.restore_applied`: each module's restore (with what the panels do at once in answer) and the steps after
         self._set_loading(None)
-        self._apply(result.state, result.root)
+        stages.mark("loading_off")
+        self._apply(result.state, result.root, stages)
         self._start_saving(result.root, result.state)
+        stages.mark("start_saving")
         # The loaded masks are already on disk, in known file versions: hand those to the writer so the first save does not read every
         # PNG back to find that out.
         if result.state is not None:
             self._autosave.seed_mask_versions(result.root, result.state)
+            stages.mark("seed_mask_versions")
             if result.state.load_notes and self._on_load_notes is not None:
                 self._on_load_notes(result.root, result.state.load_notes, result.copy_as_read)
+                stages.mark("load_notes")
             if result.grid_move is not None:
                 self._autosave.schedule()  # the moved session is written (the next start reads it as it is, no second move)
                 if self._on_grid_moved is not None:
                     self._on_grid_moved(result.root, result.grid_move, result.copy_before_move)
+                stages.mark("grid_move")
+        rois = len(result.state.rois) if result.state is not None else 0
+        stages.emit(logger, "session.restore_applied", session=result.root.name, rois=rois)
 
     def _check_ri_file(self) -> None:
         # RIs.txt in the dataset folder: imported when the session has none, reported when changed since its import. Only once autosave
