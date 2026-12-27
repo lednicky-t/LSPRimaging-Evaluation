@@ -276,6 +276,7 @@ Measurements of where time or memory went.
 - [`play_diagnosis_2026-11-11.md`](play_diagnosis_2026-11-11.md): Play on a 4K monitor: what slows the slideshow (2026-11-11)
 - [`play_pixmap_cache_2026-11-11.md`](play_pixmap_cache_2026-11-11.md): Play at 4-5 fps: Qt pixmap cache too small (2026-11-11)
 - [`reorder_redraw_cost_2026-11-22.md`](reorder_redraw_cost_2026-11-22.md): Cost of re-ordering the plots (legend order, draw order, legend corner), 2026-11-22
+- [`roi_table_scroll_paint_2026-12-27.md`](roi_table_scroll_paint_2026-12-27.md): ROI table scrolling moves pixels and draws only what comes into view (wheel notch 45-55 -> ~18 ms), hover draws two rows, LbL steps kept per plan (Ctrl+A) (2026-12-27)
 - [`roi_staleness_lookups_2026-12-27.md`](roi_staleness_lookups_2026-12-27.md): Out-of-date marks answered from lookups, so Spectra / Sensorgram with thousands of ROIs no longer stall on them (stale_rois for 2,000 ROIs: 0.7-2.3 s -> ~1 ms) (2026-12-27)
 - [`snapshot_source_cost_2026-11-23.md`](snapshot_source_cost_2026-11-23.md): The freeze after "Add selection to the mask" (2026-11-23)
 - [`spectra_merged_drawing_2026-12-27.md`](spectra_merged_drawing_2026-12-27.md): Spectra above 50 ROIs drawn one item per colour (2,000 ROIs: 11.7 s -> 0.5 s), SVG still one object per ROI, layered SVG writer no longer quadratic (2026-12-27)

@@ -104,6 +104,7 @@ class ExperimentPlanModule(QObject):
         self._clock: tuple[object, PlanClock] | None = None  # (the metadata it was made from, the clock)
         self._ri_table: ri.RiTable | None = None
         self._lookup: _StepLookup | None = None
+        self._lbl_found: tuple[AppliedPlan, LblSeries | None, tuple[EffectiveStep, ...]] | None = None  # `lbl_steps` for an applied plan and series
         self._ri_file_changed = False
         self.ri_wavelength_nm: float | None = None
         """The refractometer's wavelength (Preferences; None: not given), stamped on a table when it is imported."""
@@ -693,9 +694,16 @@ class ExperimentPlanModule(QObject):
         return self._state.lbl
 
     def lbl_steps(self) -> tuple[EffectiveStep, ...]:
-        """The steps of the LbL series in cycle order (cycle 0 first); empty when none is set or its start step is gone."""
-        steps = self.steps()
-        return tuple(steps[i] for i in lbl_indices([step.ref for step in steps], self._state.lbl))
+        """The steps of the LbL series in cycle order (cycle 0 first); empty when none is set or its start step is gone. Kept per applied plan and series (the
+        LbL fits ask once per ROI: finding them anew took ~0.5 ms with 240 steps, 1.6 s for the fit summary of 3,374 ROIs)."""
+        applied, series = self.applied(), self._state.lbl
+        found = self._lbl_found
+        if found is not None and found[0] is applied and found[1] == series:
+            return found[2]
+        steps = applied.steps
+        chosen = tuple(steps[i] for i in lbl_indices([step.ref for step in steps], series))
+        self._lbl_found = (applied, series, chosen)
+        return chosen
 
     @instrumented("ExperimentPlanModule.set_lbl")
     def set_lbl(self, start_index: int, period: int) -> bool:

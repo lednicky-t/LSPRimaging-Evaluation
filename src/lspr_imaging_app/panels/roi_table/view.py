@@ -27,7 +27,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from PyQt6.QtCore import QModelIndex, QPoint, QPointF, QRect, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, QPointF, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QDrag, QFont, QFontMetrics, QIcon, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPalette, QPen, QPolygonF, QWheelEvent
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QHeaderView, QStyle, QStyleOptionFocusRect, QStyleOptionHeader, QStyleOptionViewItem, QTreeView, QWidget
 
@@ -40,7 +40,10 @@ from .cell_marks import edges as block_edges
 from .column_keys import ColumnKey
 from .column_keys import column_key as key_of_step_column
 from .column_selection_controller import ColumnSelectionController
-from .delegate import CELL_ROOM, CHEVRON_ZONE, CHIP_SIZE, COLUMN_FRAME_WIDTH, GROUP_INDENT, STRIP_WIDTH, RoiTableDelegate, first_column_collapsed, group_label_edge, tinted_text_color
+from .delegate import (
+    CELL_ROOM, CHEVRON_ZONE, CHIP_SIZE, COLUMN_FRAME_WIDTH, GROUP_INDENT, STRIP_WIDTH, RoiTableDelegate, first_column_collapsed, group_label_edge, group_row_height,
+    row_height, tinted_text_color,
+)
 from .model import ALL_SELECTED_ROLE, COLUMN_KIND_ROLE, DEPTH_ROLE, KIND_ROLE, STEP_TINT_ROLE, VALUES_ONLY_ROLE
 from .row_selection import Members, RowKey, RowSelection, click, ctrl_click, extend_to, select_all
 from .rows import (
@@ -580,7 +583,11 @@ class RoiTreeView(QTreeView):
         self.setFrameShape(QTreeView.Shape.NoFrame)
         self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        # The viewport is opaque and fills its own background (`paintEvent`): only an opaque widget's pixels can be moved by a scroll, so that just the strip coming into
+        # view is drawn (`scrollContentsBy`). (Auto-fill would do the same, but applying the style sheet switches it off again.)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self._hover: tuple[object, int] | None = None
+        self._hover_row: QPersistentModelIndex | None = None  # the hovered row, to draw again when the hover leaves it
         header = self.header()
         header.setStretchLastSection(False)
         header.setSectionsClickable(True)
@@ -946,6 +953,22 @@ class RoiTreeView(QTreeView):
         painter.restore()
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:  # type: ignore[override]
+        if dx == 0 and 0 < abs(dy) < self.viewport().height():
+            # QTreeView draws the whole viewport again when a scroll in pixels is larger than the number of rows on screen (it compares the two), so every wheel notch
+            # (3 rows, ~69 px) did: ~45 ms at 3,374 ROIs. Here the pixels drawn already are moved and only the strip that comes into view is drawn.
+            super().scrollContentsBy(0, 0)  # QTreeView's part with nothing to move: it stops a pending scroll to the row just clicked
+            self.scrollDirtyRegion(0, dy)
+            viewport = self.viewport()
+            viewport.scroll(0, dy)  # (moves an open editor with the rows)
+            # A shape drawn across the viewport's edge is smoothed a little differently there (one or two pixel lines of a dot or Type pictogram). So two rows are drawn
+            # again: the one across the edge of the strip that came into view (it was cut by the viewport's edge when drawn) and the one now cut by the opposite edge
+            # (drawn whole). The screen is then the same, pixel for pixel, as a full repaint.
+            tallest = max(row_height(self.fontMetrics()), group_row_height(self.fontMetrics()))
+            height, width = viewport.height(), viewport.width()
+            inner = height + dy if dy < 0 else dy
+            viewport.update(QRect(0, inner - tallest, width, 2 * tallest))
+            viewport.update(QRect(0, 0, width, tallest) if dy < 0 else QRect(0, height - tallest, width, tallest))
+            return
         super().scrollContentsBy(dx, dy)
         if dx and self._frozen_upto >= 0:
             self._repaint_all()  # Qt moved the pixels of the frozen cells with the rest: draw them again in place
@@ -979,6 +1002,10 @@ class RoiTreeView(QTreeView):
 
     def paintEvent(self, event: QPaintEvent) -> None:  # type: ignore[override]
         started = time.perf_counter()
+        viewport = self.viewport()
+        background = QPainter(viewport)  # the opaque viewport's background (see `__init__`): the colour the style sheet gives it, which Qt keeps in its palette
+        background.fillRect(event.rect(), viewport.palette().brush(viewport.backgroundRole()))
+        background.end()
         super().paintEvent(event)
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         if elapsed_ms > _SLOW_PAINT_MS:  # only a slow paint is logged (a table repaints on every hover and scroll step: one record each would be a flood)
@@ -1006,7 +1033,13 @@ class RoiTreeView(QTreeView):
         key = (index.parent(), index.row()) if index.isValid() else None
         if key != self._hover:
             self._hover = key
-            self.viewport().update()
+            left, self._hover_row = self._hover_row, (QPersistentModelIndex(index.siblingAtColumn(0)) if index.isValid() else None)
+            for row in (left, self._hover_row):  # only the row the hover left and the one it came to (a wheel notch moves the rows under the pointer)
+                if row is not None and row.isValid():
+                    cell = self.model().index(row.row(), 0, row.parent())
+                    rect = self.values_changed_rect(cell, cell)
+                    if not rect.isEmpty():
+                        self.viewport().update(rect)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
         if self._range_drag is not None:  # dragging a cell range: no hover, no drag and drop

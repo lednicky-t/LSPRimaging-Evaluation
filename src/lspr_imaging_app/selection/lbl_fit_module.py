@@ -188,6 +188,7 @@ class LblFitModule(QObject):
         self._settings.changed.connect(self._on_options_changed)
         self._active = False
         self._wanted: set[str] = set()  # who shows the fits now (`set_active`)
+        self._refs_of: tuple[tuple, tuple] | None = None  # (the plan's LbL steps, their refs): `_refs` is asked once per ROI
         self._entries: dict[int, _Entry] = {}
         self._marked: dict[int, LblFit] = {}  # the held fits with the poor-fit flag added over all of them
         self._median = math.nan
@@ -317,7 +318,10 @@ class LblFitModule(QObject):
     # -- fitting ----------------------------------------------------------------------------------------------------------------
 
     def _refs(self) -> tuple:
-        return tuple(step.ref for step in self._plan.lbl_steps())
+        steps = self._plan.lbl_steps()  # (the same tuple while the plan and the series are unchanged)
+        if self._refs_of is None or self._refs_of[0] is not steps:
+            self._refs_of = (steps, tuple(step.ref for step in steps))
+        return self._refs_of[1]
 
     def _schedule(self, *_args: object) -> None:
         if self._active:
