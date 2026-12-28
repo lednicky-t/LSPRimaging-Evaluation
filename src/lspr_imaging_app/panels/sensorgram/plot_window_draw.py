@@ -6,6 +6,7 @@ The windows draw from the shared look (`SharedPlotLook`: a `SensorgramViewSettin
   View tab's, "Hide" hides it, and an entry is a sample line that is **not in the plot** (so a hidden line still has its colour in the legend, as in the Sensorgram).
 - ``add_band``: a translucent band between two curves along the points, optionally on the smooth (PCHIP) curve.
 - ``WindowItems``: the LbL and S_bulk windows' plot items, kept between redraws (`PlotItemPool`) instead of cleared and made again, line by line.
+- ``segment_mode``: how a curve is stroked, so that a line wider than 1 px stays affordable to draw (also the ROI table's column plot).
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QEvent, QObject, pyqtSignal
-from PyQt6.QtGui import QColor
+from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsItem, QPushButton, QWidget
 
 from ..axis_cursor import AxisCursor
@@ -36,6 +37,14 @@ LEGEND_OFFSET = (8, 8)
 _CURSOR_Z = 1000.0
 _STACK_STEP = 0.01  # the z between two lines of a window plot: the lines' items are at 0, 0.01, 0.02 ... (the step cursor is far above, `StepCursor.readd`)
 _ITEM_STEP = _STACK_STEP / 1000.0  # the z between two items of one line, in the order the line drew them (a line draws a handful)
+
+
+def segment_mode(pen: QPen) -> str:
+    """pyqtgraph's `segmentedLineMode` for a curve drawn with `pen`. A solid line wider than 1 px is drawn as separate segments ("on"): Qt strokes a wide antialiased polyline
+    slowly (136 LbL lines of 40 points at 1.5 px: 574 ms per wheel notch as one polyline, 349 ms as segments). pyqtgraph does not choose this itself for antialiased lines, because the
+    overlapping segment ends are blended twice; at these widths that is a slightly darker pixel at each point. A dashed pen stays one polyline ("auto"), so its pattern runs on along the
+    curve; a 1 px pen is fast either way. docs/plot_window_line_width_cost_2026-12-28.md"""
+    return "on" if pen.widthF() > 1.0 and pen.style() == Qt.PenStyle.SolidLine else "auto"
 
 
 def make_legend(item: pg.PlotItem) -> _Legend:
@@ -268,8 +277,10 @@ class WindowItems:
         return item
 
     def curve(self, x: np.ndarray, y: np.ndarray, pen) -> pg.PlotCurveItem:
-        """A line through the points (antialiased), with `pen` (a dashed pen for a fitted curve)."""
+        """A line through the points (antialiased), with `pen` (a dashed pen for a fitted curve); a wide solid line in segments (`segment_mode`)."""
         curve = self._take("curve", lambda: pg.PlotCurveItem(antialias=True))
+        pen = pg.mkPen(pen)
+        curve.setSegmentedLineMode(segment_mode(pen))  # every time: a kept item may have drawn another pen before
         curve.setData(x, y, pen=pen)
         return curve
 

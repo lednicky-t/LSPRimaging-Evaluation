@@ -52,7 +52,7 @@ from ..sensorgram.group_menu import GroupMenuButton, segment_stylesheet, segment
 from ..sensorgram.guide_controls import GuideControls
 from ..sensorgram.guide_items import GuideGestures, GuideLines, GuideViewBox
 from ..sensorgram.plot_look import WINDOW_LOOK_DEFAULTS, PlotLookControls, PlotLookKeys, UncertaintyControls, UncertaintyKeys, press, pressed, tabler
-from ..sensorgram.plot_window_draw import LegendEntry, add_band, legend_name, make_legend, ordered_entries, rows_of, stack_lines, style_legend
+from ..sensorgram.plot_window_draw import LegendEntry, add_band, legend_name, make_legend, ordered_entries, rows_of, segment_mode, stack_lines, style_legend
 from ..sensorgram.view_settings import UNCERTAINTY_BAND, SensorgramViewSettings, UncertaintyLook
 from ..super_highlight import SUPER_HIGHLIGHT_COLOR
 from ..ui_state import UiStateStore
@@ -329,7 +329,10 @@ class _Panel(QWidget):
             symbol = SYMBOLS[series.column % len(SYMBOLS)]
             first = len(item.items)
             if view.show_lines and int(finite.sum()) > 1:
-                item.addItem(pg.PlotCurveItem(x, y, pen=pg.mkPen(line, width=view.line_width), antialias=True, connect="finite"))
+                pen = pg.mkPen(line, width=view.line_width)
+                curve = pg.PlotCurveItem(x, y, pen=pen, antialias=True, connect="finite")
+                curve.setSegmentedLineMode(segment_mode(pen))  # a wide line in segments: faster to draw
+                item.addItem(curve)
             errors = column.uncertainty(unc.kind)
             if unc.show and errors is not None:
                 e = np.nan_to_num(errors[list(series.rows)][finite], nan=0.0, posinf=0.0, neginf=0.0)

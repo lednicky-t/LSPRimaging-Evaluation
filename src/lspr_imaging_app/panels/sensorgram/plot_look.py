@@ -213,8 +213,10 @@ def restore_pick(store: UiStateStore, key: str, menu: PickMenu) -> None:
     menu.currentIndexChanged.connect(lambda _i: store.set(key, menu.currentData()))
 
 
-# The plot windows' starting look: their points were 9 px and their lines 1.5 px before the menus; the Sensorgram's defaults (4 px, 1 px) suit hundreds of lines, not a dozen.
-WINDOW_LOOK_DEFAULTS = SensorgramViewSettings(point_size=9, line_width=1.5)
+# The plot windows' starting look (LbL, S_bulk, the ROI table's column plot): points 9 px, larger than the Sensorgram's 4 px, which suit hundreds of lines; lines 1 px as in the
+# Sensorgram, because Qt draws only 1 px antialiased lines fast (136 LbL lines: one wheel notch 121 ms at 1 px, 574 ms at 1.5 px). A wider line is the user's choice in Points & lines
+# (`segment_mode` keeps it affordable). docs/plot_window_line_width_cost_2026-12-28.md
+WINDOW_LOOK_DEFAULTS = SensorgramViewSettings(point_size=9, line_width=1.0)
 
 
 # -- where a plot remembers its look ------------------------------------------------------------------------------------------------------

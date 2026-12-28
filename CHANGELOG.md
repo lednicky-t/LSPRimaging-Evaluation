@@ -60,6 +60,8 @@ Sessions are saved as schema **1.27** (1.21: persistent masks from their frame; 
   - step columns with groups 18 s -> 2.5 s;
   - Spectra drawn dashed or dotted with ~2,000 ROIs: each redraw ~2.3 s -> ~0.3 s. Dashed and dotted lines are now 1 px wide with longer
     dashes and gaps; the former 1.5 px lines are an option in the View menu ("Thick dashed and dotted lines"), slow with many ROIs.
+  - LbL series, S_bulk and column plot windows: lines start 1 px wide, as in the Sensorgram (zoom with 136 lines ~0.57 s -> ~0.12 s per
+    wheel step); a wider line set in Points & lines is drawn faster than before (~0.35 s).
 
   Every number shown is the same as before, except where a line below says otherwise.
 - **Template shift traces change in the last digits**: the reference spectrum is now made from the reference cubes alone (faster); its
