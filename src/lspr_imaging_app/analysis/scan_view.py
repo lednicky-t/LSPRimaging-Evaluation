@@ -130,6 +130,7 @@ def prepare_spectra(
         rows.setdefault(stored_id, row)  # the first row of an id, as list.index gave
     out: list[RoiSpectrum | SpectrumFitJob] = []
     response = _response_traces(stored, request, templates) if metric.uses_response else None
+    reference_cube_rows: np.ndarray | None = None  # the rows of the template shift's reference cubes, found when the first template is built
     for roi_id in request.roi_ids:
         row = rows.get(roi_id)
         if row is None:
@@ -165,13 +166,15 @@ def prepare_spectra(
         template = None
         if metric.uses_template:  # the reference of THIS ROI: the mean of its reference cubes (all cubes of the ROI are needed, not only the one shown)
             from .scan_trace import trace_input  # imported here: scan_trace itself imports this module
-            from .trace_fit import reference_template
+            from .trace_fit import reference_rows, reference_template
 
             key = (roi_id, request.formula_key, metric.template_key())
             if templates is not None and key in templates:
                 template = templates[key]
             else:
-                template = reference_template(trace_input(stored, roi_id), request.formula_key, metric)
+                if reference_cube_rows is None:
+                    reference_cube_rows = reference_rows(np.asarray(stored.cube_indices), len(stored.cube_indices), metric)
+                template = reference_template(trace_input(stored, roi_id, rows=reference_cube_rows), request.formula_key, metric)
                 if templates is not None:
                     templates[key] = template
             if template is None:

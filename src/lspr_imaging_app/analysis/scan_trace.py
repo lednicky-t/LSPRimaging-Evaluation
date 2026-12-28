@@ -169,17 +169,19 @@ def scan_fingerprint(stored: DisplayScan) -> str:
     return fingerprint
 
 
-def trace_input(stored: DisplayScan, roi_id: int, *, fingerprint: bool = False) -> TraceInput | None:
+def trace_input(stored: DisplayScan, roi_id: int, *, fingerprint: bool = False, rows: np.ndarray | None = None) -> TraceInput | None:
     """The arrays the metric of one ROI is computed from (None: the ROI is not in the file). ``fingerprint``: also say which scan they come from (`scan_fingerprint`;
-    only for the runner, whose disk copy needs it: the first call hashes the whole scan)."""
+    only for the runner, whose disk copy needs it: the first call hashes the whole scan). ``rows``: only these cubes (positions in the file), e.g. the
+    reference cubes of the template shift (`trace_fit.reference_rows`); a ROI's cubes lie far apart in ``mean``, so reading all of them costs ~1 ms per ROI."""
     if roi_id not in stored.roi_ids:
         return None
     row = stored.roi_ids.index(roi_id)
-    sample, reference = stored.mean[:, row, :, SAMPLE], stored.mean[:, row, :, REFERENCE]
-    usable = np.isfinite(sample) & np.isfinite(reference) & stored.has_pixels[:, row]
+    cubes = slice(None) if rows is None else rows
+    sample, reference = stored.mean[cubes, row, :, SAMPLE], stored.mean[cubes, row, :, REFERENCE]  # [cube, wavelength] either way
+    usable = np.isfinite(sample) & np.isfinite(reference) & stored.has_pixels[cubes, row]
     return TraceInput(
-        stored.abscissa_nm(), sample, reference, usable, stored.cell_hash[:, row] != 0,
-        np.asarray(stored.cube_indices, dtype=np.int64), stored.band_widths(), stored.passband_moments(),
+        stored.abscissa_nm(), sample, reference, usable, stored.cell_hash[cubes, row] != 0,
+        np.asarray(stored.cube_indices, dtype=np.int64)[cubes], stored.band_widths(), stored.passband_moments(),
         scan_fingerprint(stored) if fingerprint else None,
     )
 

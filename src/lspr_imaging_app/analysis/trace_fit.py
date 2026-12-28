@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -482,29 +482,43 @@ def sorted_band_moments(data: TraceInput) -> np.ndarray | None:
     return np.asarray(data.passband, dtype=np.float64)[keep]
 
 
-def _reference_cubes(data: TraceInput, metric: MetricSettings, wanted: np.ndarray) -> np.ndarray:
-    """Boolean per cube: in the reference range of the settings and with a result."""
-    index = np.arange(data.sample.shape[0]) if data.cube_indices is None else np.asarray(data.cube_indices)
+def reference_rows(cube_indices: np.ndarray | None, n_cube: int, metric: MetricSettings) -> np.ndarray:
+    """The rows of a trace whose dataset cube (``cube_indices``; None = 0, 1, 2, ...) is in the reference range of the settings: the only rows the
+    reference spectrum is made from."""
+    index = np.arange(n_cube) if cube_indices is None else np.asarray(cube_indices)
     first, last = metric.reference_cube_range()
-    return wanted & (index >= first) & (index <= last)
+    return np.flatnonzero((index >= first) & (index <= last))
+
+
+def _rows_of(data: TraceInput, rows: np.ndarray) -> TraceInput:
+    """``data`` with only the cubes at ``rows``."""
+    index = np.arange(data.sample.shape[0]) if data.cube_indices is None else np.asarray(data.cube_indices)
+    return replace(
+        data, sample=data.sample[rows], reference=data.reference[rows], usable=data.usable[rows], scanned=data.scanned[rows], cube_indices=index[rows],
+    )
 
 
 def reference_template(data: TraceInput, formula_key: str, metric: MetricSettings) -> ReferenceTemplate | None:
-    """The reference spectrum of one ROI for these settings (mean of the reference cubes), or None when no reference cube has enough data."""
+    """The reference spectrum of one ROI for these settings (mean of the reference cubes), or None when no reference cube has enough data.
+    Works on the reference cubes' rows only: no other row enters the mean (a trace of ~2,000 cubes made every ROI's template ~5 ms; a caller with
+    a large stored scan passes those rows alone, `scan_trace.trace_input(rows=)`)."""
+    rows = reference_rows(data.cube_indices, data.sample.shape[0], metric)
+    if rows.size < data.sample.shape[0]:
+        data = _rows_of(data, rows)
     wl, values, valid, wanted = formula_arrays(data, formula_key)
     if wl.size == 0:
         return None
-    return build_template(wl, values, valid, _reference_cubes(data, metric, wanted))
+    return build_template(wl, values, valid, wanted)  # every row left is a reference cube; ``wanted``: those with a result
 
 
 def template_fit_of_input(
     data: TraceInput, formula_key: str, metric: MetricSettings, *, diagnostics: bool = True
 ) -> tuple[TemplateFit, ReferenceTemplate] | None:
     """The template shift of every cube of one ROI, with the reference it used; None when the reference cubes hold no usable data (the trace is then a gap)."""
-    wl, values, valid, wanted = formula_arrays(data, formula_key)
+    wl, values, valid, _wanted = formula_arrays(data, formula_key)
     if wl.size == 0:
         return None
-    template = build_template(wl, values, valid, _reference_cubes(data, metric, wanted))
+    template = reference_template(data, formula_key, metric)  # the one the Spectra panel uses, bit for bit (it is summed over the reference rows alone)
     if template is None:
         return None
     return fit_template_shift(template, wl, values, valid, diagnostics=diagnostics), template

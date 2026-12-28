@@ -238,7 +238,8 @@ Found on 2026-12-27 by reading the same run again (not investigated beyond the l
 - [x] Image click / hover hit test: exact region test only within reach (roi_at 519 -> 8 ms, hit_test 209 -> 1.8 ms; `hit_test_reach_prefilter_2026-12-27.md`).
 - [x] Hover built `selected_apertures` on every pointer move: kept until the ROI objects (by identity), the selection, frame, affine, default rim,
   reference visibility or lock change (a hover move with 3,754 selected ~1.7 ms; `hit_test_reach_prefilter_2026-12-27.md`).
-- [ ] Spectra compute 22.2 s for 1,996 ROIs, of which the fit in the process is 7.4 s: ~15 s on the `spectra-compute` thread outside the fit.
+- [x] Spectra compute 22.2 s for 1,996 ROIs, fit 7.4 s: the reference spectra read every cube of every ROI; now the reference cubes alone
+  (first preparation 11.6 -> 3.2 s; rounding-level changes, Sensorgram traces <= 8.6e-9 nm; `spectra_template_reference_rows_2026-12-27.md`). The fit is left.
 - [ ] Sensorgram draw on the GUI thread: `prepare_ms` ~470 ms and `steps_refresh_ms` up to 656 ms for 136 lines; `LblPlotWindow._draw_line` up to 1.06 s.
 - [ ] Image toolbar toggles (background, chromatic on / off, references, landmarks, group labels): 0.3-0.7 s each; probably the same full ROI-overlay rebuild.
 - [ ] Show filter (References) 0.9-1.2 s: `RoiTableDelegate.sizeHint` 913 ms inside `_expand_all`, `hidden_roi_ids` 379 ms.
