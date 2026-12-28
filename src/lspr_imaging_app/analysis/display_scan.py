@@ -20,8 +20,10 @@ maintainer 2026-12-25): read from the file and paired again, a few milliseconds,
 it grows with sample ROIs x cubes.
 
 **How it is built** (:func:`build_display_scan`): the file is read a block of cubes at a time, only ``mean``, ``n_valid`` and ``n_masked``
-(`scan_store.read_scan_cubes`), each block is paired by ``pair_scan`` (the function that paired the whole file before: same numbers) and only
-the parts above are kept. The file is open for one block at a time, so a scan's writer is never held up for the whole read; each block's cell
+(`scan_store.read_scan_cubes`), each block is paired (``apply_pairing`` with one ``plan_pairing`` for the whole file: the same numbers as
+``pair_scan``) and only the parts above are kept. One thread reads the blocks in order while up to :data:`PAIR_THREADS_CAP` threads pair them
+(numpy lets go of the GIL); each block writes only its own cubes, so the view is the same at any thread count. The file is open for one block
+at a time, so a scan's writer is never held up for the whole read; each block's cell
 hashes are read with its numbers, and the hashes of the whole file (what the staleness check compares with, :attr:`DisplayScan.file`) are put
 together from the blocks, so they always describe the numbers held. A file replaced while it is read raises `scan_store.ScanFileChanged`.
 
@@ -34,23 +36,30 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Collection, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from lspr_core.perf import get_runtime
 
 from ..domain.roi_links import is_reference
 from ..domain.roi_model import AreaRoi
 from ..progress import Cancelled
-from .reference_pairing import REFERENCE, SAMPLE, pair_scan
+from .reference_pairing import REFERENCE, SAMPLE, PairingPlan, apply_pairing, pair_scan, plan_pairing
 from .scan_store import ScanFileChanged, ScanHeader, StoredScan, read_scan_cubes
 from .spectral_passband import CorrectionAxis
 from .trace_disk_cache import fingerprint_arrays
 
 BLOCK_CELLS = 8_000_000
 """Cells ``[cube, roi, wavelength, side]`` of one array per block read (~64 MB as float64): bounds the memory a build needs beyond the view."""
+
+PAIR_THREADS_CAP = 2
+"""Threads that pair the blocks of :func:`build_display_scan` (a small fixed pool, `lspr_core.perf` ``pool_threads``). On the LbL session's file
+(2026-12-28, `docs/display_scan_pairing_threads_2026-12-28.md`) the reading (~12 s) sets the time from 2 threads on: 1 thread 14.3 s, 2 / 4 / 8
+threads 12.9 s. More threads would only hold more blocks in memory (~250 MB each); 2 keep up with a read down to ~7 s."""
 
 DETAIL_CACHE_CUBES = 32
 """Cubes whose spread and counts :meth:`DisplayScan.cube_detail` keeps (~1 MB each on the LbL session): stepping back and forth reads nothing."""
@@ -84,8 +93,8 @@ class _FileDetails:
     """Cube details read from the file and paired again, one cube at a time; refuses (`ScanFileChanged`) when the file no longer holds the numbers
     the view was built from (a scan wrote that cube since: its cell hashes differ). Thread-safe; the newest ``DETAIL_CACHE_CUBES`` are kept."""
 
-    def __init__(self, file: ScanHeader, rois: Sequence[AreaRoi], changed: Collection[int], method: str, roi_ids: tuple[int, ...]) -> None:
-        self._file, self._rois, self._changed, self._method, self._roi_ids = file, tuple(rois), frozenset(changed), method, roi_ids
+    def __init__(self, file: ScanHeader, plan: PairingPlan, method: str, roi_ids: tuple[int, ...]) -> None:
+        self._file, self._plan, self._method, self._roi_ids = file, plan, method, roi_ids
         self._cache: OrderedDict[int, CubeDetail] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -98,7 +107,7 @@ class _FileDetails:
         block = read_scan_cubes(self._file, slice(cube_row, cube_row + 1), methods=(self._method,), spread=True)
         if not np.array_equal(block.cell_hash[0], self._file.cell_hash[cube_row]):
             raise ScanFileChanged(f"{self._file.path.name} holds newer numbers for this cube than the ones shown")
-        paired = pair_scan(block, self._rois, self._changed).stored
+        paired = apply_pairing(block, self._plan).stored  # the view's own plan: the same pairing as its numbers
         if tuple(paired.roi_ids) != self._roi_ids:  # cannot happen for the same file and ROIs; said, never shown against the wrong rows
             raise ScanFileChanged(f"{self._file.path.name}: the rows of this cube do not match the ones shown")
         found = CubeDetail(paired.std[0], paired.n_valid[0])
@@ -206,7 +215,8 @@ class _Parts:
         self.mean[c] = paired.values[method]
         self.has_pixels[c] = (n_valid[..., SAMPLE] > 0) & (n_valid[..., REFERENCE] > 0)
         self.sample_pixels[c] = n_valid[..., SAMPLE]
-        self.mask_touched[c] = (paired.n_masked > 0).any(axis=-1)
+        # either side, written out: `.any(axis=-1)` over the two sides took 70 ms per block of the LbL session, this ~7 ms (the same array)
+        self.mask_touched[c] = (paired.n_masked[..., SAMPLE] > 0) | (paired.n_masked[..., REFERENCE] > 0)
         self.cell_hash[c] = paired.cell_hash
 
 
@@ -218,11 +228,18 @@ def build_display_scan(
     cancelled: Callable[[], bool] | None = None,
     progress: Callable[[float, str], None] | None = None,
     stages: dict[str, float] | None = None,
+    threads: int | None = None,
 ) -> DisplayScan:
     """The :class:`DisplayScan` of the file ``header`` was read from (`scan_store.read_scan_header`), paired for ``rois`` (the session's ROIs:
     roles and links; empty = every ROI its own sample) with ``changed`` (`scan_identity.ids_with_changed_identity`). Reads the file block by
     block (module docstring). ``cancelled`` is checked before each block (raises `Cancelled`); ``progress(fraction, message)`` after each.
-    ``stages`` (optional) receives ``read_ms`` and ``pair_ms``. Raises `scan_store.ScanFileChanged` when the file is replaced meanwhile."""
+    ``stages`` (optional) receives ``read_ms`` (this thread reading), ``pair_ms`` (the pairing threads' time added up), ``wait_ms`` (this
+    thread waiting for them) and ``threads``. Raises `scan_store.ScanFileChanged` when the file is replaced meanwhile.
+
+    **Threads.** This thread reads the blocks one after another (one reader at a time is what the file's lock allows); each block is paired on
+    a small pool (``threads``, None = `lspr_core.perf` ``pool_threads(PAIR_THREADS_CAP)``) while the next one is read. A block writes only its
+    own cubes of the view, and the pairing plan is made once and only read, so the view is the same at any thread count and any finishing
+    order. At most ``threads`` blocks are being paired and one read, which bounds the memory (~250 MB per block on the LbL session)."""
     rois = tuple(rois)
     method = primary_method(header.methods)
     n_cube, n_roi, n_wl = len(header.cube_indices), len(header.roi_ids), len(header.wavelength_nm)
@@ -230,39 +247,61 @@ def build_display_scan(
     cell_hash = np.empty((n_cube, n_roi), dtype=np.uint64)  # the file's own hashes, as read with the numbers
     recipe_id = np.empty((n_cube, n_roi), dtype=np.int32)
     layout_id = np.empty(n_cube, dtype=np.int32)
-    parts: _Parts | None = None
-    sources: dict[int, str] = {}
-    problems: dict[int, str] = {}
-    read_s = pair_s = 0.0
-    for start in range(0, max(n_cube, 1), block):  # (an empty file still gives its rows: one empty block)
-        if cancelled is not None and cancelled():
-            raise Cancelled()
-        c = slice(start, min(start + block, n_cube))
-        t0 = time.perf_counter()
-        raw = read_scan_cubes(header, c, methods=(method,), spread=False)
-        t1 = time.perf_counter()
-        paired = pair_scan(raw, rois, changed)
-        cell_hash[c], recipe_id[c], layout_id[c] = raw.cell_hash, raw.recipe_id, raw.layout_id
-        if parts is None:
-            parts = _Parts(n_cube, tuple(int(r) for r in paired.stored.roi_ids), n_wl)
-            sources, problems = dict(paired.sources), dict(paired.problems)
-        parts.put(c, paired.stored, method)
-        del raw, paired
-        read_s, pair_s = read_s + (t1 - t0), pair_s + (time.perf_counter() - t1)
+    plan = plan_pairing(header.roi_ids, rois, changed)  # once: the same for every block (~30 ms of Python per block before)
+    parts = _Parts(n_cube, plan.roi_ids if plan.unchanged else plan.samples, n_wl)
+    workers = max(1, int(threads)) if threads is not None else get_runtime().pool_threads(PAIR_THREADS_CAP, extra_free=1)
+    pair_s = [0.0]
+    pair_lock = threading.Lock()
+
+    def pair_block(c: slice, raw: StoredScan) -> None:
+        started = time.perf_counter()
+        parts.put(c, apply_pairing(raw, plan).stored, method)
+        with pair_lock:
+            pair_s[0] += time.perf_counter() - started
+
+    read_s = wait_s = 0.0
+    pending: deque[tuple[slice, Future]] = deque()
+
+    def finish_oldest() -> None:
+        nonlocal wait_s
+        c, future = pending.popleft()
+        started = time.perf_counter()
+        future.result()  # re-raises a block's error here, on the reading thread
+        wait_s += time.perf_counter() - started
         if progress is not None:
             progress(min(1.0, c.stop / max(n_cube, 1)), "Reading the scan results")
+
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scan-results-pair-block") as pool:
+        try:
+            for start in range(0, max(n_cube, 1), block):  # (an empty file still gives its rows: one empty block)
+                if cancelled is not None and cancelled():
+                    raise Cancelled()
+                c = slice(start, min(start + block, n_cube))
+                t0 = time.perf_counter()
+                raw = read_scan_cubes(header, c, methods=(method,), spread=False)
+                read_s += time.perf_counter() - t0
+                cell_hash[c], recipe_id[c], layout_id[c] = raw.cell_hash, raw.recipe_id, raw.layout_id
+                pending.append((c, pool.submit(pair_block, c, raw)))
+                del raw
+                while len(pending) > workers:  # the oldest block done before another is read: memory stays bounded
+                    finish_oldest()
+            while pending:
+                finish_oldest()
+        except BaseException:
+            for _c, future in pending:
+                future.cancel()  # blocks not started yet; the running ones finish when the pool closes
+            raise
     if stages is not None:
-        stages["read_ms"], stages["pair_ms"] = read_s * 1e3, pair_s * 1e3
+        stages.update(read_ms=read_s * 1e3, pair_ms=pair_s[0] * 1e3, wait_ms=wait_s * 1e3, threads=workers)
     file = ScanHeader(
         path=header.path, attrs=header.attrs, cube_indices=header.cube_indices, roi_ids=header.roi_ids, wavelength_nm=header.wavelength_nm,
         methods=header.methods, cell_hash=cell_hash, recipe_id=recipe_id, layout_id=layout_id, recipes=header.recipes, layouts=header.layouts,
     )
-    assert parts is not None
     return DisplayScan(
         file=file, cube_indices=header.cube_indices, roi_ids=parts.roi_ids, wavelength_nm=header.wavelength_nm, method=method,
         mean=parts.mean, has_pixels=parts.has_pixels, sample_pixels=parts.sample_pixels, mask_touched=parts.mask_touched, cell_hash=parts.cell_hash,
-        content_key=content_key(file, method, rois, changed), details=_FileDetails(file, rois, changed, method, parts.roi_ids),
-        sources=sources, problems=problems,
+        content_key=content_key(file, method, rois, changed), details=_FileDetails(file, plan, method, parts.roi_ids),
+        sources=dict(plan.sources), problems=dict(plan.problems),
     )
 
 

@@ -430,7 +430,8 @@ class ScanResultsModule(QObject):
             logger.exception("Reading the scan results failed")
             self._paired_ready.emit(generation, None, f"Could not read the scan results: {exc}")
             return
-        # read_ms / pair_ms: the file's blocks and their pairing; cpu_ms far below ms = the thread waited (disk, the file lock, another thread)
+        # read_ms: this thread reading the file's blocks; pair_ms: the pairing threads' time added up (runs beside the reading); wait_ms: this
+        # thread waiting for the pairing (above ~0 = the pairing, not the reading, sets the time); cpu_ms far below ms = it waited (disk, lock)
         log_event(logger, "analysis.scan_paired", logging.INFO, rois=len(rois), rows=len(display.roi_ids), renumbered=len(changed),
                   linked=sum(1 for s in display.sources.values() if s == SOURCE_LINKED), ms=round((time.perf_counter() - started) * 1000),
                   cpu_ms=round((time.thread_time() - cpu_started) * 1000), **{k: round(v) for k, v in stages.items()},

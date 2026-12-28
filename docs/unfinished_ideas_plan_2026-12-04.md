@@ -225,8 +225,14 @@ before / after measurement. Phases 1-3 done; the timed run is `logs/lspri-202612
 - [ ] Spectra cursor step still repaints every curve (2,000 ROIs: 147 ms); idea: cache the curve layer. Not proposed in detail.
 - [ ] Spectra SVG export of ~2,000 ROIs: ~23 s on the GUI thread. Not investigated.
 - [ ] ROI table cell painting: ~200 us per cell (~2 ms per row, Python delegate); what is left after the scroll fix.
-- [ ] Start-up reference pairing: re-measured in the 2026-12-27 run, 24.5 s of the 27.6 s start-up (`analysis.scan_paired`: read 9.2 s, pair 15.1 s CPU;
+- [x] Start-up reference pairing (built 2026-12-28: 27 -> 12.9 s on the LbL file, the view bit for bit the same; now the read sets the time,
+  `display_scan_pairing_threads_2026-12-28.md`): re-measured in the 2026-12-27 run, 24.5 s of the 27.6 s start-up (`analysis.scan_paired`: read 9.2 s, pair 15.1 s CPU;
   was 197 s on 2026-12-25). Idea: keep the pairing result keyed by what it was made from, so a reopen skips it (a derived-data store: needs a decision).
+  Profiled 2026-12-28 (synthetic block of the LbL shape: 39 cubes x 3,754 ROIs x 27 wl, 1,996 samples with 4-16 references; ~310 ms per block x 51
+  blocks = ~16 s, matching the logs' 15-19 s): `_Parts.put` `(n_masked > 0).any(axis=-1)` 70 ms per block (7 ms as `side0 > 0 | side1 > 0`,
+  identical); `_pool_into` 190 ms (copying the sample rows 30, pooling `n_masked` 40, two sparse sums 22 each, masking / divide ~34). Blocks on
+  threads: 2.2x at 4 threads, 2.4x at 8 (memory-bound). Maintainer chose speeding up the pairing (option B) over storing the view.
+  Left: the read itself (~12 s for 1.6 GB on the external drive); storing the view (option A) would skip both, still a decision.
 
 Found on 2026-12-27 by reading the same run again (not investigated beyond the log and a first look at the code):
 
