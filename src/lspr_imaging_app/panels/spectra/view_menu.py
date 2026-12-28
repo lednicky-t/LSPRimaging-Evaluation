@@ -7,11 +7,13 @@ Layout of the panel (one caption and its controls per row):
 
     Data points   [dots toggle] [size  6 px]
     Lines         [line toggle] [solid | dashed | dotted | dash-dot]
+                  [x] Thick dashed and dotted lines (slow with many ROIs)
     Error bars    [error-bar toggle]
 
 Display only: this module builds the controls and holds them in the panel; the Spectra panel owns their values, remembers them (`restore_ui_state`) and hands them to the plot
 (`SpectraPlot.set_display`), which redraws the stored result without computing anything. Every toggle is a checkable button with a pictogram that is coloured when on and grey and
-crossed out when off (`view_icons.py`). The line styles are four buttons in a row, not a drop-down, so the panel never opens a menu inside a menu.
+crossed out when off (`view_icons.py`). The line styles are four buttons in a row, not a drop-down, so the panel never opens a menu inside a menu. A broken line is
+drawn 1 px wide unless the "Thick" box is ticked (`plot._line_pen`): the thick look costs ~30x the drawing time, so the box says so.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from collections.abc import Callable
 
 from PyQt6.QtCore import QSize, pyqtSignal
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QWidget, QWidgetAction
+from PyQt6.QtWidgets import QButtonGroup, QCheckBox, QGridLayout, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QWidget, QWidgetAction
 
 from lspr_ui import get_active_theme, transparent_icon_button_stylesheet
 
@@ -121,6 +123,16 @@ def make_point_size_box(parent: QWidget) -> QSpinBox:
     return box
 
 
+def make_thick_broken_box(parent: QWidget) -> QCheckBox:
+    box = QCheckBox("Thick dashed and dotted lines (slow with many ROIs)", parent)
+    box.setToolTip(
+        "Draw dashed, dotted and dash-dot lines 1.5 px wide instead of 1 px. Slow: Qt draws every dash of a line wider than one pixel as a shape "
+        "of its own, so with 2,000 ROIs each redraw of the Spectra plot takes about 1.6 s instead of 0.05 s, and the window waits for it. "
+        "Solid lines are not affected."
+    )
+    return box
+
+
 class SpectraViewMenu(QToolButton):
     """The View button: opens the panel that holds the controls it is given (it adds no state and no signals of its own)."""
 
@@ -130,6 +142,7 @@ class SpectraViewMenu(QToolButton):
         size_box: QWidget,
         lines_toggle: QWidget,
         style_picker: QWidget,
+        thick_box: QWidget,
         error_toggle: QWidget,
         parent: QWidget | None = None,
     ) -> None:
@@ -138,6 +151,7 @@ class SpectraViewMenu(QToolButton):
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setToolTip(
             "View: show or hide the measured points and set their size, show or hide the line between them and choose its style, show or hide the error bars."
+            " Dashed and dotted lines are drawn 1 px wide unless asked to be thick (slow with many ROIs)."
         )
         panel = QWidget(self)
         grid = QGridLayout(panel)
@@ -159,7 +173,7 @@ class SpectraViewMenu(QToolButton):
         lines_layout.addWidget(style_picker)
         lines_layout.addStretch(1)
         self._captions: list[QLabel] = []
-        for row, (text, controls) in enumerate((("Data points", points_row), ("Lines", lines_row), ("Error bars", error_toggle))):
+        for row, (text, controls) in enumerate((("Data points", points_row), ("Lines", lines_row), ("", thick_box), ("Error bars", error_toggle))):
             caption = QLabel(text, panel)
             self._captions.append(caption)
             grid.addWidget(caption, row, 0)

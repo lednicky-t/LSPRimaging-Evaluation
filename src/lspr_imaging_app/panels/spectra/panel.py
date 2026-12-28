@@ -30,7 +30,7 @@ the controls is never left standing. The worker itself cannot be interrupted and
 
 **State.** Formula, fit method, order, metric and the fit window belong to modules (``AreaRoiDetectionSettings.formula_key``,
 ``AnalysisSettingsModule``) and are saved with the session; this panel only edits them through those modules. The View choices (below) are
-remembered UI choices (``ui_state``: ``spectra/show_points``, ``point_size``, ``show_lines``, ``line_style``, ``error_bars``). The fit window is a pick-up menu in the Fit group: no window, a manual range (picking it sets the middle 80 % of the plotted
+remembered UI choices (``ui_state``: ``spectra/show_points``, ``point_size``, ``show_lines``, ``line_style``, ``thick_broken_lines``, ``error_bars``). The fit window is a pick-up menu in the Fit group: no window, a manual range (picking it sets the middle 80 % of the plotted
 wavelengths; dragging the shaded band moves it), each spectrum's maximum +/- a width in nm, or +/- a multiple of its FWHM; the widths are
 fields in the menu, "Same number of points" is its footer. Only the manual range is drawn on the plot (``analysis/fit_window.py``). The Metric group has a second menu,
 the metric range: which part of the fitted curve the centroid is read from (whole window, the top part above a level, or a manual range; ``analysis/metric_range.py``).
@@ -94,7 +94,7 @@ from .order_picker import OrderPicker
 from .pick_menu import PickMenu, equation_picture, fit_picture, metric_picture, range_picture, window_picture
 from .plot import LINE_STYLES, SpectraPlot
 from .view_icons import error_bars_icon, lines_icon, points_icon
-from .view_menu import IconToggle, LineStylePicker, SpectraViewMenu, make_point_size_box
+from .view_menu import IconToggle, LineStylePicker, SpectraViewMenu, make_point_size_box, make_thick_broken_box
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +155,7 @@ ERROR_BARS_KEY = "spectra/error_bars"
 SHOW_POINTS_KEY = "spectra/show_points"
 POINT_SIZE_KEY = "spectra/point_size"
 SHOW_LINES_KEY = "spectra/show_lines"
+THICK_BROKEN_LINES_KEY = "spectra/thick_broken_lines"  # broken line styles drawn 1.5 px wide (slow with many ROIs) instead of 1 px
 _RELEVANT_ROI_CHANGES = {"detection_settings", "session_restored", "added", "deleted", "detected"}  # a drag changes no spectrum
 _RECOMPUTE_COSMETIC_CHANGES = {"renumbered", "session_restored", "ignored"}  # other cosmetic changes (colour, groups) only redraw
 _FALLBACK_HUES = 9
@@ -405,13 +406,14 @@ class SpectraPanel(QWidget):
         self._show_lines = IconToggle(lines_icon, "Show or hide the line that joins the measured points of each spectrum.", self)
         self._show_lines.setChecked(True)
         self._line_style = LineStylePicker(self)
+        self._thick_broken = make_thick_broken_box(self)
         self._error_box = IconToggle(
             error_bars_icon,
             "Show or hide the error bars: the pixel-to-pixel spread inside each aperture divided by the square root of the pixel count (standard error of the mean "
             "value), propagated through the formula. Not the reproducibility between measurements.",
             self,
         )
-        self._view_menu = SpectraViewMenu(self._show_points, self._point_size, self._show_lines, self._line_style, self._error_box, self)
+        self._view_menu = SpectraViewMenu(self._show_points, self._point_size, self._show_lines, self._line_style, self._thick_broken, self._error_box, self)
         self._status = QLabel("", self)
         self._status.setWordWrap(True)
         self._status.setStyleSheet(f"color: {get_active_theme().text_dim};")
@@ -475,6 +477,7 @@ class SpectraPanel(QWidget):
         for toggle in (self._show_points, self._show_lines, self._error_box):
             toggle.toggled.connect(lambda _on: self._draw_last())  # a display choice: the stored result is drawn again, nothing is computed
         self._point_size.valueChanged.connect(lambda _size: self._draw_last())
+        self._thick_broken.toggled.connect(lambda _on: self._draw_last())
         self._line_style.style_changed.connect(self._on_line_style_chosen)
         self._plot.fit_window_changed.connect(self._on_window_dragged)
         self._plot.wavelength_dragged.connect(self._on_cursor_dragged)
@@ -500,6 +503,7 @@ class SpectraPanel(QWidget):
         store.bind(SHOW_POINTS_KEY, self._show_points)
         store.bind(POINT_SIZE_KEY, self._point_size)
         store.bind(SHOW_LINES_KEY, self._show_lines)
+        store.bind(THICK_BROKEN_LINES_KEY, self._thick_broken)
         saved_style = read(store, SPECTRA_LINE_STYLE)
         self._line_style.set_style(saved_style if saved_style in LINE_STYLES else SPECTRA_LINE_STYLE.default)  # not a widget `bind`: a row of buttons
         self._line_style.style_changed.connect(lambda key: store.set(SPECTRA_LINE_STYLE.key, key))
@@ -994,7 +998,8 @@ class SpectraPanel(QWidget):
         outdated = self._scan.stale_rois(cube, job.request.roi_ids)
         self._plot.set_formula(job.request.formula_key)
         self._plot.set_display(
-            points=self._show_points.isChecked(), point_size=self._point_size.value(), lines=self._show_lines.isChecked(), line_style=self._line_style.style()
+            points=self._show_points.isChecked(), point_size=self._point_size.value(), lines=self._show_lines.isChecked(), line_style=self._line_style.style(),
+            thick_broken=self._thick_broken.isChecked(),
         )
         self._plot.show_spectra(
             [(f"ROI {s.roi_id}", colors[s.roi_id], s) for s in spectra], error_bars=self._error_box.isChecked(), dimmed=frozenset(outdated)

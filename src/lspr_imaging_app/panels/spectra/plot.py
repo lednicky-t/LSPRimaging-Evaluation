@@ -18,7 +18,7 @@ from contextlib import contextmanager
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsItem, QGraphicsRectItem, QLabel, QVBoxLayout, QWidget
 
 from lspr_ui import get_active_theme
@@ -47,7 +47,24 @@ LINE_STYLES = ("solid", "dash", "dot", "dashdot")  # the styles of the line that
 _PEN_STYLES = {
     "solid": Qt.PenStyle.SolidLine, "dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine, "dashdot": Qt.PenStyle.DashDotLine,
 }
-_LINE_WIDTH = {"solid": 1.0, "dash": 1.5, "dot": 1.5, "dashdot": 1.5}  # a broken line at one pixel is hard to read
+# A broken line is drawn 1 px wide with longer dashes and gaps than Qt's own styles (which, at one pixel, read as a faint grey line), in pixels
+# on / off. Qt draws a 1 px line pixel by pixel and skips the gaps at no cost; a wider line goes through Qt's general stroker, which turns every
+# dash into a small polygon and fills each one: 1,996 ROIs drawn dotted took ~1.6 s at 1.5 px and ~0.05 s at 1 px
+# (`docs/spectra_broken_line_cost_2026-12-28.md`). `THICK_BROKEN_WIDTH` keeps the slower 1.5 px look for whoever asks for it (View menu).
+THIN_DASH_PATTERNS: dict[str, list[float]] = {"dash": [6.0, 4.0], "dot": [2.0, 3.0], "dashdot": [6.0, 3.0, 2.0, 3.0]}
+THICK_BROKEN_WIDTH = 1.5
+
+
+def _line_pen(color: QColor, style: str, *, thick_broken: bool) -> QPen:
+    """The pen of the line joining the measured points: solid 1 px, a broken style 1 px with `THIN_DASH_PATTERNS`, or (``thick_broken``) Qt's
+    own broken style at `THICK_BROKEN_WIDTH` px."""
+    if style == "solid":
+        return pg.mkPen(color, width=1.0)
+    if thick_broken:
+        return pg.mkPen(color, width=THICK_BROKEN_WIDTH, style=_PEN_STYLES[style])
+    pen = pg.mkPen(color, width=1.0)
+    pen.setDashPattern(THIN_DASH_PATTERNS[style])  # in pen widths, which at 1 px are pixels; makes the style CustomDashLine
+    return pen
 FIT_WIDTH = 2.0  # px, the fitted curve while few ROIs are drawn
 FIT_WIDE_MAX_ROIS = 10  # with more ROIs the fitted curves are 1 px antialiased: Qt paints only 1 px lines fast (2 px was ~10x slower for 160 ROIs)
 DEFAULT_POINT_SIZE = 6
@@ -155,7 +172,7 @@ class SpectraPlot(QWidget):
         self._merged = False  # the last draw put one item per colour (more than MERGE_ABOVE_ROIS ROIs), not one per ROI
         self._marker: pg.ScatterPlotItem | None = None  # the item with every metric marker, while one is drawn
         self._show_points, self._point_size = True, DEFAULT_POINT_SIZE
-        self._show_lines, self._line_style = True, "solid"
+        self._show_lines, self._line_style, self._thick_broken = True, "solid", False
         self._window = pg.LinearRegionItem(values=(0.0, 1.0), brush=pg.mkBrush(*_WINDOW_BRUSH), pen=pg.mkPen(120, 160, 255, 160), movable=True)
         self._window.setZValue(-5)
         self._window.sigRegionChangeFinished.connect(self._on_window_finished)
@@ -307,13 +324,15 @@ class SpectraPlot(QWidget):
     def set_formula(self, formula_key: str) -> None:
         self._item.setLabel("left", Y_LABELS.get(formula_key, formula_key))
 
-    def set_display(self, *, points: bool, point_size: int, lines: bool, line_style: str) -> None:
-        """How the measured points are drawn at the next ``show_spectra``: the dots (and their size in px) and the line that joins them (and its style, one of ``LINE_STYLES``).
-        Display only; the fitted curve, the metric marker and the error bars are not affected. Nothing is redrawn here."""
+    def set_display(self, *, points: bool, point_size: int, lines: bool, line_style: str, thick_broken: bool = False) -> None:
+        """How the measured points are drawn at the next ``show_spectra``: the dots (and their size in px) and the line that joins them (and its style, one of ``LINE_STYLES``;
+        a broken style is 1 px unless ``thick_broken``, see `_line_pen`). Display only; the fitted curve, the metric marker and the error bars are not affected. Nothing is
+        redrawn here."""
         self._show_points = bool(points)
         self._point_size = int(min(max(point_size, POINT_SIZE_RANGE[0]), POINT_SIZE_RANGE[1]))
         self._show_lines = bool(lines)
         self._line_style = line_style if line_style in _PEN_STYLES else "solid"
+        self._thick_broken = bool(thick_broken)
 
     def show_spectra(
         self, entries: Sequence[tuple[str, str, RoiSpectrum]], *, error_bars: bool, dimmed: Collection[int] = frozenset()
@@ -402,7 +421,7 @@ class SpectraPlot(QWidget):
             line.setAlpha(min(alpha, 150))
             legend_name = name if len(entries) <= MAX_LEGEND_ROIS else None
             data_drawn = self._show_points or self._show_lines  # with both off the legend entry belongs to the fitted curve (below)
-            pen = pg.mkPen(line, width=_LINE_WIDTH[self._line_style], style=_PEN_STYLES[self._line_style]) if self._show_lines else pg.mkPen(None)
+            pen = _line_pen(line, self._line_style, thick_broken=self._thick_broken) if self._show_lines else pg.mkPen(None)
             points = pool.take("points", pg.PlotDataItem)
             points.setData(
                 self._axis(spectrum.wavelengths_nm), spectrum.values, pen=pen,
@@ -459,7 +478,7 @@ class SpectraPlot(QWidget):
             name = f"{len(spectra)} ROIs in {color_hex}" + (" (out of date)" if alpha != 255 else "")
             if self._show_points or self._show_lines:
                 x, y = _end_to_end([(s.wavelengths_nm, s.values) for s in spectra])
-                pen = pg.mkPen(line, width=_LINE_WIDTH[self._line_style], style=_PEN_STYLES[self._line_style]) if self._show_lines else pg.mkPen(None)
+                pen = _line_pen(line, self._line_style, thick_broken=self._thick_broken) if self._show_lines else pg.mkPen(None)
                 points = pool.take("points of a colour", pg.PlotDataItem)
                 points.setData(
                     self._axis(x), y, connect="finite", pen=pen, symbol="o" if self._show_points else None, symbolSize=self._point_size,

@@ -287,6 +287,7 @@ Measurements of where time or memory went.
 - [`sensorgram_redraw_cost_2026-12-28.md`](sensorgram_redraw_cost_2026-12-28.md): Sensorgram redraw at 136 lines: plan-bar levels only where read, legend rows kept, LbL / S_bulk window items kept between redraws (show_series 236 -> 62 ms, LbL window 767 -> 463 ms) (2026-12-28)
 - [`roi_staleness_lookups_2026-12-27.md`](roi_staleness_lookups_2026-12-27.md): Out-of-date marks answered from lookups, so Spectra / Sensorgram with thousands of ROIs no longer stall on them (stale_rois for 2,000 ROIs: 0.7-2.3 s -> ~1 ms) (2026-12-27)
 - [`snapshot_source_cost_2026-11-23.md`](snapshot_source_cost_2026-11-23.md): The freeze after "Add selection to the mask" (2026-11-23)
+- [`spectra_broken_line_cost_2026-12-28.md`](spectra_broken_line_cost_2026-12-28.md): Spectra dashed / dotted lines drawn 1 px with longer patterns (1,996 ROIs dotted: repaint 2,290 -> 320 ms); why a wider broken line is ~30x slower in Qt (every dash its own polygon); the old 1.5 px look kept as a View-menu option (2026-12-28)
 - [`spectra_merged_drawing_2026-12-27.md`](spectra_merged_drawing_2026-12-27.md): Spectra above 50 ROIs drawn one item per colour (2,000 ROIs: 11.7 s -> 0.5 s), SVG still one object per ROI, layered SVG writer no longer quadratic (2026-12-27)
 - [`spectra_sensorgram_draw_cost_2026-11-02.md`](spectra_sensorgram_draw_cost_2026-11-02.md): Spectra / Sensorgram draw cost, and what is left in the Image panel (2026-11-02)
 - [`startup_time_2026-11-11.md`](startup_time_2026-11-11.md): Startup time, 2026-11-11: where it goes, two fixes
