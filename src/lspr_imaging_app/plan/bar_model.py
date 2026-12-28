@@ -21,7 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .axis_map import AxisMap
-from .edits import EffectiveStep, describe_role
+from .edits import BULK_CHIP, EffectiveStep, describe_role
 from .label_rule import DEFAULT_SEPARATORS, MODE_SOLUTION, MODE_WHOLE, shown_label
 
 POSITION_TOP = "top"
@@ -164,31 +164,51 @@ def section_levels_per_step(
     """`section_levels` of every ``(x_start, x_end)`` in `bounds`, the same numbers: the work per line is done once, then each step is a slice.
 
     The per-step version filters every full-length line five times per step (240 steps x 16 lines = 19 000 numpy calls on 2655 points, 0.22 s, and 4.7 s while another
-    thread held the GIL: numpy lets go of it on arrays that long, so each call waits to get it back; 2026-11-25 log). Here a line is made finite and sorted by x once, and each
-    step is found with ``searchsorted`` (x >= start up to x < end, as before). The values of a step are the same set, so the percentiles are equal to the last bit."""
-    prepared: list[tuple[np.ndarray, np.ndarray]] = []
+    thread held the GIL: numpy lets go of it on arrays that long, so each call waits to get it back; 2026-11-25 log). Here each step is found with ``searchsorted`` on x
+    sorted once (x >= start up to x < end, as before), and the lines that share one x (every line and band edge of the Sensorgram: the same cubes) are stacked into one
+    array, so a step is one slice of all of them rather than one slice per line (136 lines x 240 steps: 117 -> ~25 ms). A step's values are the same set as there, so the
+    percentiles are equal to the last bit."""
+    groups = _lines_by_shared_x(lines)
+    starts = np.array([b[0] for b in bounds], dtype=np.float64)
+    ends = np.array([b[1] for b in bounds], dtype=np.float64)
+    usable = np.isfinite(starts) & np.isfinite(ends)  # a NaN bound holds no point (every comparison is False), as in `section_levels`
+    first = [np.searchsorted(x, starts, side="left") for x, _ys in groups]  # first point with x >= start
+    stop = [np.searchsorted(x, ends, side="left") for x, _ys in groups]  # first point with x >= end
+    result: list[SectionLevels | None] = []
+    for step in range(len(bounds)):
+        parts = [ys[:, first[k][step]:stop[k][step]].ravel() for k, (_x, ys) in enumerate(groups) if usable[step] and stop[k][step] > first[k][step]]
+        values = np.concatenate(parts) if parts else np.empty(0)
+        values = values[np.isfinite(values)]  # a NaN y is no point (its x still counted in the slice)
+        if not values.size:
+            result.append(None)
+            continue
+        low, median, high = np.percentile(values, [low_pct, 50.0, high_pct])
+        result.append(SectionLevels(low=float(low), median=float(median), high=float(high)))
+    return result
+
+
+def _lines_by_shared_x(lines: Iterable[tuple[np.ndarray, np.ndarray]]) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The lines as (x sorted, ys [line, point]) groups for `section_levels_per_step`. Lines whose x is finite, in order and equal to a group's x join that group as a row
+    (y kept with its NaNs, dropped per step); any other line is made finite and sorted on its own, a group of one row."""
+    shared: list[tuple[np.ndarray, list[np.ndarray]]] = []
+    alone: list[tuple[np.ndarray, np.ndarray]] = []
     for x, y in lines:
         x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+        if x.shape == y.shape and np.isfinite(x).all() and (x.size < 2 or np.all(x[1:] >= x[:-1])):
+            for group_x, rows in shared:
+                if group_x is x or np.array_equal(group_x, x):
+                    rows.append(y)
+                    break
+            else:
+                shared.append((x, [y]))
+            continue
         keep = np.isfinite(x) & np.isfinite(y)
         x, y = x[keep], y[keep]
         if x.size > 1 and not np.all(x[1:] >= x[:-1]):  # not in time order (a plot x is normally): sort once; a step's values are a set, their order does not matter
             order = np.argsort(x, kind="stable")
             x, y = x[order], y[order]
-        prepared.append((x, y))
-    starts = np.array([b[0] for b in bounds], dtype=np.float64)
-    ends = np.array([b[1] for b in bounds], dtype=np.float64)
-    usable = np.isfinite(starts) & np.isfinite(ends)  # a NaN bound holds no point (every comparison is False), as in `section_levels`
-    first = [np.searchsorted(x, starts, side="left") for x, _y in prepared]  # first point with x >= start
-    stop = [np.searchsorted(x, ends, side="left") for x, _y in prepared]  # first point with x >= end
-    result: list[SectionLevels | None] = []
-    for step in range(len(bounds)):
-        parts = [y[first[k][step]:stop[k][step]] for k, (_x, y) in enumerate(prepared) if usable[step] and stop[k][step] > first[k][step]]
-        if not parts:
-            result.append(None)
-            continue
-        low, median, high = np.percentile(np.concatenate(parts), [low_pct, 50.0, high_pct])
-        result.append(SectionLevels(low=float(low), median=float(median), high=float(high)))
-    return result
+        alone.append((x, y))
+    return [(x, np.vstack(rows)) for x, rows in shared] + [(x, y[np.newaxis, :]) for x, y in alone]
 
 
 # -- colours --------------------------------------------------------------------------------------------------------------
@@ -296,13 +316,19 @@ def build_bar_steps(
     ri_value: Callable[[EffectiveStep], float | None] | None = None,
     show_ri: bool = False,
     x_zero: float = 0.0,
+    data_levels: bool = True,
 ) -> list[PlanBarStep]:
     """The steps on the plot's x axis. `lines`: (x, y) of everything drawn, for the levels of the Data text mode. `ri_text`: the hover
     line naming a step's refractive index (None: no such line). `ri_value` + `show_ri`: write that RI in ( ) after the step's
-    text (`with_ri`); a step with no RI keeps its text as it was. `x_zero`: the hover text prints x counted from it (0: the data's own x)."""
+    text (`with_ri`); a step with no RI keeps its text as it was. `x_zero`: the hover text prints x counted from it (0: the data's own x).
+    `data_levels`: give every step its levels (the text sits on the data: `ALIGN_DATA`); False gives them only to the S_bulk steps, whose chip
+    grey is their median (`plan_bar.bulk_grays`), and None to the rest, which nothing reads then (a percentile per step: ~50 ms at 240 steps)."""
     colors = effective_colors(steps, separators)
     bounds = [(axis.x_at(step.start_unix_ms), axis.x_at(step.end_unix_ms)) for step in steps]
-    levels = section_levels_per_step(lines, bounds)  # all steps in one pass over the lines (see there)
+    wanted = range(len(steps)) if data_levels else [i for i, step in enumerate(steps) if BULK_CHIP in step.roles]
+    levels: list[SectionLevels | None] = [None] * len(steps)
+    for index, found in zip(wanted, section_levels_per_step(lines, [bounds[i] for i in wanted])):  # all steps in one pass over the lines (see there)
+        levels[index] = found
     out: list[PlanBarStep] = []
     for index, step in enumerate(steps):
         x_start, x_end = bounds[index]

@@ -36,7 +36,7 @@ from ...analysis.scan_trace import Series
 from ...analysis.settings_module import AnalysisSettingsModule
 from ...analysis.step_stats import StepMembership, membership_segments
 from ...dataset import DatasetModule
-from ...plan.bar_model import PlanBarSettings, PlanBarStep, build_bar_steps
+from ...plan.bar_model import ALIGN_DATA, PlanBarSettings, PlanBarStep, build_bar_steps
 from ...plan.batch_edit import BatchSpec, status_text
 from ...plan.edits import EffectiveStep
 from ...plan.refractive_index import solution_of
@@ -370,6 +370,7 @@ class StepOverlays(QObject):
             steps, axis, lines, text_mode=settings.text_mode, separators=settings.separators,
             time_mode=self._cube_display.effective_mode() == MODE_TIME, ri_text=self._ri_text,
             ri_value=self._ri_value, show_ri=settings.show_ri, x_zero=self.printed_x_zero(),
+            data_levels=settings.text_align == ALIGN_DATA,  # a change of the alignment comes back through `refresh` (plan_controls.settings_changed)
         )
 
     def refresh(self) -> None:

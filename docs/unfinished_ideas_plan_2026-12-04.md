@@ -241,6 +241,13 @@ Found on 2026-12-27 by reading the same run again (not investigated beyond the l
 - [x] Spectra compute 22.2 s for 1,996 ROIs, fit 7.4 s: the reference spectra read every cube of every ROI; now the reference cubes alone
   (first preparation 11.6 -> 3.2 s; rounding-level changes, Sensorgram traces <= 8.6e-9 nm; `spectra_template_reference_rows_2026-12-27.md`). The fit is left.
 - [ ] Sensorgram draw on the GUI thread: `prepare_ms` ~470 ms and `steps_refresh_ms` up to 656 ms for 136 lines; `LblPlotWindow._draw_line` up to 1.06 s.
+  Offscreen breakdown 2026-12-28 (136 lines x 2,921 cubes, 240 steps, 40 LbL cycles; synthetic lines): `prepare` was most likely the per-line
+  `stale_cubes` loop, fixed after that run (`roi_staleness_lookups_2026-12-27.md`), to confirm in the next timed run. `show_series` 236 ms, of
+  which the legend rebuild (Show, 136 rows of pyqtgraph `LabelItem`) is ~150 ms; painting the 136 lines afterwards ~180 ms (not in the record).
+  `build_bars`: `section_levels_per_step` 117 ms of ~200 (one slice per line per step; lines sharing one x can be sliced as one block).
+  LbL window redraw 767 ms + paint: `PlotItem.clear` + `addItem` of 409 items ~330 ms (pyqtgraph's per-item bookkeeping), new
+  `ScatterPlotItem`s ~135 ms, `lbl_points` ~139 ms. **Built 2026-12-28** (`sensorgram_redraw_cost_2026-12-28.md`): levels only where read,
+  legend rows kept (show_series 236 -> 62 ms), LbL / S_bulk items kept (LbL 767 -> 463 ms). Left: confirm `prepare` in the next timed run.
 - [ ] Image toolbar toggles (background, chromatic on / off, references, landmarks, group labels): 0.3-0.7 s each; probably the same full ROI-overlay rebuild.
 - [ ] Show filter (References) 0.9-1.2 s: `RoiTableDelegate.sizeHint` 913 ms inside `_expand_all`, `hidden_roi_ids` 379 ms.
 - [ ] `load_session_index` read on the GUI thread at start-up: 436-617 ms stalls (disk shared with the scan-results load).

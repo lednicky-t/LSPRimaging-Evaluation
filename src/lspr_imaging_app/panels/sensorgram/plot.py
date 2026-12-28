@@ -338,6 +338,7 @@ class SensorgramPlot(QWidget):
         self._corner_note = ""  # what the Legend menu's Corner row says now (`legend_corner_note`); `legend_corner_note_changed` fires when it changes
         self._legend_items: list[tuple[pg.PlotCurveItem, str]] = []  # every line's (marker, text), in the lines' order
         self._legend_series: list[Series] = []
+        self._legend_rows_look: tuple[float, float] | None = None  # the text size and row gap the legend's rows were written with (`_keep_legend_rows`)
         # What `restack` needs from the last `show_series`: the lines it drew (the same objects), the view it drew with, and per line its items and its export parts.
         self._drawn_series: tuple[Series, ...] | None = None
         self._drawn_view: SensorgramViewSettings | None = None
@@ -588,9 +589,7 @@ class SensorgramPlot(QWidget):
                 # The table reads the legend's rows when it paints; with its picture cached it must be told when the legend moves or resizes.
                 for signal in (self._legend.geometryChanged, self._legend.xChanged, self._legend.yChanged):
                     signal.connect(self._stats.update)
-            else:
-                self._legend.clear()
-            self._style_legend()
+            self._style_legend()  # the rows stay until `_rebuild_legend`, which keeps them when they say the same
         elif self._legend is not None:
             self._legend.clear()
         dots = len(series) <= view.dots_max_lines and view.show_points
@@ -734,15 +733,39 @@ class SensorgramPlot(QWidget):
         legend = self._legend
         self._legend_rank = list(range(len(items)))
         if legend is not None:
-            legend.clear()
             self._style_legend()
+            rows: list[tuple[pg.PlotCurveItem, str]] = []
             if items:
                 self._legend_rank = self._legend_ranking(series) if rank is None else rank
-                legend.add_entries([items[position] for position in self._legend_rank])
+                rows = [items[position] for position in self._legend_rank]
+            if not self._keep_legend_rows(rows):
+                legend.clear()
+                legend.add_entries(rows)
+                self._legend_rows_look = self._legend_look()
+                self._tighten_legend()
         self._stats.update()  # new legend entries: new rows for the (cached) table
-        self._tighten_legend()
         self._fit_legend(len(series))
         self._place_legend()
+
+    def _keep_legend_rows(self, rows: list[tuple[pg.PlotCurveItem, str]]) -> bool:
+        """True when the legend already shows exactly these rows' texts, in this order, text size and row gap: each row's marker is then pointed at its line's item (it paints
+        from that item's pen, so a new colour or width shows) and the rows stay as they were laid out. Writing 136 rows again cost ~150 ms of every Sensorgram redraw (one
+        `LabelItem` and a layout pass each); a recompute or a redraw with the same lines changes nothing in them. A new size or gap writes them again: kept rows laid out
+        once more would come out 2 px lower than written ones (`_tighten_legend`'s margin reaches the layout only then), so the look would depend on the path taken."""
+        legend = self._legend
+        if legend is None or len(legend.items) != len(rows) or self._legend_rows_look != self._legend_look():
+            return False
+        if any(label.text != text for (_sample, label), (_item, text) in zip(legend.items, rows)):
+            return False
+        for (sample, _label), (item, _text) in zip(legend.items, rows):
+            if sample.item is not item:
+                sample.item = item
+                sample.update()
+        return True
+
+    def _legend_look(self) -> tuple[float, float]:
+        """What the legend's rows were written with (`_keep_legend_rows`): the View tab's text size and row gap."""
+        return (float(self._view.legend_text_pt), float(self._view.legend_spacing_px))
 
     def _legend_ranking(self, series: Sequence[Series]) -> list[int]:
         """The lines' indices in the order of the legend's rows (the Legend menu's Order), first row first."""

@@ -56,7 +56,7 @@ from .plot_window_draw import (
     PlotAreaButton,
     DrawnState,
     StepCursor,
-    add_band,
+    WindowItems,
     cursor_value_at,
     fill_legend,
     legend_name,
@@ -140,9 +140,10 @@ class LblPlotWindow(QWidget):
         self._plot = pg.PlotWidget(parent=self, viewBox=GuideViewBox(), axisItems={"bottom": BrokenAxisItem("bottom")})  # the bottom axis counts from the Plot menu's zero
         self._plot.showGrid(x=True, y=True, alpha=0.15)
         self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range
+        self._items = WindowItems(self._plot.getPlotItem())  # the lines' items, kept between redraws
         self.axes = AxisControls(self, plot_axes, PLOT_LBL, lambda: self._labels, lambda: self._visible_range(), object_prefix="lbl_axes", zero_steps=self._zero_step_choices)
         self.guides = GuideControls(self, self.axes.module, PLOT_LBL, lambda: self._labels, object_prefix="lbl_guides", view_middle=lambda: self._guide_lines.view_middle())
-        self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn after every redraw: `PlotItem.clear()` takes them out
+        self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn again after every redraw
         self._guide_lines.label_moved.connect(self.guides.move_label)
         self._guide_lines.moved.connect(self.guides.move_guide)  # dragged with the mouse: the table keeps it
         self._guide_gestures = GuideGestures(self._plot.getPlotItem(), self._guide_lines, self.guides, lambda text: self.status.setText(text))  # right-click: add a guide here, a guide's menu
@@ -269,7 +270,7 @@ class LblPlotWindow(QWidget):
         found = self._fits.roi_fit(line.roi_id)
         return found[0] if found is not None and found[0].ok else None
 
-    def _draw_fit(self, item, line: BulkLine, fit: LblFit, mode: str, view: SensorgramViewSettings) -> bool:
+    def _draw_fit(self, line: BulkLine, fit: LblFit, mode: str, view: SensorgramViewSettings) -> bool:
         """The fitted curve of a ROI line over its window, dashed in the line's colour: B + A(1 - exp(-n/τ)) less the line's cycle-0 mean (Accumulated), or the model's
         change from one cycle to the next, f(x) - f(x - 1) (Per cycle). False when it cannot be placed (no cycle-0 mean for the Accumulated view)."""
         start = fit.origin_cycle if mode == SHIFT_ACCUMULATED else fit.origin_cycle + 1
@@ -283,7 +284,7 @@ class LblPlotWindow(QWidget):
             y = fit.curve(x) - base
         else:
             y = fit.curve(x) - fit.curve(x - 1.0)
-        item.addItem(pg.PlotCurveItem(x, y, pen=pg.mkPen(line.color, width=max(1.0, view.line_width), style=Qt.PenStyle.DashLine), antialias=True))
+        self._items.curve(x, y, pg.mkPen(line.color, width=max(1.0, view.line_width), style=Qt.PenStyle.DashLine))
         return True
 
     def set_steps(self, steps: Sequence[LblStep]) -> None:
@@ -320,8 +321,8 @@ class LblPlotWindow(QWidget):
         self._state = None
         item = self._plot.getPlotItem()
         self._styler.release_unpinned()
-        item.clear()
-        self._cursor.readd()  # `clear()` took its line out of the plot
+        self._items.begin()
+        self._cursor.readd()  # in the plot (nothing when it is there already)
         self._legend.clear()
         self._drawn = []
         view, unc = self.look.settings(), self.uncertainty.settings()
@@ -348,15 +349,16 @@ class LblPlotWindow(QWidget):
             points = lbl_points(line.numbers, refs, unc.kind) if refs else []
             self._drawn.append((line, points))
             suffix = "" if line.current else " (out of date)"
-            first = len(item.items)
-            entry = self._draw_line(item, line, points, mode, view, unc, suffix, index=len(entries))
+            line_items = self._items.start_line()
+            entry = self._draw_line(line, points, mode, view, unc, suffix, index=len(entries))
             if entry is not None:
                 if curves and line.roi_id is not None:
                     roi_lines += 1
                     fit = self._fit_of(line)
-                    fitted += bool(fit is not None and self._draw_fit(item, line, fit, mode, view))
+                    fitted += bool(fit is not None and self._draw_fit(line, fit, mode, view))
                 entries.append(entry)
-                groups[entry.index] = list(item.items[first:])  # the curve with its line: the draw order stacks them together
+                groups[entry.index] = list(line_items)  # the curve with its line: the draw order stacks them together
+        self._items.end()
         if curves:
             notes.append(self._curves_note(roi_lines, fitted))
         self._apply_order(entries, view, groups)
@@ -392,7 +394,7 @@ class LblPlotWindow(QWidget):
         self.look.set_order_note(note)
 
     def _draw_line(
-        self, item, line: BulkLine, points: list[LblPoint], mode: str, view: SensorgramViewSettings, unc: UncertaintyLook, suffix: str, *, index: int
+        self, line: BulkLine, points: list[LblPoint], mode: str, view: SensorgramViewSettings, unc: UncertaintyLook, suffix: str, *, index: int
     ) -> LegendEntry | None:
         """One line: the points joined, with the uncertainty of the shift as bars or a band. Cycle 0 has no per-cycle value (it has no cycle before it) and is left out of that view."""
         xs, ys, errs, tips = [], [], [], []
@@ -417,18 +419,14 @@ class LblPlotWindow(QWidget):
         )
         if view.show_lines:
             line_x, line_y = smooth_run(x, y) if spline else (x, y)
-            item.addItem(pg.PlotCurveItem(line_x, line_y, pen=pg.mkPen(line.color, width=view.line_width), antialias=True))
+            self._items.curve(line_x, line_y, pg.mkPen(line.color, width=view.line_width))
         if unc.show:
             if unc.style == UNCERTAINTY_BAND:
-                add_band(item, x, y - e, y + e, line.color, spline=spline)
+                self._items.band(x, y - e, y + e, line.color, spline=spline)
             else:
-                item.addItem(pg.ErrorBarItem(x=x, y=y, height=2 * e, beam=0.0, pen=pg.mkPen(line.color, width=1.0)))
+                self._items.error_bars(x, y, height=2 * e, pen=pg.mkPen(line.color, width=1.0))
         if view.show_points:
-            item.addItem(
-                pg.ScatterPlotItem(
-                    x=x, y=y, size=view.point_size, pen=pg.mkPen(line.color, width=1.6), brush=pg.mkBrush(line.color), data=tips, hoverable=True, tip=lambda x, y, data: data,
-                )
-            )
+            self._items.points(x, y, size=view.point_size, pen=pg.mkPen(line.color, width=1.6), brush=pg.mkBrush(line.color), tips=tips)
         return entry
 
     # -- export ---------------------------------------------------------------------------------------------------------------------

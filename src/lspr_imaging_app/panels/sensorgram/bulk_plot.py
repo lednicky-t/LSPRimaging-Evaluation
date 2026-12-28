@@ -51,7 +51,7 @@ from .plot_window_draw import (
     PlotAreaButton,
     DrawnState,
     StepCursor,
-    add_band,
+    WindowItems,
     fill_legend,
     legend_name,
     make_legend,
@@ -143,9 +143,10 @@ class BulkPlotWindow(QWidget):
         self._plot = pg.PlotWidget(parent=self, viewBox=GuideViewBox(), axisItems={"bottom": BrokenAxisItem("bottom")})  # the bottom axis counts from the Plot menu's zero
         self._plot.showGrid(x=True, y=True, alpha=0.15)
         self._styler = AxisStyler(self._plot.getPlotItem())  # the Plot menu's tick spacing, grid and display range
+        self._items = WindowItems(self._plot.getPlotItem())  # the lines' items, kept between redraws
         self.axes = AxisControls(self, plot_axes, PLOT_BULK, lambda: self._labels, lambda: self._visible_range(), object_prefix="bulk_axes", zero_steps=self._zero_step_choices)
         self.guides = GuideControls(self, self.axes.module, PLOT_BULK, lambda: self._labels, object_prefix="bulk_guides", view_middle=lambda: self._guide_lines.view_middle())
-        self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn after every redraw: `PlotItem.clear()` takes them out
+        self._guide_lines = GuideLines(self._plot.getPlotItem())  # drawn again after every redraw
         self._guide_lines.label_moved.connect(self.guides.move_label)
         self._guide_lines.moved.connect(self.guides.move_guide)  # dragged with the mouse: the table keeps it
         self._guide_gestures = GuideGestures(self._plot.getPlotItem(), self._guide_lines, self.guides, lambda text: self.status.setText(text))  # right-click: add a guide here, a guide's menu
@@ -251,8 +252,8 @@ class BulkPlotWindow(QWidget):
         self._state = None
         item = self._plot.getPlotItem()
         self._styler.release_unpinned()
-        item.clear()
-        self._cursor.readd()  # `clear()` took its line out of the plot
+        self._items.begin()
+        self._cursor.readd()  # in the plot (nothing when it is there already)
         self._legend.clear()
         self._fits = []
         view, unc = self.look.settings(), self.uncertainty.settings()
@@ -283,11 +284,11 @@ class BulkPlotWindow(QWidget):
                 self._plot.setXRange(*span, padding=0.04)
                 self._x_range = span
         for line in self._lines:
-            first, drawn_before = len(item.items), len(entries)
+            line_items, drawn_before = self._items.start_line(), len(entries)
             values = bulk_values(line.numbers, points, self._weighting) if points else None
             fit = None if values is None else values.fit_sem
             self._fits.append((line, values))
-            self._draw_points(item, line, view, unc, theme)
+            self._draw_points(line, view, unc, theme)
             if fit is not None and fit.ok and x_all:
                 xs = np.linspace(min(x_all), max(x_all), _BAND_POINTS)
                 ys = fit.slope * xs + fit.intercept
@@ -296,10 +297,7 @@ class BulkPlotWindow(QWidget):
                     if np.all(np.isfinite(band)):
                         fill = pg.mkColor(line.color)
                         fill.setAlpha(45)
-                        # PlotCurveItem, not PlotDataItem(pen=None): a PlotDataItem without a pen never hands its data to its curve, so the band had an empty path
-                        # (nothing drawn, and an empty bounding rectangle at (0, 0) that pulled the autoscale's x axis down to 0).
-                        upper, lower = pg.PlotCurveItem(xs, ys + band), pg.PlotCurveItem(xs, ys - band)
-                        item.addItem(pg.FillBetweenItem(upper, lower, brush=fill))
+                        self._items.fit_band(xs, ys + band, ys - band, pg.mkBrush(fill))
                 chi = f", χ²red {fit.chi2_red:.2f}" if math.isfinite(fit.chi2_red) else ""
                 name = f"{legend_name(line.label, line.short_label, view)}: S_bulk = {fit.slope:.1f} ± {fit.u:.1f} {unit}/RIU{chi}" + ("" if line.current else " (out of date)")
                 entries.append(
@@ -310,11 +308,12 @@ class BulkPlotWindow(QWidget):
                     )
                 )
                 if view.show_lines:
-                    item.addItem(pg.PlotCurveItem(xs, ys, pen=pg.mkPen(line.color, width=view.line_width), antialias=True))
+                    self._items.curve(xs, ys, pg.mkPen(line.color, width=view.line_width))
             elif fit is not None and fit.reason:
                 notes.append(f"{line.label}: {fit.reason}.")
             if len(entries) > drawn_before:
-                groups[entries[-1].index] = list(item.items[first:])
+                groups[entries[-1].index] = list(line_items)
+        self._items.end()
         self._apply_order(entries, view, groups)
         self._state = DrawnState(view, unc, entries, groups)
         self.status.setText(" ".join(notes))
@@ -354,7 +353,7 @@ class BulkPlotWindow(QWidget):
                 note = f"Order by the value at RI {ri:.5f} (step {names}; steps with the same RI are averaged). Drag the cursor to change it."
         self.look.set_order_note(note)
 
-    def _draw_points(self, item, line: BulkLine, view: SensorgramViewSettings, unc: UncertaintyLook, theme) -> None:
+    def _draw_points(self, line: BulkLine, view: SensorgramViewSettings, unc: UncertaintyLook, theme) -> None:
         """Uncertainty and points: filled for the steps in the set, hollow for the others that have an RI. The vertical bar (or the band along the points) is the step mean's SEM or the
         cubes' SD, as chosen; the horizontal bar is the RI's Std from RIs.txt (none for a step whose RI has no Std; it is usually far smaller than the points)."""
         size = view.point_size
@@ -382,20 +381,17 @@ class BulkPlotWindow(QWidget):
             if unc.show:
                 bars_style = unc.style != UNCERTAINTY_BAND
                 if bars_style or xe.any():  # in the band style only the RI's horizontal bars stay bars
-                    item.addItem(pg.ErrorBarItem(x=x, y=y, height=2 * e if bars_style else 0.0 * e, width=2 * xe, beam=0.0, pen=pg.mkPen(line.color, width=1.0)))
+                    self._items.error_bars(x, y, height=2 * e if bars_style else 0.0 * e, width=2 * xe, pen=pg.mkPen(line.color, width=1.0))
                 band_x += xs
                 band_y += ys
                 band_e += errs
             if view.show_points:
                 brush = pg.mkBrush(line.color) if in_set else pg.mkBrush(theme.toolbar_bg)
-                scatter = pg.ScatterPlotItem(
-                    x=x, y=y, size=size if in_set else size + 1, pen=pg.mkPen(line.color, width=1.6), brush=brush, data=tips, hoverable=True, tip=lambda x, y, data: data,
-                )
-                item.addItem(scatter)
+                self._items.points(x, y, size=size if in_set else size + 1, pen=pg.mkPen(line.color, width=1.6), brush=brush, tips=tips)
         if unc.show and unc.style == UNCERTAINTY_BAND and band_x:
             order = np.argsort(band_x, kind="stable")
             bx, by, be = np.array(band_x)[order], np.array(band_y)[order], np.array(band_e)[order]
-            add_band(item, bx, by - be, by + be, line.color)
+            self._items.band(bx, by - be, by + be, line.color)
 
     # -- export ---------------------------------------------------------------------------------------------------------------------
 

@@ -5,6 +5,7 @@ The windows draw from the shared look (`SharedPlotLook`: a `SensorgramViewSettin
 - ``make_legend`` / ``style_legend`` / ``add_legend_entry``: the legend is the Sensorgram's own class (`plot._Legend`, sized to exactly what its rows need), its text size and row gap are the
   View tab's, "Hide" hides it, and an entry is a sample line that is **not in the plot** (so a hidden line still has its colour in the legend, as in the Sensorgram).
 - ``add_band``: a translucent band between two curves along the points, optionally on the smooth (PCHIP) curve.
+- ``WindowItems``: the LbL and S_bulk windows' plot items, kept between redraws (`PlotItemPool`) instead of cleared and made again, line by line.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from PyQt6.QtWidgets import QGraphicsItem, QPushButton, QWidget
 
 from ..axis_cursor import AxisCursor
 from ..image.mark_colors import cube_color
+from ..plot_item_pool import PlotItemPool
 from .curve_smoothing import smooth_run
 from .draw_order import back_to_front
 from .legend_order import SORT_VALUE, VALUE_MEAN, order_rows
@@ -33,6 +35,7 @@ _INVISIBLE_PEN = pg.mkPen(QColor(0, 0, 0, 0))  # a curve that only gives the vie
 LEGEND_OFFSET = (8, 8)
 _CURSOR_Z = 1000.0
 _STACK_STEP = 0.01  # the z between two lines of a window plot: the lines' items are at 0, 0.01, 0.02 ... (the step cursor is far above, `StepCursor.readd`)
+_ITEM_STEP = _STACK_STEP / 1000.0  # the z between two items of one line, in the order the line drew them (a line draws a handful)
 
 
 def make_legend(item: pg.PlotItem) -> _Legend:
@@ -104,8 +107,9 @@ def fill_legend(legend: _Legend, entries: Sequence[LegendEntry], view: Sensorgra
 def stack_lines(
     groups: Mapping[int, Sequence[QGraphicsItem]], entries: Sequence[LegendEntry], view: SensorgramViewSettings, manual: Sequence[str], *, step_known: bool
 ) -> list[int]:
-    """Put the lines in the draw order of the view (`draw_order.py`: Auto / Legend / Manual): every item of a line (`groups[entry.index]`: its curve, bars, band, points) gets the z of the
-    line's place, the line at the back the lowest. Items of one z stay in the order they were added, so a line's own items keep their stacking. Returns the entries' indices, back to front."""
+    """Put the lines in the draw order of the view (`draw_order.py`: Auto / Legend / Manual): every item of a line (`groups[entry.index]`: its curve, bars, band, points, in the order
+    the line drew them) gets the z of the line's place, the line at the back the lowest, plus a step per item far below the next line's, so a line's own items stack in the order
+    it drew them also when they were made in another order (items kept between redraws, `WindowItems`). Returns the entries' indices, back to front."""
     own = sorted(entries, key=lambda e: e.index)
     legend = ordered_entries(own, view, step_known=step_known)
     place = {e.index: i for i, e in enumerate(own)}
@@ -114,8 +118,8 @@ def stack_lines(
         legend_order=[place[e.index] for e in legend], roughness_of=[e.rough for e in own], manual=manual,
     )
     for rank, position in enumerate(back):
-        z = _STACK_STEP * rank
-        for item in groups.get(own[position].index, ()):
+        for k, item in enumerate(groups.get(own[position].index, ())):
+            z = _STACK_STEP * rank + _ITEM_STEP * k
             if item.zValue() != z:
                 item.setZValue(z)
     return [own[position].index for position in back]
@@ -182,9 +186,10 @@ class StepCursor(QObject):
             self._x = self._nearest(float(saved)) if self._steps else float(saved)
 
     def readd(self) -> None:
-        """Put the cursor's line back into the plot after `PlotItem.clear()` took every item out."""
+        """Put the cursor's line into the plot (back after `PlotItem.clear()` took every item out); nothing when it is there."""
         self._cursor.line.setZValue(_CURSOR_Z)
-        self._item.addItem(self._cursor.line, ignoreBounds=True)
+        if self._cursor.line not in self._item.items:
+            self._item.addItem(self._cursor.line, ignoreBounds=True)
 
     def set_steps(self, xs: Sequence[float]) -> None:
         """The x of every step the cursor may stand on. It stays where it is if that is still one; else it goes to the nearest, or to the last step when it had no place yet."""
@@ -232,6 +237,84 @@ def add_band(item: pg.PlotItem, x: np.ndarray, low: np.ndarray, high: np.ndarray
     item.addItem(low_curve)
     item.addItem(high_curve)
     item.addItem(pg.FillBetweenItem(low_curve, high_curve, brush=pg.mkBrush(fill_color)), ignoreBounds=True)
+
+
+class WindowItems:
+    """The plot items of a window plot (LbL, S_bulk), kept in the scene between redraws (`PlotItemPool`) and given new data, instead of `PlotItem.clear()` and new items: with 136
+    lines taking ~400 items out and putting ~400 new ones in cost ~0.3 s of pyqtgraph bookkeeping per redraw, and new point items ~0.14 s more.
+
+    Use: ``begin()``; per line ``start_line()``, then the drawing methods (each takes an item of its kind and adds it to the line's list, in drawing order: `stack_lines` stacks them
+    in that order); ``end()`` hides what this redraw did not take. Every item comes out at z = 0 until `stack_lines` places it, as a new item did."""
+
+    def __init__(self, plot_item: pg.PlotItem) -> None:
+        self._pool = PlotItemPool(plot_item)
+        self._line: list[QGraphicsItem] = []
+
+    def begin(self) -> None:
+        self._pool.begin()
+        self._line = []
+
+    def end(self) -> None:
+        self._pool.end()
+
+    def start_line(self) -> list[QGraphicsItem]:
+        """A new line: the list its items go into (what `stack_lines` gets for it)."""
+        self._line = []
+        return self._line
+
+    def _take(self, kind: str, factory: Callable[[], QGraphicsItem], *, ignore_bounds: bool = False) -> QGraphicsItem:
+        item = self._pool.take(kind, factory, ignore_bounds=ignore_bounds, z=0.0)
+        self._line.append(item)
+        return item
+
+    def curve(self, x: np.ndarray, y: np.ndarray, pen) -> pg.PlotCurveItem:
+        """A line through the points (antialiased), with `pen` (a dashed pen for a fitted curve)."""
+        curve = self._take("curve", lambda: pg.PlotCurveItem(antialias=True))
+        curve.setData(x, y, pen=pen)
+        return curve
+
+    def points(self, x: np.ndarray, y: np.ndarray, *, size: float, pen, brush, tips: list[str]) -> pg.ScatterPlotItem:
+        """The points, each with its hover text."""
+        scatter = self._take("points", pg.ScatterPlotItem)
+        scatter.setData(x=x, y=y, size=size, pen=pen, brush=brush, data=tips, hoverable=True, tip=_tip_of_point)
+        return scatter
+
+    def error_bars(self, x: np.ndarray, y: np.ndarray, *, height: np.ndarray, pen, width: np.ndarray | None = None) -> pg.ErrorBarItem:
+        """Vertical bars (`height`) and, when given, horizontal ones (`width`); every option is set, so nothing of the item's last use is left."""
+        bars = self._take("error_bars", pg.ErrorBarItem)
+        bars.setData(x=x, y=y, height=height, width=width, beam=0.0, pen=pen)
+        return bars
+
+    def band(self, x: np.ndarray, low: np.ndarray, high: np.ndarray, color: str, *, spline: bool = False) -> None:
+        """`add_band` with kept items: two invisible edges that frame the view and the fill between them, out of the auto-range."""
+        if x.size < 2:
+            return
+        band_x, lo = (smooth_run(x, low) if spline else (x, low))
+        hi = smooth_run(x, high)[1] if spline else high
+        low_curve = self._take("band_edge", lambda: pg.PlotDataItem(pen=_INVISIBLE_PEN))
+        high_curve = self._take("band_edge", lambda: pg.PlotDataItem(pen=_INVISIBLE_PEN))
+        for edge, values in ((low_curve, lo), (high_curve, hi)):
+            edge.blockSignals(True)  # a kept edge is still joined to the fill it had: each `setData` would make that fill work its path out again; `setCurves` does it once
+            edge.setData(band_x, values)
+            edge.blockSignals(False)
+        fill_color = QColor(color)
+        fill_color.setAlpha(BAND_ALPHA)
+        self._fill("band_fill", low_curve, high_curve, pg.mkBrush(fill_color), ignore_bounds=True)
+
+    def fit_band(self, x: np.ndarray, upper: np.ndarray, lower: np.ndarray, brush) -> None:
+        """The S_bulk fit's uncertainty band: a fill between two curves that are not in the plot, counted in the auto-range (as before)."""
+        # PlotCurveItem, not PlotDataItem(pen=None): a PlotDataItem without a pen never hands its data to its curve (an empty path at (0, 0) that pulled the autoscale to 0).
+        self._fill("fit_band", pg.PlotCurveItem(x, upper), pg.PlotCurveItem(x, lower), brush)
+
+    def _fill(self, kind: str, first, second, brush, *, ignore_bounds: bool = False) -> None:
+        fill = self._take(kind, lambda: pg.FillBetweenItem(first, second), ignore_bounds=ignore_bounds)
+        fill.setCurves(first, second)
+        fill.setBrush(brush)
+
+
+def _tip_of_point(x: float, y: float, data: str) -> str:
+    """A point's hover text: its own (`WindowItems.points`)."""
+    return data
 
 
 class PlotAreaButton(QPushButton):
