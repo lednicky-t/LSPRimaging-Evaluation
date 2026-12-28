@@ -13,7 +13,17 @@ default, "right", is where the labels were always drawn.
 
 **Painting is cached**: each distinct label text (halo + text, antialiased) is rendered once
 into a small transparent bitmap and then only blitted, and every anchor is mapped through the view with one
-vectorised transform. Making a bitmap costs ~0.12 ms (five `drawText` calls); blitting one, a few microseconds.
+vectorised transform.
+
+**The bitmaps a paint lacks are made together** (`_make_bitmaps`): every text is drawn once, white, into one
+shared image (an atlas); the halo is that image tinted dark and laid under it four times, shifted by one pixel
+each way, by image compositing in Qt, not four more `drawText` calls per label; then each label's bitmap is cut
+out. 3,754 labels: ~60 ms at 100 % screen scaling, ~110 ms at 200 %, against ~380-460 ms for one bitmap and
+five `drawText` calls per label (2026-12-28), with the same pixels. The halo is shifted by whole screen pixels,
+``round(dpr)``: at an uneven scaling (125-175 %) one logical pixel is not a whole screen pixel, so the halo is
+up to half a screen pixel thinner or thicker than a one-logical-pixel shift would draw (maintainer's choice:
+`docs/roi_label_bitmaps_2026-12-28.md`). Labels sit in the atlas with a gutter, so a glyph or halo reaching
+past its bitmap is cut off as it would be in a bitmap of its own.
 
 **The cache holds a bitmap for every label in use**, however many: a cache smaller than the label set is
 emptied part-way through each paint and so remakes every bitmap on every repaint (3,754 labels: ~0.5 s per
@@ -29,8 +39,8 @@ from typing import NamedTuple
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPixmap
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPixmap, QTransform
 from PyQt6.QtWidgets import QStyleOptionGraphicsItem
 
 from .label_placement import DEFAULT_ROI_PLACEMENT, PLACEMENTS, placement_origin
@@ -44,6 +54,8 @@ _TEXT_COLOR = QColor(255, 255, 255)
 _HALO_COLOR = QColor(0, 0, 0, 210)
 _HALO_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1))  # a dark outline keeps the text readable on any background
 _BITMAP_PAD = 2.0  # logical px around the text in its bitmap (room for the halo)
+_ATLAS_WIDTH_PX = 2048  # device px; one atlas is at most this wide and _ATLAS_HEIGHT_PX tall (8 MB), more labels make more atlases
+_ATLAS_HEIGHT_PX = 1024
 
 
 def label_text(roi_id: int, name: str | None, *, reference: bool = False) -> str:
@@ -129,29 +141,60 @@ class RoiLabelItem(pg.GraphicsObject):
             advance = self._advances[text] = QFontMetricsF(self._font).horizontalAdvance(text)
         return advance
 
-    def _bitmap(self, text: str, dpr: float) -> QPixmap:
-        key = (text, dpr)
-        bitmap = self._bitmaps.get(key)
-        if bitmap is None:
-            metrics = QFontMetricsF(self._font)
-            width = metrics.horizontalAdvance(text) + 2.0 * _BITMAP_PAD
-            height = metrics.ascent() + metrics.descent() + 2.0 * _BITMAP_PAD
-            bitmap = QPixmap(math.ceil(width * dpr), math.ceil(height * dpr))
-            bitmap.setDevicePixelRatio(dpr)
-            bitmap.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(bitmap)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-            painter.setFont(self._font)
-            baseline = QPointF(_BITMAP_PAD, _BITMAP_PAD + metrics.ascent())
-            painter.setPen(_HALO_COLOR)
-            for dx, dy in _HALO_OFFSETS:
-                painter.drawText(QPointF(baseline.x() + dx, baseline.y() + dy), text)
-            painter.setPen(self._text_color)
+    def _make_bitmaps(self, texts: list[str], dpr: float) -> None:
+        """The bitmaps of ``texts`` (distinct, none cached yet) at device pixel ratio ``dpr``, made together (module docstring)."""
+        metrics = QFontMetricsF(self._font)
+        ascent = metrics.ascent()
+        height = math.ceil((ascent + metrics.descent() + 2.0 * _BITMAP_PAD) * dpr)
+        shift = max(1, round(dpr))  # the halo's offset in device px
+        gutter = 2 * shift + 2  # between labels in the atlas: what reaches past a label's bitmap lands here and is not cut out
+        slots: list[tuple[str, int, int, int]] = []  # text, x, y, width (device px) in the atlas being filled
+        x = y = 0
+        for text in texts:
+            width = math.ceil((self._advance(text) + 2.0 * _BITMAP_PAD) * dpr)  # (the paint needs the same widths: measured once)
+            if slots and x + width > _ATLAS_WIDTH_PX:
+                x, y = 0, y + height + gutter
+            if slots and y + height > _ATLAS_HEIGHT_PX:
+                self._render_atlas(slots, height, shift, dpr)
+                slots, x, y = [], 0, 0
+            slots.append((text, x, y, width))
+            x += width + gutter
+        if slots:
+            self._render_atlas(slots, height, shift, dpr)
+
+    def _render_atlas(self, slots: list[tuple[str, int, int, int]], height: int, shift: int, dpr: float) -> None:
+        width = max(x + w for _text, x, _y, w in slots)
+        size = (width, max(y for _text, _x, y, _w in slots) + height)
+        text_layer = QImage(*size, QImage.Format.Format_ARGB32_Premultiplied)
+        text_layer.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(text_layer)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        painter.setFont(self._font)
+        painter.setPen(self._text_color)
+        baseline = QPointF(_BITMAP_PAD, _BITMAP_PAD + QFontMetricsF(self._font).ascent())
+        for text, x, y, _w in slots:
+            # whole device px to the slot, then the bitmap's own scale: the text lands on the same sub-pixel place as in a bitmap of its own
+            painter.setTransform(QTransform(dpr, 0.0, 0.0, dpr, float(x), float(y)))
             painter.drawText(baseline, text)
-            painter.end()
-            self._bitmaps[key] = bitmap
-        return bitmap
+        painter.end()
+        halo = text_layer.copy()
+        painter = QPainter(halo)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)  # the text's coverage, in the halo colour
+        painter.fillRect(halo.rect(), _HALO_COLOR)
+        painter.end()
+        layers = QImage(*size, QImage.Format.Format_ARGB32_Premultiplied)
+        layers.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(layers)  # the four halo copies, then the text over them: what five draws onto an empty bitmap give
+        for dx, dy in _HALO_OFFSETS:
+            painter.drawImage(QPoint(dx * shift, dy * shift), halo)
+        painter.drawImage(QPoint(0, 0), text_layer)
+        painter.end()
+        atlas = QPixmap.fromImage(layers)
+        for text, x, y, w in slots:
+            bitmap = atlas.copy(x, y, w, height)
+            bitmap.setDevicePixelRatio(dpr)
+            self._bitmaps[(text, dpr)] = bitmap
 
     def set_labels(self, entries: list[RoiLabel]) -> None:
         """One `RoiLabel` per ROI; empty hides the item."""
@@ -202,10 +245,13 @@ class RoiLabelItem(pg.GraphicsObject):
         dpr = painter.device().devicePixelRatioF()
         ascent = QFontMetricsF(self._font).ascent()
         placement = self._placement
-        for index in np.flatnonzero(inside):
-            if self._muted and int(index) in self._muted:
-                continue
-            entry = self._entries[int(index)]
+        shown = [int(i) for i in np.flatnonzero(inside) if not (self._muted and int(i) in self._muted)]
+        missing = list(dict.fromkeys(t for t in (self._entries[i].text for i in shown) if (t, dpr) not in self._bitmaps))
+        if missing:
+            self._make_bitmaps(missing, dpr)
+        bitmaps = self._bitmaps
+        for index in shown:
+            entry = self._entries[index]
             text = entry.text
             # The text box is `advance` wide and `ascent` tall (digits and capitals; descenders hang into the gap).
             left, top = placement_origin(
@@ -214,4 +260,4 @@ class RoiLabelItem(pg.GraphicsObject):
             )
             # The baseline sits 1 px above the box's bottom (what keeps digits optically centred beside the circle);
             # the bitmap's own baseline is (pad, pad + ascent) from its top left.
-            painter.drawPixmap(QPointF(left - _BITMAP_PAD, top - 1.0 - _BITMAP_PAD), self._bitmap(text, dpr))
+            painter.drawPixmap(QPointF(left - _BITMAP_PAD, top - 1.0 - _BITMAP_PAD), bitmaps[(text, dpr)])

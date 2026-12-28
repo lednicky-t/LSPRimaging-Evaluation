@@ -219,7 +219,9 @@ before / after measurement. Phases 1-3 done; the timed run is `logs/lspri-202612
 
 - [ ] Check the four fixes above in the app (Spectra with ~2,000 ROIs, ROI table wheel and Ctrl+A, no pause ~2 s after launch, settings kept after quit).
 - [ ] A new timed run after these fixes, then `applog report --split` to compare with the run of 2026-12-27.
-- [ ] ROI labels on / off: 1.75 s (`RoiLabelItem._bitmap`). Not investigated.
+- [x] ROI labels on / off: 1.75 s (`RoiLabelItem._bitmap`). Built 2026-12-28 (`roi_label_bitmaps_2026-12-28.md`): the bitmap cache was smaller
+  than the 3,754 labels, so every paint remade them all (repaint 480 -> 26 ms); bitmaps now made together in a shared image (first paint
+  470 -> 155 ms, same pixels at 100 / 200 %). Off-thread making only if it still feels slow in the app.
 - [ ] Image zoom with the mouse wheel: ~260 ms per step (median). Not investigated.
 - [ ] `measured_ref` after Refresh: 1.6-1.8 s. Not investigated.
 - [ ] Spectra cursor step still repaints every curve (2,000 ROIs: 147 ms); idea: cache the curve layer. Not proposed in detail.
