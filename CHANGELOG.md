@@ -4,10 +4,17 @@ This project follows a simple release log so format and workflow changes stay vi
 
 ## Unreleased
 
-Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 1.22: the position correction; 1.23: which app version wrote the file, when the session was created and when it was last saved). Older sessions open unchanged (the same mask on every frame, no recalculation). The 0.5.0 build opens a 1.21 (or newer) session with a warning, applies a mask that starts inside a cube from the start of that cube, and will not save over it.
+Sessions are saved as schema **1.27** (1.21: persistent masks from their frame; 1.22: the position correction; 1.23: which app version wrote the file, when the session was created and when it was last saved; 1.24: ROIs left out of the numbers (Ignore); 1.25: the ROI table's Show filter; 1.26: the measured area of a padded export; 1.27: the LbL fit's options). Older sessions open unchanged (the same mask on every frame, no recalculation). The 0.5.0 build opens a 1.21 (or newer) session with a warning, applies a mask that starts inside a cube from the start of that cube, and will not save over it.
 
 ### Added
 
+- **LbL fit per ROI** (layer-by-layer series): each sample ROI's step means are fitted with one saturating exponential, B + A (1 - exp(-n / tau)),
+  and give **S0 = A / tau** with its uncertainty. The ROI table has an **S0** step column (a mark for flagged fits; hover the header for how
+  many are flagged: not levelled off, at a limit, poor fit); the Signal map can show S0. A **Fitting** section in the LbL series window's
+  ribbon sets the fit window, limits, weighting and flag thresholds (red = cannot be used, not applied; each change is one undo step) and
+  draws the **fitted curves** dashed over the ROI lines. A group's S0 is the mean of its ROIs' fits, never a fit of the averaged curve. The
+  options are saved in the session; Save data writes an `lbl_fits` table with them. Fits run in the background, only while the S0 column or
+  the curves are shown.
 - **Smaller scan files** (`scan.h5` schema **1.2**): about a third of the size (a 16 GB file would be ~5 GB). The pixel means and STDs are
   stored as float32 and compressed; a Sensorgram value moves by at most 0.02 pm, far below its noise. An existing scan file is converted once at
   the next Update (it keeps its results, nothing is scanned again). Reading a scan file outside the app now needs HDF5 1.10 or later (MATLAB
@@ -40,6 +47,32 @@ Sessions are saved as schema **1.23** (1.21: persistent masks from their frame; 
 
 ### Changed
 
+- **Much faster with thousands of ROIs** (measured on the LbL session, 3,754 ROIs, 1,973 cubes):
+  - start-up: reading and pairing the scan results ~27 s -> ~13 s (the next block is paired while the file is read), a 0.6 s pause at
+    every start-up gone (the info bar's Time / Plan marks are icons now), the app settings file is written without holding up the window;
+  - ROI table: no more 32-42 s freezes after start-up (step column decimals), selecting 1 ROI ~0.5 s -> instant, select all 12-18 s at
+    start-up -> instant, opening the groups 3 s -> 0.6 s, scrolling draws only what comes into view, Ctrl+A no longer waits ~2 s;
+  - Spectra with ~2,000 ROIs: first drawing 11.7 s -> 0.5 s, cursor steps 0.9 s -> 0.15 s; first preparation 11.6 s -> 3.2 s; SVG export
+    of 500 ROIs 72 s -> 4 s;
+  - Sensorgram with ~140 lines: redraw roughly halved; no stall for the out-of-date marks (they took up to 2 s per redraw);
+  - Image: a click on the image 0.4-0.9 s -> instant; wavelength Play with reference ROIs shown redraws the overlay ~4x faster; ROI labels
+    on / off 1.75 s -> about 0.2 s, and pan / zoom with labels on no longer redraws every label (0.5-0.8 s -> ~30 ms);
+  - step columns with groups 18 s -> 2.5 s;
+  - Spectra drawn dashed or dotted with ~2,000 ROIs: each redraw ~2.3 s -> ~0.3 s. Dashed and dotted lines are now 1 px wide with longer
+    dashes and gaps; the former 1.5 px lines are an option in the View menu ("Thick dashed and dotted lines"), slow with many ROIs.
+
+  Every number shown is the same as before, except where a line below says otherwise.
+- **Template shift traces change in the last digits**: the reference spectrum is now made from the reference cubes alone (faster); its
+  values move by at most 2e-16 and the Sensorgram's template shift by at most 9e-9 nm, far below its noise. The Sensorgram's saved traces
+  are made once more at the first start after the update.
+- **Group step values in the ROI table can differ in the 16th digit** (at most 9e-16, 411 of 9,235 on the LbL session): the groups' step
+  values are now worked out in one batch, which adds in another order.
+- **Spectra with more than 50 ROIs draws one item per colour**: where lines of different colours cross, they are stacked by colour, not by
+  ROI. Up to 50 ROIs, and in an SVG export, every ROI is drawn on its own as before.
+- **Clicking a group header in the ROI table also highlights its member rows.**
+- **The LbL and S_bulk windows' Auto legend follows the Sensorgram's limit** on how many lines it names (Show still names every line).
+- **ROI labels at a display scaling of 125-175 %**: the dark outline around the label text is drawn at whole screen pixels, up to half a
+  screen pixel thinner or thicker than before; at 100 % and 200 % labels look exactly as before.
 - **An OME-Zarr export shows only the measured image, not its padding.** An export with "Grid aligned to the ROIs" stores empty pixels
   before the image so its chunks line up with the ROIs; they no longer appear as a no-data border, and the image's (0, 0) is its first
   measured pixel. A session made before (schema 1.25 or older) is moved onto the measured image once when it opens: ROIs, masks,

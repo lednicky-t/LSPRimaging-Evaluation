@@ -219,9 +219,15 @@ before / after measurement. Phases 1-3 done; the timed run is `logs/lspri-202612
 
 - [ ] Check the four fixes above in the app (Spectra with ~2,000 ROIs, ROI table wheel and Ctrl+A, no pause ~2 s after launch, settings kept after quit).
 - [ ] A new timed run after these fixes, then `applog report --split` to compare with the run of 2026-12-27.
+- [ ] Check the 2026-12-28 fixes in the same run: Sensorgram redraw with ~140 lines (`sensorgram_redraw_cost_2026-12-28.md`), start-up
+  pairing ~13 s (`analysis.scan_paired`, `display_scan_pairing_threads_2026-12-28.md`), ROI labels on / off and pan / zoom with labels on
+  (`roi_label_bitmaps_2026-12-28.md`); also wavelength Play with reference ROIs shown and Refresh (`measured_ref`), fixed on 2026-12-27 after that run.
 - [x] ROI labels on / off: 1.75 s (`RoiLabelItem._bitmap`). Built 2026-12-28 (`roi_label_bitmaps_2026-12-28.md`): the bitmap cache was smaller
   than the 3,754 labels, so every paint remade them all (repaint 480 -> 26 ms); bitmaps now made together in a shared image (first paint
   470 -> 155 ms, same pixels at 100 / 200 %). Off-thread making only if it still feels slow in the app.
+- [x] Spectra with ~2,000 ROIs drawn dotted: ~2 s per repaint, the top stall of the 2026-12-28 run. Built 2026-12-28
+  (`spectra_broken_line_cost_2026-12-28.md`): broken styles 1 px with longer patterns, 2,290 -> 320 ms; the 1.5 px look is a View-menu
+  option that says it is slow. To check by eye: do the 1 px patterns read well?
 - [ ] Image zoom with the mouse wheel: ~260 ms per step (median). Not investigated.
 - [x] `measured_ref` after Refresh: 1.0-1.8 s. Same cause as the Ctrl+A stall, fixed the same evening (eva dce145e: LbL steps kept per plan, 3,374
   calls 418 -> 16 ms, `roi_table_scroll_paint_2026-12-27.md`); the run was recorded before it. To confirm in the next timed run.

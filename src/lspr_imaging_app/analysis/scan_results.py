@@ -7,7 +7,7 @@ What the display panels (Spectra now, Sensorgram later) read. It owns two facts 
   plan ``docs/roi_shapes_and_linking_plan_2026-11-18.md`` phase 1.2), holding only what the displays read for every cube (the spread and pixel
   counts of a cube are read when it is shown). The file is never held in memory: its header (axes, cell hashes, records) is read on a plain thread
   when the session opens and again when a scan finishes, then the view is built **from the file, block by block** on a thread of its own
-  (`display_scan.build_display_scan`: ~45 s for the 1.5 GB LbL file, 1,973 cubes x 3,754 ROIs, measured in the app before the faster chunk reads of `scan_chunks`). The view is made again the same way when
+  (`display_scan.build_display_scan`: ~13 s for the 1.6 GB LbL file, 1,973 cubes x 3,754 ROIs, set by the read; the blocks are paired beside it). The view is made again the same way when
   :meth:`request_pairing` is called (a link, an unlink, a role change, a restored session): nothing is scanned, and the old view stays until
   the new one is ready. The GUI thread never reads the file. The arrays are shared, read-only. The file's cell hashes, as read with the numbers,
   are what the staleness check compares with (``_file``).
