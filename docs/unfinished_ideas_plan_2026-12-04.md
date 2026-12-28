@@ -223,7 +223,8 @@ before / after measurement. Phases 1-3 done; the timed run is `logs/lspri-202612
   than the 3,754 labels, so every paint remade them all (repaint 480 -> 26 ms); bitmaps now made together in a shared image (first paint
   470 -> 155 ms, same pixels at 100 / 200 %). Off-thread making only if it still feels slow in the app.
 - [ ] Image zoom with the mouse wheel: ~260 ms per step (median). Not investigated.
-- [ ] `measured_ref` after Refresh: 1.6-1.8 s. Not investigated.
+- [x] `measured_ref` after Refresh: 1.0-1.8 s. Same cause as the Ctrl+A stall, fixed the same evening (eva dce145e: LbL steps kept per plan, 3,374
+  calls 418 -> 16 ms, `roi_table_scroll_paint_2026-12-27.md`); the run was recorded before it. To confirm in the next timed run.
 - [ ] Spectra cursor step still repaints every curve (2,000 ROIs: 147 ms); idea: cache the curve layer. Not proposed in detail.
 - [ ] Spectra SVG export of ~2,000 ROIs: ~23 s on the GUI thread. Not investigated.
 - [ ] ROI table cell painting: ~200 us per cell (~2 ms per row, Python delegate); what is left after the scroll fix.
