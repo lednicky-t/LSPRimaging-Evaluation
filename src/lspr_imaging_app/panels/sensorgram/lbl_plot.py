@@ -44,6 +44,7 @@ from lspr_ui import get_active_theme
 
 from ...analysis.export_tables import Table
 from ...analysis.lbl_series import LblPoint, lbl_points
+from ...analysis.step_table import RowNumbers
 from ..plot_export_button import ExportData, PlotExportButton
 from ..ui_state import UiStateStore
 from ..window_trace import trace_window
@@ -96,6 +97,11 @@ MAX_TICKED_CYCLES = 30  # up to this many cycles every one is a tick; more: the 
 _SHIFT_NAME = {SHIFT_ACCUMULATED: "Accumulated shift", SHIFT_CYCLE: "Shift per cycle"}
 
 
+def _bytes_of(values: np.ndarray) -> tuple[str, tuple[int, ...], bytes]:
+    """An array as a dictionary key: its type, shape and contents."""
+    return values.dtype.str, values.shape, values.tobytes()
+
+
 @dataclass(frozen=True)
 class LblStep:
     """One cycle of the series as the plan has it: the step's reference, its number on the bar (``order``) and its solution's name."""
@@ -133,6 +139,7 @@ class LblPlotWindow(QWidget):
         self._drawing = False
         self._note = ""
         self._drawn: list[tuple[BulkLine, list[LblPoint]]] = []
+        self._points_of: dict[tuple, list[LblPoint]] = {}  # each drawn line's points by its numbers (`_line_points`)
         self._last_entries: list[LegendEntry] = []  # the lines drawn now: the Line order table's rows
         self._state: DrawnState | None = None  # what was drawn last, for a change that only re-orders (None: draw everything again)
         self.look.attach_line_order(line_order, PLOT_LBL, "LbL series", lambda: rows_of(self._last_entries))  # the Manual draw order's list is the session's
@@ -342,11 +349,12 @@ class LblPlotWindow(QWidget):
         notes = [self._note] if self._note else []
         if len(self._steps) < 2:
             notes.append("Set the start step and the steps per cycle in the LbL pop-up: the series needs at least two cycles inside the plan.")
-        refs = [s.ref for s in self._steps]
+        refs = tuple(s.ref for s in self._steps)
         curves = self.fitting.curves_shown() and self._fits is not None
         roi_lines = fitted = 0
+        known, self._points_of = self._points_of, {}
         for line in self._lines:
-            points = lbl_points(line.numbers, refs, unc.kind) if refs else []
+            points = self._line_points(line.numbers, refs, unc.kind, known)
             self._drawn.append((line, points))
             suffix = "" if line.current else " (out of date)"
             line_items = self._items.start_line()
@@ -366,6 +374,19 @@ class LblPlotWindow(QWidget):
         self.status.setText(" ".join(notes))
         self._guide_lines.set_guides(self.axes.axes().y.guides, self.axes.axes().y.guide_decimals)
         self._styler.pin_ranges(autoscale_first=True)  # the Plot menu's display range replaces the autoscale
+
+    def _line_points(self, numbers: RowNumbers, refs: tuple, spread: str, known: dict[tuple, list[LblPoint]]) -> list[LblPoint]:
+        """`lbl_points` of one line, taken from the last redraw when the line's step numbers, the steps and the spread are the same (`known`), so a look change or a new
+        Sensorgram draw with the same numbers does no arithmetic again (136 lines x 41 cycles: ~50 ms of a ~200 ms redraw). The key is the numbers themselves, not their object
+        (the Sensorgram hands new objects at every draw): the points are those `lbl_points` gives for them, to the last bit."""
+        if not refs:
+            return []
+        key = (refs, spread, numbers.refs, *(_bytes_of(np.asarray(a)) for a in (numbers.n, numbers.mean, numbers.sd)))
+        points = known.get(key)
+        if points is None:
+            points = lbl_points(numbers, refs, spread)
+        self._points_of[key] = points  # only this redraw's lines are kept
+        return points
 
     def _curves_note(self, roi_lines: int, fitted: int) -> str:
         """What the status line says about the fitted curves: how many ROI lines have one, and why the others do not."""

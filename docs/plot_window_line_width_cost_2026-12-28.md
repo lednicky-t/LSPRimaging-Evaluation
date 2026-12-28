@@ -49,4 +49,31 @@ the axes' whole tick work (`tickValues`, `tickStrings`, `generateDrawSpecs`, 3 c
    redraw is 391 ms (making 408 plot items, ~0.28 s of it under the profiler) and a later one, items kept, 203 ms.
 3. The first paint: 575 ms at 1.5 px, ~230 ms at 1 px now.
 
-Not changed here: the 0.2 s per redraw at 136 lines (points with hover texts, `lbl_points` per line) and the recomputation when the window opens.
+The recomputation when the window opens is not changed here.
+
+## The LbL redraw: 207 -> 131 ms (later the same day)
+
+A redraw with its items kept (every look change, every new Sensorgram draw while the window is open), 136 lines x 41 cycles, 1 px, offscreen, unprofiled. Each part timed by
+leaving it out:
+
+| Part | Before |
+|---|---|
+| point items (`ScatterPlotItem.setData`) | ~82 ms |
+| `lbl_points` (the shifts, plain Python per point) | ~50 ms |
+| stacking (`setZValue` on ~400 items) and legend | ~32 ms |
+| curves / error bars | ~27 / ~16 ms |
+
+Two changes, no number changed:
+
+- **The same pen and brush objects for the point items** (`WindowItems._shared`). pyqtgraph keeps the picture of an item's marker in a store keyed on an id it stamps on the pen
+  and brush *objects* (`SymbolAtlas._keys`). The window made new ones at every redraw, so every item drew its marker again and kept one more picture, copying its growing store;
+  pyqtgraph empties it only past 1,000 pictures per item. Now each item keeps one picture however often it is drawn (pinned by a test).
+- **A line's points are taken from the last redraw when its numbers are the same** (`LblPlotWindow._line_points`): the key is the step numbers themselves (n, mean, SD as bytes),
+  the steps and the spread, not the object, because the Sensorgram hands new objects with the same numbers. The points are the ones `lbl_points` gives, to the last bit; only the
+  current lines are kept.
+
+Result: 207 -> 131 ms per redraw (points ~57 ms of it, of which ~36 ms is pyqtgraph's own `setData` floor for 136 items). Moving `lbl_points` to numpy was not done: `math.hypot`
+and `np.hypot` can differ in the last bit, and with the cache it runs only when numbers change.
+
+**Same pattern elsewhere, not changed:** the Sensorgram's dots (`sensorgram/plot.py`, `dots` items: `brush=pg.mkBrush(color), pen=None` at every redraw) and the Spectra points
+(`spectra/plot.py`, `symbolBrush=pg.mkBrush(color)`) hand kept items new objects too.

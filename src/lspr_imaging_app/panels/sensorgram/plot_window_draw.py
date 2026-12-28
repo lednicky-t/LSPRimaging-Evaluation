@@ -18,7 +18,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPen
+from PyQt6.QtGui import QBrush, QColor, QPen
 from PyQt6.QtWidgets import QGraphicsItem, QPushButton, QWidget
 
 from ..axis_cursor import AxisCursor
@@ -37,6 +37,7 @@ LEGEND_OFFSET = (8, 8)
 _CURSOR_Z = 1000.0
 _STACK_STEP = 0.01  # the z between two lines of a window plot: the lines' items are at 0, 0.01, 0.02 ... (the step cursor is far above, `StepCursor.readd`)
 _ITEM_STEP = _STACK_STEP / 1000.0  # the z between two items of one line, in the order the line drew them (a line draws a handful)
+_MAX_SHARED_STYLES = 4096  # `WindowItems._shared`: pens and brushes kept (two per line colour and look)
 
 
 def segment_mode(pen: QPen) -> str:
@@ -258,6 +259,7 @@ class WindowItems:
     def __init__(self, plot_item: pg.PlotItem) -> None:
         self._pool = PlotItemPool(plot_item)
         self._line: list[QGraphicsItem] = []
+        self._styles: dict[tuple, QPen | QBrush] = {}  # one pen / brush object per look, handed to the point items again at every redraw (`_shared`)
 
     def begin(self) -> None:
         self._pool.begin()
@@ -287,8 +289,20 @@ class WindowItems:
     def points(self, x: np.ndarray, y: np.ndarray, *, size: float, pen, brush, tips: list[str]) -> pg.ScatterPlotItem:
         """The points, each with its hover text."""
         scatter = self._take("points", pg.ScatterPlotItem)
-        scatter.setData(x=x, y=y, size=size, pen=pen, brush=brush, data=tips, hoverable=True, tip=_tip_of_point)
+        scatter.setData(x=x, y=y, size=size, pen=self._shared(pg.mkPen(pen)), brush=self._shared(pg.mkBrush(brush)), data=tips, hoverable=True, tip=_tip_of_point)
         return scatter
+
+    def _shared(self, style: QPen | QBrush) -> QPen | QBrush:
+        """The pen or brush object kept for this look (the first one given). A point item keeps the picture of its marker under the *object* of its pen and brush (pyqtgraph's
+        `SymbolAtlas` keys on an id it stamps on them): a new pen at every redraw drew the marker again and added it to the item's picture store, one more per redraw up to
+        pyqtgraph's limit of 1,000 (136 lines: ~21 ms of a redraw). The same object finds its picture."""
+        if isinstance(style, QPen):
+            key: tuple = ("pen", style.color().rgba(), style.widthF(), style.style(), style.capStyle(), style.joinStyle(), style.isCosmetic(), style.brush().style())
+        else:
+            key = ("brush", style.color().rgba(), style.style())
+        if len(self._styles) > _MAX_SHARED_STYLES:  # many colours seen over a long session: start again (only costs the pictures once more)
+            self._styles.clear()
+        return self._styles.setdefault(key, style)
 
     def error_bars(self, x: np.ndarray, y: np.ndarray, *, height: np.ndarray, pen, width: np.ndarray | None = None) -> pg.ErrorBarItem:
         """Vertical bars (`height`) and, when given, horizontal ones (`width`); every option is set, so nothing of the item's last use is left."""
