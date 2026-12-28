@@ -13,8 +13,13 @@ default, "right", is where the labels were always drawn.
 
 **Painting is cached**: each distinct label text (halo + text, antialiased) is rendered once
 into a small transparent bitmap and then only blitted, and every anchor is mapped through the view with one
-vectorised transform. The first version drew each label with five `drawText` calls and a `mapFromView`
-call (~1100 Qt calls for 160 labels, 10-16 ms of GUI time per repaint, i.e. per Play frame).
+vectorised transform. Making a bitmap costs ~0.12 ms (five `drawText` calls); blitting one, a few microseconds.
+
+**The cache holds a bitmap for every label in use**, however many: a cache smaller than the label set is
+emptied part-way through each paint and so remakes every bitmap on every repaint (3,754 labels: ~0.5 s per
+repaint offscreen, 0.8 s in the app, against ~30 ms with all of them kept). Bitmaps of texts no longer
+labelled are dropped when a new set of labels arrives (`set_labels`); hiding the labels (an empty set) keeps
+them, so showing them again is quick. Memory: a few kB per label (more on a high-DPI screen).
 """
 
 from __future__ import annotations
@@ -39,7 +44,6 @@ _TEXT_COLOR = QColor(255, 255, 255)
 _HALO_COLOR = QColor(0, 0, 0, 210)
 _HALO_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1))  # a dark outline keeps the text readable on any background
 _BITMAP_PAD = 2.0  # logical px around the text in its bitmap (room for the halo)
-_BITMAP_CACHE_LIMIT = 2000
 
 
 def label_text(roi_id: int, name: str | None, *, reference: bool = False) -> str:
@@ -122,8 +126,6 @@ class RoiLabelItem(pg.GraphicsObject):
     def _advance(self, text: str) -> float:
         advance = self._advances.get(text)
         if advance is None:
-            if len(self._advances) >= _BITMAP_CACHE_LIMIT:
-                self._advances.clear()
             advance = self._advances[text] = QFontMetricsF(self._font).horizontalAdvance(text)
         return advance
 
@@ -131,8 +133,6 @@ class RoiLabelItem(pg.GraphicsObject):
         key = (text, dpr)
         bitmap = self._bitmaps.get(key)
         if bitmap is None:
-            if len(self._bitmaps) >= _BITMAP_CACHE_LIMIT:
-                self._bitmaps.clear()
             metrics = QFontMetricsF(self._font)
             width = metrics.horizontalAdvance(text) + 2.0 * _BITMAP_PAD
             height = metrics.ascent() + metrics.descent() + 2.0 * _BITMAP_PAD
@@ -158,8 +158,21 @@ class RoiLabelItem(pg.GraphicsObject):
         self._entries = list(entries)
         self._centres = np.asarray([(e.x, e.y) for e in self._entries], dtype=np.float64).reshape(-1, 2)
         self._halves = np.asarray([(e.half_width, e.half_height) for e in self._entries], dtype=np.float64).reshape(-1, 2)
+        if self._entries:
+            self._forget_unused({e.text for e in self._entries})
         self.setVisible(bool(self._entries))
         self.update()
+
+    def _forget_unused(self, texts: set[str]) -> None:
+        """Drop the bitmaps and widths of texts not in ``texts`` (module docstring: the cache follows the labels in use)."""
+        if any(text not in texts for text in self._advances):
+            self._advances = {text: a for text, a in self._advances.items() if text in texts}
+        if any(text not in texts for text, _dpr in self._bitmaps):
+            self._bitmaps = {key: b for key, b in self._bitmaps.items() if key[0] in texts}
+
+    def cached_texts(self) -> set[str]:
+        """The label texts that have a bitmap (tests)."""
+        return {text for text, _dpr in self._bitmaps}
 
     def labels(self) -> list[RoiLabel]:
         return list(self._entries)
