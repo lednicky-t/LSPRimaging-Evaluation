@@ -65,6 +65,8 @@ Sessions are saved as schema **1.27** (1.21: persistent masks from their frame; 
     (136 lines: ~0.21 s -> ~0.13 s), after a look change or new Sensorgram numbers. The Sensorgram's points and marks and the Spectra
     points and markers no longer draw their marker shapes again at every redraw (Sensorgram with dots ~25 % faster, Spectra with 40 ROIs
     ~20 %), and no longer pile up copies of them in memory.
+  - Opening the LbL series or S_bulk window, or switching the step table on, no longer computes the whole Sensorgram again: the
+    numbers per step are worked out for the lines already drawn (136 lines: ~2.2 s -> ~0.1 s), the same to the last digit.
 
   Every number shown is the same as before, except where a line below says otherwise.
 - **Template shift traces change in the last digits**: the reference spectrum is now made from the reference cubes alone (faster); its

@@ -331,12 +331,20 @@ def series_from(
 
 
 def add_step_values(lines: Sequence[Series], membership: StepMembership | None) -> None:
-    """Each line's mean +/- SD per step (`Series.step_values`), in one `step_statistics` call over all of them (rows are the lines, not ROI ids). The values of
-    a line do not depend on the others in the call beyond the last digit (summation order: <= 1e-15)."""
-    if membership is not None and lines:
-        stats = step_statistics(list(range(len(lines))), np.vstack([line.y for line in lines]), membership)
-        for index, line in enumerate(lines):
-            line.step_values = line_step_values(stats, (index,), between_rois=False)
+    """Each line's mean +/- SD per step (`Series.step_values`), in one `step_statistics` call over all of them (`step_values_of`)."""
+    for line, values in zip(lines, step_values_of(lines, membership)):
+        line.step_values = values
+
+
+def step_values_of(lines: Sequence[Series], membership: StepMembership | None) -> list[LineStepValues]:
+    """What `add_step_values` gives each line, without changing the lines: one `step_statistics` call over all of them (rows are the lines, not ROI ids), from each
+    line's ``y`` as drawn. Empty without a membership or lines. The values of a line do not depend on the others in the call beyond the last digit (summation order:
+    <= 1e-15); the same lines in the same order give the same numbers to the bit. Pure, so it can run off the GUI thread on lines already drawn (the Sensorgram's
+    `step_numbers.StepNumbers`)."""
+    if membership is None or not lines:
+        return []
+    stats = step_statistics(list(range(len(lines))), np.vstack([line.y for line in lines]), membership)
+    return [line_step_values(stats, (index,), between_rois=False) for index in range(len(lines))]
 
 
 def anchor_regions_for(request: SensorgramRequest) -> dict[int, tuple[np.ndarray, ...]] | None:

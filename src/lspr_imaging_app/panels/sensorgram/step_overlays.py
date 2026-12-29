@@ -15,8 +15,10 @@ The steps come from ``ExperimentPlanModule`` (the dataset's measured steps with 
 - the two inputs the steps add to a Sensorgram request: the **pieces to smooth on their own** ("smooth inside steps") and **which cubes belong to which step** (`step_inputs`).
 
 It converts the steps to the plot's x axis (``plan/axis_map.py``) and hands them to the plot, and it asks the panel for a redraw when a change of the steps changes what the curves are
-made of (a moved, reset or restored boundary while either input is wanted; never for a note or a colour). It reads what is drawn, computes nothing, and knows nothing of the job, the
-cache or the baseline: the panel gives it four callbacks (`drawn`, `x_axis`, `schedule_redraw`, `defer`) and one to tell it when steps exist (`on_steps_available`).
+made of (a moved, reset or restored boundary while either input is wanted; never for a note or a colour). It reads what is drawn and computes nothing on the GUI thread; the per-step
+numbers of lines drawn without them (a window opened, the table switched on) are added off it from the lines as drawn (`step_numbers.StepNumbers`), not by computing the curves
+again. It knows nothing of the job, the cache or the baseline: the panel gives it four callbacks (`drawn`, `x_axis`, `schedule_redraw`, `defer`) and one to tell it when steps
+exist (`on_steps_available`).
 """
 
 from __future__ import annotations
@@ -61,6 +63,7 @@ from .evaluation_group import EvaluationControls
 from .plan_group import PlanBarControls
 from .plot import LEGEND_MAX_HEIGHT_FRACTION, MAX_LEGEND_ENTRIES, MAX_LEGEND_SERIES, SensorgramPlot
 from .stats_group import StatsTableControls
+from .step_numbers import StepNumbers
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +115,8 @@ class StepOverlays(QObject):
         self._edit_cursor_flags = (False, False)  # (the cursor is on the plot, it is inside a step) as the Edit group last showed them
         self._numbers_for_plot = False  # the S_bulk plot is open (`set_numbers_for_plot`)
         self._numbers_for_lbl = False  # the LbL plot is open (`set_numbers_for_lbl_plot`)
+        # The per-step numbers of lines drawn without them, worked out off the GUI thread from the lines as drawn (a window opened, the table switched on)
+        self._numbers = StepNumbers(self, drawn=drawn, membership=self._membership_of, wanted=self.stats_wanted, attached=self._on_numbers_attached)
         self.plan_controls = PlanBarControls(parent)
         self.plan_controls.set_available(False)  # until a dataset with steps is open
         self.stats_controls = StatsTableControls(parent)
@@ -218,19 +223,29 @@ class StepOverlays(QObject):
         return (self.stats_controls.settings().visible or self._numbers_for_plot or self._numbers_for_lbl) and self._plan is not None and self._plan.has_steps()
 
     def set_numbers_for_plot(self, on: bool) -> None:
-        """The S_bulk plot is open: the lines must carry their per-step numbers even with the step table off. Asks for a redraw when they do not yet."""
+        """The S_bulk plot is open: the lines must carry their per-step numbers even with the step table off. When they do not yet, they are worked out for the lines
+        drawn, off the GUI thread (`StepNumbers`); the curves are not computed again."""
         self._numbers_for_plot = bool(on)
-        self._ask_for_numbers(on)
+        self._numbers.ensure()
 
     def set_numbers_for_lbl_plot(self, on: bool) -> None:
         """The same for the LbL plot: either plot being open is enough."""
         self._numbers_for_lbl = bool(on)
-        self._ask_for_numbers(on)
+        self._numbers.ensure()
 
-    def _ask_for_numbers(self, on: bool) -> None:
-        drawn = self._drawn()
-        if on and drawn is not None and any(s.step_values is None for s in drawn[1]):
-            self._schedule_redraw()
+    def _membership_of(self, stored: DisplayScan) -> StepMembership | None:
+        """Which cubes of `stored` belong to which step now, as a request takes it (`step_inputs`); None without steps."""
+        if self._plan is None or not self._plan.has_steps():
+            return None
+        return self._plan.membership(stored.cube_indices)
+
+    def _on_numbers_attached(self) -> None:
+        """The lines drawn have their per-step numbers now: the table and the S_bulk / LbL windows show them. While the panel is hidden only the windows are told (the
+        panel's table catches up when it is shown)."""
+        if self._defer():
+            self.bulk_inputs_changed.emit()
+        else:
+            self.refresh()
 
     def _on_lbl_start(self, period: int) -> None:
         """The Use button: the one step selected on the bar becomes cycle 0."""
@@ -294,14 +309,9 @@ class StepOverlays(QObject):
             self._schedule_redraw()
 
     def _on_stats_settings_changed(self) -> None:
-        """The table was switched on or off, moved to the other edge or resized. The numbers are computed with the curves, so switching it on asks for a redraw when the
-        lines drawn do not carry them yet; the rest is only drawing."""
-        drawn = self._drawn()
-        lines = drawn[1] if drawn is not None else []
-        if self.stats_wanted() and any(s.step_values is None for s in lines):
-            self._schedule_redraw()
-        else:
-            self.refresh()
+        """The table was switched on or off, moved to the other edge or resized: only drawing. Switching it on while the lines drawn do not carry their numbers yet shows
+        "being computed" until `StepNumbers` (started from `refresh`) has added them."""
+        self.refresh()
 
     # -- the steps on the plot ----------------------------------------------------------------------------------------------
 
@@ -375,7 +385,9 @@ class StepOverlays(QObject):
 
     def refresh(self) -> None:
         """Convert the experiment steps to the plot's x axis and hand them to the plot, or hand it none (no steps, no traces, no timing); then the table. Cheap: a few steps and
-        the series already drawn; it does not compute anything."""
+        the series already drawn; it does not compute anything. Lines drawn without the per-step numbers that are wanted get them off the GUI thread (`StepNumbers.ensure`,
+        which comes back here): after a draw whose request was made before they were wanted, a window opened or the table switched on."""
+        self._numbers.ensure()
         stages = StageTimer()  # `sensorgram.steps_refresh`: with 241 steps the first call took 11 s (2026-11-25 log), later ones 0.3 s; not "cheap" at that size
         settings = self.plan_controls.settings()
         steps = () if self._plan is None else self._plan.steps()

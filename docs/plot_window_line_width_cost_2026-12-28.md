@@ -49,7 +49,7 @@ the axes' whole tick work (`tickValues`, `tickStrings`, `generateDrawSpecs`, 3 c
    redraw is 391 ms (making 408 plot items, ~0.28 s of it under the profiler) and a later one, items kept, 203 ms.
 3. The first paint: 575 ms at 1.5 px, ~230 ms at 1 px now.
 
-The recomputation when the window opens is not changed here.
+The recomputation when the window opens is not changed here; it was the next day (below, "The step numbers on demand").
 
 ## The LbL redraw: 207 -> 131 ms (later the same day)
 
@@ -88,3 +88,26 @@ too (``None`` included: pyqtgraph makes a new "no pen" object of it). The helper
 | Spectra, 2,000 ROIs (merged; 3 point items + the marker item) | 11, 30 -> 1, 3 | 101.8 -> 106.0 ms (noise: few items) |
 
 Pinned by `tests/integration/test_lspri_plot_style_objects.py`.
+
+## The step numbers on demand (2026-12-29, maintainer's choice "On demand")
+
+Opening the LbL or S_bulk window, or switching the step table on, made the Sensorgram compute all its lines again only to give them their mean +/- SD per step (2.15 s
+in its worker on the LbL session, the window empty meanwhile, then a full Sensorgram draw). Those numbers come from the lines **as drawn** (`scan_trace.add_step_values`: one
+`step_statistics` over all lines; the step membership changes nothing else in a line), and the drawn lines are already there.
+
+Now `panels/sensorgram/step_numbers.py` `StepNumbers` works them out for the lines drawn, on a thread (`scan_trace.step_values_of`, the function `add_step_values` itself
+uses), puts them on the lines when those are still the ones drawn (a newer result's lines get their own) and calls `StepOverlays.refresh`, which updates the table and tells the
+windows. `StepOverlays` calls `ensure()` when a window opens, when the table is switched on and at every refresh (covers a computation that was already running when the window
+opened). A failure is logged and not tried again for the same lines. A moved step boundary while the numbers are wanted still computes the lines again (the smoothing pieces
+and the Range baseline's anchors are the steps).
+
+Measured (`step_values_of`, 240 steps x 1,973 cubes, the LbL session's size; median of 5):
+
+| Lines | Before: whole computation | Now: step numbers only |
+|---|---|---|
+| 136 (LbL session) | 2.15 s (log), then the Sensorgram's own draw | ~95 ms off the GUI thread, no Sensorgram draw |
+| 1,996 (every ROI on its own) | not measured | ~0.9 s |
+
+The numbers are the same to the bit as a full computation's: the bench compared the old inline code with the new one (136 and 1,996 lines, with a gap), and
+`tests/integration/test_lspri_sensorgram_step_stats.py` compares the numbers added on demand with those of a following full computation (table switched on; LbL window opened).
+The job has no progress or cancel: under ~1 s at the sizes seen; with many more lines it would need them (and the panel's task indicator).
