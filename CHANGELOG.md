@@ -62,7 +62,9 @@ Sessions are saved as schema **1.27** (1.21: persistent masks from their frame; 
     dashes and gaps; the former 1.5 px lines are an option in the View menu ("Thick dashed and dotted lines"), slow with many ROIs.
   - LbL series, S_bulk and column plot windows: lines start 1 px wide, as in the Sensorgram (zoom with 136 lines ~0.57 s -> ~0.12 s per
     wheel step); a wider line set in Points & lines is drawn faster than before (~0.35 s). The LbL window draws again ~35 % faster
-    (136 lines: ~0.21 s -> ~0.13 s), after a look change or new Sensorgram numbers.
+    (136 lines: ~0.21 s -> ~0.13 s), after a look change or new Sensorgram numbers. The Sensorgram's points and marks and the Spectra
+    points and markers no longer draw their marker shapes again at every redraw (Sensorgram with dots ~25 % faster, Spectra with 40 ROIs
+    ~20 %), and no longer pile up copies of them in memory.
 
   Every number shown is the same as before, except where a line below says otherwise.
 - **Template shift traces change in the last digits**: the reference spectrum is now made from the reference cubes alone (faster); its

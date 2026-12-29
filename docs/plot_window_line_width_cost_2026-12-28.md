@@ -65,7 +65,7 @@ leaving it out:
 
 Two changes, no number changed:
 
-- **The same pen and brush objects for the point items** (`WindowItems._shared`). pyqtgraph keeps the picture of an item's marker in a store keyed on an id it stamps on the pen
+- **The same pen and brush objects for the point items** (first `WindowItems._shared`, then `panels/plot_style_objects.py` for every plot, below). pyqtgraph keeps the picture of an item's marker in a store keyed on an id it stamps on the pen
   and brush *objects* (`SymbolAtlas._keys`). The window made new ones at every redraw, so every item drew its marker again and kept one more picture, copying its growing store;
   pyqtgraph empties it only past 1,000 pictures per item. Now each item keeps one picture however often it is drawn (pinned by a test).
 - **A line's points are taken from the last redraw when its numbers are the same** (`LblPlotWindow._line_points`): the key is the step numbers themselves (n, mean, SD as bytes),
@@ -75,5 +75,16 @@ Two changes, no number changed:
 Result: 207 -> 131 ms per redraw (points ~57 ms of it, of which ~36 ms is pyqtgraph's own `setData` floor for 136 items). Moving `lbl_points` to numpy was not done: `math.hypot`
 and `np.hypot` can differ in the last bit, and with the cache it runs only when numbers change.
 
-**Same pattern elsewhere, not changed:** the Sensorgram's dots (`sensorgram/plot.py`, `dots` items: `brush=pg.mkBrush(color), pen=None` at every redraw) and the Spectra points
-(`spectra/plot.py`, `symbolBrush=pg.mkBrush(color)`) hand kept items new objects too.
+## The same for the Sensorgram and Spectra points (later the same day, maintainer's go-ahead)
+
+The Sensorgram's dots, out-of-date marks, mask marks and baseline anchors, and the Spectra points and metric markers, were handed new pen / brush objects at every redraw
+too (``None`` included: pyqtgraph makes a new "no pen" object of it). The helper moved to `panels/plot_style_objects.py` (`shared_pen` / `shared_brush`, the arguments of
+`pg.mkPen` / `pg.mkBrush`, one object per look, at most 4,096 kept) and every point item of the three plots takes its pen and brush from it. Offscreen, 10 redraws each:
+
+| Plot | Pictures per item after 10 redraws, before -> after | Redraw, before -> after |
+|---|---|---|
+| Sensorgram, 10 lines x 400 cubes, dots + out-of-date marks (20 point items) | 10 -> 1 | 33.8 -> 25.6 ms |
+| Spectra, 40 ROIs (per ROI; 40 point items + the marker item) | 11 (points), 400 (markers) -> 1, 3 | 65.0 -> 50.5 ms |
+| Spectra, 2,000 ROIs (merged; 3 point items + the marker item) | 11, 30 -> 1, 3 | 101.8 -> 106.0 ms (noise: few items) |
+
+Pinned by `tests/integration/test_lspri_plot_style_objects.py`.

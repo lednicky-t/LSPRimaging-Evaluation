@@ -28,6 +28,7 @@ from ...analysis.voigt_fit import HC_EV_NM
 from ..axis_cursor import AxisCursor
 from ..image.mark_colors import wavelength_color
 from ..plot_item_pool import PlotItemPool
+from ..plot_style_objects import shared_brush, shared_pen
 from ..svg_layers import SvgPart
 
 Y_LABELS = {
@@ -105,10 +106,11 @@ def _end_to_end(curves: Sequence[tuple[np.ndarray, np.ndarray]]) -> tuple[np.nda
 
 
 def _marker_pens(alphas: list[int]):
-    """The white outline of the metric markers, faint where the ROI's spectrum is dimmed; one pen when they are all alike (the usual case)."""
+    """The white outline of the metric markers, faint where the ROI's spectrum is dimmed; one pen when they are all alike (the usual case). Shared pen objects
+    (`plot_style_objects`): the marker item then finds its pictures again at the next redraw."""
     if len(set(alphas)) == 1:
-        return pg.mkPen(255, 255, 255, alphas[0])
-    return [pg.mkPen(255, 255, 255, alpha) for alpha in alphas]
+        return shared_pen(255, 255, 255, alphas[0])
+    return [shared_pen(255, 255, 255, alpha) for alpha in alphas]
 
 
 class _NoLeftPanViewBox(pg.ViewBox):
@@ -425,7 +427,7 @@ class SpectraPlot(QWidget):
             points = pool.take("points", pg.PlotDataItem)
             points.setData(
                 self._axis(spectrum.wavelengths_nm), spectrum.values, pen=pen,
-                symbol="o" if self._show_points else None, symbolSize=self._point_size, symbolBrush=pg.mkBrush(color), symbolPen=None,
+                symbol="o" if self._show_points else None, symbolSize=self._point_size, symbolBrush=shared_brush(color), symbolPen=shared_pen(None),
                 name=legend_name if data_drawn else None,
             )
             self._svg_parts.append(SvgPart("Spectra", name, points))
@@ -446,7 +448,7 @@ class SpectraPlot(QWidget):
                 if legend_name is not None and not data_drawn:
                     self._legend.addItem(fit, legend_name)
             if spectrum.metric_wavelength_nm is not None and spectrum.metric_value is not None:
-                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, pg.mkBrush(color), alpha, int(spectrum.roi_id)))
+                markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, shared_brush(color), alpha, int(spectrum.roi_id)))
 
     def _draw_merged(self, entries, error_bars: bool, dimmed: Collection[int], fit_width: float, markers: list) -> None:
         """One item per colour (and dimming) for the points and lines, one for the error bars and one for the fitted curves, instead of one per
@@ -468,7 +470,7 @@ class SpectraPlot(QWidget):
                 if brush is None:
                     color = QColor(color_hex)
                     color.setAlpha(alpha)
-                    brush = brushes[(color_hex, alpha)] = pg.mkBrush(color)
+                    brush = brushes[(color_hex, alpha)] = shared_brush(color)
                 markers.append((float(self._axis(spectrum.metric_wavelength_nm)), spectrum.metric_value, brush, alpha, int(spectrum.roi_id)))
         for (color_hex, alpha), spectra in groups.items():
             color = QColor(color_hex)
@@ -482,7 +484,7 @@ class SpectraPlot(QWidget):
                 points = pool.take("points of a colour", pg.PlotDataItem)
                 points.setData(
                     self._axis(x), y, connect="finite", pen=pen, symbol="o" if self._show_points else None, symbolSize=self._point_size,
-                    symbolBrush=pg.mkBrush(color), symbolPen=None,
+                    symbolBrush=shared_brush(color), symbolPen=shared_pen(None),
                 )
                 self._svg_parts.append(SvgPart("Spectra", name, points))
             if error_bars:

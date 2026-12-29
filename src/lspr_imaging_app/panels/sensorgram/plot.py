@@ -38,6 +38,7 @@ from ...selection.sensorgram_axis import snap_window  # (snap_to_grid and snap_w
 from ..axis_cursor import AxisCursor
 from ..image.mark_colors import MASK_COLOR, STALE_COLOR, cube_color
 from ..plot_item_pool import PlotItemPool
+from ..plot_style_objects import shared_brush, shared_pen
 from ..svg_layers import SvgPart
 from .axis_apply import AxisStyler
 from .broken_axis import BreakRegions, BrokenAxisItem
@@ -633,12 +634,13 @@ class SensorgramPlot(QWidget):
             if anchor_dots is not None and s.anchor_x is not None and s.anchor_y is not None and s.anchor_x.size:
                 ay = s.anchor_y if anchor_dots == "absolute" or s.anchor_base is None else s.anchor_y - s.anchor_base
                 squares = self._take_stacked(placed, "anchor_dots", lambda: pg.ScatterPlotItem(), _Z_MARKS, dz, ignore_bounds=True)
-                squares.setData(s.anchor_x, ay, symbol="s", size=9, brush=None, pen=pg.mkPen(color, width=1.8))
+                squares.setData(s.anchor_x, ay, symbol="s", size=9, brush=shared_brush(None), pen=shared_pen(color, width=1.8))
                 self._svg_parts.append(SvgPart("Baseline anchors", s.label, squares))
             if dots and finite.any():
                 # Out of the auto-range: the dots sit on the line's points (same bounds), and a dot item would also widen the range by its radius.
                 dot_item = self._take_stacked(placed, "dots", lambda: pg.ScatterPlotItem(), _Z_DOTS, dz, ignore_bounds=True)
-                dot_item.setData(s.x[finite], s.y[finite], symbol="o", size=view.point_size, brush=pg.mkBrush(color), pen=None)
+                # (point items: the same pen / brush objects at every redraw, `plot_style_objects`, so each finds its marker picture again)
+                dot_item.setData(s.x[finite], s.y[finite], symbol="o", size=view.point_size, brush=shared_brush(color), pen=shared_pen(None))
                 self._svg_parts.append(SvgPart("Points", s.label, dot_item))
             if view.show_band and s.band_low is not None and s.band_high is not None:
                 brush = QColor(color)
@@ -671,7 +673,7 @@ class SensorgramPlot(QWidget):
                 mask = np.asarray(stale_here, dtype=bool) & finite
                 if mask.any():
                     hollow = self._take_stacked(placed, "stale", lambda: pg.ScatterPlotItem(), _Z_RINGS, dz)
-                    hollow.setData(s.x[mask], s.y[mask], symbol="d", size=10, brush=None, pen=pg.mkPen(STALE_COLOR, width=1.5))
+                    hollow.setData(s.x[mask], s.y[mask], symbol="d", size=10, brush=shared_brush(None), pen=shared_pen(STALE_COLOR, width=1.5))
                     self._svg_parts.append(SvgPart("Out-of-date marks", s.label, hollow))
             marks = None if mask_marks is None else mask_marks.get(s.key)
             if marks is not None:
@@ -679,7 +681,7 @@ class SensorgramPlot(QWidget):
                     on = np.asarray(flags, dtype=bool) & finite
                     if on.any():
                         mark = self._take_stacked(placed, f"mark:{symbol}", lambda: pg.ScatterPlotItem(), _Z_MARKS, dz)
-                        mark.setData(s.x[on], s.y[on], symbol=symbol, size=size, brush=None, pen=pg.mkPen(MASK_COLOR, width=1.8))
+                        mark.setData(s.x[on], s.y[on], symbol=symbol, size=size, brush=shared_brush(None), pen=shared_pen(MASK_COLOR, width=1.8))
                         kind = "persistent mask" if symbol == "t2" else "individual mask"
                         self._svg_parts.append(SvgPart("Mask marks", f"{s.label} ({kind})", mark))
             self._line_items[line_index] = placed
