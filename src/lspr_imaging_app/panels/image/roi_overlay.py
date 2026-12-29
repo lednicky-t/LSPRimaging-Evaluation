@@ -61,7 +61,10 @@ def add_curve(plot: pg.PlotItem, color_hex: str, *, width: float, dashed: bool =
     pen = pg.mkPen(QColor(color_hex), width=width)
     if dashed:
         pen.setStyle(Qt.PenStyle.DashLine)
-    curve = pg.PlotDataItem(pen=pen, connect="finite")
+    # No `dynamicRangeLimit`: with it (pyqtgraph's default, 1e6) every change of the vertical range, i.e. every zoom step, rebuilt the whole path
+    # (the reference curve of 3,754 ROIs: ~70 ms a wheel notch). It only acts on data reaching a million view heights past the screen, which
+    # image coordinates never do, so the drawing is the same.
+    curve = pg.PlotDataItem(pen=pen, connect="finite", dynamicRangeLimit=None)
     plot.addItem(curve)
     return curve
 
@@ -235,6 +238,8 @@ class RoiOverlay:
         # Every sample circle, each in its ROI's own colour (a group tints its members), with its
         # translucent fill - one item, see `sample_circles_item.py`.
         self.sample_circles = SampleCirclesItem(SAMPLE_WIDTH)
+        self._sample_width = SAMPLE_WIDTH  # the width chosen (`set_sample_width`); the item is drawn thinner while the view moves (`_on_view_motion`)
+        self.layers.on_view_motion(self._on_view_motion)
         plot.addItem(self.sample_circles)
         self.sample_circles.set_style(self.sample.alpha, self.sample.alpha)
         self.sample_circles.setVisible(self._roi_part_visible())
@@ -329,7 +334,7 @@ class RoiOverlay:
         return (
             self.sample.visible, self.sample.color, self.sample.alpha,
             self.reference.visible, self.reference.color, self.reference.alpha, self._display.references_take_group_color,
-            self.labels_visible, self.label_placement, self.label_point_size, self.sample_circles.width, self.selection_marks_shown,
+            self.labels_visible, self.label_placement, self.label_point_size, self._sample_width, self.selection_marks_shown,
             group.visible, group.angle, group.position, group.side, group.box_percent, group.min_point_size,
         )
 
@@ -342,7 +347,18 @@ class RoiOverlay:
     def set_sample_width(self, width: float) -> None:
         """The sample circles' outline width (screen px). The slideshow's fast mode lowers it while playing."""
         self.layers.invalidate()
-        self.sample_circles.set_width(width)
+        self._sample_width = float(width)
+        self.sample_circles.set_width(self._sample_width_now())
+
+    def _sample_width_now(self) -> float:
+        """The chosen width, or `SAMPLE_WIDTH_FAST` while the view moves (when thinner)."""
+        return min(self._sample_width, SAMPLE_WIDTH_FAST) if self.layers.lighter_for_motion else self._sample_width
+
+    def _on_view_motion(self, _moving: bool) -> None:
+        """While the view moves every pan / zoom step paints every outline (no cached picture, `overlay_cache.py`): they are drawn 1.0 px thin meanwhile,
+        as Play's thin-outline option does, and at the chosen width again once the view has held (3,754 ROIs at 200 % display scaling: a pan step
+        290 -> 183 ms). The look at rest and every cached picture are unchanged: no picture is made while the view moves."""
+        self.sample_circles.set_width(self._sample_width_now())
 
     def apply_style(self) -> None:
         """Put the style on the curves: colour with its transparency, and shown

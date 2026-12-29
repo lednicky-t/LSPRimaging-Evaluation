@@ -67,6 +67,9 @@ Sessions are saved as schema **1.27** (1.21: persistent masks from their frame; 
     ~20 %), and no longer pile up copies of them in memory.
   - Opening the LbL series or S_bulk window, or switching the step table on, no longer computes the whole Sensorgram again: the
     numbers per step are worked out for the lines already drawn (136 lines: ~2.2 s -> ~0.1 s), the same to the last digit.
+  - Image panel with thousands of ROIs: zooming with the wheel about twice as fast (3,754 ROIs with references shown: ~0.19 s ->
+    ~0.08 s per notch), and panning faster on a scaled display (~0.29 s -> ~0.18 s per step at 200 %). While the view moves the ROI
+    outlines are drawn 1 px thin; they are back at their width as soon as it holds still.
 
   Every number shown is the same as before, except where a line below says otherwise.
 - **Template shift traces change in the last digits**: the reference spectrum is now made from the reference cubes alone (faster); its

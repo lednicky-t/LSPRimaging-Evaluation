@@ -18,7 +18,8 @@ group-label settings, line width, detection ring sizes): when it changes, every 
 (zoom / pan / widget size / pixel ratio) is part of the key inside the effect, read live, so a pan or resize can never show a
 picture made for another view. A picture is only kept once the epoch has been stable for a frame (a drag that changes it
 at every step caches nothing), or, at rest, once a forced re-draw has held for `SETTLE_MS` (`settle_later`; otherwise every repaint at rest
-after a ROI click or edit painted the whole overlay again).
+after a ROI click or edit painted the whole overlay again). While the view moves every step paints the items directly; `on_view_motion` tells the
+overlay when that starts and ends, so it can draw lighter meanwhile (the ROI outlines 1 px: `RoiOverlay._on_view_motion`).
 
 **Memory policy.** A byte budget (default 256 MB; 0 switches the cache off). Chosen in Edit -> Preferences ("ROI overlay cache",
 saved with the other UI state); ``LSPR_OVERLAY_CACHE_MB`` overrides the saved value at start-up (for comparing runs). Pictures are
@@ -310,6 +311,10 @@ class OverlayLayers:
         self._settle_timer.timeout.connect(self._settle)
         # While the view moves (pan, zoom, resize) no picture is kept: each would be for one step only (`_on_view_changed`).
         self._view_moving = False
+        # Told when the view starts / stops moving, for drawing lighter meanwhile (`on_view_motion`); never inside `drawn_plainly` (a figure export).
+        self._motion_listeners: list[Callable[[bool], None]] = []
+        self._motion_told = False  # what the listeners were last told
+        self._plain_depth = 0  # how many `drawn_plainly` scopes are open
         self._view_timer = QTimer(self.data)
         self._view_timer.setSingleShot(True)
         self._view_timer.setInterval(SETTLE_MS)
@@ -375,13 +380,33 @@ class OverlayLayers:
         # until the view has held for `SETTLE_MS`; the next paint after that makes the picture.
         self._view_moving = True
         self._view_timer.start()
+        self._tell_motion()
 
     def _view_settled(self) -> None:
         self._view_moving = False
+        self._tell_motion()  # before the next paint, which then makes the picture from the items as they look at rest
 
     @property
     def view_moving(self) -> bool:
         return self._view_moving
+
+    def on_view_motion(self, listener: Callable[[bool], None]) -> None:
+        """`listener(True)` when the view starts moving (pan, zoom, resize), `listener(False)` once it has held for `SETTLE_MS`. Meanwhile every step paints
+        the items directly (no picture), so a listener may make them cheaper to paint, provided the look at rest is unchanged: no picture is ever made
+        while the listeners have been told True. Inside `drawn_plainly` (a figure export) they are told False, whatever the view does."""
+        self._motion_listeners.append(listener)
+
+    @property
+    def lighter_for_motion(self) -> bool:
+        """What the motion listeners were last told: the items may be drawn lighter now."""
+        return self._motion_told
+
+    def _tell_motion(self) -> None:
+        moving = self._view_moving and self._plain_depth == 0
+        if moving != self._motion_told:
+            self._motion_told = moving
+            for listener in self._motion_listeners:
+                listener(moving)
 
     # -- per frame -------------------------------------------------------------------------------
 
@@ -482,10 +507,13 @@ class OverlayLayers:
     def drawn_plainly(self) -> Iterator[None]:
         """For a figure export: inside the ``with`` the overlay is painted from its items, never from a kept picture. A kept picture
         is in the device pixels of the screen view (``_Entry.draw`` resets the transform), so an export at another size would place it wrongly and an
-        SVG would hold it as a bitmap. The items are first brought up to the state on screen (after a cache hit they may hold an earlier one). The
+        SVG would hold it as a bitmap. The items are first brought up to the state on screen (after a cache hit they may hold an earlier one), and drawn
+        as at rest even while the view moves (`on_view_motion`: an export that resizes the view would otherwise get the lighter look). The
         effects are switched back on as they were, and nothing in the cache changes."""
         if self.enabled and self._shown_state is not None and not self.items_current() and self._refresher is not None:
             self._refresher()
+        self._plain_depth += 1
+        self._tell_motion()
         was_on = [effect.isEnabled() for effect in self._effects]
         for effect in self._effects:
             effect.setEnabled(False)
@@ -494,6 +522,8 @@ class OverlayLayers:
         finally:
             for effect, on in zip(self._effects, was_on, strict=True):
                 effect.setEnabled(on)
+            self._plain_depth -= 1
+            self._tell_motion()
 
     def forget_pictures(self) -> None:
         """An item changed how it looks in place, for the same state (the labels' place or size, labels muted by the Reorder preview): drop the
