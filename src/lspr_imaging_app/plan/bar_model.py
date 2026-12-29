@@ -77,6 +77,7 @@ class PlanBarSettings:
     position: str = POSITION_TOP
     height_stop: int = 5  # 1 - 10 (percent of the plot height), or HEIGHT_FULL
     alpha: float = 0.55  # opacity of the fill, 0 - 1
+    edge_lines: bool = True  # a thin line at each step's start and end; off = the fills only (a selected step keeps its blue edge bars)
     text_mode: str = MODE_WHOLE  # label_rule.MODE_WHOLE / MODE_SOLUTION
     separators: tuple[str, ...] = DEFAULT_SEPARATORS
     text_align: str = ALIGN_BAR

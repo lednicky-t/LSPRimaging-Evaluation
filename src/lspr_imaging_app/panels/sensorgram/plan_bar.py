@@ -80,11 +80,20 @@ class DrawnStep:
 
     step: PlanBarStep
     rect: QRectF  # the bar segment, clipped to the plot area
-    left_edge: float | None  # device x of the step's start / end when inside the plot area (a boundary line is drawn there)
+    left_edge: float | None  # device x of the step's start / end when inside the plot area (a boundary line is drawn there while `edge_lines` is on)
     right_edge: float | None
     text: str  # elided to fit; empty when no text is drawn
     text_rect: QRectF | None
     text_color: str
+
+
+def _whole_pixel_columns(rect: QRectF) -> QRectF:
+    """`rect` with its left and right on whole device pixels. Two steps that meet share one boundary x, which rounds to the same pixel for both, so their fills meet
+    exactly. Drawn with antialiasing, two fills at a fractional x would each cover part of the shared pixel column, and two translucent part-covers there show as a faint
+    seam once no edge line is drawn over it (measured: 125 against 138 in the red channel of a 50 % red fill). Without antialiasing (the plot's default) Qt rounds them the same
+    way already."""
+    left, right = round(rect.left()), round(rect.right())
+    return QRectF(float(left), rect.top(), float(right - left), rect.height())
 
 
 class PlanBarItem(DeviceSpaceItem):
@@ -526,14 +535,15 @@ class PlanBarItem(DeviceSpaceItem):
         painter.setFont(self.font())
         edge = QColor(self._text_color)
         edge.setAlpha(_EDGE_ALPHA)
+        painter.setPen(QPen(edge, 1.0))
         for item in drawn:
             fill = QColor(item.step.color)
             fill.setAlphaF(min(max(self._settings.alpha, 0.0), 1.0))
-            painter.fillRect(item.rect, fill)
-            painter.setPen(QPen(edge, 1.0))
-            for x in (item.left_edge, item.right_edge):
-                if x is not None:
-                    painter.drawLine(QPointF(x, item.rect.top()), QPointF(x, item.rect.bottom()))
+            painter.fillRect(_whole_pixel_columns(item.rect), fill)
+            if self._settings.edge_lines:
+                for x in (item.left_edge, item.right_edge):
+                    if x is not None:
+                        painter.drawLine(QPointF(x, item.rect.top()), QPointF(x, item.rect.bottom()))
         accent = QColor(self._accent)
         for item in drawn:
             if item.step.index not in self._selected:

@@ -5,7 +5,7 @@ Screen purpose: show or hide the bar of experiment steps on the plot and choose 
 Layout: one icon button (`menu`, a `GroupMenuButton`) in the View tab's "Steps" group; its panel holds the rows below, like the Legend menu. (Until 2026-11-13 they were inline fields of the
 ribbon, and the text controls were a "Step labels" pop-up of their own; the two panels are one now, with "Step labels" as a heading.)
 
-    Show  Height  Edge  Transparency
+    Show  Height  Edge  Transparency  Edge lines
     -- Step labels --
     Text: whole note / solution   Refractive index after the text   Aligned to: bar / data   Position   Size
 
@@ -18,6 +18,7 @@ the bar as always. The place is turned into `PlanBarSettings.roles_edge` / `role
 - **height**: 1 - 10 % of the plot height, then "Full" (the bar fills the plot, behind the traces).
 - **top / bottom**: which edge of the plot it sits on. Hidden while the height is Full (a bar that fills the plot has no edge); the choice is kept.
 - **transparency**: the wedge, as on the Image panel's overlays (fill only; the text stays opaque).
+- **edge lines**: a checkbox, on by default; off, the thin line at each step's start and end is not drawn and only the fills show (the blue bars of a selected step stay).
 - **text content**: the whole note, or only the text before the separator (the solution). The separators are listed in the menu (default `_-_` and `_--_`).
 - **refractive index**: a checkbox; on, each step's RI (imported RIs.txt) is written in ( ) after its text. Off by default; a step with no RI keeps its text.
 - **text aligned to / text position**: a 5-stop slider (low to high). Aligned to the *bar* the stops are positions inside the bar; aligned to the *data* they are distances from
@@ -82,6 +83,7 @@ TEXT_PT_KEY = "sensorgram/plan_text_pt"
 LINK_KEY = "sensorgram/plan_text_size_linked"  # the chain beside the size: linked to the Legend's text size
 SHOW_RI_KEY = "sensorgram/plan_show_ri"
 TIMES_KEY = "sensorgram/plan_times_from_zero"  # audit D3
+EDGE_LINES_KEY = "sensorgram/plan_edge_lines"
 
 MENU_TIP = (
     "Steps: show or hide the bar of experiment steps on the plot, its height, edge and transparency, and how the step labels are written "
@@ -113,6 +115,10 @@ HEIGHT_TIP = (
     "step names stay: on a small plot, or with large text, the lowest values give the same bar."
 )
 ALPHA_TIP = "Transparency of the bar's fill (the text stays opaque)."
+EDGE_LINES_TIP = (
+    "Draw a thin line at the start and the end of every step. Off: only the coloured fills show, so two neighbouring steps of the same colour read as one block "
+    "(hover over the bar to tell them apart). A selected step keeps its blue edge bars either way. Display only."
+)
 CONTENT_TIP = "Which part of a step's note the bar shows."
 ALIGN_TIP = "What the text position is measured against: the bar itself, or the traces inside each step."
 STOP_TIP = (
@@ -190,6 +196,10 @@ class PlanBarControls(QObject):
         self._alpha.setValue(int(round(PlanBarSettings().alpha * 100)))
         self._alpha.setToolTip(ALPHA_TIP)
 
+        self._edge_lines = QCheckBox(parent)  # the row's caption names it, the tool tip explains
+        self._edge_lines.setChecked(PlanBarSettings().edge_lines)
+        self._edge_lines.setToolTip(EDGE_LINES_TIP)
+
         self._content = PickMenu(parent, name_on_face=False)
         self._content.add_choice(MODE_WHOLE, "Whole note", "The note exactly as it was recorded.", text_content_picture("whole"))
         self._content.add_choice(
@@ -244,7 +254,7 @@ class PlanBarControls(QObject):
             lambda color: plan_bar_icon(True, color, color),
             MENU_TIP,
             (
-                ("Show", self._show), ("Height", self._height), ("Edge", self._position), ("Transparency", self._alpha),
+                ("Show", self._show), ("Height", self._height), ("Edge", self._position), ("Transparency", self._alpha), ("Edge lines", self._edge_lines),
                 ("Step labels", None),
                 ("Text", self._content), ("Refractive index", self._show_ri), ("Aligned to", self._align), ("Position", self._stop),
                 ("Size", widgets_row(parent, self._size, self.text_link)),
@@ -262,14 +272,14 @@ class PlanBarControls(QObject):
             parent,
         )
         self._controls = (
-            self._show, self._height, self._position, self._alpha, self._content, self._show_ri, self._align, self._stop, self._size, self.text_link, self._show_roles, self._times_from_zero,
+            self._show, self._height, self._position, self._alpha, self._edge_lines, self._content, self._show_ri, self._align, self._stop, self._size, self.text_link, self._show_roles, self._times_from_zero,
             *self._roles_place.buttons.values(),
         )  # greyed out together with the menu buttons when there are no steps
 
         self._available = True
         self._refresh_stop_tip()
         for signal in (
-            self._show.toggled, self._position.currentIndexChanged, self._height.valueChanged, self._alpha.valueChanged,
+            self._show.toggled, self._position.currentIndexChanged, self._height.valueChanged, self._alpha.valueChanged, self._edge_lines.toggled,
             self._content.currentIndexChanged, self._separators.editingFinished, self._size.valueChanged, self._show_ri.toggled,
             self._show_roles.toggled, self._roles_place.changed, self._times_from_zero.toggled,
         ):
@@ -303,6 +313,7 @@ class PlanBarControls(QObject):
             position=self._position.currentData() or POSITION_TOP,
             height_stop=self._height.value(),
             alpha=self._alpha.value() / 100.0,
+            edge_lines=self._edge_lines.isChecked(),
             text_mode=self._content.currentData() or MODE_WHOLE,
             separators=parse_separators(self._separators.text()),
             text_align=self._align.currentData() or ALIGN_BAR,
@@ -380,6 +391,7 @@ class PlanBarControls(QObject):
             store.bind(LINK_KEY, self.text_link)
             store.bind(SHOW_RI_KEY, self._show_ri)
             store.bind(TIMES_KEY, self._times_from_zero)
+            store.bind(EDGE_LINES_KEY, self._edge_lines)
             store.bind(ROLES_KEY, self._show_roles)
             self._roles_place.set_place(str(read(store, SENSORGRAM_PLAN_ROLES_PLACE)))  # an unknown remembered place is ignored: the middle (auto) stays
             for menu, key in (
