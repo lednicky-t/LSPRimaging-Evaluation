@@ -45,6 +45,7 @@ from .axis_apply import AxisStyler
 from .axis_controls import AxisControls
 from .guide_controls import GuideControls
 from .broken_axis import BrokenAxisItem
+from .draw_after_shown import DrawAfterShown
 from .guide_items import GuideGestures, GuideLines, GuideViewBox
 from .plot_window_draw import (
     LegendEntry,
@@ -116,11 +117,15 @@ class BulkPlotWindow(QWidget):
     calculate_requested = pyqtSignal()
     lines_mode_changed = pyqtSignal(str)
     closed = pyqtSignal()
+    on_screen = pyqtSignal()
+    """Opened and painted with its last picture: the owner hands it new lines now (`draw_after_shown.py`)."""
 
     def __init__(self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("Bulk sensitivity")
         trace_window(self, "s_bulk")  # shown / hidden / closed in the app log
+        self._draws = 0  # redraws so far: `_draw_on_screen` draws only when the owner did not
+        DrawAfterShown(self, self._draw_on_screen)
         self.resize(600, 440)
         # This window's own look: the menus are the shared definitions (`plot_look.py`), the values and the remembered keys are this window's.
         self.look = PlotLookControls(self, PlotLookKeys.with_prefix("sensorgram/bulk_plot_look"), WINDOW_LOOK_DEFAULTS, object_prefix="bulk_plot", joined=False)
@@ -249,6 +254,7 @@ class BulkPlotWindow(QWidget):
             self.redraw()
 
     def redraw(self) -> None:
+        self._draws += 1
         self._state = None
         item = self._plot.getPlotItem()
         self._styler.release_unpinned()
@@ -461,9 +467,12 @@ class BulkPlotWindow(QWidget):
         if self._store is not None:
             self._store.set(GEOMETRY_KEY, bytes(self.saveGeometry().toBase64()).decode("ascii"))
 
-    def showEvent(self, event) -> None:  # type: ignore[override]
-        super().showEvent(event)
-        self.redraw()
+    def _draw_on_screen(self) -> None:
+        """On screen with its last picture: the owner hands new lines (`on_screen`, which draws); without an owner, or when it drew nothing, draw here."""
+        before = self._draws
+        self.on_screen.emit()
+        if self._draws == before:
+            self.redraw()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
         self._remember_geometry()

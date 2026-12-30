@@ -51,6 +51,7 @@ from ..window_trace import trace_window
 from .bulk_plot import BulkLine, _separator
 from .curve_smoothing import smooth_run
 from ..spectra.pick_menu import PickMenu
+from .draw_after_shown import DrawAfterShown
 from .draw_order import roughness
 from .plot_window_draw import (
     LegendEntry,
@@ -118,6 +119,8 @@ class LblPlotWindow(QWidget):
     calculate_requested = pyqtSignal()
     lines_mode_changed = pyqtSignal(str)
     closed = pyqtSignal()
+    on_screen = pyqtSignal()
+    """Opened and painted with its last picture: the owner hands it new lines now (`draw_after_shown.py`)."""
 
     def __init__(
         self, parent: QWidget | None = None, line_order: PlotLineOrderModule | None = None, plot_axes: PlotAxesModule | None = None, fits: LblFitModule | None = None,
@@ -127,6 +130,8 @@ class LblPlotWindow(QWidget):
         self._fits = fits
         self.setWindowTitle("LbL series")
         trace_window(self, "lbl")  # shown / hidden / closed in the app log
+        self._draws = 0  # redraws so far: `_draw_on_screen` draws only when the owner did not
+        DrawAfterShown(self, self._draw_on_screen)
         self.resize(640, 440)
         # This window's own look: the menus are the shared definitions (`plot_look.py`), the values and the remembered keys are this window's.
         self.look = PlotLookControls(self, PlotLookKeys.with_prefix("sensorgram/lbl_plot_look"), WINDOW_LOOK_DEFAULTS, object_prefix="lbl_plot", joined=True)
@@ -325,6 +330,7 @@ class LblPlotWindow(QWidget):
         return self._y_label.split("(")[-1].rstrip(")") if "(" in self._y_label else ""
 
     def redraw(self) -> None:
+        self._draws += 1
         self._state = None
         item = self._plot.getPlotItem()
         self._styler.release_unpinned()
@@ -522,8 +528,14 @@ class LblPlotWindow(QWidget):
 
     def showEvent(self, event) -> None:  # type: ignore[override]
         super().showEvent(event)
-        self._sync_fit_wanted()
-        self.redraw()
+        self._sync_fit_wanted()  # the plot itself is drawn after the window is on screen (`_draw_on_screen`)
+
+    def _draw_on_screen(self) -> None:
+        """On screen with its last picture: the owner hands new lines (`on_screen`, which draws); without an owner, or when it drew nothing, draw here."""
+        before = self._draws
+        self.on_screen.emit()
+        if self._draws == before:
+            self.redraw()
 
     def hideEvent(self, event) -> None:  # type: ignore[override]
         super().hideEvent(event)

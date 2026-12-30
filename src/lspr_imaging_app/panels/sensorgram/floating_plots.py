@@ -71,9 +71,8 @@ def _wire_window(
     def toggled(on: bool) -> None:
         show_numbers(on)
         if on:
-            plot.show()
+            plot.show()  # comes up with its last picture; the new lines follow once it is on screen (`on_screen`)
             plot.raise_()
-            update()
         else:
             plot.close()
 
@@ -83,6 +82,7 @@ def _wire_window(
 
     controls.plot_toggled.connect(toggled)
     plot.closed.connect(closed)
+    plot.on_screen.connect(update)  # opened and painted: draw it now with the current lines (`draw_after_shown.py`)
     plot.calculate_requested.connect(calculate)
     plot.lines_mode_changed.connect(update)
 
