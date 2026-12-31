@@ -517,7 +517,9 @@ class StepColumnControls(QObject):
             rois, groups = self.visible_rows()
             missing = self._steps.count_not_current(rois, groups)
             t.set(rois=len(rois), groups=len(groups), missing=missing)
-        total = len(rois) + len(groups)
+        calculated = self._steps.roi_rows_for(rois, groups)  # the ROI rows a calculation makes: with the S0 column, also the members of collapsed groups
+        with_members = len(set(calculated) - set(rois))
+        total = len(set(rois) | set(calculated)) + len(groups)
         busy = self._steps.is_running()
         lit = missing > 0 and not busy
         self.refresh_button.setIcon(
@@ -528,6 +530,11 @@ class StepColumnControls(QObject):
             text = "Calculating the step columns... (Cancel in the status bar)"
         elif missing == 0:
             text = "The rows on screen are up to date. Click to calculate them again."
+        elif with_members:
+            text = (
+                f"{missing} of {total} rows have no numbers or numbers that are out of date. Click to calculate the rows on screen and the "
+                f"{with_members} ROIs of collapsed groups: a group's S0 is the mean of its ROIs' own fits, and each fit needs the ROI's own numbers."
+            )
         else:
             text = (
                 f"{missing} of the {total} rows on screen have no numbers or numbers that are out of date. Click to calculate the rows on screen. "

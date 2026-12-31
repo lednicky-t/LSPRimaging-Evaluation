@@ -197,6 +197,14 @@ f(x) - f(x-1). A ROI line's numbers and the table's are the same by construction
 while anything shows them (`LblFitModule.set_active(on, who)`: "table", "plot"). The plot's Save data adds `lbl_fits` (one row per ROI line with a fit)
 and the module's record. Not yet: A / tau / status columns in the ROI-table CSV, the options in Session Parts import.
 
+**Fix (2026-12-31): S0 empty with collapsed groups.** The step table calculates only the rows on screen, and a group row comes from the group's averaged
+trace, not from its members' rows; a fit needs the ROI's own row. With every group collapsed (LbL session, 136 groups) the log showed `step_table.compute
+rois=0 groups=136`: no ROI fitted, so every S0 cell, groups too, stayed blank without a word. Now, while the LbL fit is wanted (`LblFitModule.is_active`),
+a calculation of group rows also makes the members' own rows (`StepTableModule.roi_rows_for`, used by `recalculate` and `count_not_current`, so the
+refresh button lights and the start-up calculation includes them). Same function, so the same numbers as with the groups expanded; cost ~1 s more for
+1,996 ROIs (a run with all ROIs ~3 s against ~2.1 s for groups only, off the GUI thread). Test: `test_lspri_step_table.py`
+`test_with_the_s0_column_a_collapsed_group_calculates_its_members_own_rows_for_their_fits`.
+
 Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
 J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).
 

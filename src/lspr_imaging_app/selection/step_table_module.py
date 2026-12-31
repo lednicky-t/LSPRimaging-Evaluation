@@ -7,7 +7,8 @@ the numbers here are the numbers of the Sensorgram's lines (`step_table.py`). De
 
 **Calculation is the user's decision** (maintainer): nothing is calculated until the user asks for the rows on screen (`recalculate`), so a table with hundreds of
 collapsed ROIs costs nothing. What is asked for is: every ROI row on screen, and every group row on screen. A group row needs the traces of **all** its member ROIs, expanded
-or not (its number is the average of all of them), so a collapsed group still fits its members; only the ROIs of a collapsed group get no row numbers of their own. The fits
+or not (its number is the average of all of them), so a collapsed group still fits its members; only the ROIs of a collapsed group get no row numbers of their own, except while the LbL fit is
+wanted: a group's S0 is the mean of its members' own fits, so then every member of a group asked for gets its row too (`roi_rows_for`). The fits
 are the cost (a few ms per ROI for the polynomial fit, more for the Gaussian / Voigt ones, `scan_trace.py`) and are cached in the shared store, so everything after the
 first calculation (a moved step, the Subtract switch, another smoothing) costs only milliseconds.
 
@@ -691,11 +692,20 @@ class StepTableModule(QObject):
         """A group's members that are analysis units (samples), in id order: what a group row is calculated from and stamped with."""
         return tuple(sorted(self._toolbox.sample_ids(members)))
 
+    def roi_rows_for(self, roi_ids: Sequence[int], groups: Sequence[GroupMembers]) -> tuple[int, ...]:
+        """The sample ROI rows a calculation of these rows makes, each once: the ROIs asked for and, while the LbL fit is wanted (the S0 column, or the LbL window's
+        fitted curves), every member of the groups asked for. A group's S0 is the mean of its members' own fits and a fit is made from the member's own row
+        (`LblFitModule`), so without them a table of collapsed groups has an empty S0 column."""
+        wanted = list(roi_ids)
+        if self._lbl is not None and self._lbl.is_active():
+            wanted.extend(r for g in groups for r in g.roi_ids)
+        return tuple(dict.fromkeys(self._toolbox.sample_ids(wanted)))  # only samples are analysis units: a reference ROI has no row
+
     def count_not_current(self, roi_ids: Sequence[int], groups: Sequence[GroupMembers]) -> int:
         """How many of these rows have no numbers or numbers that are out of date: what a recalculation of them would change."""
         roi_stamp = self._stamp(group=False, members=None)
         count = 0
-        for roi_id in self._toolbox.sample_ids(roi_ids):  # a reference ROI has no numbers of its own, so it is never "not current"
+        for roi_id in self.roi_rows_for(roi_ids, groups):  # a reference ROI has no numbers of its own, so it is never "not current"
             row = self._rois.get(int(roi_id))
             count += row is None or not self._is_current(row, roi_stamp)
         for g in groups:
@@ -873,7 +883,8 @@ class StepTableModule(QObject):
     # -- calculating ------------------------------------------------------------------------------------------------------------
 
     def recalculate(self, roi_ids: Sequence[int], groups: Sequence[GroupMembers]) -> bool:
-        """Calculate these rows (the ones on screen) now, off the GUI thread. True if a calculation was started; False, with a `notice`, if there is nothing to calculate."""
+        """Calculate these rows (the ones on screen; while the LbL fit is wanted also the groups' members, `roi_rows_for`) now, off the GUI thread. True if a
+        calculation was started; False, with a `notice`, if there is nothing to calculate."""
         stored = self._scan.stored()
         if stored is None:
             self.notice.emit("No scan yet. Run it in the Image panel's Analysis tab.")
@@ -882,7 +893,7 @@ class StepTableModule(QObject):
         if not steps:
             self.notice.emit("This dataset has no experiment steps, so there are no step columns to fill.")
             return False
-        rois = tuple(dict.fromkeys(self._toolbox.sample_ids(roi_ids)))  # only samples are analysis units: a reference ROI has no row
+        rois = self.roi_rows_for(roi_ids, groups)
         group_rows = tuple(GroupMembers(g.key, self._sample_members(g.roi_ids)) for g in groups if self._sample_members(g.roi_ids))  # members in id order: the same set always gives the same numbers
         if not rois and not group_rows:
             self.notice.emit("No ROI or group is shown.")
