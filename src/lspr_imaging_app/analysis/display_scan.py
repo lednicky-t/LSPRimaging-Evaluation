@@ -296,6 +296,7 @@ def build_display_scan(
     file = ScanHeader(
         path=header.path, attrs=header.attrs, cube_indices=header.cube_indices, roi_ids=header.roi_ids, wavelength_nm=header.wavelength_nm,
         methods=header.methods, cell_hash=cell_hash, recipe_id=recipe_id, layout_id=layout_id, recipes=header.recipes, layouts=header.layouts,
+        recipe_digests=header.recipe_digests,
     )
     return DisplayScan(
         file=file, cube_indices=header.cube_indices, roi_ids=parts.roi_ids, wavelength_nm=header.wavelength_nm, method=method,
@@ -310,7 +311,7 @@ def header_of(stored: StoredScan) -> ScanHeader:
     return ScanHeader(
         path=stored.path, attrs=stored.attrs, cube_indices=tuple(stored.cube_indices), roi_ids=tuple(stored.roi_ids),
         wavelength_nm=tuple(stored.wavelength_nm), methods=tuple(stored.values), cell_hash=stored.cell_hash, recipe_id=stored.recipe_id,
-        layout_id=stored.layout_id, recipes=stored.recipes, layouts=stored.layouts,
+        layout_id=stored.layout_id, recipes=stored.recipes, layouts=stored.layouts, recipe_digests=stored.recipe_digests,
     )
 
 

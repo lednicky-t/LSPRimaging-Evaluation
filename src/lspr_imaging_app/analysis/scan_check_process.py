@@ -7,8 +7,9 @@ In a process of its own the check runs on another core and never holds the windo
 (`trace_pool.py`): long Python-heavy work runs in a process.
 
 **How.** The GUI thread takes the snapshot as before (`scan_jobs.take_snapshot`, plain data), the check thread hands it with the stored hashes
-(:class:`StoredHashes`, four fields of the file) to one worker process and waits; the process runs :func:`check_staleness`, the same
-function the thread ran, and sends back the stale cubes. The answer is the same wherever it runs (pinned by a test). The process starts at
+(:class:`StoredHashes`: the file's axes, cell hashes and recipes) to one worker process and waits; the process runs :func:`check_staleness`,
+the same function the thread ran, and sends back the stale cubes. The check hashes only the cubes that can hold a current cell
+(`scan_store.cubes_to_hash`: a cell made with another recipe cannot be current). The answer is the same wherever it runs (pinned by a test). The process starts at
 the first check (or :meth:`CheckProcess.warm_up`), stays for the next ones (a check comes after every edit), and closes after
 ``IDLE_CLOSE_S`` without a check (~150 MB). It ends with the app (the scan workers' parent watch) and at quit (:meth:`CheckProcess.shutdown`).
 If the process cannot be used (it died, a snapshot does not pickle), the check runs on the thread as before and says so once (WARNING).
@@ -21,7 +22,7 @@ import multiprocessing
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -31,7 +32,7 @@ from .gil_yield import let_gui_run
 from .scan import PARENT_WATCH_SECONDS, _init_process, _parent_info, _ping_process
 from .scan_fingerprint import cell_hashes
 from .scan_jobs import ScanSnapshot, build_scan_plan
-from .scan_store import RoiStaleness, compare_staleness
+from .scan_store import RoiStaleness, compare_staleness, cubes_to_hash, recipes_in_rows
 
 logger = logging.getLogger(__name__)
 
@@ -40,16 +41,22 @@ IDLE_CLOSE_S = 600.0  # no check for this long: the process is closed (the next 
 
 @dataclass(frozen=True)
 class StoredHashes:
-    """What the comparison reads from the scan file's header (:class:`scan_store.ScanHeader`: its axes and cell hashes; not its values)."""
+    """What the comparison reads from the scan file's header (:class:`scan_store.ScanHeader`: its axes and cell hashes, and which recipes each
+    cube's cells were computed with; not its values). Without the recipes (``recipes_in_row`` None) every cube is hashed."""
 
     cube_indices: tuple[int, ...]
     roi_ids: tuple[int, ...]
     wavelength_nm: tuple[float, ...]
     cell_hash: np.ndarray
+    recipes_in_row: np.ndarray | None = None  # `scan_store.recipes_in_rows` of the file's recipe ids
+    recipe_digests: dict[int, str] = field(default_factory=dict)
 
     @classmethod
     def of(cls, stored) -> StoredHashes:
-        return cls(tuple(stored.cube_indices), tuple(stored.roi_ids), tuple(stored.wavelength_nm), np.asarray(stored.cell_hash))
+        return cls(
+            tuple(stored.cube_indices), tuple(stored.roi_ids), tuple(stored.wavelength_nm), np.asarray(stored.cell_hash),
+            recipes_in_rows(stored.recipe_id), dict(stored.recipe_digests),
+        )
 
 
 def _frame_keys(table: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -178,6 +185,7 @@ class CheckOutcome:
     hash_ms: int
     compare_ms: int
     cpu_ms: int
+    hashed_cubes: int  # the cubes whose cells were hashed (the others hold no cell made with the current recipe: out of date without hashing)
     rois: RoiStaleness  # the same answer ROI by ROI
 
 
@@ -186,13 +194,15 @@ def check_staleness(snapshot: ScanSnapshot, stored: StoredHashes) -> CheckOutcom
     started, cpu_started = time.perf_counter(), time.thread_time()
     plan = build_scan_plan(snapshot.source(), resolve_masks=False)  # the check hashes what the masks are made from; it does not build them
     t_plan = time.perf_counter()
-    hashes = cell_hashes(plan)
+    cubes = cubes_to_hash(stored.cube_indices, stored.recipes_in_row, stored.recipe_digests, plan)
+    hashes = cell_hashes(plan, cubes=cubes)
     t_hash = time.perf_counter()
-    stale, reason, rois = compare_staleness(stored, plan, hashes)  # type: ignore[arg-type]  (StoredHashes has every field it reads)
+    stale, reason, rois = compare_staleness(stored, plan, hashes, hashed=cubes)  # type: ignore[arg-type]  (StoredHashes has every field it reads)
     t_end = time.perf_counter()
     return CheckOutcome(
         stale=stale, reason=reason, plan_ms=round((t_plan - started) * 1000), hash_ms=round((t_hash - t_plan) * 1000),
-        compare_ms=round((t_end - t_hash) * 1000), cpu_ms=round((time.thread_time() - cpu_started) * 1000), rois=rois,
+        compare_ms=round((t_end - t_hash) * 1000), cpu_ms=round((time.thread_time() - cpu_started) * 1000),
+        hashed_cubes=len(plan.jobs) if cubes is None else len(cubes), rois=rois,
     )
 
 

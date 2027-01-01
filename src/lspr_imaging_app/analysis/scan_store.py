@@ -161,6 +161,7 @@ class StoredScan:
     layout_id: np.ndarray
     recipes: dict[int, str] = field(default_factory=dict)
     layouts: dict[int, str] = field(default_factory=dict)
+    recipe_digests: dict[int, str] = field(default_factory=dict)  # recipe id -> the digest (hex) its cells' hashes were made with; empty: not known
     spectral: CorrectionAxis | None = None
     """The spectral correction the display applies (``spectral_passband.py``): None = none, the nominal wavelengths. Never read from the file: ``ScanResultsModule``
     puts it on the display's copy, so a changed correction is a different object (every cache that keys on the object's identity misses) and the file's own object, which the
@@ -240,6 +241,11 @@ def _strings(group: h5py.Group) -> dict[int, str]:
     return {int(name): group[name].asstr()[()] for name in group}
 
 
+def _digests(group: h5py.Group) -> dict[int, str]:
+    """Recipe id -> its ``digest`` attribute (what :meth:`ScanStore.prepare` looks a recipe up by, and the recipe part of its cells' hashes)."""
+    return {int(name): _text(group[name].attrs.get("digest", "")) for name in group}
+
+
 def _as_float64(dataset: h5py.Dataset, rows: slice) -> np.ndarray:
     """Rows of a stored float array as float64 (everything after the file computes in float64; the cast is exact), decoded on a few threads
     (`scan_chunks`)."""
@@ -263,6 +269,7 @@ class ScanHeader:
     layout_id: np.ndarray
     recipes: dict[int, str] = field(default_factory=dict)
     layouts: dict[int, str] = field(default_factory=dict)
+    recipe_digests: dict[int, str] = field(default_factory=dict)  # recipe id -> the digest (hex) its cells' hashes were made with; empty: not known
 
 
 def _header_of(f: h5py.File, path: Path) -> ScanHeader:
@@ -278,7 +285,7 @@ def _header_of(f: h5py.File, path: Path) -> ScanHeader:
         wavelength_nm=tuple(float(w) for w in f["axes/wavelength_nm"][()]),
         methods=tuple(scan["value"]),
         cell_hash=f["state/cell_hash"][()], recipe_id=f["state/recipe_id"][()], layout_id=f["state/layout_id"][()],
-        recipes=_strings(f["metadata/recipes"]), layouts=_strings(f["metadata/roi_layouts"]),
+        recipes=_strings(f["metadata/recipes"]), layouts=_strings(f["metadata/roi_layouts"]), recipe_digests=_digests(f["metadata/recipes"]),
     )
 
 
@@ -300,7 +307,7 @@ def _cubes_of(f: h5py.File, header: ScanHeader, cubes: slice, methods: Collectio
         std=_as_float64(scan["std"], cubes) if spread else None, n_valid=read_rows(scan["n_valid"], cubes),
         n_nominal=read_rows(scan["n_nominal"], cubes) if spread else None, n_masked=read_rows(scan["n_masked"], cubes),
         cell_hash=f["state/cell_hash"][cubes], recipe_id=f["state/recipe_id"][cubes], layout_id=f["state/layout_id"][cubes],
-        recipes=header.recipes, layouts=header.layouts,
+        recipes=header.recipes, layouts=header.layouts, recipe_digests=header.recipe_digests,
     )
 
 
@@ -469,10 +476,55 @@ class RoiStaleness:
         return frozenset(i for i in (int(r) for r in roi_ids) if i in stale_here or (unknown_counts and i not in index.column))
 
 
-def compare_staleness(stored: ScanHeader | StoredScan, plan: ScanPlan, hashes: np.ndarray) -> tuple[frozenset[int], str, RoiStaleness]:
+def recipes_in_rows(recipe_id: np.ndarray) -> np.ndarray | None:
+    """``bool [file cube row, recipe id]``: the recipes the cells of each cube row were computed with (id 0: never computed). None when the ids
+    cannot be used this way (negative). A few kB instead of the ``int32 [cube, roi]`` ids, for the trip to the check process."""
+    ids = np.asarray(recipe_id)
+    if ids.ndim != 2 or (ids.size and int(ids.min()) < 0):
+        return None
+    if ids.shape[1] == 0:
+        return np.zeros((ids.shape[0], 1), dtype=bool)
+    # A row's lowest and highest id cover a row of one or two recipes (nearly always); only a row with ids in between is looked at whole.
+    # Runs on the app's check thread: ~10 ms on 7.4 million cells, where marking every cell took ~330 ms with the interpreter lock held.
+    low, high = ids.min(axis=1), ids.max(axis=1)
+    rows = np.arange(ids.shape[0])
+    present = np.zeros((ids.shape[0], int(high.max()) + 1), dtype=bool)
+    present[rows, low] = True
+    present[rows, high] = True
+    for r in np.flatnonzero(high - low > 1):
+        present[r, np.unique(ids[r])] = True
+    return present
+
+
+def cubes_to_hash(
+    cube_indices: tuple[int, ...], recipes_in_row: np.ndarray | None, recipe_digests: dict[int, str], plan: ScanPlan,
+) -> list[int] | None:
+    """Positions in ``plan.jobs`` of the cubes that can hold a current cell; None: every cube (nothing known about the file's recipes).
+
+    A cell computed with another recipe than the current one cannot be current: the recipe digest is the first input of every cell hash
+    (`scan_fingerprint.cell_hashes`, under this formula and the previous one), so its stamp cannot equal the current hash. A cube whose stored
+    cells all have another recipe (or none) is out of date in every cell, and the check need not hash it: after any change to a scan setting,
+    or a new scan version, that is every cube (37 s -> ~5 s on the 7.4 million cells of the LbL session). A recipe whose digest is not known
+    (an entry without its ``digest`` attribute) may be the current one: its cubes are hashed."""
+    if recipes_in_row is None:
+        return None
+    current = recipe_digest(recipe_of(plan.settings)).hex()
+    may_be_current = np.array([rid != 0 and recipe_digests.get(rid, "") in ("", current) for rid in range(recipes_in_row.shape[1])], dtype=bool)
+    row_may = recipes_in_row[:, may_be_current].any(axis=1)
+    file_row = {int(c): r for r, c in enumerate(cube_indices)}
+    rows = [file_row.get(int(c)) for c in plan.cube_indices]
+    return [p for p, r in enumerate(rows) if r is None or r >= len(row_may) or bool(row_may[r])]
+
+
+def compare_staleness(
+    stored: ScanHeader | StoredScan, plan: ScanPlan, hashes: np.ndarray, hashed: Collection[int] | None = None,
+) -> tuple[frozenset[int], str, RoiStaleness]:
     """:func:`stale_cube_indices` and the same answer ROI by ROI. When only the ROI list differs, every cube has something to scan (the file
     must be made again), but a ROI whose stored cell under its number is what its current inputs give is current (same hash => same numbers;
-    its number and place in the list are part of the hash)."""
+    its number and place in the list are part of the hash).
+
+    ``hashed``: the positions in ``plan.jobs`` whose rows of ``hashes`` were made (``cell_hashes(plan, cubes=hashed)``, from
+    :func:`cubes_to_hash`); every cell of another row is out of date. None: every row was hashed."""
     everything = frozenset(int(c) for c in plan.cube_indices)
     nothing_to_compare = RoiStaleness((), (), np.zeros((0, 0), dtype=bool), everything)
     if _wl_keys(plan.wavelength_axis_nm) != _wl_keys(stored.wavelength_nm):
@@ -495,6 +547,13 @@ def compare_staleness(stored: ScanHeader | StoredScan, plan: ScanPlan, hashes: n
             if roi_id in column:
                 stored_hashes[:, k] = stored.cell_hash[rows, column[roi_id]]
     stale = stale_cell_matrix(stored_hashes, hashes)
+    if hashed is not None:
+        unhashed = np.ones(len(plan.jobs), dtype=bool)
+        unhashed[list(hashed)] = False
+        if unhashed.any():
+            stale[unhashed] = True
+            stored_hashes = stored_hashes.copy()
+            stored_hashes[unhashed] = 0  # (no old stamp to look for there: their recipe is not the current one)
     if same_rois and stale.any():
         stale &= ~stamped_by_previous_formula(stored_hashes, hashes, plan)  # an old stamp on unchanged inputs is current
     marks = RoiStaleness(tuple(int(c) for c in plan.cube_indices), roi_ids, stale, everything)

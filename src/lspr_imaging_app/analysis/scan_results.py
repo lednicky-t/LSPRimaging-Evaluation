@@ -527,7 +527,8 @@ class ScanResultsModule(QObject):
         log_event(logger, "analysis.scan_checked", logging.INFO, stale_cubes=len(result[0]), cubes=len(stored.cube_indices),
                   reason=result[1] or "-", where=where, ms=round((time.perf_counter() - started) * 1000), cpu_ms=outcome.cpu_ms,
                   app_cpu_ms=round((time.thread_time() - cpu_started) * 1000),
-                  plan_ms=outcome.plan_ms, hash_ms=outcome.hash_ms, compare_ms=outcome.compare_ms, **(waits or {}))
+                  plan_ms=outcome.plan_ms, hash_ms=outcome.hash_ms, compare_ms=outcome.compare_ms, hashed_cubes=outcome.hashed_cubes,
+                  **(waits or {}))
         self._checked.emit(generation, result, None)
 
     def _on_checked(self, generation: int, result: object, error: object) -> None:

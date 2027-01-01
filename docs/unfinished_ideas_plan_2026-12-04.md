@@ -279,6 +279,10 @@ Found on 2026-12-27 by reading the same run again (not investigated beyond the l
 - [ ] `load_session_index` read on the GUI thread at start-up: 436-617 ms stalls (disk shared with the scan-results load).
 - [ ] `BrokenAxisItem.tickValues` 625-661 ms stalls with no worker running: unexplained (pyqtgraph's tick maths should be ~ms).
 - [ ] Cube Play ~9 fps is set by the render thread's `prep_ms` ~96 ms per frame (not the GUI thread).
+- [x] Start-up staleness check 32-37 s (2027-01-01): every cell of the LbL scan is truly out of date (older recipe: scan version 3, working
+  field, padding crop). Built 2027-01-02 (`startup_staleness_check_cost_2027-01-01.md`): cubes of another recipe not hashed, the
+  previous-formula pass only where it can find something, a faster same-bits hash loop (this file 29 -> 3.5 s, a current file 15.5 -> 13.8 s,
+  same answers). Left: B2 (hash on several processes), and an Update of the LbL session, whose numbers come from the version-2 scan.
 
 **Decisions open:**
 
