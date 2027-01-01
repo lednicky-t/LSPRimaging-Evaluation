@@ -205,6 +205,9 @@ refresh button lights and the start-up calculation includes them). Same function
 1,996 ROIs (a run with all ROIs ~3 s against ~2.1 s for groups only, off the GUI thread). Test: `test_lspri_step_table.py`
 `test_with_the_s0_column_a_collapsed_group_calculates_its_members_own_rows_for_their_fits`.
 
+**Faster fit (2026-12-31).** The solver is now variable projection over all ROIs at once instead of `curve_fit` per ROI: 1.2 s instead of ~14 s for the
+1,710 ROIs of the LbL session, the same minimum (or a lower one where `curve_fit` stopped early); before / after in [`lbl_fit_speed_2026-12-31.md`](lbl_fit_speed_2026-12-31.md).
+
 Sources: Kedem et al. (Rubinstein group), LSPR transducer optimization; Jung, Campbell et al., Langmuir 1998; Haes, Zou, Schatz, Van Duyne,
 J. Phys. Chem. B 2004 (doi 10.1021/jp0361327); Chalmers review of exponential vs power-law field decay (research.chalmers.se 535257).
 

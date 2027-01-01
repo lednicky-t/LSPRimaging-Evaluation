@@ -26,9 +26,18 @@ real data, `docs/unfinished_ideas_plan_2026-12-04.md`, Item 17). Its uncertainty
 **Direction.** A wavelength shifts up as the film grows, an energy down. The fit works on the rise: the sign is taken from the first cycles of the window (the mean of
 the first three shifts after the origin), the data are flipped when it is negative, and A, B and S0 are flipped back. The limits on A apply to the size of the rise.
 
-**Fit.** Weighted least squares (weights 1 / SEM^2; `WEIGHT_EQUAL` = every cycle the same), bounded (`tau_min` .. `tau_max`, `a_min` .. `a_max`), scipy's trust-region
-reflective solver. Uncertainties as for S_bulk (`bulk_sensitivity`): from the points' own uncertainties, raised by the Birge ratio ``max(1, sqrt(chi2_red))`` when the
-points scatter about the curve more than their error bars allow, never lowered. Unweighted, the scatter alone sets them (``absolute_sigma=False``).
+**Fit.** Weighted least squares (weights 1 / SEM^2; `WEIGHT_EQUAL` = every cycle the same), bounded (`tau_min` .. `tau_max`, `a_min` .. `a_max`). Uncertainties as
+for S_bulk (`bulk_sensitivity`): from the points' own uncertainties, raised by the Birge ratio ``max(1, sqrt(chi2_red))`` when the points scatter about the curve more
+than their error bars allow, never lowered. Unweighted, the scatter alone sets them (as scipy's ``curve_fit(absolute_sigma=False)``).
+
+**Solver: variable projection, every ROI at once** (`_solve`). For a fixed tau the model is linear in B and A, so their best values have a closed form (weighted
+linear least squares; A clamped to its limits, B then the best for that A: the exact minimum of a convex quadratic with A bounded). Only tau is searched: chi2(tau)
+on a log grid over ``tau_min .. tau_max`` for all ROIs together, the best grid point refined by golden-section search, the two limits and the grid point tried too.
+The search covers the whole tau range, so a second, shallower minimum cannot trap it. The covariance is the inverse of JᵀWJ with the analytic Jacobian at the minimum,
+by `curve_fit`'s own recipe (SVD, near-zero singular values dropped). Against `curve_fit(method="trf")` on the 12-24 LbL session (1,710 ROIs): the same chi2 in every
+ROI (within 4e-10), S0 / A / tau and their uncertainties within 1e-5 relative (median 2e-8; where chi2 is flat), 0.6 s instead of 9-11 s
+(`docs/lbl_fit_speed_2026-12-31.md`). A ROI's points are padded to the length of its own series (the same for every ROI of a run), so its numbers do not depend
+on which ROIs are fitted with it.
 
 **Flags** (the result keeps every number; a flag says how far to trust it, never hides it):
 
@@ -44,7 +53,6 @@ points scatter about the curve more than their error bars allow, never lowered. 
 from __future__ import annotations
 
 import math
-import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
@@ -66,6 +74,9 @@ FLAG_AT_LIMIT = "at a limit"
 _N_PARAMETERS = 3  # B, A, tau
 _DIRECTION_SHIFTS = 3  # shifts after the origin that set the direction of the rise
 _LIMIT_REL = 1e-6  # a parameter within this (relative) of a limit counts as on it
+_TAU_GRID = 64  # log-spaced tau values searched first (1.7e-9 in log tau after the golden steps; 60 already found every minimum on real data)
+_GOLDEN_STEPS = 48  # golden-section steps between the grid neighbours of the best grid point
+_CHUNK_ROIS = 256  # ROIs solved together: bounds the memory of the grid search (ROIs x grid x cycles) to a few MB
 
 NAN = float("nan")
 
@@ -101,8 +112,8 @@ class LblFitOptions:
             return "the last cycle must not be before the first fitted cycle"
         if self.falls_in_row < 1:
             return "the number of falls in a row must be 1 or more"
-        if not (0.0 < self.tau_min < self.tau_max):
-            return "the decay limits need 0 < minimum < maximum"
+        if not (0.0 < self.tau_min < self.tau_max) or not math.isfinite(self.tau_max):
+            return "the decay limits need 0 < minimum < maximum, both finite"
         if not (self.a_min < self.a_max) or self.a_min < 0.0:
             return "the height limits need 0 <= minimum < maximum"
         if not self.poor_fit_factor > 1.0:
@@ -171,14 +182,52 @@ def fit_window(means: Sequence[float], options: LblFitOptions) -> tuple[int, int
     return origin, end, sign
 
 
+@dataclass(frozen=True)
+class _Points:
+    """One ROI's points as the solver takes them: n from the origin, the data turned to a rise, the SEMs (None unweighted), and the length of its series
+    (what the points are padded to)."""
+
+    x: np.ndarray
+    y: np.ndarray
+    s: np.ndarray | None
+    origin: int
+    end: int
+    sign: int
+    length: int
+
+
 def fit_lbl(means: Sequence[float], sems: Sequence[float], options: LblFitOptions | None = None) -> LblFit:
     """Fit one ROI's LbL series: `means` and `sems` are its step means and their SEMs per cycle (cycle 0 first; NaN = no value)."""
-    from scipy.optimize import curve_fit  # (imported here: scipy is slow to import, and only the fit needs it)
+    return fit_many([(None, means, sems)], options or LblFitOptions())[0][1]
 
-    options = options or LblFitOptions()
+
+def fit_many(series: Sequence[tuple[object, Sequence[float], Sequence[float]]], options: LblFitOptions) -> list[tuple[object, LblFit]]:
+    """The fit of each ``(key, means, sems)``: ``[(key, fit)]`` in the same order. One task of the helper process (`TracePool.run_batches`). The ROIs are solved
+    together but each on its own numbers, so the results do not depend on how the ROIs are cut into tasks (pinned by a test). The poor-fit flag needs all ROIs
+    together: the caller adds it (`mark_poor_fits`)."""
     problem = options.problem()
     if problem:
         raise ValueError(problem)
+    fits: list[LblFit | None] = []
+    todo: dict[int, list[tuple[int, _Points]]] = {}  # series length -> [(index, points)]
+    for i, (_key, means, sems) in enumerate(series):
+        found = _points(means, sems, options)
+        if isinstance(found, LblFit):
+            fits.append(found)
+        else:
+            fits.append(None)
+            todo.setdefault(found.length, []).append((i, found))
+    for group in todo.values():
+        for start in range(0, len(group), _CHUNK_ROIS):
+            chunk = group[start:start + _CHUNK_ROIS]
+            b, a, tau = _solve([p for _i, p in chunk], options)
+            for k, (i, p) in enumerate(chunk):
+                fits[i] = _finish(p, float(b[k]), float(a[k]), float(tau[k]), options)
+    return [(key, fit) for (key, _m, _s), fit in zip(series, fits)]  # type: ignore[misc]
+
+
+def _points(means: Sequence[float], sems: Sequence[float], options: LblFitOptions) -> _Points | LblFit:
+    """The window and the points of one ROI; an `LblFit` without numbers (with the reason) when there is nothing to fit."""
     y_all = np.asarray(means, dtype=np.float64)
     s_all = np.asarray(sems, dtype=np.float64)
     if y_all.shape != s_all.shape:
@@ -196,45 +245,99 @@ def fit_lbl(means: Sequence[float], sems: Sequence[float], options: LblFitOption
     if n_points < options.min_points:
         return _no_fit(origin, end, n_points, f"{n_points} cycles in the window, the fit needs {options.min_points}")
     x = (cycles[use] - origin).astype(np.float64)
-    y = sign * y[use]
-    s = s[use] if weighted else None
+    return _Points(x, sign * y[use], s[use] if weighted else None, origin, end, sign, len(y_all))
 
-    rise = float(np.max(y) - y[0])
-    tau0 = min(max(4.0, options.tau_min * 1.5), options.tau_max * 0.9)
-    a0 = min(max(rise * 1.2, options.a_min * 1.1, 1e-3), options.a_max * 0.9 if math.isfinite(options.a_max) else math.inf)
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # a poorly defined covariance is reported through the numbers (inf / NaN), not a warning
-            p, cov = curve_fit(
-                _model, x, y, p0=[float(y[0]), a0, tau0], sigma=s, absolute_sigma=weighted,
-                bounds=([-np.inf, options.a_min, options.tau_min], [np.inf, options.a_max, options.tau_max]), method="trf", maxfev=20000,
-            )
-    except (RuntimeError, ValueError) as exc:
-        return _no_fit(origin, end, n_points, f"the fit did not converge ({exc})")
 
-    b, a, tau = (float(v) for v in p)
+def _solve(points: Sequence[_Points], options: LblFitOptions) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(B, A, tau) of each ROI at its least-squares minimum within the limits, all ROIs at once (variable projection; see the module docstring). The ROIs must
+    share one series length: each is padded to it with points of weight 0, which add exact zeros to every sum."""
+    m, length = len(points), points[0].length
+    x = np.zeros((m, length))
+    y = np.zeros((m, length))
+    w = np.zeros((m, length))
+    for i, p in enumerate(points):
+        k = len(p.x)
+        x[i, :k], y[i, :k] = p.x, p.y
+        w[i, :k] = 1.0 if p.s is None else 1.0 / p.s**2
+    w_sum = w.sum(axis=-1)
+    y_mean = (w * y).sum(axis=-1) / w_sum
+
+    def profile(tau: np.ndarray, xs: np.ndarray, ys: np.ndarray, ws: np.ndarray, w_sums: np.ndarray, y_means: np.ndarray):
+        """chi2 (the weighted sum of squares), A and B at these tau values: the best B and A for each, A within its limits. Shapes: tau (rois,) with 2-D points,
+        or (rois, grid) with points (rois, 1, cycles)."""
+        g = 1.0 - np.exp(-xs / tau[..., None])
+        g_mean = (ws * g).sum(axis=-1) / w_sums
+        dg = g - g_mean[..., None]
+        a = (ws * dg * (ys - y_means[..., None])).sum(axis=-1) / (ws * dg * dg).sum(axis=-1)
+        a = np.clip(a, options.a_min, options.a_max)
+        b = y_means - a * g_mean
+        r = ys - b[..., None] - a[..., None] * g
+        return (ws * r * r).sum(axis=-1), a, b
+
+    def on(tau: np.ndarray):
+        return profile(tau, x, y, w, w_sum, y_mean)
+
+    grid = np.geomspace(options.tau_min, options.tau_max, _TAU_GRID)
+    chi_grid = profile(np.broadcast_to(grid, (m, _TAU_GRID)), x[:, None, :], y[:, None, :], w[:, None, :], w_sum[:, None], y_mean[:, None])[0]
+    best = np.argmin(chi_grid, axis=1)
+    log_grid = np.log(grid)
+    lo, hi = log_grid[np.maximum(best - 1, 0)], log_grid[np.minimum(best + 1, _TAU_GRID - 1)]
+    ratio = (math.sqrt(5.0) - 1.0) / 2.0
+    c, d = hi - ratio * (hi - lo), lo + ratio * (hi - lo)
+    fc, fd = on(np.exp(c))[0], on(np.exp(d))[0]
+    for _ in range(_GOLDEN_STEPS):  # golden-section search on log tau, every ROI one step at a time
+        left = fc < fd  # the minimum is in [lo, d]
+        hi, lo = np.where(left, d, hi), np.where(left, lo, c)
+        c, d = np.where(left, hi - ratio * (hi - lo), d), np.where(left, c, lo + ratio * (hi - lo))
+        fc, fd = np.where(left, on(np.exp(c))[0], fd), np.where(left, fc, on(np.exp(d))[0])
+    # the refined minimum, the best grid point and the two limits (a limit can be the minimum): the lowest chi2 of the four, the first of equals
+    candidates = np.stack([np.exp((lo + hi) / 2.0), grid[best], np.full(m, options.tau_min), np.full(m, options.tau_max)])
+    results = [on(t) for t in candidates]
+    pick = np.argmin(np.stack([r[0] for r in results]), axis=0)
+    rows = np.arange(m)
+    tau = candidates[pick, rows]
+    a = np.stack([r[1] for r in results])[pick, rows]
+    b = np.stack([r[2] for r in results])[pick, rows]
+    return b, a, tau
+
+
+def _finish(p: _Points, b: float, a: float, tau: float, options: LblFitOptions) -> LblFit:
+    """The numbers, uncertainties and flags of one ROI at its minimum."""
+    n_points = len(p.x)
+    if not (math.isfinite(b) and math.isfinite(a) and math.isfinite(tau)):
+        return _no_fit(p.origin, p.end, n_points, "the fit found no finite minimum")
+    weighted = p.s is not None
     dof = n_points - _N_PARAMETERS
-    residual = y - _model(x, b, a, tau)
-    chi2_red = float(np.sum((residual / s) ** 2)) / dof if weighted and dof > 0 else NAN
-    if weighted and math.isfinite(chi2_red):
-        cov = cov * max(1.0, chi2_red)  # Birge ratio, squared: raised when the points scatter more than their error bars, never lowered
+    residual = p.y - _model(p.x, b, a, tau)
+    sigma = p.s if weighted else np.ones(n_points)
+    ssr = float(np.sum((residual / sigma) ** 2))
+    cov = _covariance(p.x, sigma, a, tau)
+    chi2_red = ssr / dof if weighted and dof > 0 else NAN
+    if weighted:
+        if math.isfinite(chi2_red):
+            cov = cov * max(1.0, chi2_red)  # Birge ratio, squared: raised when the points scatter more than their error bars, never lowered
+    else:
+        cov = cov * (ssr / dof if dof > 0 else math.inf)  # unweighted: the scatter about the curve sets the uncertainties
     var_a, var_tau, cov_a_tau = float(cov[1, 1]), float(cov[2, 2]), float(cov[1, 2])
     s0 = a / tau
     var_s0 = var_a / tau**2 + var_tau * a**2 / tau**4 - 2.0 * cov_a_tau * a / tau**3  # S0 = A / tau, first-order propagation with the A-tau correlation
     flags = []
-    if (end - origin) < options.levelled_factor * tau:
+    if (p.end - p.origin) < options.levelled_factor * tau:
         flags.append(FLAG_NOT_LEVELLED)
     if _on_limit(tau, options.tau_min, options.tau_max) or _on_limit(a, options.a_min, options.a_max):
         flags.append(FLAG_AT_LIMIT)
-    return LblFit(
-        sign * s0, _sqrt(var_s0), sign * a, _sqrt(var_a), tau, _sqrt(var_tau), sign * b, chi2_red, origin, end, n_points, flags=tuple(flags),
-    )
+    s = p.sign
+    return LblFit(s * s0, _sqrt(var_s0), s * a, _sqrt(var_a), tau, _sqrt(var_tau), s * b, chi2_red, p.origin, p.end, n_points, flags=tuple(flags))
 
 
-def fit_many(series: Sequence[tuple[object, Sequence[float], Sequence[float]]], options: LblFitOptions) -> list[tuple[object, LblFit]]:
-    """`fit_lbl` for each ``(key, means, sems)``: ``[(key, fit)]`` in the same order. One task of the helper process (`TracePool.run_batches`); each ROI is fitted
-    on its own, so the results do not depend on how the ROIs are cut into tasks. The poor-fit flag needs all ROIs together: the caller adds it (`mark_poor_fits`)."""
-    return [(key, fit_lbl(means, sems, options)) for key, means, sems in series]
+def _covariance(x: np.ndarray, sigma: np.ndarray, a: float, tau: float) -> np.ndarray:
+    """The covariance of (B, A, tau) for unit-scaled residuals: (JᵀJ)⁻¹ of the Jacobian divided by the SEMs, by `curve_fit`'s recipe (SVD; singular values
+    below eps · size · the largest are dropped, so a direction the data do not fix, e.g. tau with A on its limit 0, adds no variance)."""
+    e = np.exp(-x / tau)
+    jac = np.column_stack([np.ones_like(x), 1.0 - e, -a * x * e / tau**2]) / sigma[:, None]
+    _u, sv, vt = np.linalg.svd(jac, full_matrices=False)
+    keep = sv > np.finfo(np.float64).eps * max(jac.shape) * sv[0]
+    return (vt[keep].T / sv[keep] ** 2) @ vt[keep]
 
 
 def mark_poor_fits(fits: Sequence[LblFit], options: LblFitOptions | None = None) -> tuple[list[LblFit], float]:

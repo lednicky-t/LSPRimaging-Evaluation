@@ -9,7 +9,7 @@ like the S_bulk column, so a change of the numbers, the LbL steps or the options
 tied to the very numbers it was made from (the `RowNumbers` object, the LbL steps and the options): it is never shown for other numbers. Whether it is current is
 whether those numbers are (`StepTableModule.roi_numbers`).
 
-**Threads.** The fits run in the trace helper process (`TracePool.run_batches`; 2.6 ms per ROI, ~5 s for 2000 ROIs: never on the GUI thread, app rule), waited for on a
+**Threads.** The fits run in the trace helper process (`TracePool.run_batches`; ~0.7 ms per ROI, ~1.3 s for 2000 ROIs: never on the GUI thread, app rule), waited for on a
 worker thread; without a helper (tests) in that thread. The newest run wins: a superseded run is cancelled and what it returned is dropped. Progress and the result
 come back as signals.
 
@@ -44,7 +44,7 @@ if TYPE_CHECKING:  # only used in annotations
 logger = logging.getLogger(__name__)
 
 _DEBOUNCE_MS = 200
-_BATCH_ROIS = 250  # ROIs per task of the helper process (~0.65 s): progress and cancel at that step
+_BATCH_ROIS = 250  # ROIs per task of the helper process (~0.2 s): progress and cancel at that step
 _PROGRESS_MIN_ROIS = 2 * _BATCH_ROIS
 
 
