@@ -18,6 +18,7 @@ from ..selection.frame_range import in_bounds
 from ..storage.session_index import session_dir_for
 from ..storage.ui_state_keys import SCAN_FOLLOW_RANGE, read
 from .modules import AppModules, analysis_scan_source
+from .owned_connections import connect_while_alive
 
 
 def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, scan_header: ScanFileHeader | None = None) -> None:
@@ -27,7 +28,13 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, 
     title row): the same read of the file's facts, again after every scan (a conversion is part of one).
     The worker processes kept ready between scans (Performance mode, the only one) are switched on by `main()` and started by
     `app_rewrite._wire_startup_calculation` once the application has finished starting up; a bare window (tests) keeps Normal, so no processes start there.
-    `ui_state` remembers the menu tick "Follow the cube range"."""
+    `ui_state` remembers the menu tick "Follow the cube range".
+    Every function here that touches the tab is connected with `connect_while_alive`: the modules can outlive the tab, and a late signal (a
+    staleness check answering after the window closed) must not reach a deleted widget."""
+
+    def on(signal, slot) -> None:
+        connect_while_alive(row, signal, slot)
+
     row.set_follow_range(bool(read(ui_state, SCAN_FOLLOW_RANGE)))
     row.bind_live(m.analysis_live)  # not remembered: a pause is a working state, the app always starts live
     m.analysis_scan.pool_state_changed.connect(row.set_pool_state)  # a bound method of the tab: delivered on the GUI thread
@@ -50,7 +57,7 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, 
             scan_line.show(scan_file(), status=False)
 
     if scan_header is not None:
-        m.dataset.dataset_cleared.connect(refresh_header)
+        on(m.dataset.dataset_cleared, refresh_header)
 
     def refresh_file_button(*_args: object) -> None:
         path = scan_file()
@@ -98,7 +105,7 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, 
         row.set_scope(now.selected, now.added_references)
 
     for changed in (m.selection.roi_selection_changed, m.roi_toolbox.geometry_changed, m.roi_toolbox.roi_ids_renumbered, m.roi_toolbox.links_changed):
-        changed.connect(show_scope)
+        on(changed, show_scope)
     show_scope()
 
     def finished(_task_id: str, outcome: str, message: str) -> None:
@@ -141,11 +148,11 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, 
         row.set_out_of_date(None)  # not known until the check has run (debounced, ~2-5 s): never "Up to date" meanwhile
         m.analysis_scan.wake_pool()  # a scan is likely: workers closed for idleness start again now, not when Update is pressed
 
-    results.staleness_changed.connect(show_out_of_date)
-    results.results_changed.connect(show_out_of_date)
-    m.selection.range_changed.connect(show_range)
+    on(results.staleness_changed, show_out_of_date)
+    on(results.results_changed, show_out_of_date)
+    on(m.selection.range_changed, show_range)
     for changed in (m.selection.roi_selection_changed, m.roi_toolbox.links_changed):  # the face is about the selected ROIs
-        changed.connect(show_out_of_date)
+        on(changed, show_out_of_date)
     row.follow_range_toggled.connect(follow_changed)
     show_range()
     # Anything that can change a stored number: look again at which cubes are out of date (debounced, off the GUI thread).
@@ -154,7 +161,7 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, 
         m.geometry.geometry_changed, m.mask.mask_changed, m.corrections.transform_changed, m.background.background_model_changed,
         m.roi_toolbox.geometry_changed, m.roi_toolbox.roi_ids_renumbered, m.frame_roles.roles_changed,
     ):
-        changed.connect(inputs_changed)
+        on(changed, inputs_changed)
     # A link, an unlink, a role change or a restored session changes which stored numbers a sample is measured against, never a stored number:
     # the display's view is made again from what is stored, so no check and no scan.
     m.roi_toolbox.links_changed.connect(lambda *_args: results.request_pairing())
@@ -163,10 +170,10 @@ def wire_analysis_scan(m: AppModules, row: AnalysisTab, ui_state: UiStateStore, 
     row.run_requested.connect(run)
     row.stop_requested.connect(m.analysis_scan.cancel)
     m.analysis_scan.running_changed.connect(row.set_running)
-    m.analysis_scan.task_finished.connect(finished)
-    m.analysis_scan.failed.connect(lambda message: row.set_status(message, announce=True))
+    on(m.analysis_scan.task_finished, finished)
+    on(m.analysis_scan.failed, lambda message: row.set_status(message, announce=True))
     row.open_folder_requested.connect(open_scan_folder)
-    results.results_changed.connect(refresh_file_button)  # a scan file came, was reloaded or went
-    m.dataset.dataset_cleared.connect(refresh_file_button)
-    m.session_coordinator.active_session_changed.connect(show_saved_scan)
+    on(results.results_changed, refresh_file_button)  # a scan file came, was reloaded or went
+    on(m.dataset.dataset_cleared, refresh_file_button)
+    on(m.session_coordinator.active_session_changed, show_saved_scan)
     show_saved_scan()

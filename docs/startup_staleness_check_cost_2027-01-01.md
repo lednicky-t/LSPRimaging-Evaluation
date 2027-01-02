@@ -67,3 +67,13 @@ Real LbL session, outside the app (scratchpad `stale_after.py`; "before" from `s
 | A current file after one ROI edit (simulated) | ~28.6 s | 15.1 s | that ROI in every cube |
 
 The hash pass on real plans gained less than the synthetic loop (13.9 -> 11.5 s, not 8.7 s); B2 (processes) would be the next step.
+
+## Late check answer after the window closed (2027-01-02)
+
+The LSPRi suite run after the build had `test_lspri_cube_wavelength_range.py` crash once at exit (passed on retry): the check's answer
+(`staleness_changed`) reached `show_out_of_date` in `app_wiring/analysis_scan.py` after the Analysis tab was deleted (`RuntimeError: wrapped
+C/C++ object of type QToolButton has been deleted`). Every wiring closure there that touches the tab now connects through
+`app_wiring/owned_connections.connect_while_alive`: the slot does nothing once the tab is destroyed (the connection stays: `disconnect` on a
+signal whose sender was deleted first crashes PyQt). Pinned by `test_lspri_owned_connections.py` and `test_lspri_analysis_scan_row.py`
+(`test_a_late_signal_after_the_tab_is_gone_reaches_nothing`, which gives the same errors with a plain connect). Other `app_wiring` modules
+with closures that touch widgets were not changed.
